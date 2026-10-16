@@ -1,18 +1,18 @@
 <view class="screen history-page">
-  <view class="ui-page-head"><view class="head-symbol"><image src="/assets/ui/batch-white.png" mode="aspectFit" aria-hidden="true"/></view><view class="head-copy"><view class="ui-page-title">批次与历史</view><view class="ui-page-desc">每次作业有记录，来源去向可追溯</view></view></view>
+  <view class="ui-page-head"><view class="head-symbol"><image src="/assets/ui/batch-white.png" mode="aspectFit" aria-hidden="true"/></view><view class="head-copy"><view class="ui-page-title">批次与历史</view></view></view>
   <view wx:if="{{error}}" class="error">{{error}}<button size="mini" bindtap="reload">重试加载</button></view>
   <view class="history-filter tabs"><view class="pill {{status===''?'active':''}}" data-status="" bindtap="filter">全部</view><view class="pill {{status==='ACTIVE'?'active':''}}" data-status="ACTIVE" bindtap="filter">进行中</view><view class="pill {{status==='COMPLETED'?'active':''}}" data-status="COMPLETED" bindtap="filter">已结束</view><view class="pill {{status==='CONFLICT'?'active':''}}" data-status="CONFLICT" bindtap="filter">有冲突</view></view>
   <view wx:if="{{loading}}" class="empty">正在读取批次与逐次记录…</view>
-  <view class="ui-section-head"><view>生产批次</view><text class="section-hint">查看来源与去向</text></view>
+  <view class="ui-section-head"><view>生产批次</view></view>
   <view class="batch-entry" wx:for="{{batches}}" wx:key="batch_id" data-url="/pages/batch/detail/index?id={{item.batch_id}}" bindtap="go">
     <view class="entry-heading"><view class="entry-name">{{item.species_label}}</view><text class="status">{{item.display_status_text}}</text></view>
     <view class="batch-code">批次 {{item.short_code}}</view>
-    <view class="entry-footer"><view><view class="entry-date">来源日期 {{item.start_date}}</view><view class="entry-note">混养后的存量按整塘统计</view></view><image class="entry-arrow" src="/assets/ui/arrow.png" mode="aspectFit" aria-hidden="true"/></view>
+    <view class="entry-footer"><view><view class="entry-date">来源日期 {{item.start_date}}</view></view><image class="entry-arrow" src="/assets/ui/arrow.png" mode="aspectFit" aria-hidden="true"/></view>
   </view>
-  <view wx:if="{{!batches.length && !loading && !error}}" class="empty">暂无当前授权范围的批次。</view>
-  <view class="ui-section-head record-section"><view>逐次作业</view><text class="section-hint">查看详情与更正</text></view>
+  <view wx:if="{{!batches.length && !loading && !error}}" class="empty">暂无批次</view>
+  <view class="ui-section-head record-section"><view>逐次作业</view></view>
   <view wx:for="{{events}}" wx:key="record_id" class="record-entry" data-url="/pages/edit/index?id={{item.record_id}}" bindtap="go">
     <view class="record-dot"></view><view class="record-copy"><view class="entry-heading"><view class="record-name">{{eventNames[item.event_type] || item.event_type}}</view><image class="entry-arrow" src="/assets/ui/arrow.png" mode="aspectFit" aria-hidden="true"/></view><view class="record-date">{{item.time_text}}</view><view class="entry-note">{{item.time_basis}}</view><view class="record-status"><text class="status">{{reviewNames[item.effect_status] || item.effect_status}}</text><text class="status review-status">{{reviewNames[item.review_status] || item.review_status}}</text></view></view>
   </view>
-  <view wx:if="{{!events.length && !loading && !error}}" class="empty">暂无当前授权范围的逐次记录。</view>
+  <view wx:if="{{!events.length && !loading && !error}}" class="empty">暂无作业记录</view>
 </view>

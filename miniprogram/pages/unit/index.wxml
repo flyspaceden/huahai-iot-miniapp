@@ -1,13 +1,13 @@
 <view class="screen unit-screen">
   <view class="company unit-breadcrumb">{{unit.path}}</view>
-  <view class="ui-page-head"><view class="ui-icon-plate"><image class="ui-icon" src="{{unit.unit_type==='FIELD'?'/assets/ui/leaf.png':unit.unit_type==='COOP'?'/assets/ui/company.png':unit.unit_type==='OTHER'?'/assets/ui/folder.png':'/assets/ui/pond.png'}}" aria-hidden="true"/></view><view><view class="ui-page-title">{{unit.name}}</view><view class="ui-page-desc">每一次作业，都留在这处现场</view></view></view>
+  <view class="ui-page-head"><view class="ui-icon-plate"><image class="ui-icon" src="{{unit.unit_type==='FIELD'?'/assets/ui/leaf.png':unit.unit_type==='COOP'?'/assets/ui/company.png':unit.unit_type==='OTHER'?'/assets/ui/folder.png':'/assets/ui/pond.png'}}" aria-hidden="true"/></view><view><view class="ui-page-title">{{unit.name}}</view></view></view>
   <view wx:if="{{error}}" class="error">{{error}}<button size="mini" bindtap="reload">重试加载</button></view>
   <view wx:if="{{loading}}" class="empty">正在读取生产资料…</view>
   <view wx:if="{{workspace.quantity}}" class="cycle-summary">
     <view class="cycle-summary-top"><view><view class="ui-caption">本轮状态</view><view class="cycle-state">{{stateNames[workspace.current_cycle.state] || workspace.current_cycle.state || '无进行中的轮次'}}</view></view><view class="quantity-block"><view class="ui-caption">账内数量</view><view class="big-number">{{workspace.quantity.count===null || workspace.quantity.count===undefined?'未知':workspace.quantity.count}}</view></view></view>
     <view class="badge-list"><view wx:for="{{workspace.source_batches}}" wx:key="batch_id" class="status">{{item.species_label}} · 批次 {{item.short_code}}</view></view>
-    <view class="safe-note">只统计启用后的新记录。混养后按整塘统计，不代表各来源的精确存量。</view>
-    <view class="warning" wx:if="{{workspace.discrepancies.length}}">有账实差异，请查看相关记录及版本。</view>
+    <view class="safe-note">仅含启用后的新记录；混养存量按整塘统计。</view>
+    <view class="warning" wx:if="{{workspace.discrepancies.length}}">有账实差异，请核对记录。</view>
   </view>
   <view class="ui-section-head">现场记一笔</view>
   <view class="actions unit-main-actions"><button wx:if="{{permissions['production.feed']}}" class="primary" data-url="/pages/daily/index?type=FEED" bindtap="go"><image src="/assets/ui/feed-white.png" aria-hidden="true"/>记投喂</button><button wx:if="{{permissions['production.mortality']}}" data-url="/pages/daily/index?type=MORTALITY" bindtap="go"><image src="/assets/ui/record.png" aria-hidden="true"/>记死亡</button></view>
@@ -19,7 +19,7 @@
   </view>
   <view class="ui-section-head">逐次作业</view>
   <view class="unit-record-list" wx:if="{{events.length}}"><view wx:for="{{events}}" wx:key="record_id" class="unit-event" data-url="/pages/edit/index?id={{item.record_id}}" bindtap="go" aria-role="button"><view class="event-marker"/><view class="event-main"><view class="event-name">{{eventNames[item.event_type] || item.event_type}}</view><view class="ui-caption">{{item.time_text}}</view><view class="ui-caption">{{item.time_basis}}</view><text class="status">{{reviewNames[item.effect_status] || item.effect_status}} / {{reviewNames[item.review_status] || item.review_status}}</text></view><image class="event-arrow" src="/assets/ui/arrow.png" aria-hidden="true"/></view></view>
-  <view wx:if="{{!events.length && !loading && !error}}" class="empty">本单元还没有作业记录，实际发生后再来记一笔。</view>
+  <view wx:if="{{!events.length && !loading && !error}}" class="empty">本单元暂无作业记录</view>
   <view class="ui-section-head">各轮历史</view>
   <view wx:for="{{cycles}}" wx:key="cycle_id" class="panel cycle-history"><view class="row"><image class="ui-icon" src="/assets/ui/calendar.png" aria-hidden="true"/><text class="status">{{item.state_text}}</text></view><view class="cycle-dates">{{item.opened_time_text}}<text>至</text>{{item.closed_time_text}}</view><view class="ui-caption">{{item.time_basis}}</view><button wx:if="{{permissions['production.stock'] || permissions['production.supplement'] || permissions['production.transfer'] || permissions['production.harvest'] || permissions['production.mortality'] || permissions['production.feed'] || permissions['production.close_cycle'] || permissions['production.observation']}}" data-url="/pages/daily/index?cycle_id={{item.cycle_id}}" bindtap="go">补记本轮实际作业</button></view>
   <view wx:if="{{totals.length}}" class="ui-section-head">按日汇总</view>

@@ -177,6 +177,11 @@ assert(/<picker[^>]*mode="time"[^>]*value="{{time}}"[^>]*bindchange="timeChange"
 for (const tag of wxml.matchAll(/<(button|picker|input)\b([^>]*)>/g)) {
   assert(tag[2].includes('disabled="{{disabled}}"'), tag[1] + ' must follow disabled')
   assert(tag[2].includes("disabled ? 'time-disabled' : ''"), tag[1] + ' must show its disabled class')
+  if (tag[1] === 'picker') {
+    assert(tag[2].includes('aria-role="button"'), 'date/time picker must expose an accessible action')
+    assert(tag[2].includes('aria-disabled="{{disabled}}"'), 'accessible action must follow disabled')
+    assert(/aria-label="[^"\n]*\{\{(?:date|time)\}\}[^"\n]*\{\{zoneLabel\}\}/.test(tag[2]), 'picker name must include its displayed value and timezone')
+  }
 }
 const css = fs.readFileSync(path.join(componentPath, 'index.wxss'), 'utf8')
 for (const rule of css.matchAll(/([^{}]+)\{/g)) for (const selector of rule[1].split(',')) {
@@ -188,9 +193,9 @@ for (const control of ['time-picker', 'time-button', 'time-input']) {
 }
 const advancedStart = wxml.indexOf('wx:if="{{advancedOpen}}"')
 assert(advancedStart < wxml.indexOf('当前填写：{{display}}'))
-assert(advancedStart < wxml.indexOf('没有修改的秒数和精度会保留'))
-assert(wxml.includes('补记请选择实际发生时间'))
-assert(wxml.includes('未选定唯一基地，当前按手机时间填写'))
+assert(advancedStart < wxml.indexOf('完整时间须带时区'))
+assert(wxml.includes('实际发生时间'))
+assert(/wx:if="\{\{basis==='PHONE'\}\}"[^>]*>未确定基地，按手机时区填写/.test(wxml))
 assert(/<button[^>]*size="mini"[^>]*bindtap="now"/.test(wxml))
 assert(/<button[^>]*size="mini"[^>]*bindtap="toggleAdvanced"/.test(wxml))
 assert.equal(JSON.parse(fs.readFileSync(path.join(componentPath, 'index.json'), 'utf8')).component, true)

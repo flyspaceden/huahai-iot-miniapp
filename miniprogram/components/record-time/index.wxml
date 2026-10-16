@@ -1,16 +1,15 @@
 <view class="record-time">
   <view class="time-heading"><view class="time-label">实际发生时间</view><view class="time-zone">{{stationName && basis==='STATION' ? stationName + ' · ' : ''}}{{zoneLabel}}</view></view>
-  <view wx:if="{{basis==='PHONE'}}" class="time-note">未选定唯一基地，当前按手机时间填写</view>
+  <view wx:if="{{basis==='PHONE'}}" class="time-note">未确定基地，按手机时区填写</view>
   <view class="time-pickers" wx:if="{{canPick}}">
-    <picker class="time-pick-target time-date-target {{disabled ? 'time-disabled' : ''}}" mode="multiSelector" range="{{dateRange}}" value="{{dateIndexes}}" disabled="{{disabled}}" bindtap="dateOpen" bindcolumnchange="dateColumnChange" bindchange="dateChange" bindcancel="dateCancel"><view class="time-picker"><text class="time-caption">发生日期</text><view class="time-value-row"><text class="time-value">{{date}}</text><text class="time-chevron">⌄</text></view></view></picker>
-    <picker class="time-pick-target {{disabled ? 'time-disabled' : ''}}" mode="time" value="{{time}}" disabled="{{disabled}}" bindchange="timeChange"><view class="time-picker"><text class="time-caption">小时和分钟</text><view class="time-value-row"><text class="time-value">{{time}}</text><text class="time-chevron">⌄</text></view></view></picker>
+    <picker class="time-pick-target time-date-target {{disabled ? 'time-disabled' : ''}}" aria-role="button" aria-label="选择日期，当前{{date}}，{{zoneLabel}}" aria-disabled="{{disabled}}" mode="multiSelector" range="{{dateRange}}" value="{{dateIndexes}}" disabled="{{disabled}}" bindtap="dateOpen" bindcolumnchange="dateColumnChange" bindchange="dateChange" bindcancel="dateCancel"><view class="time-picker"><text class="time-caption">发生日期</text><view class="time-value-row"><text class="time-value">{{date}}</text><text class="time-chevron">⌄</text></view></view></picker>
+    <picker class="time-pick-target {{disabled ? 'time-disabled' : ''}}" aria-role="button" aria-label="选择时间，当前{{time}}，{{zoneLabel}}" aria-disabled="{{disabled}}" mode="time" value="{{time}}" disabled="{{disabled}}" bindchange="timeChange"><view class="time-picker"><text class="time-caption">时间</text><view class="time-value-row"><text class="time-value">{{time}}</text><text class="time-chevron">⌄</text></view></view></picker>
   </view>
   <view wx:if="{{warning}}" class="time-warning">{{warning}}</view>
   <view wx:if="{{error}}" class="time-error">{{error}}</view>
   <view class="time-actions"><button class="time-button time-now {{disabled ? 'time-disabled' : ''}}" size="mini" bindtap="now" disabled="{{disabled}}">用现在</button><button class="time-button time-toggle {{disabled ? 'time-disabled' : ''}}" size="mini" bindtap="toggleAdvanced" disabled="{{disabled}}">{{advancedOpen ? '收起完整时间' : '完整时间'}}</button></view>
-  <view class="time-note">补记请选择实际发生时间</view>
   <view wx:if="{{advancedOpen}}" class="time-advanced">
-    <view class="time-note">时区依据：{{zone || '未配置'}}</view><view wx:if="{{display}}" class="time-note">当前填写：{{display}}</view><view class="time-note">没有修改的秒数和精度会保留。</view><view class="time-note">需要精确改秒数，或当地同一时间出现两次时，可在这里填写。必须带 +08:00、-04:00 或 Z 等明确时区。</view>
+    <view class="time-note">时区：{{zone || '未配置'}}</view><view wx:if="{{display}}" class="time-note">当前填写：{{display}}</view><view class="time-note">完整时间须带时区，如 +08:00 或 Z。</view>
     <input class="time-input {{disabled ? 'time-disabled' : ''}}" value="{{advancedDraft}}" bindinput="advancedInput" disabled="{{disabled}}" placeholder="例如 2026-10-16T08:30:00+08:00" maxlength="80"/>
     <button class="time-button time-apply {{disabled ? 'time-disabled' : ''}}" bindtap="applyAdvanced" disabled="{{disabled}}">采用这条完整时间</button>
   </view>

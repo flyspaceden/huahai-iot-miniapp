@@ -37,7 +37,7 @@ async function run() {
     assert.deepEqual(env.calls, ['/bootstrap']); assert.equal(p.data.recordsReadable, false); assert.equal(p.data.canRecord, true)
     const wxml = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/home/index.wxml'), 'utf8')
     assert(wxml.includes('最近的作业记录') && !wxml.includes('今天还没有作业'))
-    assert(wxml.includes('!loading && !error')); assert(wxml.includes('没有作业记录查看权限'))
+    assert(wxml.includes('!loading && !error')); assert(wxml.includes('暂无作业记录查看权限'))
   }
   {
     const env = setup(), p = page('home', env.f, env.wx), old = deferred(), original = env.f.api.get
@@ -152,7 +152,9 @@ async function run() {
     for (const route of migrated) {
       const routes = [], p = page(route.replace(/^pages\//, '').replace(/\/index$/, ''), {}, { switchTab: x => routes.push(x.url), navigateTo: x => routes.push(x.url) })
       p.home(); p.back(); p.join(); assert.deepEqual(routes, ['/pages/home/index', '/pages/user/index', '/pages/login/index'])
-      assert(p.data.title && p.data.description); const wxml = fs.readFileSync(path.join(__dirname, '../miniprogram', route + '.wxml'), 'utf8'); assert(wxml.includes('回工作台') && wxml.includes('bindtap="home"'))
+      assert(p.data.title && p.data.description); const wxml = fs.readFileSync(path.join(__dirname, '../miniprogram', route + '.wxml'), 'utf8')
+      assert(wxml.includes('{{title}}') && wxml.includes('{{description}}') && wxml.includes('电脑端物联网后台') && wxml.includes('需相应管理权限。'))
+      for (const action of ['home', 'back', 'join']) assert(wxml.includes('bindtap="' + action + '"'), route + ' keeps ' + action + ' navigation')
     }
   }
   console.log('PASS: 首页读权限/最近记录/换塘与离页迟到丢弃、个人资料版本/无公司/防重与旧退出、公司完整分页与身份切换/防重/过时搜索、知识来源与权限空态、15个管理迁移页三向返回')

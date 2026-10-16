@@ -15,16 +15,11 @@ button.farm-hero{position:relative;overflow:hidden;background:#153F35;color:#FFF
 .hero-switch{display:inline-flex;align-items:center;gap:18rpx;font-size:14px;background:#2A5946;border:1rpx solid #6A8F75;border-radius:10rpx;padding:10rpx 18rpx}
 .quick-actions{display:grid;grid-template-columns:1fr 1fr;gap:18rpx}
 .quick-actions.single-action{grid-template-columns:1fr}
-button.quick-card{display:block;text-align:left;border-radius:18rpx;margin:0;padding:26rpx;min-height:210rpx}
+button.quick-card{display:block;text-align:left;border-radius:18rpx;margin:0;padding:26rpx}
 .quick-card image{width:54rpx;height:54rpx;margin-bottom:16rpx}
 .quick-title{font-size:21px;line-height:1.4;font-weight:650}
-.quick-desc{font-size:13px;line-height:1.6;font-weight:400;margin-top:8rpx}
 button.capture-card{background:#19764F;color:#FFF}
-.capture-card .quick-desc{color:#D5EADD}
 button.record-card{background:#FFF;border:1rpx solid #D6E6DC;color:#153F35}
-.record-card .quick-desc{color:#627C72}
-.capture-note{display:flex;align-items:flex-start;gap:10rpx;color:#627C72;font-size:13px;line-height:1.7;margin:18rpx 0}
-.capture-note image{width:30rpx;height:30rpx;flex-shrink:0;margin-top:3rpx}
 .recent-records{background:#FFF;border:1rpx solid #DDEAE3;border-radius:18rpx;padding:0 24rpx}
 .recent-records:empty{display:none}
 .recent-records .empty{border:0;margin:0;padding:32rpx 8rpx;background:transparent;text-align:left}
@@ -39,9 +34,7 @@ button.record-card{background:#FFF;border:1rpx solid #D6E6DC;color:#153F35}
 button.service-card{background:#FFF;border:1rpx solid #DDEAE3;text-align:left;border-radius:16rpx;margin:0;padding:24rpx}
 .service-card>image{width:44rpx;height:44rpx;margin-bottom:14rpx}
 .service-name{font-size:17px;font-weight:600;line-height:1.5}
-.service-desc{font-size:13px;line-height:1.7;color:#627C72;margin-top:6rpx;font-weight:400}
 button.sensor-service{grid-column:1 / -1;display:flex;align-items:center;gap:20rpx;background:#EAF4F3;border-color:#CDE3DF}
 .sensor-service>image{margin:0;width:54rpx;height:54rpx;flex-shrink:0}
 .sensor-service>view{flex:1;min-width:0}
 .sensor-service>image.service-arrow{width:24rpx;height:24rpx;opacity:.5}
-.home-footer{text-align:center;font-size:13px;color:#7A9084;margin:26rpx 0 4rpx}
