@@ -1,0 +1,2 @@
+@import "./media.wxss";
+.gallery-intro{margin-top:-6px;margin-bottom:20px}.gallery-capture .label{font-size:17px}.gallery-sharing{margin:12px 0 20px}.gallery-capture .media-actions{margin-bottom:0}.gallery-filters .media-date-entry{margin-top:14px;background:#EAF4F5}.media-local-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:26px 0 12px}.media-progress{min-height:48px;font-size:17px;flex-shrink:0}.media-status-local{background:#FBF3DE;color:#805D16}

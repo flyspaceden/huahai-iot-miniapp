@@ -1,13 +1,37 @@
-<view class="screen">
-  <view class="row"><button class="company company-picker" data-url="/pages/login/index" bindtap="go">{{session.company.name || session.company.organization_name || '选择公司'}} ▾</button><button class="sync-link" data-url="/pages/sync/index" bindtap="go">待同步 {{pending}}</button></view>
-  <button class="panel unit-picker" data-url="/pages/daily/context/index" bindtap="go"><view class="muted">{{unit.path || '公司 → 基地 → 管理组 → 单元'}}</view><view class="subtitle">{{unit.name || '选择生产单元'}} ▾</view></button>
-  <view class="actions"><button wx:if="{{permissions['photos.submit']}}" class="primary large" bindtap="capture">农事拍拍</button><button wx:if="{{canRecord}}" class="large" data-url="/pages/daily/index" bindtap="go">记一笔</button></view>
-  <view wx:if="{{permissions['photos.submit']}}" class="safe-note">先拍照，系统按当前公司智能归档；暂时找不到归属也会保留。</view>
+<view class="screen home-screen">
+  <view class="home-topbar row">
+    <button class="company-picker" data-url="/pages/login/index" bindtap="go"><image class="company-mark" src="/assets/ui/company.png" aria-hidden="true"/><text>{{session.company.name || session.company.organization_name || '选择公司'}}</text><text class="company-caret">⌄</text></button>
+    <button class="sync-entry" data-url="/pages/sync/index" bindtap="go"><image src="/assets/ui/sync.png" aria-hidden="true"/><text>待同步 {{pending}}</text></button>
+  </view>
+  <button class="farm-hero" data-url="/pages/daily/context/index" bindtap="go">
+    <image class="hero-landscape" src="/assets/ui/farm-network.png" mode="aspectFit" aria-hidden="true"/>
+    <view class="hero-content"><view class="hero-label">农事工作台</view><view class="hero-title">{{unit.name || '先选择生产单元'}}</view><view class="hero-path">{{unit.path || '找到基地、管理组和塘，再开始记录'}}</view><view class="hero-switch">{{unit ? '切换生产单元' : '选择基地与生产单元'}}<text>⌄</text></view></view>
+  </button>
+  <view class="quick-actions {{!permissions['photos.submit'] || !canRecord ? 'single-action' : ''}}">
+    <button wx:if="{{permissions['photos.submit']}}" class="quick-card capture-card" bindtap="capture"><image src="/assets/ui/camera-white.png" aria-hidden="true"/><view class="quick-title">农事拍拍</view><view class="quick-desc">拍下现场，留好记录</view></button>
+    <button wx:if="{{canRecord}}" class="quick-card record-card" data-url="/pages/daily/index" bindtap="go"><image src="/assets/ui/record.png" aria-hidden="true"/><view class="quick-title">记一笔</view><view class="quick-desc">记录一次实际作业</view></button>
+  </view>
+  <view wx:if="{{permissions['photos.submit']}}" class="capture-note"><image src="/assets/ui/leaf.png" aria-hidden="true"/><text>先拍后归档，暂时找不到归属也会保留。</text></view>
   <view wx:if="{{error}}" class="error">{{error}}<button bindtap="reload">重新读取工作台</button></view>
   <view wx:if="{{loading}}" class="empty">正在读取工作台，请稍候…</view>
-  <view class="section subtitle">最近的作业记录</view>
-  <view class="panel">
-    <block wx:if="{{!loading && !error}}"><view wx:if="{{!recordsReadable}}" class="empty">当前账号没有作业记录查看权限；已授权的拍照或记录功能仍可使用。</view><view wx:elif="{{!unit}}" class="empty">先选择生产单元，再查看该单元的记录。</view><block wx:else><view class="item" wx:for="{{events}}" wx:key="record_id" data-url="/pages/edit/index?id={{item.record_id || item.id}}" bindtap="go"><view>{{eventNames[item.event_type] || '生产作业'}}</view><view class="muted">发生时间（手机时区）：{{item.timeLabel}}</view><text class="status">{{reviewNames[item.effect_status] || '已记录'}} {{reviewNames[item.review_status] || ''}}</text><view>{{item.note}}</view></view><view wx:if="{{!events.length}}" class="empty">当前单元尚无可查看的作业记录；实际发生一次就记一笔。</view></block></block>
+  <view class="ui-section-head"><view>最近的作业记录</view><button wx:if="{{permissions['production.read']}}" class="ui-inline-action" data-url="/pages/history/index" bindtap="go">查看历史</button></view>
+  <view class="recent-records">
+    <block wx:if="{{!loading && !error}}">
+      <view wx:if="{{!recordsReadable}}" class="empty">当前账号没有作业记录查看权限；已授权的拍照或记录功能仍可使用。</view>
+      <view wx:elif="{{!unit}}" class="empty">先选好生产单元，这里的作业记录就能对应到现场。</view>
+      <block wx:else><view class="recent-item" wx:for="{{events}}" wx:key="record_id" data-url="/pages/edit/index?id={{item.record_id || item.id}}" bindtap="go" aria-role="button"><view class="record-dot"/><view class="recent-copy"><view class="recent-type">{{eventNames[item.event_type] || '生产作业'}}</view><view class="recent-time">手机时间 {{item.timeLabel}}</view><view wx:if="{{item.note}}" class="recent-note">{{item.note}}</view><text class="status">{{reviewNames[item.effect_status] || '已记录'}} {{reviewNames[item.review_status] || ''}}</text></view><image class="recent-arrow" src="/assets/ui/arrow.png" aria-hidden="true"/></view><view wx:if="{{!events.length}}" class="empty">本单元还没有作业记录。实际做过一次，就记一笔。</view></block>
+    </block>
   </view>
-  <view class="section subtitle">生产与工具</view><view class="safe-note">这里显示当前账号已获授权的功能。需要其他功能时，请联系公司负责人。</view><view class="tools"><button wx:if="{{permissions['iot.telemetry.read'] || permissions['iot.alerts.read'] || permissions['iot.advice.read']}}" data-url="/pages/aiDetection/index" bindtap="go">环境读数与预警</button><button wx:if="{{permissions['inventory.read'] || permissions['inventory.purchase'] || permissions['inventory.transfer'] || permissions['inventory.issue'] || permissions['inventory.return'] || permissions['allocations.create'] || permissions['production.feed']}}" data-url="/pages/feed/index" bindtap="go">饲料记录与领用去向</button><button wx:if="{{permissions['production.read']}}" data-url="/pages/history/index" bindtap="go">批次追溯与历史</button><button wx:if="{{permissions['iot.knowledge.read']}}" data-url="/pages/knowledge/index" bindtap="go">养殖知识</button><view class="actions"><button wx:if="{{permissions['counting.create'] || permissions['counting.read']}}" data-url="/pages/aiPoints/index" bindtap="go">AI点数</button><button wx:if="{{permissions['documents.create'] || permissions['documents.read']}}" data-url="/pages/pdfMerge/index" bindtap="go">资料整理</button></view></view>
+  <view class="ui-section-head"><view>生产服务</view></view>
+  <view class="service-grid">
+    <button wx:if="{{permissions['iot.telemetry.read'] || permissions['iot.alerts.read'] || permissions['iot.advice.read']}}" class="service-card sensor-service" data-url="/pages/aiDetection/index" bindtap="go"><image src="/assets/ui/sensor.png" aria-hidden="true"/><view><view class="service-name">AI检测与预警</view><view class="service-desc">查看环境读数与预警</view></view><image class="service-arrow" src="/assets/ui/arrow.png" aria-hidden="true"/></button>
+    <button wx:if="{{permissions['inventory.read'] || permissions['inventory.purchase'] || permissions['inventory.transfer'] || permissions['inventory.issue'] || permissions['inventory.return'] || permissions['allocations.create'] || permissions['production.feed']}}" class="service-card" data-url="/pages/feed/index" bindtap="go"><image src="/assets/ui/feed.png" aria-hidden="true"/><view class="service-name">饲料与领用</view><view class="service-desc">领、分、投、退逐笔记录</view></button>
+    <button wx:if="{{permissions['production.read']}}" class="service-card" data-url="/pages/history/index" bindtap="go"><image src="/assets/ui/batch.png" aria-hidden="true"/><view class="service-name">批次追溯</view><view class="service-desc">看清来源和养殖去向</view></button>
+  </view>
+  <view class="ui-list">
+    <button wx:if="{{permissions['iot.knowledge.read']}}" class="ui-row-link" data-url="/pages/knowledge/index" bindtap="go"><image class="ui-icon" src="/assets/ui/leaf.png" aria-hidden="true"/><view class="ui-link-copy">养殖知识</view><image class="ui-link-arrow" src="/assets/ui/arrow.png" aria-hidden="true"/></button>
+    <button wx:if="{{permissions['counting.create'] || permissions['counting.read']}}" class="ui-row-link" data-url="/pages/aiPoints/index" bindtap="go"><image class="ui-icon" src="/assets/ui/search.png" aria-hidden="true"/><view class="ui-link-copy">AI点数</view><image class="ui-link-arrow" src="/assets/ui/arrow.png" aria-hidden="true"/></button>
+    <button wx:if="{{permissions['documents.create'] || permissions['documents.read']}}" class="ui-row-link" data-url="/pages/pdfMerge/index" bindtap="go"><image class="ui-icon" src="/assets/ui/folder.png" aria-hidden="true"/><view class="ui-link-copy">资料整理</view><image class="ui-link-arrow" src="/assets/ui/arrow.png" aria-hidden="true"/></button>
+  </view>
+  <view class="home-footer">仅显示当前账号已获授权的功能</view>
 </view>

@@ -8,6 +8,11 @@ test('逐页验收清单覆盖全部35个注册路由，不把旧兼容路径当
  const app=require('../miniprogram/app.json'),text=fs.readFileSync(path.join(__dirname,'页面验收清单.md'),'utf8'),routes=[...text.matchAll(/`(pages\/[\w/-]+\/index)`/g)].map(match=>match[1]);assert.equal(routes.length,35);assert.equal(new Set(routes).size,35);assert.deepEqual(new Set(routes),new Set(app.pages));assert.match(text,/unitGallery\/day\/index.*当前没有独立菜单入口/)
 })
 
+test('来源完整编号默认折叠，纯显示开关不改作业与队列，换单元/公司恢复折叠',async()=>{
+ const h=farm(url=>url.endsWith('/workspace')?workspace(unitA):url.includes('/source-intakes')?{source_intakes:[{intake_id:'complete-source-id',arrival_business_date:'2026-10-16',age_days:1}],source_context:{state:'KNOWN'}}:{items:[]}),p=page('daily',h.f);h.f.setUnit(unitA);p.onLoad({type:'OBSERVATION'});await p.reload();assert.equal(p.data.showReferenceDetails,false);const form=JSON.stringify(p.data.form),queue=JSON.stringify(h.f.queue.list());p.toggleReferenceDetails();assert.equal(p.data.showReferenceDetails,true);assert.equal(JSON.stringify(p.data.form),form);assert.equal(JSON.stringify(h.f.queue.list()),queue);assert.equal(p.data.sourceIntakes[0].age_days,1)
+ h.f.setUnit(unitB);await p.reload();assert.equal(p.data.showReferenceDetails,false);p.toggleReferenceDetails();h.f.session.select({}, {organization_id:'company-b',name:'B公司'});h.permissions(['production.observation','production.read']);h.f.setUnit(unitA);await p.reload();assert.equal(p.data.showReferenceDetails,false);assert.equal(h.f.queue.list().length,0)
+})
+
 test('生产范围翻完目录，最后一页单元仍可实际选择；离线可使用已确认目录',async()=>{
  const h=farm(url=>url==='/stations'?{items:[{station_id:'station-a',name:'基地A'}]}:url==='/groups'?{items:[{group_id:'group-a',station_id:'station-a',name:'甲组'}]}:url==='/units'?{items:[unitA],has_more:true,next_cursor:'second'}:url==='/units?cursor=second'?{items:[unitB]}:workspace(unitB)),p=page('daily/context',h.f)
  await p.reload();assert.equal(p.data.units.length,2);await p.choose({currentTarget:{dataset:{id:'pond-b'}}});assert.equal(h.f.selectedUnit().unit_id,'pond-b');assert.match(h.f.selectedUnit().path,/基地A.*甲组.*二号塘/);assert.equal(h.routes.at(-1),'/pages/unit/index')

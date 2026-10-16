@@ -1,0 +1,2 @@
+@import "../gallery/media.wxss";
+.document-file-actions{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:8px;margin-top:16px}.document-file-actions button{min-width:0;min-height:48px;margin:0;padding:10px 6px;font-size:17px;line-height:1.5;background:#F2F7F5}.document-file-actions .document-remove{color:#94532D;background:#FBF3DE}.document-name{font-weight:600;word-break:break-all}.document-name-form .label{margin-top:0}.document-name-form .media-caption{margin-top:12px}.document-file{margin:16px 0}

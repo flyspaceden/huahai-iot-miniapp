@@ -38,17 +38,18 @@
   ],
   "window": {
     "navigationBarTitleText": "华海农业物联网",
-    "navigationBarBackgroundColor": "#F3F6F3",
+    "navigationBarBackgroundColor": "#F2F7F5",
     "navigationBarTextStyle": "black",
-    "backgroundTextStyle": "light"
+    "backgroundTextStyle": "light",
+    "backgroundColor": "#F2F7F5"
   },
   "style": "v2",
   "sitemapLocation": "sitemap.json",
   "lazyCodeLoading": "requiredComponents",
   "tabBar": {
     "custom": true,
-    "color": "#5E6F65",
-    "selectedColor": "#205B47",
+    "color": "#70867C",
+    "selectedColor": "#19764F",
     "backgroundColor": "#ffffff",
     "list": [
       {

@@ -1,0 +1,2 @@
+@import "../gallery/media.wxss";
+.counting-input-photo{margin-top:24px}.counting-result{border-top:4px solid #147D92}.counting-result-label{display:block;font-size:17px;font-weight:500;line-height:1.65;margin-bottom:8px;color:#526B61}.counting-created{margin-top:10px;word-break:break-all}.counting-output-label{margin-top:22px}.counting-boundary{font-size:17px}

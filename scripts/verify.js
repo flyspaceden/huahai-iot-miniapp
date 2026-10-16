@@ -11,6 +11,16 @@ function walk(dir) {
   }
 }
 walk(root)
+function cssInputs(file, seen = new Set()) {
+  if (seen.has(file)) return [...seen]
+  seen.add(file)
+  for (const match of fs.readFileSync(file, 'utf8').matchAll(/^\s*@import\s+["']([^"']+)["']\s*;/gm)) {
+    const dependency = match[1].startsWith('/') ? path.join(root, match[1]) : path.resolve(path.dirname(file), match[1])
+    assert(dependency.startsWith(root + path.sep) && fs.existsSync(dependency), file + ' missing local import ' + match[1])
+    cssInputs(dependency, seen)
+  }
+  return [...seen]
+}
 const active = new Set(app.pages.map(route => path.join(root, route)))
 if (app.tabBar && app.tabBar.custom) active.add(path.join(root, 'custom-tab-bar/index'))
 for (const route of active) {
@@ -41,7 +51,9 @@ for (const [extension, compiler] of [['wxml', 'wcc'], ['wxss', 'wcsc']]) {
   const executable = path.join(native, compiler)
   if (!fs.existsSync(executable)) { console.log('SKIP: native ' + compiler + ' not installed'); continue }
   for (const file of files.filter(file => file.endsWith('.' + extension))) {
-    const result = cp.spawnSync(executable, ['-o', '/tmp/farm-compiled-' + extension + '.js', path.relative(root, file)], { cwd: root, encoding: 'utf8' })
+    // wcsc 需要显式收到本地 import 文件，不能只传页面入口。
+    const inputs = extension === 'wxss' ? cssInputs(file) : [file]
+    const result = cp.spawnSync(executable, ['-o', '/tmp/farm-compiled-' + extension + '.js', ...inputs.map(input => path.relative(root, input))], { cwd: root, encoding: 'utf8' })
     assert.equal(result.status, 0, file + ': ' + result.stderr)
     if (extension === 'wxml') wxml++; else wxss++
   }

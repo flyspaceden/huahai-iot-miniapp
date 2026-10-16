@@ -1,1 +1,24 @@
-<view class="screen"><view class="company">{{session.company.name}}</view><view class="title">今天在哪儿作业</view><view class="muted">{{station.name || '基地'}} / {{group.name || '管理组'}} / 生产单元</view><view wx:if="{{error}}" class="error">{{error}}<button size="mini" bindtap="reload">重试加载</button></view><view wx:if="{{loading}}" class="empty">正在读取…</view><view wx:if="{{choosing}}" class="safe-note">正在打开生产单元…</view><input placeholder="搜索单元名称或编号" value="{{search}}" bindinput="input"/><view class="section subtitle">基地</view><view class="tabs"><view class="pill {{station.station_id===item.station_id?'active':''}}" wx:for="{{stations}}" wx:key="station_id" data-id="{{item.station_id}}" bindtap="station">{{item.name}}</view><view class="pill" bindtap="reset">全部</view></view><view class="section subtitle">管理组</view><view class="tabs"><view class="pill {{group.group_id===item.group_id?'active':''}}" wx:for="{{groups}}" wx:key="group_id" data-id="{{item.group_id}}" bindtap="group">{{item.name}}</view></view><view class="section subtitle">生产单元</view><view class="panel" wx:for="{{units}}" wx:key="unit_id" data-id="{{item.unit_id}}" bindtap="choose"><view class="row"><view><view class="subtitle">{{item.name}}</view><view class="muted">{{item.code}} {{unitTypeNames[item.unit_type] || '其他单元'}} {{item.species_name}}</view></view><text class="unit-arrow" aria-hidden="true">›</text></view></view><view wx:if="{{!units.length && !loading && !error}}" class="empty">已加入公司，尚未分配生产范围，或没有符合筛选的单元。请联系公司管理人员。</view></view>
+<view class="screen context-page">
+  <view class="ui-page-head context-head">
+    <view class="head-symbol"><image src="/assets/ui/pond-white.png" mode="aspectFit" aria-hidden="true"/></view>
+    <view class="head-copy"><view class="ui-page-title">今天在哪儿作业</view><view class="ui-page-desc">{{session.company.name}}</view></view>
+  </view>
+  <view class="context-path"><image src="/assets/ui/company.png" mode="aspectFit" aria-hidden="true"/><text>{{station.name || '全部基地'}} / {{group.name || '全部管理组'}}</text></view>
+  <view wx:if="{{error}}" class="error">{{error}}<button size="mini" bindtap="reload">重试加载</button></view>
+  <view class="context-search"><image src="/assets/ui/search.png" mode="aspectFit" aria-hidden="true"/><input placeholder="搜索单元名称或编号" value="{{search}}" bindinput="input"/></view>
+  <view class="filter-block">
+    <view class="filter-title">先选基地</view>
+    <view class="tabs"><view class="pill {{!station.station_id?'active':''}}" bindtap="reset">全部</view><view class="pill {{station.station_id===item.station_id?'active':''}}" wx:for="{{stations}}" wx:key="station_id" data-id="{{item.station_id}}" bindtap="station">{{item.name}}</view></view>
+    <view class="filter-title">再选管理组</view>
+    <view class="tabs"><view class="pill {{group.group_id===item.group_id?'active':''}}" wx:for="{{groups}}" wx:key="group_id" data-id="{{item.group_id}}" bindtap="group">{{item.name}}</view></view>
+  </view>
+  <view class="ui-section-head"><view>选择生产单元</view><text class="section-hint">进入工作台</text></view>
+  <view wx:if="{{loading}}" class="empty">正在读取生产单元…</view>
+  <view wx:if="{{choosing}}" class="safe-note">正在打开生产单元…</view>
+  <view class="unit-entry" wx:for="{{units}}" wx:key="unit_id" data-id="{{item.unit_id}}" bindtap="choose">
+    <view class="unit-mark"><image src="{{item.unit_type==='FIELD'?'/assets/ui/leaf.png':item.unit_type==='COOP'?'/assets/ui/company.png':item.unit_type==='POND'?'/assets/ui/pond.png':'/assets/ui/folder.png'}}" mode="aspectFit" aria-hidden="true"/></view>
+    <view class="unit-copy"><view class="unit-name">{{item.name}}</view><view class="unit-meta">{{unitTypeNames[item.unit_type] || '其他单元'}}<text wx:if="{{item.species_name}}"> / {{item.species_name}}</text></view><view class="unit-code" wx:if="{{item.code}}">编号 {{item.code}}</view></view>
+    <text class="unit-arrow" aria-hidden="true">›</text>
+  </view>
+  <view wx:if="{{!units.length && !loading && !error}}" class="empty context-empty"><image src="/assets/ui/leaf.png" mode="aspectFit" aria-hidden="true"/><view>暂无符合条件的生产单元</view><text>可调整筛选；尚未分配生产范围时，请联系公司管理人员。</text></view>
+</view>

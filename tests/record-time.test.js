@@ -184,7 +184,7 @@ for (const rule of css.matchAll(/([^{}]+)\{/g)) for (const selector of rule[1].s
 }
 for (const control of ['time-picker', 'time-button', 'time-input']) {
   const declaration = new RegExp('\\.' + control + '\\{([^}]+)\\}').exec(css)[1]
-  assert(+/min-height:(\d+)rpx/.exec(declaration)[1] >= 88, control + ' must keep a 44px touch target at 375px width')
+  assert(+/min-height:(\d+)px/.exec(declaration)[1] >= 48, control + ' must keep a 48px touch target at 320px width and above')
 }
 const advancedStart = wxml.indexOf('wx:if="{{advancedOpen}}"')
 assert(advancedStart < wxml.indexOf('当前填写：{{display}}'))
