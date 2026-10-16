@@ -1,0 +1,1 @@
+const f=require('../../services/farm');Page({data:{items:[],error:''},onShow(){this.reload()},async reload(){if(!f.requireCompany(this))return;try{this.setData({items:f.items(await f.api.get('/knowledge')),error:''})}catch(e){f.error(this,e)}}})

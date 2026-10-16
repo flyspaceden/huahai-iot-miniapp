@@ -1,13 +1,1 @@
-{
-  "navigationBarTitleText": "当日信息",
-  "usingComponents": {
-    "van-nav-bar": "@vant/weapp/nav-bar/index",
-    "van-cell-group": "@vant/weapp/cell-group/index",
-    "van-cell": "@vant/weapp/cell/index",
-    "van-field": "@vant/weapp/field/index",
-    "van-button": "@vant/weapp/button/index",
-    "van-tag": "@vant/weapp/tag/index",
-    "van-divider": "@vant/weapp/divider/index",
-    "van-empty": "@vant/weapp/empty/index"
-  }
-}
+{"navigationBarTitleText":"记作业","usingComponents":{}}

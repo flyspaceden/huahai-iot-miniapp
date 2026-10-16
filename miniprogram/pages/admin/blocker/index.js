@@ -1,8 +1,1 @@
-Page({
-  goHome() {
-    wx.switchTab({ url: '/pages/home/index' })
-  },
-  goSupport() {
-    wx.switchTab({ url: '/pages/user/index' })
-  }
-})
+Page({data:{},back(){wx.switchTab({url:'/pages/user/index'})},join(){wx.navigateTo({url:'/pages/login/index'})}})

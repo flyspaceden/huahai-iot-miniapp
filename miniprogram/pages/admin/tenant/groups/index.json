@@ -1,15 +1,4 @@
 {
-  "navigationBarTitleText": "管理组列表",
-  "usingComponents": {
-    "van-button": "@vant/weapp/button/index",
-    "van-icon": "@vant/weapp/icon/index",
-    "van-cell": "@vant/weapp/cell/index",
-    "van-cell-group": "@vant/weapp/cell-group/index",
-    "van-empty": "@vant/weapp/empty/index",
-    "van-popup": "@vant/weapp/popup/index",
-    "van-field": "@vant/weapp/field/index",
-    "van-picker": "@vant/weapp/picker/index",
-    "van-loading": "@vant/weapp/loading/index",
-    "van-tag": "@vant/weapp/tag/index"
-  }
+  "navigationBarTitleText": "管理功能已迁入后台",
+  "usingComponents": {}
 }

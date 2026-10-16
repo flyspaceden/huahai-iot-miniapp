@@ -1,0 +1,13 @@
+const assert=require('node:assert/strict'),{page}=require('./page-harness')
+async function run(){
+ let unit={unit_id:'A'},generation=1,mode='AVAILABLE',release,delay=false;const calls=[]
+ const payload=id=>({unit_id:id,state:mode,reason_code:mode==='NOT_CONFIGURED'?'MONITOR_NOT_CONFIGURED':null,source_type:'DEVICE',data_truth:'FIELD_UNVERIFIED',purpose:'COMMISSIONING',evaluation_mode:'ON_REFRESH',saved_at:'2026-10-16T00:00:00Z',state_version:17,read_only:true,retention_limit:100,history_complete:false,items:mode==='AVAILABLE'?[{event_id:id+'-event',status:'ACTIVE',triggered_at:'2026-10-15T23:59:00Z',evidence:{channel_id:'channel'}}]:[]})
+ const f={requireCompany:()=>true,selectedUnit:()=>unit,session:{snapshot:()=>({generation})},items:value=>value.items||[],route:()=>{},api:{get:async path=>{calls.push(path);if(path.endsWith('/water-monitor')){if(mode==='ERROR')throw new Error('读取不可用');const id=path.split('/')[2];if(delay&&id==='A')return new Promise(resolve=>{release=()=>resolve(payload(id))});return payload(id)}return{items:[]}},post:()=>{throw Error('read-only page must not submit commands')}}}
+ const p=page('aiDetection',f);await p.reload();assert.equal(p.data.waterMonitor.saved_at,'2026-10-16T00:00:00Z');assert.equal(p.data.waterMonitor.data_truth,'FIELD_UNVERIFIED');assert.equal(p.data.waterMonitor.purpose,'COMMISSIONING');assert.equal(p.data.waterMonitor.history_complete,false);assert.equal(p.data.waterMonitor.items[0].triggered_at,'2026-10-15T23:59:00Z');assert.equal(p.data.waterMonitor.state_version,17)
+ mode='NOT_CONFIGURED';await p.reload();assert.equal(p.data.waterMonitor.state,'NOT_CONFIGURED');assert.equal(p.data.waterMonitor.items.length,0);assert.equal(p.data.waterMonitorError,'')
+ mode='ERROR';await p.reload();assert.equal(p.data.waterMonitor,null);assert.match(p.data.waterMonitorError,/不能视为没有预警/)
+ mode='AVAILABLE';delay=true;const old=p.reload();for(let i=0;i<10&&!release;i++)await Promise.resolve();unit={unit_id:'B'};await p.reload();release();await old;assert.equal(p.data.waterMonitor.unit_id,'B');assert.equal(p.data.waterMonitor.items[0].event_id,'B-event','late saved A events cannot overwrite B')
+ unit={unit_id:'A'};release=null;const oldCompany=p.reload();for(let i=0;i<10&&!release;i++)await Promise.resolve();generation++;unit={unit_id:'C'};await p.reload();release();await oldCompany;assert.equal(p.data.waterMonitor.unit_id,'C');assert(calls.every(path=>path.startsWith('/units/')&&!path.includes('/screen')))
+ console.log('PASS: 保存联调状态保留truth/时间/版本、未配置与失败不作正常结论、仅GET无旧大屏state推进、切塘公司迟到结果丢弃')
+}
+run().catch(error=>{console.error(error);process.exitCode=1})

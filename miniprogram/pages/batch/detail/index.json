@@ -1,6 +1,4 @@
 {
-  "usingComponents": {
-    "van-empty": "@vant/weapp/empty/index"
-  },
-  "navigationBarTitleText": "批次详情"
+  "navigationBarTitleText": "批次来源与去向",
+  "usingComponents": {}
 }

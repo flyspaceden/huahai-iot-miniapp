@@ -1,6 +1,8 @@
 {
   "scripts": {
-    "build:ui": "rm -rf miniprogram_npm/@vant/weapp && mkdir -p miniprogram_npm/@vant && cp -R node_modules/@vant/weapp/dist miniprogram_npm/@vant/weapp"
+    "build:ui": "rm -rf miniprogram_npm/@vant/weapp && mkdir -p miniprogram_npm/@vant && cp -R node_modules/@vant/weapp/dist miniprogram_npm/@vant/weapp",
+    "test": "node ../tests/core.test.js && node ../tests/context.test.js && node ../tests/tasks.test.js && node ../tests/photos.test.js && node ../tests/offline-feed.test.js && node ../tests/daily-race.test.js && node ../tests/formulas.test.js && node ../tests/template-drafts.test.js && node ../tests/water-monitor.test.js",
+    "check": "node ../scripts/verify.js"
   },
   "dependencies": {
     "@vant/weapp": "^1.11.7"

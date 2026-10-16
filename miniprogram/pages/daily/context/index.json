@@ -1,3 +1,6 @@
 {
-  "navigationBarTitleText": "选择养殖单元"
+  "navigationBarTitleText": "生产单元",
+  "usingComponents": {
+    "van-icon": "/miniprogram_npm/@vant/weapp/icon/index"
+  }
 }

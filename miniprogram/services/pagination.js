@@ -1,0 +1,2 @@
+async function allItems(api,path){const rows=[];let cursor;do{const result=await api.get(path+(cursor?(path.includes('?')?'&':'?')+'cursor='+encodeURIComponent(cursor):''));rows.push(...(Array.isArray(result)?result:result.items||[]));cursor=result.has_more?result.next_cursor:null;if(result.has_more&&!cursor)throw new Error('目录分页回执缺少游标，未覆盖本机缓存')}while(cursor);return rows}
+module.exports={allItems}

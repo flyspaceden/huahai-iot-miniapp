@@ -1,6 +1,4 @@
 {
-  "navigationBarTitleText": "历史记录",
-  "usingComponents": {
-    "van-empty": "@vant/weapp/empty/index"
-  }
+  "navigationBarTitleText": "批次与历史",
+  "usingComponents": {}
 }

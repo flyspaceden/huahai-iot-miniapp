@@ -1,5 +1,4 @@
 {
-  "navigationBarTitleText": "操作记录",
-  "enablePullDownRefresh": true,
+  "navigationBarTitleText": "管理功能已迁入后台",
   "usingComponents": {}
 }

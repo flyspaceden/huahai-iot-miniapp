@@ -1,6 +1,4 @@
 {
-  "navigationBarTitleText": "AI 点数",
-  "navigationBarBackgroundColor": "#080C16",
-  "navigationBarTextStyle": "white",
-  "enablePullDownRefresh": false
+  "navigationBarTitleText": "独立AI点数",
+  "usingComponents": {}
 }

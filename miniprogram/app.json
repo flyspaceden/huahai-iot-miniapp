@@ -29,11 +29,16 @@
     "pages/aiPoints/index",
     "pages/aiDetection/index",
     "pages/pdfMerge/index",
-    "pages/pdfMerge/history/index"
+    "pages/pdfMerge/history/index",
+    "pages/login/index",
+    "pages/unit/index",
+    "pages/sync/index",
+    "pages/feed/index",
+    "pages/knowledge/index"
   ],
   "window": {
-    "navigationBarTitleText": "华海农产品AI确权",
-    "navigationBarBackgroundColor": "#ffffff",
+    "navigationBarTitleText": "华海农业物联网",
+    "navigationBarBackgroundColor": "#F3F6F3",
     "navigationBarTextStyle": "black",
     "backgroundTextStyle": "light"
   },
@@ -42,21 +47,25 @@
   "lazyCodeLoading": "requiredComponents",
   "tabBar": {
     "custom": true,
-    "color": "#7A7E83",
-    "selectedColor": "#1296db",
+    "color": "#5E6F65",
+    "selectedColor": "#205B47",
     "backgroundColor": "#ffffff",
     "list": [
       {
         "pagePath": "pages/home/index",
-        "text": "主页"
+        "text": "工作台"
+      },
+      {
+        "pagePath": "pages/daily/context/index",
+        "text": "生产"
       },
       {
         "pagePath": "pages/gallery/index",
-        "text": "图库"
+        "text": "照片"
       },
       {
         "pagePath": "pages/user/index",
-        "text": "用户"
+        "text": "我的"
       }
     ]
   },

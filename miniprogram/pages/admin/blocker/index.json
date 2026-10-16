@@ -1,7 +1,4 @@
 {
-  "navigationBarTitleText": "权限提示",
-  "usingComponents": {
-    "van-button": "@vant/weapp/button/index",
-    "van-icon": "@vant/weapp/icon/index"
-  }
+  "navigationBarTitleText": "管理功能已迁入后台",
+  "usingComponents": {}
 }

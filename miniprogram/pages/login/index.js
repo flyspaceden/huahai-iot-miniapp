@@ -1,0 +1,12 @@
+const f = require('../../services/farm')
+Page({
+ data:{loading:false,error:'',query:'',note:'',companies:[],applications:[],results:[],session:{},localTest:f.config.localTest===true},
+ onShow(){this.reload()},
+ async reload(){ this.setData({session:f.session.snapshot(),...f.displayLabels,error:''}); if(!f.session.snapshot().userId)return;try{const [companies,applications]=await Promise.all([f.api.get('/me/companies',{company:false}),f.api.get('/me/join-requests',{company:false})]);this.setData({companies:f.items(companies),applications:f.items(applications)})}catch(e){f.error(this,e)} },
+ async login(e){this.setData({loading:true,error:''});try{let result;if(e.currentTarget.dataset.profile){if(!f.config.localTest)throw new Error('本地测试入口未启用');result=await f.api.post('/auth/local-session',{profile:e.currentTarget.dataset.profile},{company:false})}else{const code=await new Promise((resolve,reject)=>wx.login({success:r=>r.code?resolve(r.code):reject(new Error('微信未返回临时凭据')),fail:reject}));result=await f.api.post('/auth/wechat',{code},{company:false})} f.session.login(result);await this.reload()}catch(e){f.error(this,e)}finally{this.setData({loading:false})}},
+ input(e){this.setData({[e.currentTarget.dataset.field]:e.detail.value})},
+ async search(){this.setData({loading:true,error:''});try{const r=await f.api.get('/companies/public-search'+f.query({q:this.data.query}),{company:false});this.setData({results:f.items(r)})}catch(e){f.error(this,e)}finally{this.setData({loading:false})}},
+ async apply(e){try{await f.api.post('/companies/'+e.currentTarget.dataset.id+'/join-requests',{client_command_id:f.uuid(),note:this.data.note},{company:false});await this.reload();wx.showToast({title:'申请已提交',icon:'none'})}catch(e){f.error(this,e)}},
+ async withdraw(e){const item=this.data.applications.find(x=>x.request_id===e.currentTarget.dataset.id);try{await f.api.post('/me/join-requests/'+item.request_id+'/withdraw',{client_command_id:f.uuid(),expected_version:item.version,reason:'本人撤回加入申请'},{company:false});this.reload()}catch(e){f.error(this,e)}},
+ async select(e){const company=this.data.companies.find(x=>(x.organization_id)===e.currentTarget.dataset.id);this.setData({loading:true,error:''});try{f.session.clearCompany();const result=await f.api.post('/auth/company-context',{organization_id:company.organization_id},{company:false});f.session.select(result,company);const bootstrap=await f.api.get('/bootstrap');f.session.save('bootstrap',bootstrap);f.route('/pages/home/index')}catch(e){f.error(this,e)}finally{this.setData({loading:false})}}
+})

@@ -1,11 +1,1 @@
-<view class="blocker-page">
-  <view class="icon-wrap">
-    <van-icon name="info-o" size="80rpx" color="#2563eb" />
-  </view>
-  <view class="title">无访问权限</view>
-  <view class="desc">您当前账号没有管理员权限，请联系公司总管理员或经理处理。</view>
-  <view class="actions">
-    <van-button type="primary" round bindtap="goHome">返回首页</van-button>
-    <van-button round plain bindtap="goSupport">查看个人中心</van-button>
-  </view>
-</view>
+<view class="screen"><view class="company">华海农业物联网</view><view class="title">管理在后台办理</view><view class="panel"><view class="subtitle">现场记录与管理各就其位</view><view>公司与成员、公开申请审批、管理组与生产单元、物种模板、仓库目录、操作日志和事后复核已迁入物联网后台。</view><view class="safe-note">本小程序保留个人资料、加入公司、拍照、逐次生产、饲料、批次、历史更正与同步入口。管理员身份不会在小程序获得设备控制权限。</view></view><button class="primary" bindtap="join">查看我的公司与申请</button><button bindtap="back">回到我的</button></view>

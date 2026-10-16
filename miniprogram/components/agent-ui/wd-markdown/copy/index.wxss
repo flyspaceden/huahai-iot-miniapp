@@ -1,9 +1,0 @@
-
-.markdown-it-code-copy {
-  position: absolute;
-  top: 14.31rpx;
-  right: 11.45rpx;
-  cursor: pointer;
-  outline: none;
-}
-

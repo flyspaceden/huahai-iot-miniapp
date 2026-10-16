@@ -1,7 +1,1 @@
-Page({
-  onLoad() {
-    wx.redirectTo({
-      url: '/pages/admin/index?view=tenant-directory'
-    })
-  }
-})
+Page({data:{},back(){wx.switchTab({url:'/pages/user/index'})},join(){wx.navigateTo({url:'/pages/login/index'})}})
