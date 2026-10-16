@@ -1,4 +1,4 @@
-function createApi(platform, getConfig, session) {
+function createApi(platform, getConfig, session, onAuthExpired = () => {}) {
   function request(path, { method = 'GET', data, company = true } = {}) {
     const cfg = getConfig()
     if (!cfg.apiBaseUrl) return Promise.reject(Object.assign(new Error('尚未配置新物联网服务地址'), { reason_code: 'NOT_CONFIGURED' }))
@@ -17,6 +17,11 @@ function createApi(platform, getConfig, session) {
         const body = response.data || {}
         if (response.statusCode >= 200 && response.statusCode < 300) return resolve(body.data)
         const detail = body.error || {}
+        if (response.statusCode === 401 && captured.userId && captured.token) {
+          session.logout()
+          // 导航失败也必须返回原401，认证指针已锁住，持久队列不受影响。
+          try { Promise.resolve(onAuthExpired()).catch(() => {}) } catch (_) {}
+        }
         if (company && response.statusCode === 403 && session.blockAuthorization) session.blockAuthorization()
         reject(Object.assign(new Error(detail.message || '服务请求失败'), { reason_code: detail.reason_code || 'REQUEST_FAILED', status: response.statusCode, trace_id: body.trace_id, detail: detail.details, retryAfter: response.header && response.header['Retry-After'] }))
       },

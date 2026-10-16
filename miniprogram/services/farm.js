@@ -10,7 +10,7 @@ const {feedLabel, ...displayLabels} = labels
 let config
 try { config = require('../config') } catch (_) { config = require('../config.example') }
 const session = createSession(wx)
-const api = createApi(wx, () => config, session)
+const api = createApi(wx, () => config, session, () => wx.reLaunch({ url: '/pages/login/index' }))
 const files = createFiles(wx, api, session, () => config)
 const queue = createQueue(wx, session, api, files.upload)
 const feedSources = createFeedSources(session, queue)
@@ -19,7 +19,7 @@ function permissions() { return session.snapshot().organizationId ? permissionSt
 function requireAction(code) { if (!permissions()[code]) throw new Error('当前账号没有这项操作权限，请联系公司管理人员') }
 async function capturePhotos(options) { requireAction('photos.submit'); return capture(options) }
 function items(result) { return Array.isArray(result) ? result : result && result.items || [] }
-function error(page, e) { page.setData({ loading: false, error: e.message || '操作失败，请稍后重试' }); if (e.reason_code === 'AUTH_REQUIRED') wx.navigateTo({ url: '/pages/login/index' }) }
+function error(page, e) { page.setData({ loading: false, error: e.message || '操作失败，请稍后重试' }); if (e.reason_code === 'AUTH_REQUIRED' && e.status !== 401) wx.navigateTo({ url: '/pages/login/index' }) }
 function route(url) { const tabs = ['/pages/home/index', '/pages/daily/context/index', '/pages/gallery/index', '/pages/user/index']; return tabs.includes(url) ? wx.switchTab({ url }) : wx.navigateTo({ url }) }
 function requireCompany(page) { const s = session.snapshot(); const key = s.userId+':'+s.organizationId; if (!page._farmInitial) page._farmInitial = JSON.parse(JSON.stringify(page.data)); if (page._farmContext !== key) { page.setData(JSON.parse(JSON.stringify(page._farmInitial))); page._farmContext = key } page.setData({ session: s, permissions: permissions(), ...displayLabels }); if (!s.userId || !s.organizationId) { wx.navigateTo({ url: '/pages/login/index' }); return false } return true }
 function selectedUnit() { return session.load('unit', null) }
