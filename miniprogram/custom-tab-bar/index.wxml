@@ -1,0 +1,10 @@
+<view class="tabbar van-hairline--top">
+  <block wx:for="{{list}}" wx:key="pagePath">
+    <view class="tab-item {{selected==index?'active':''}}" data-index="{{index}}" bindtap="switchTab">
+      <view class="icon-wrapper">
+        <van-icon name="{{item.icon}}" size="49.62rpx" />
+      </view>
+      <text class="text">{{item.text}}</text>
+    </view>
+  </block>
+</view>

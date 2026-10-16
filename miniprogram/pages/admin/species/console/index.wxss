@@ -1,0 +1,93 @@
+.species-console {
+  display: flex;
+  flex-direction: column;
+  gap: 32rpx;
+  padding: 32rpx;
+}
+
+.species-console__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16rpx;
+}
+
+.species-console__header van-button {
+  flex-shrink: 0;
+}
+
+.species-console__title {
+  font-size: 40rpx;
+  font-weight: 600;
+  color: #111827;
+}
+
+.species-console__subtitle {
+  font-size: 26rpx;
+  color: #6b7280;
+  margin-top: 8rpx;
+}
+
+.species-console__loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16rpx;
+  padding: 80rpx 0;
+  color: #2563eb;
+}
+
+.species-console__loading-text {
+  font-size: 28rpx;
+}
+
+.species-console__list {
+  display: flex;
+  flex-direction: column;
+  gap: 24rpx;
+}
+
+.species-item {
+  background: #ffffff;
+  border-radius: 24rpx;
+  box-shadow: 0 12rpx 36rpx rgba(15, 23, 42, 0.08);
+  padding: 28rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+}
+
+.species-item--active {
+  border: 3rpx solid #2563eb;
+}
+
+.species-item__header {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  flex-wrap: wrap;
+}
+
+.species-item__name {
+  font-size: 34rpx;
+  font-weight: 600;
+  color: #0f172a;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.species-item__desc {
+  font-size: 24rpx;
+  color: #6b7280;
+}
+
+
+.species-item__footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 16rpx;
+  flex-wrap: wrap;
+}

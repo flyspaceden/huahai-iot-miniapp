@@ -1,0 +1,459 @@
+<view class="template-page">
+  <view wx:if="{{loading}}" class="template-loading">
+    <van-loading size="32rpx" type="spinner" color="#2563eb" /> 加载中...
+  </view>
+
+  <block wx:else>
+    <view class="selector-section">
+      <view class="section-head">
+        <view>
+          <text class="section-title">大类模板</text>
+          <text class="section-subtitle">点击卡片可切换需要编辑的模板</text>
+        </view>
+      </view>
+      <block wx:if="{{categoryList.length}}">
+        <view class="category-bar">
+          <block wx:for="{{categoryList}}" wx:key="id">
+            <view
+              class="category-chip {{item.id === activeCategoryId ? 'category-chip--active' : ''}}"
+              data-id="{{item.id}}"
+              bindtap="onCategoryTap"
+            >
+              <text class="category-chip__name">{{item.id === 'poultry' ? '畜禽' : item.name}}</text>
+            </view>
+          </block>
+        </view>
+        <view class="species-chip-bar" wx:if="{{filteredSpeciesTemplates.length}}">
+          <view
+            class="species-chip species-chip--ghost {{!activeSpeciesChipId ? 'species-chip--active' : ''}}"
+            data-id=""
+            bindtap="onSpeciesChipTap"
+          >
+            <text>大类模板</text>
+          </view>
+          <block wx:for="{{filteredSpeciesTemplates}}" wx:key="_id">
+            <view
+              class="species-chip {{activeSpeciesChipId === (item._id || item.id) ? 'species-chip--active' : ''}}"
+              data-id="{{item._id || item.id}}"
+              bindtap="onSpeciesChipTap"
+              data-scope="species"
+              data-index="{{index}}"
+            >
+              <text class="species-chip__name">{{item.speciesName || item.name}}</text>
+              <view class="species-chip__actions">
+                <van-icon
+                  name="edit"
+                  size="28rpx"
+                  color="#fff"
+                  data-scope="species"
+                  data-id="{{item._id || item.id}}"
+                  catchtap="onEditTemplateInfo"
+                />
+                <view class="species-chip__delete" catchtap="onDeleteSpeciesTemplate" data-id="{{item._id || item.id}}" data-name="{{item.speciesName || item.name}}">
+                  <van-icon
+                    name="delete"
+                    size="28rpx"
+                    color="#fee2e2"
+                  />
+                </view>
+              </view>
+            </view>
+          </block>
+        </view>
+      </block>
+      <van-empty wx:else description="暂无大类可选" />
+    </view>
+
+    <view class="active-template" wx:if="{{activeTemplateMeta}}">
+      <view class="active-template__header">
+        <view class="active-template__meta">
+          <view class="active-template__name">
+            <text>{{activeTemplateMeta.name || '未命名模板'}}</text>
+            <van-tag plain type="primary" size="small">{{activeTemplateScope === 'category' ? '大类模板' : '物种模板'}}</van-tag>
+          </view>
+          <view class="active-template__scope">{{activeTemplateMeta.scope === 'species' ? (activeTemplateMeta.speciesKey || '') : '适用于整类物种'}}</view>
+        </view>
+        <view class="active-template__actions">
+          <view class="template-action template-action--ghost" bindtap="onEditTemplateInfo">
+            编辑模版信息
+          </view>
+        </view>
+      </view>
+      <view class="active-template__desc">{{activeTemplateMeta.description || '暂无描述'}}</view>
+      <view class="active-template__stats">
+        <view class="stat-item">
+          <text class="stat-item__value">{{schemaCounts.entry}}</text>
+          <text class="stat-item__label">进栏记录表</text>
+        </view>
+        <view class="stat-item">
+          <text class="stat-item__value">{{schemaCounts.exit}}</text>
+          <text class="stat-item__label">出栏记录表</text>
+        </view>
+        <view class="stat-item">
+          <text class="stat-item__value">{{schemaCounts.daily}}</text>
+          <text class="stat-item__label">每日记录表</text>
+        </view>
+      </view>
+    </view>
+    <van-empty wx:else description="请选择一个模板以开始编辑" />
+
+    <view class="schema-section" wx:if="{{activeTemplateMeta}}">
+      <view class="schema-editor-grid">
+        <view class="schema-editor-card {{activeSection === 'entry' ? 'schema-editor-card--active' : ''}}" data-tab="entry" bindtap="onToggleSection">
+          <view class="schema-editor-card__header">
+            <view class="schema-editor-card__title-row">
+              <text class="schema-editor-card__title">进栏记录表</text>
+              <view class="schema-editor-card__count schema-editor-card__count--entry">{{schemaCounts.entry || 0}}</view>
+            </view>
+            <view class="schema-editor-card__body">进栏/入池阶段需要采集的信息</view>
+          </view>
+          <view class="schema-editor-card__footer">点击展开</view>
+        </view>
+        <view class="schema-editor-card {{activeSection === 'exit' ? 'schema-editor-card--active' : ''}}" data-tab="exit" bindtap="onToggleSection">
+          <view class="schema-editor-card__header">
+            <view class="schema-editor-card__title-row">
+              <text class="schema-editor-card__title">出栏记录表</text>
+              <view class="schema-editor-card__count schema-editor-card__count--exit">{{schemaCounts.exit || 0}}</view>
+            </view>
+            <view class="schema-editor-card__body">出栏/采收阶段信息</view>
+          </view>
+          <view class="schema-editor-card__footer">点击展开</view>
+        </view>
+        <view class="schema-editor-card {{activeSection === 'daily' ? 'schema-editor-card--active' : ''}}" data-tab="daily" bindtap="onToggleSection">
+          <view class="schema-editor-card__header">
+            <view class="schema-editor-card__title-row">
+              <text class="schema-editor-card__title">每日记录表</text>
+              <view class="schema-editor-card__count schema-editor-card__count--daily">{{schemaCounts.daily || 0}}</view>
+            </view>
+            <view class="schema-editor-card__body">日常巡检或生产记录</view>
+          </view>
+          <view class="schema-editor-card__footer">点击展开</view>
+        </view>
+      </view>
+
+      <view class="section-panel" wx:if="{{activeSection}}">
+        <view class="section-panel__header">
+          <view>
+            <view class="section-panel__title">{{activeSectionTitle}}</view>
+            <view class="section-panel__subtitle">共有 {{activeSectionCount}} 个字段</view>
+          </view>
+          <view class="section-panel__actions">
+            <view class="tech-button" bindtap="onSectionAddGroup">
+              <van-icon name="cluster-o" size="28rpx" color="#fff" />
+              <text>新增记录表</text>
+            </view>
+          </view>
+        </view>
+      <view wx:if="{{groupCards.length}}">
+        <view class="group-card-grid">
+          <block wx:for="{{groupCards}}" wx:key="id">
+            <view class="group-card">
+              <view
+                class="group-card__inner"
+                data-key="{{item.key}}"
+                data-label="{{item.label}}"
+                bindtap="onOpenGroupDrawer"
+              >
+                <view class="group-card__header">
+                  <view class="group-card__title">{{item.label}}</view>
+                  <view class="group-card__badge">{{item.count || 0}} 字段</view>
+                </view>
+                <view class="group-card__desc">{{item.description || (item.isUngrouped ? '暂未加入记录表的字段' : '点击进入字段配置')}}</view>
+                <view class="group-card__footer">
+                  <view class="tech-chip">{{item.isUngrouped ? '默认分组' : '记录表'}}</view>
+                  <view class="group-card__icons" wx:if="{{!item.isUngrouped}}">
+                    <van-icon name="edit" size="30rpx" color="#38bdf8" data-id="{{item.id || item.key}}" catchtap="onSectionEditGroup" />
+                    <van-icon name="delete" size="30rpx" color="#f87171" data-id="{{item.id || item.key}}" catchtap="onSectionDeleteGroup" />
+                  </view>
+                </view>
+              </view>
+            </view>
+          </block>
+        </view>
+      </view>
+      <van-empty wx:else description="请先创建记录表" />
+      </view>
+
+      <view class="schema-preview-card">
+        <view class="schema-preview-card__head" bindtap="onTogglePreview">
+          <text>当前字段预览</text>
+          <van-icon name="{{previewCollapsed ? 'arrow-down' : 'arrow-up'}}" size="32rpx" color="#0f172a" />
+        </view>
+        <view class="schema-preview-card__body" wx:if="{{!previewCollapsed}}">
+          <species-schema-preview schema="{{schemaDraft}}" />
+        </view>
+      </view>
+    </view>
+
+    <view class="section section--inline-actions">
+      <view class="section-head">
+        <view>
+          <text class="section-title">模板操作</text>
+          <text class="section-subtitle">快速新增或管理该大类下的物种模板</text>
+        </view>
+        <view class="section-head__actions">
+          <view class="template-action template-action--primary" bindtap="onCreateSpeciesTemplate">
+            <van-icon name="add" size="30rpx" color="#fff" />
+            <text>新增物种模板</text>
+          </view>
+        </view>
+      </view>
+      <view class="species-legend">
+        <view class="species-legend__item">
+          <view class="species-chip species-chip--ghost"></view>
+          <text>点击名称切换模板</text>
+        </view>
+        <view class="species-legend__item">
+          <van-icon name="edit" size="28rpx" color="#4f46e5" />
+          <text>编辑模板信息</text>
+        </view>
+        <view class="species-legend__item">
+          <van-icon name="delete" size="28rpx" color="#ef4444" />
+          <text>删除模板</text>
+        </view>
+      </view>
+    </view>
+  </block>
+
+  <van-popup
+    show="{{groupDrawerVisible}}"
+    position="right"
+    round="{{false}}"
+    custom-style="height: {{popupHeights.full}}; width: 88vw; max-width: 960rpx;"
+    bind:close="closeGroupDrawer"
+  >
+    <view class="group-drawer">
+      <view class="group-drawer__header">
+        <view>
+          <view class="group-drawer__title">{{groupDrawerTitle || '未命名记录表'}}</view>
+          <view class="group-drawer__subtitle">共 {{groupDrawerCount}} 个字段</view>
+        </view>
+        <view class="group-drawer__actions">
+          <view class="tech-button" bindtap="onDrawerAddField">
+            <van-icon name="add" size="28rpx" color="#fff" />
+            <text>新增字段</text>
+          </view>
+          <van-icon name="cross" size="34rpx" color="#e2e8f0" bindtap="closeGroupDrawer" />
+        </view>
+      </view>
+      <view class="group-drawer__body">
+        <view wx:if="{{!sectionFields.length}}" class="group-drawer__empty">
+          <van-empty description="暂无字段，点击右上角新增" />
+        </view>
+        <movable-area wx:else class="group-drawer__list" style="height: {{sectionFields.length * fieldItemHeight}}px; width: 100%;" catchtouchmove="noop">
+          <block wx:for="{{sectionFields}}" wx:key="id">
+            <movable-view
+              class="drawer-field{{fieldDragId === item.id ? ' drawer-field--dragging' : ''}}"
+              direction="vertical"
+              inertia="true"
+              out-of-bounds="false"
+              y="{{item.y}}"
+              data-id="{{item.id}}"
+              bindchange="onFieldPositionChange"
+              bindtouchstart="onFieldDragStart"
+              bindtouchend="onFieldDragEnd"
+              bindtouchcancel="onFieldDragEnd"
+              style="height: {{fieldItemHeightRpx}}rpx;"
+            >
+              <view class="drawer-field__main">
+                <view class="drawer-field__label">
+                  {{item.label}}
+                  <van-tag wx:if="{{item.required}}" size="mini" type="danger" plain>必填</van-tag>
+                </view>
+                <view class="drawer-field__meta">控件：{{item.displayTypeLabel || '文本'}} · 值类型：{{item.displayValueTypeLabel || '文本'}}</view>
+                <view class="drawer-field__placeholder" wx:if="{{item.placeholder}}">
+                  占位：{{item.placeholder}}
+                </view>
+              </view>
+              <view class="drawer-field__actions">
+                <van-icon name="edit" size="32rpx" color="#2563eb" data-id="{{item.id}}" bindtap="onSectionEditField" />
+                <van-icon name="delete" size="32rpx" color="#ef4444" data-id="{{item.id}}" bindtap="onSectionDeleteField" />
+              </view>
+            </movable-view>
+          </block>
+        </movable-area>
+      </view>
+    </view>
+  </van-popup>
+
+  <van-popup
+    show="{{fieldModalVisible}}"
+    position="bottom"
+    round
+    custom-style="height: {{popupHeights.md}};"
+    bind:close="closeFieldModal"
+  >
+    <view class="field-modal">
+      <view class="field-modal__header">
+        <view class="field-modal__title">{{fieldModalForm.id ? '编辑字段' : '新增字段'}}</view>
+        <van-icon name="cross" size="36rpx" color="#9ca3af" bindtap="closeFieldModal" />
+      </view>
+      <view class="field-modal__body">
+        <van-field
+          label="字段名称"
+          value="{{fieldModalForm.label}}"
+          data-name="label"
+          bind:change="onFieldModalInput"
+          placeholder="如 进栏数量"
+        />
+        <van-field
+          label="占位提示"
+          value="{{fieldModalForm.placeholder}}"
+          data-name="placeholder"
+          bind:change="onFieldModalInput"
+          placeholder="用于提示填写"
+        />
+        <picker mode="selector" range="{{inputTypeOptions}}" range-key="label" value="{{inputTypeIndex}}" bindchange="onInputTypePick">
+          <van-field
+            label="输入控件"
+            value="{{fieldModalInputTypeLabel}}"
+            is-link
+            readonly
+          />
+        </picker>
+        <van-field
+          label="默认值"
+          value="{{fieldModalForm.defaultValue}}"
+          data-name="defaultValue"
+          bind:change="onFieldModalInput"
+          placeholder="可选"
+        />
+        <picker mode="selector" range="{{valueTypeOptions}}" range-key="label" value="{{valueTypeIndex}}" bindchange="onValueTypePick">
+          <van-field
+            label="值类型"
+            value="{{fieldModalValueTypeLabel}}"
+            is-link
+            readonly
+          />
+        </picker>
+        <picker mode="selector" range="{{fieldGroupOptions}}" range-key="label" value="{{fieldGroupIndex}}" bindchange="onFieldGroupPick">
+          <van-field
+            label="字段分组"
+            value="{{fieldGroupOptions && fieldGroupOptions[fieldGroupIndex] ? fieldGroupOptions[fieldGroupIndex].label : '不分组'}}"
+            is-link
+            readonly
+          />
+        </picker>
+        <view class="field-modal__switch">
+          <text>是否必填</text>
+          <van-switch
+            size="49.62rpx"
+            checked="{{fieldModalForm.required}}"
+            data-name="required"
+            bind:change="onFieldModalSwitch"
+          />
+        </view>
+      </view>
+      <view class="field-modal__actions">
+        <van-button round plain bindtap="closeFieldModal">取消</van-button>
+        <van-button type="primary" round bindtap="onFieldModalSave">保存字段</van-button>
+      </view>
+    </view>
+  </van-popup>
+
+  <van-popup
+    show="{{groupModalVisible}}"
+    position="bottom"
+    round
+    custom-style="height: {{popupHeights.full}};"
+    bind:close="closeGroupModal"
+  >
+    <view class="field-modal">
+      <view class="field-modal__header">
+        <view class="field-modal__title">{{groupModalForm.id ? '编辑记录表' : '新增记录表'}}</view>
+        <van-icon name="cross" size="36rpx" color="#9ca3af" bindtap="closeGroupModal" />
+      </view>
+      <view class="field-modal__body">
+        <van-field
+          label="分组标题"
+          value="{{groupModalForm.label}}"
+          data-name="label"
+          bind:change="onGroupModalInput"
+          placeholder="如 饲料管理"
+        />
+        <van-field
+          label="分组描述"
+          type="textarea"
+          rows="3"
+          value="{{groupModalForm.description}}"
+          data-name="description"
+          bind:change="onGroupModalInput"
+          placeholder="用于提示填写范围"
+        />
+      </view>
+      <view class="field-modal__actions">
+        <van-button round plain bindtap="closeGroupModal">取消</van-button>
+        <van-button type="primary" round bindtap="onGroupModalSave">保存分组</van-button>
+      </view>
+    </view>
+  </van-popup>
+
+  <van-popup
+    show="{{templateInfoModalVisible}}"
+    position="bottom"
+    round
+    custom-style="height: {{popupHeights.lg}};"
+    bind:close="closeTemplateInfoModal"
+  >
+    <view class="field-modal">
+      <view class="field-modal__header">
+        <view class="field-modal__title">{{templateInfoMode === 'create' ? '新增物种模板' : '编辑模板信息'}}</view>
+        <van-icon name="cross" size="36rpx" color="#9ca3af" bindtap="closeTemplateInfoModal" />
+      </view>
+      <view class="field-modal__body">
+        <van-field
+          label="模板名称"
+          value="{{templateInfoForm.name}}"
+          data-name="name"
+          bind:change="onTemplateInfoInput"
+          placeholder="如 畜禽通用模板"
+        />
+        <van-field
+          label="模板描述"
+          type="textarea"
+          rows="2"
+          value="{{templateInfoForm.description}}"
+          data-name="description"
+          bind:change="onTemplateInfoInput"
+          placeholder="可填写适用说明"
+        />
+        <picker mode="selector" range="{{categoryList}}" range-key="name" value="{{templateInfoCategoryIndex}}" bindchange="onTemplateInfoCategoryPick">
+          <van-field
+            label="所属大类"
+            value="{{categoryList.length && categoryList[templateInfoCategoryIndex] ? categoryList[templateInfoCategoryIndex].name : '未选择'}}"
+            is-link
+            readonly
+          />
+        </picker>
+        <block wx:if="{{templateInfoScope === 'species'}}">
+          <van-field
+            label="物种名称"
+            value="{{templateInfoForm.speciesName}}"
+            data-name="speciesName"
+            bind:change="onTemplateInfoInput"
+            placeholder="如 肉鸡、草虾"
+          />
+        </block>
+      </view>
+      <view class="field-modal__actions">
+        <van-button round plain bindtap="closeTemplateInfoModal">取消</van-button>
+        <van-button type="primary" round loading="{{saving}}" bindtap="onSaveTemplateInfo">保存</van-button>
+      </view>
+    </view>
+  </van-popup>
+
+  <view
+    wx:if="{{saving}}"
+    class="saving-overlay"
+    catchtouchmove="noop"
+    catchtap="noop"
+  >
+    <view class="saving-overlay__content">
+      <van-loading size="40rpx" type="spinner" color="#c7d2fe" />
+      <view class="saving-overlay__text">
+        <text class="saving-overlay__title">正在保存模板</text>
+        <text class="saving-overlay__desc">请勿操作，稍后即会完成</text>
+      </view>
+    </view>
+  </view>
+</view>

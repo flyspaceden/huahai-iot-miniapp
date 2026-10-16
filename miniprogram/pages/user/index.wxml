@@ -1,0 +1,43 @@
+<view class="user">
+  <view class="hero">
+    <view class="hero-layer"></view>
+    <view class="hero-inner">
+      <view class="avatar" bindtap="onPickAvatar">
+        <image wx:if="{{avatarUrl}}" class="avatar-img" src="{{avatarUrl}}" mode="aspectFill" />
+        <text wx:else class="avatar-placeholder">{{avatarEmoji}}</text>
+        <view class="avatar-hint">更换头像</view>
+      </view>
+      <view class="hero-text">
+        <view class="hero-name">{{form.nickname || '欢迎使用'}}</view>
+        <view class="hero-row">
+          <view class="chip {{openid ? 'chip-online' : 'chip-offline'}}">{{openid ? '已登录' : '未登录'}}</view>
+        </view>
+        <view class="hero-id" wx:if="{{displayId}}">
+          <text>账号 {{displayId}}</text>
+          <view class="copy-chip" bindtap="onCopyId">复制</view>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <view class="card">
+    <view class="card-title">基本信息</view>
+    <van-cell-group inset>
+      <van-field label="昵称" placeholder="填写昵称" value="{{form.nickname}}" data-name="nickname" bind:change="onInput" />
+      <van-field label="电话" type="number" placeholder="手机号" value="{{form.phone}}" data-name="phone" bind:change="onInput" />
+      <van-field label="地址" placeholder="填写地址" value="{{form.address}}" data-name="address" bind:change="onInput" />
+    </van-cell-group>
+    <button class="save-btn" bindtap="onSave" disabled="{{!isDirty}}">保存信息</button>
+  </view>
+
+  <view class="card">
+    <view class="card-title">常用操作</view>
+    <button class="action-btn action-btn--admin" wx:if="{{isAdmin}}" bindtap="goAdmin">管理员设置</button>
+    <button class="action-btn" bindtap="goDaily">填写当日信息</button>
+    <button class="action-btn" bindtap="goHistory">批次记录</button>
+    <button class="action-btn" bindtap="goGallery">查看图片</button>
+    
+  </view>
+
+  <view class="version-footer">版本 v{{version}}</view>
+</view>

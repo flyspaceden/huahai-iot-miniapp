@@ -1,0 +1,72 @@
+<view class="bulk-page">
+  <view class="page-header">
+    <view class="page-title">{{tenantName || '批量配置'}}</view>
+    <van-icon name="replay" size="40rpx" color="#2563eb" bindtap="onRefreshTap" />
+  </view>
+  <view class="page-subtitle">{{speciesOptions.length ? '请选择物种并设置数量' : '请先配置物种'}}</view>
+
+  <view class="page-content" wx:if="{{loading}}">
+    <van-loading size="40rpx" type="spinner" color="#2563eb" />
+  </view>
+
+  <block wx:elif="{{!speciesOptions.length}}">
+    <van-empty description="暂无物种，请先创建" />
+  </block>
+
+  <block wx:else>
+    <view class="form-section">
+      <picker mode="selector" range="{{speciesOptions}}" range-key="name" value="{{speciesIndex}}" bindchange="onSpeciesPick">
+        <van-field label="目标物种" value="{{form.speciesName || '请选择'}}" is-link readonly />
+      </picker>
+      <van-field
+        label="管理组数量"
+        type="number"
+        placeholder="请输入数量"
+        value="{{form.groupCountInput}}"
+        bind:change="onGroupCountInput"
+        disabled="{{disabled}}"
+      />
+      <van-field
+        label="养殖单元数量"
+        type="number"
+        placeholder="请输入数量"
+        value="{{form.unitCountInput}}"
+        bind:change="onUnitCountInput"
+        disabled="{{disabled}}"
+      />
+    </view>
+
+    <view class="hint">设置数量后，可为每个管理组勾选对应的单元编号。</view>
+
+    <block wx:if="{{form.groupCount > 0 && form.unitCount > 0}}">
+      <view class="bulk-actions">
+        <van-button size="small" type="primary" plain bindtap="onEvenDistribution" disabled="{{disabled}}">平均分配</van-button>
+      </view>
+      <block wx:for="{{form.groupList}}" wx:key="index" wx:for-item="group">
+        <view class="group-card">
+          <view class="group-card__header">
+            <view class="group-card__title">{{group.name}}（#{{group.index}}）</view>
+            <view class="group-card__meta">已选择 {{form.assignments[group['index']] ? form.assignments[group['index']].length : 0}} 个单元</view>
+          </view>
+          <van-checkbox-group
+            value="{{form.assignments[group['index']] || []}}"
+            data-index="{{group.index}}"
+            bind:change="onAssignmentChange"
+            disabled="{{disabled}}"
+          >
+            <view class="unit-grid">
+              <block wx:for="{{form.unitOptions}}" wx:key="index" wx:for-item="unit">
+                <van-checkbox name="{{unit.index}}">{{unit.name}}（#{{unit.index}}）</van-checkbox>
+              </block>
+            </view>
+          </van-checkbox-group>
+        </view>
+      </block>
+    </block>
+    <van-empty wx:else description="请先填写数量" />
+
+    <view class="page-footer">
+      <van-button type="primary" round loading="{{saving}}" bindtap="onSubmit" disabled="{{disabled}}">同步保存</van-button>
+    </view>
+  </block>
+</view>

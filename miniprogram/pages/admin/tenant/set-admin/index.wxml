@@ -1,0 +1,102 @@
+<view class="set-admin-page">
+  <view class="tenant-banner">
+    <view class="tenant-banner__info">
+      <text class="tenant-banner__title">{{tenantName || '未命名授权企业'}}</text>
+      <text class="tenant-banner__subtitle">ID：{{tenantId || '—'}}</text>
+    </view>
+    <van-tag wx:if="{{roleLabel}}" type="primary" plain>{{roleLabel}}</van-tag>
+  </view>
+
+  <view class="section">
+    <view class="section-head">
+      <text class="section-head__title">当前总管理员</text>
+      <van-button
+        size="small"
+        type="primary"
+        plain
+        icon="replay"
+        loading="{{adminLoading}}"
+        bindtap="onReloadAdmins"
+      >刷新</van-button>
+    </view>
+    <view wx:if="{{adminLoading}}" class="state-block">
+      <van-loading type="spinner" size="32rpx" color="#2563eb" />
+      <text class="state-block__text">正在加载...</text>
+    </view>
+    <van-empty
+      wx:elif="{{!adminList.length}}"
+      description="尚未设置总管理员"
+    />
+    <van-cell-group wx:else inset>
+      <block wx:for="{{adminList}}" wx:key="openid">
+        <van-cell
+          title="{{item.displayName}}"
+          label="OpenID：{{item.openid}}"
+          border="{{false}}"
+        >
+          <view slot="right-icon" class="cell-actions">
+            <text class="cell-meta">更新 {{item.updatedAtLabel}}</text>
+            <van-button
+              size="mini"
+              type="danger"
+              plain
+              icon="delete"
+              data-openid="{{item.openid}}"
+              bindtap="onRemoveAdmin"
+            >移除</van-button>
+          </view>
+        </van-cell>
+        <van-divider wx:if="{{!item._last}}" />
+      </block>
+    </van-cell-group>
+  </view>
+
+  <view class="section">
+    <view class="section-head">
+      <text class="section-head__title">添加总管理员</text>
+    </view>
+    <van-search
+      value="{{searchKeyword}}"
+      placeholder="输入昵称、手机号或 OpenID 搜索"
+      shape="round"
+      background="#f3f4f6"
+      bind:change="onSearchInput"
+      bind:search="onSearch"
+      bind:clear="onClearSearch"
+      confirm-type="search"
+      show-action="{{false}}"
+    />
+    <view wx:if="{{searchLoading}}" class="state-block">
+      <van-loading type="spinner" size="32rpx" color="#2563eb" />
+      <text class="state-block__text">正在搜索...</text>
+    </view>
+    <van-empty
+      wx:elif="{{searchPerformed && !searchResults.length}}"
+      description="未找到匹配的用户"
+    />
+    <van-cell-group wx:elif="{{searchResults.length}}" inset>
+      <block wx:for="{{searchResults}}" wx:key="openid">
+        <van-cell
+          title="{{item.displayName}}"
+          label="{{item.subLabel}}"
+          border="{{false}}"
+        >
+          <view slot="right-icon" class="cell-actions">
+            <view
+              class="assign-button {{item.isAssigned || saving ? 'assign-button--disabled' : ''}}"
+              hover-class="{{item.isAssigned || saving ? '' : 'assign-button--hover'}}"
+              data-openid="{{item.openid}}"
+              data-nickname="{{item.displayName}}"
+              data-disabled="{{item.isAssigned || saving}}"
+              bindtap="onAssignAdmin"
+            >
+              <text class="assign-button__icon">{{item.isAssigned ? '✓' : '+'}}</text>
+              <text class="assign-button__text">{{item.isAssigned ? '已是总管理员' : '设为总管理员'}}</text>
+            </view>
+          </view>
+        </van-cell>
+        <van-divider wx:if="{{!item._last}}" />
+      </block>
+    </van-cell-group>
+  </view>
+</view>

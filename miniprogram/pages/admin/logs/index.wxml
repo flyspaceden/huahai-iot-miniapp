@@ -1,0 +1,57 @@
+<view class="audit-page">
+  <view class="audit-header">
+    <view class="audit-header__title">操作记录</view>
+    <view class="audit-header__hint">仅展示最近的关键配置变更，可下拉刷新获取最新数据</view>
+  </view>
+
+  <view wx:if="{{loading && !list.length}}" class="audit-loading">
+    <van-loading type="spinner" size="48rpx" color="#2563eb" /> 加载中...
+  </view>
+
+  <van-empty wx:elif="{{!loading && !list.length}}" description="暂无操作记录" />
+
+  <scroll-view
+    wx:else
+    scroll-y
+    enhanced
+    show-scrollbar="false"
+    lower-threshold="120"
+    bindscrolltolower="onReachListBottom"
+    class="audit-list"
+  >
+    <block wx:for="{{list}}" wx:key="id">
+      <view class="audit-item">
+        <view class="audit-item__header">
+          <view class="audit-item__action">{{item.actionLabel}}</view>
+          <view class="audit-item__time">{{item.operatedAtLabel}}</view>
+        </view>
+        <view class="audit-item__meta">
+          <text wx:if="{{item.tenantId}}">企业：{{item.tenantId}}</text>
+          <text wx:if="{{item.targetType}}">目标：{{item.targetType}} {{item.targetId}}</text>
+        </view>
+        <view class="audit-item__meta audit-item__meta--operator">
+          <text>操作者：{{item.operatorOpenid || '未知'}}</text>
+          <text wx:if="{{item.operatorRoleLabel}}">角色：{{item.operatorRoleLabel}}</text>
+        </view>
+        <view wx:if="{{item.beforeSnapshotLabel}}" class="audit-item__block">
+          <view class="audit-item__block-title">修改前</view>
+          <view class="audit-item__block-body">
+            <text>{{item.beforeSnapshotLabel}}</text>
+          </view>
+        </view>
+        <view wx:if="{{item.afterSnapshotLabel}}" class="audit-item__block">
+          <view class="audit-item__block-title">修改后</view>
+          <view class="audit-item__block-body">
+            <text>{{item.afterSnapshotLabel}}</text>
+          </view>
+        </view>
+      </view>
+    </block>
+    <view class="audit-footer" wx:if="{{loadingMore}}">
+      <van-loading type="spinner" size="36rpx" color="#94a3b8" /> 加载更多...
+    </view>
+    <view class="audit-footer" wx:elif="{{!hasMore}}">
+      已显示全部
+    </view>
+  </scroll-view>
+</view>

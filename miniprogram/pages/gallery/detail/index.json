@@ -1,0 +1,10 @@
+{
+  "navigationBarTitleText": "图片展示",
+  "usingComponents": {
+    "van-button": "@vant/weapp/button/index",
+    "van-progress": "@vant/weapp/progress/index",
+    "van-empty": "@vant/weapp/empty/index",
+    "van-loading": "@vant/weapp/loading/index",
+    "van-icon": "@vant/weapp/icon/index"
+  }
+}

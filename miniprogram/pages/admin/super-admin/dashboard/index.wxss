@@ -1,0 +1,140 @@
+.dashboard {
+  display: flex;
+  flex-direction: column;
+  gap: 32rpx;
+  padding: 32rpx;
+}
+
+.dashboard__header {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+
+.header-title {
+  font-size: 42rpx;
+  font-weight: 600;
+  color: #111827;
+}
+
+.header-subtitle {
+  font-size: 28rpx;
+  color: #6b7280;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220rpx, 1fr));
+  gap: 24rpx;
+}
+
+.stat-card {
+  background: linear-gradient(180deg, #f9fafb 0%, #ffffff 100%);
+  border-radius: 20rpx;
+  padding: 28rpx;
+  box-shadow: 0 12rpx 32rpx rgba(15, 23, 42, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  align-items: flex-start;
+}
+
+.stat-value {
+  font-size: 48rpx;
+  font-weight: 700;
+  color: #2563eb;
+}
+
+.stat-label {
+  font-size: 26rpx;
+  color: #6b7280;
+}
+
+.stats--loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16rpx;
+  padding: 48rpx 0;
+}
+
+.stats--loading-text {
+  font-size: 28rpx;
+  color: #4b5563;
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 24rpx;
+}
+
+.action-card {
+  display: flex;
+  align-items: center;
+  padding: 28rpx;
+  border-radius: 24rpx;
+  background: #ffffff;
+  box-shadow: 0 12rpx 32rpx rgba(15, 23, 42, 0.06);
+  flex-wrap: wrap;
+  gap: 16rpx;
+}
+
+.action-card--blue {
+  border-left: 10rpx solid #2563eb;
+}
+
+.action-card--green {
+  border-left: 10rpx solid #10b981;
+}
+
+.action-card--purple {
+  border-left: 10rpx solid #8b5cf6;
+}
+.action-card--red {
+  border-left: 10rpx solid #f97316;
+}
+
+.action-icon {
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: 48rpx;
+  background: rgba(37, 99, 235, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 24rpx;
+}
+
+.action-card--green .action-icon {
+  background: rgba(16, 185, 129, 0.08);
+}
+
+.action-card--purple .action-icon {
+  background: rgba(139, 92, 246, 0.08);
+}
+.action-card--red .action-icon {
+  background: rgba(249, 115, 22, 0.08);
+}
+
+.action-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.action-title {
+  font-size: 32rpx;
+  font-weight: 600;
+  color: #111827;
+}
+
+.action-desc {
+  font-size: 26rpx;
+  color: #6b7280;
+}
+
+.action-arrow {
+  margin-left: auto;
+}

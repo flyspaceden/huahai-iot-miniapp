@@ -1,0 +1,103 @@
+<view class="detail">
+
+  <view class="detail-header">
+    <view class="detail-header__top">
+      <view>
+        <view class="detail-title">{{displayDate}}</view>
+        <view class="detail-context">{{contextSummary}}</view>
+        <view class="detail-subtitle">共 {{photos.length}} 张 · 待上传 {{pendingCount}} · 已上传 {{uploadedCount}}</view>
+      </view>
+      <van-button
+        type="primary"
+        round
+        custom-class="detail-btn detail-btn--upload"
+        loading="{{uploading}}"
+        loading-text="上传中"
+        disabled="{{uploading || !pendingCount}}"
+        bindtap="onUploadPending"
+      >上传待传照片</van-button>
+    </view>
+    <view class="upload-extra" wx:if="{{uploading}}">
+      <van-progress color="#22c55e" stroke-width="6" percentage="{{progressPercent}}" />
+      <view class="muted progress-info">进度 {{progress.current}} / {{progress.total}} · 成功 {{progress.success}} · 失败 {{progress.fail}}</view>
+    </view>
+  </view>
+
+  <block wx:for="{{groupedPhotos}}" wx:key="id">
+    <view class="unit-section">
+      <view class="unit-section__header">
+        <view>
+          <view class="unit-chip">{{item.title}}</view>
+          <view class="unit-subtitle" wx:if="{{item.subtitle}}">{{item.subtitle}}</view>
+        </view>
+        <view class="unit-meta">{{item.photos.length}} 张</view>
+      </view>
+      <view class="photo-list" wx:if="{{item.photos.length}}">
+        <block wx:for="{{item.photos}}" wx:key="id">
+          <view class="photo-card">
+            <view class="photo-card__media" catchtap="onPhotoTap" data-index="{{item.index}}">
+              <image class="photo-img" mode="aspectFill" src="{{item.tempFilePath}}" />
+              <view class="photo-status" wx:if="{{item.isPending}}">待上传</view>
+              <view class="photo-status uploaded" wx:if="{{!item.isPending}}">已上传</view>
+              <view class="photo-badge" wx:if="{{item.speciesName || item.unitName}}">
+                {{item.speciesName ? item.speciesName : ''}}{{item.unitName ? ' · ' + item.unitName : ''}}
+              </view>
+            </view>
+            <view class="photo-meta">
+              <view class="meta-info-row">
+                <view class="meta-cell-half">
+                  <text class="meta-title">时间</text>
+                  <text class="meta-content">{{item.displayTime || '--:--'}}</text>
+                </view>
+                <view class="meta-cell-half">
+                  <text class="meta-title">位置</text>
+                  <text class="meta-content meta-content--location">{{item.locationText || '暂无定位'}}</text>
+                </view>
+              </view>
+              <view class="meta-row meta-remark">
+                <text class="meta-label">备注</text>
+                <textarea
+                  class="meta-textarea"
+                  value="{{item.remark}}"
+                  placeholder="填写备注"
+                  data-id="{{item.id}}"
+                  data-index="{{item.index}}"
+                  maxlength="80"
+                  bindblur="onRemarkBlur"
+                  auto-height
+                ></textarea>
+                <view class="meta-remark__actions">
+                  <van-icon
+                    name="delete"
+                    color="#ffffff"
+                    size="36rpx"
+                    data-id="{{item.id}}"
+                    bindtap="onDelete"
+                    custom-class="delete-icon-btn"
+                  />
+                </view>
+              </view>
+            </view>
+          </view>
+        </block>
+      </view>
+    </view>
+  </block>
+
+  <van-empty wx:if="{{!photos.length}}" description="暂无照片" image="default" />
+
+  <view
+    class="upload-mask"
+    wx:if="{{uploading}}"
+    catchtouchmove="noop"
+  >
+    <view class="upload-mask__content" catchtap="noop">
+      <van-loading type="spinner" size="48rpx" color="#ffffff" />
+      <view class="upload-mask__title">图片正在上传</view>
+      <view class="upload-mask__desc">系统正在同步您的图片</view>
+      <view class="upload-mask__progress" wx:if="{{progress.total}}">当前进度 {{progress.current}} / {{progress.total}}</view>
+      <view class="upload-mask__progress" wx:else>正在准备上传数据…</view>
+      <view class="upload-mask__tips">请保持页面停留直至上传完成</view>
+    </view>
+  </view>
+</view>

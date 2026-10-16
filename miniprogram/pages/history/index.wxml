@@ -1,0 +1,31 @@
+<view class="history">
+  <view class="history-head van-hairline--surround">
+    <view class="history-title">批次记录</view>
+    <view class="history-context" wx:if="{{contextSummary}}">{{contextSummary}}</view>
+    <view class="muted">点击批次查看详情与每日信息</view>
+  </view>
+
+  <view class="history-list" wx:if="{{batches.length}}">
+    <block wx:for="{{batches}}" wx:key="id">
+      <view class="history-card" data-id="{{item.id}}" bindtap="goBatchDetail">
+        <view class="history-card__header">
+          <view class="history-card__title">
+            <text class="history-card__tag history-card__tag--{{item.tagClass}}">{{item.statusLabel}}</text>
+            <text class="history-card__day">批次 {{item.id}}</text>
+          </view>
+          <view class="history-card__status">日记 {{item.dailyCount}}</view>
+        </view>
+        <view class="history-card__body">
+          <view class="history-line">进栏：{{item.entryDayDisplay || '--'}} · {{item.entryQuantity ? item.entryQuantity + item.entryUnit : '--'}} · {{item.entryBreed || '--'}}</view>
+          <view class="history-line">出栏：{{item.exitDayDisplay || '--'}} · {{item.exitQuantity ? item.exitQuantity + item.exitUnit : '--'}} · {{item.exitWeight || '--'}}kg</view>
+          <view class="history-line">饲料：{{item.feedVendor || '--'}}</view>
+          <view class="history-line">存栏 {{item.currentQuantity || '--'}} {{item.stockUnit}} · 剩余饲料 {{item.remainingFeed || '--'}} 克</view>
+          <view class="history-line" wx:if="{{item.displayLatestDay}}">
+            最近：{{item.displayLatestDay}} · {{item.latestDailyRemark || '暂无备注'}}
+          </view>
+        </view>
+      </view>
+    </block>
+  </view>
+  <van-empty wx:else description="暂无批次记录" image="default" />
+</view>

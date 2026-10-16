@@ -1,0 +1,167 @@
+<van-popup show="{{visible}}" position="bottom" round custom-style="height: {{popupHeights.drawer}};" bind:close="onClose">
+  <view class="field-editor">
+    <view class="field-editor__header">
+      <view class="field-editor__title">字段配置</view>
+      <van-icon name="cross" size="36rpx" color="#9ca3af" bindtap="onClose" />
+    </view>
+
+    <view class="field-editor__tabs">
+      <block wx:for="{{tabList}}" wx:key="key">
+        <view
+          class="field-editor__tab {{index === activeTabIndex ? 'field-editor__tab--active' : ''}}"
+          data-index="{{index}}"
+          bindtap="onTabTap"
+        >
+          {{item.label}}
+        </view>
+      </block>
+    </view>
+
+    <view class="field-editor__body">
+      <view class="field-editor__actions">
+        <van-button size="small" type="primary" icon="add" bindtap="onAddField">新增字段</van-button>
+      </view>
+      <view wx:if="{{currentFields.length}}" class="field-editor__list">
+        <block wx:for="{{currentFields}}" wx:key="id" wx:for-item="field">
+          <view class="field-item">
+            <view class="field-item__main">
+              <view class="field-item__name">{{field.label}}</view>
+              <view class="field-item__meta">标识：{{field.key}} · 类型：{{field.type}}</view>
+              <view class="field-item__meta">值类型：{{field.valueType || '文本'}} <text wx:if="{{field.defaultValue}}" class="field-item__tag">默认：{{field.defaultValue}}</text></view>
+              <view class="field-item__meta" wx:if="{{field.compute && field.compute.enabled}}">
+                <text class="field-item__tag field-item__tag--compute">自动计算</text>
+                {{field.compute.expression || '未填写公式'}}
+              </view>
+              <view class="field-item__meta" wx:if="{{field.required}}">必填</view>
+            </view>
+            <view class="field-item__actions">
+              <van-icon name="arrows-up" size="32rpx" color="#64748b" data-id="{{field.id}}" data-direction="up" bindtap="onMoveField" />
+              <van-icon name="arrows-down" size="32rpx" color="#64748b" data-id="{{field.id}}" data-direction="down" bindtap="onMoveField" />
+              <van-icon name="edit" size="32rpx" color="#2563eb" data-id="{{field.id}}" bindtap="onEditField" />
+              <van-icon name="delete" size="32rpx" color="#ef4444" data-id="{{field.id}}" bindtap="onDeleteField" />
+            </view>
+          </view>
+        </block>
+      </view>
+      <van-empty wx:else description="尚未添加字段" />
+    </view>
+  </view>
+
+  <van-popup show="{{showFieldModal}}" position="bottom" round custom-style="height: {{popupHeights.lg}};" bind:close="closeFieldModal">
+    <view class="field-form">
+      <view class="field-form__header">
+        <view class="field-form__title">{{editingField && editingField.id ? '编辑字段' : '新增字段'}}</view>
+        <van-icon name="cross" size="36rpx" color="#9ca3af" bindtap="closeFieldModal" />
+      </view>
+      <view class="field-form__body">
+        <van-field label="字段名称" value="{{editingField.label}}" data-name="label" bind:change="onFieldInput" placeholder="如 入栏数量" required />
+        <van-field label="字段标识" value="{{editingField.key}}" data-name="key" bind:change="onFieldInput" placeholder="仅支持字母/数字/下划线" required />
+        <van-field label="占位提示" value="{{editingField.placeholder}}" data-name="placeholder" bind:change="onFieldInput" placeholder="用于提示填写" />
+        <picker mode="selector" range="{{fieldTypeOptions}}" range-key="label" value="{{fieldTypeIndex}}" bindchange="onFieldTypeChange">
+          <van-field
+            label="字段类型"
+            value="{{fieldTypeOptions[fieldTypeIndex].label}}"
+            is-link
+            readonly
+          />
+        </picker>
+        <picker mode="selector" range="{{valueTypeOptions}}" range-key="label" value="{{valueTypeIndex}}" bindchange="onValueTypeChange">
+          <van-field
+            label="值类型"
+            value="{{valueTypeOptions[valueTypeIndex].label}}"
+            is-link
+            readonly
+          />
+        </picker>
+        <van-field
+          label="默认值"
+          value="{{editingField.defaultValue}}"
+          data-name="defaultValue"
+          bind:change="onFieldInput"
+          placeholder="可选，用于预填"
+        />
+        <view class="field-form__switch">
+          <view class="field-form__switch-label">是否必填</view>
+          <van-switch
+            checked="{{editingField.required}}"
+            data-name="required"
+            bind:change="onFieldSwitch"
+            size="53.44rpx"
+            active-color="#22c55e"
+          />
+        </view>
+        <view wx:if="{{editingField.type === 'picker'}}">
+          <van-field
+            label="选项"
+            type="textarea"
+            value="{{editingField.optionsText}}"
+            placeholder="每行一个选项"
+            bind:change="onOptionsInput"
+          />
+        </view>
+        <view class="field-form__formula">
+          <view class="field-form__switch">
+            <view class="field-form__switch-label">自动计算</view>
+            <van-switch
+              checked="{{editingField.computeEnabled}}"
+              data-name="computeEnabled"
+              bind:change="onFieldSwitch"
+              size="53.44rpx"
+              active-color="#2563eb"
+            />
+          </view>
+          <view wx:if="{{editingField.computeEnabled}}" class="formula-panel">
+            <van-field
+              label="公式表达式"
+              type="textarea"
+              value="{{editingField.computeExpression}}"
+              data-name="computeExpression"
+              bind:change="onFormulaInput"
+              placeholder="如 remainingFeed = prevRemaining - prevConsumption + todayInbound"
+            />
+            <view class="formula-helper" wx:if="{{formulaVariablePresets.length}}">
+              <view class="formula-helper__label">常用变量</view>
+              <view class="formula-helper__chips">
+                <view
+                  class="formula-helper__chip"
+                  wx:for="{{formulaVariablePresets}}"
+                  wx:key="key"
+                  data-token="{{item.key}}"
+                  bindtap="onInsertFormulaToken"
+                >{{item.label}} ({{item.key}})</view>
+              </view>
+            </view>
+            <van-field
+              label="变量说明"
+              type="textarea"
+              value="{{editingField.computeVariablesText}}"
+              data-name="computeVariablesText"
+              bind:change="onFormulaInput"
+              placeholder="每行一个，如 prevRemaining=昨日剩余量"
+            />
+            <van-field
+              label="公式说明"
+              type="textarea"
+              value="{{editingField.computeDescription}}"
+              data-name="computeDescription"
+              bind:change="onFormulaInput"
+              placeholder="描述该公式的含义"
+            />
+            <van-field
+              label="示例/备注"
+              type="textarea"
+              value="{{editingField.computeSample}}"
+              data-name="computeSample"
+              bind:change="onFormulaInput"
+              placeholder="如：剩余饲料=昨日剩余-昨日消耗+今日进料"
+            />
+          </view>
+        </view>
+      </view>
+      <view class="field-form__actions">
+        <van-button type="primary" round bindtap="confirmField">保存字段</van-button>
+        <van-button round plain bindtap="closeFieldModal">取消</van-button>
+      </view>
+    </view>
+  </van-popup>
+</van-popup>

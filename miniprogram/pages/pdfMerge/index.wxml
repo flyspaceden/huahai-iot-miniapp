@@ -1,0 +1,92 @@
+<view class="pdf-merge">
+  <view class="section section--hero">
+    <view class="hero-title">资料整理</view>
+    <view class="hero-subtitle">一次上传多份 PDF 或图片，自动合成为一份完整文件</view>
+    <view class="hero-actions">
+      <button class="primary" bindtap="onChooseFiles">选择文件</button>
+      <button class="secondary secondary--camera" bindtap="onCaptureFromHero">拍照/选图</button>
+    </view>
+    <text class="hint">支持一次选择最多 10 个 PDF/JPG/PNG，或直接拍照 / 选图上传，建议总大小不超过 100MB。</text>
+  </view>
+
+  <view class="section" wx:if="{{files.length}}">
+    <view class="file-name-input">
+      <input type="text" placeholder="请输入合成后 PDF 的文件名" placeholder-class="file-name-placeholder" maxlength="60" value="{{mergedFileName}}" bindinput="onMergedNameInput" />
+      <text class="file-name-hint">若留空，将使用合成时间作为文件名</text>
+    </view>
+    <view class="list-header">
+      <text class="list-title">待合成文件（{{files.length}}）</text>
+      <view class="list-actions" wx:if="{{!uploading && !merging}}">
+        <button class="chip chip--add" bindtap="onAddFiles">
+          <text class="chip-icon">＋</text>
+          <text>添加文件</text>
+        </button>
+        <button class="chip chip--capture" bindtap="onAddPhoto">
+          <text>拍照/选图</text>
+        </button>
+        <button class="chip chip--clear" bindtap="onClearFiles" wx:if="{{files.length}}">
+          <text class="chip-icon">✕</text>
+          <text>清空</text>
+        </button>
+      </view>
+    </view>
+    <movable-area class="file-list" style="height: {{files.length * itemHeight}}px;">
+      <block wx:for="{{files}}" wx:key="id">
+        <movable-view class="file-item{{draggingId === item.id ? ' file-item--dragging' : ''}}"
+                      inertia="true"
+                      direction="vertical"
+                      out-of-bounds="false"
+                      damping="60"
+                      friction="20"
+                      y="{{item.y}}"
+                      data-id="{{item.id}}"
+                      data-index="{{index}}"
+                      bindchange="onFilePositionChange"
+                      bindtouchstart="onFileDragStart"
+                      bindtouchend="onFileDragEnd"
+                      bindtouchcancel="onFileDragEnd"
+                      style="height: {{itemHeightRpx}}rpx;">
+          <view class="file-item__content">
+            <view class="file-info">
+              <text class="file-name">{{item.name}}</text>
+              <text class="file-size">{{item.sizeText}}</text>
+            </view>
+            <view class="file-actions">
+              <text class="file-status file-status--{{item.status}}">
+                {{item.statusText}}
+              </text>
+              <view class="file-remove" data-id="{{item.id}}" catchtap="onRemoveFile">✕</view>
+            </view>
+          </view>
+        </movable-view>
+      </block>
+    </movable-area>
+  </view>
+
+  <view class="section action">
+    <button class="primary"
+            bindtap="onMerge"
+            disabled="{{!files.length || uploading || merging}}">
+      {{uploading || merging ? '处理中...' : '上传并合成'}}
+    </button>
+    <text class="status-text" wx:if="{{statusMessage}}">{{statusMessage}}</text>
+  </view>
+
+  <view class="section result" wx:if="{{mergedFileId || mergedFileUrl}}">
+    <text class="result-title">合成完成</text>
+    <text class="result-hint">点击按钮即可下载最新的合成文件。</text>
+    <button class="secondary" bindtap="onDownloadMerged">下载合成文件</button>
+  </view>
+
+  <view class="section history" wx:if="{{recentHistory.length}}">
+    <view class="history-header">
+      <text class="history-title">历史合成文件</text>
+      <button class="history-more" wx:if="{{historyAvailable}}" bindtap="onGoHistory">查看更多</button>
+    </view>
+    <block wx:for="{{recentHistory}}" wx:key="id">
+      <view class="history-item" bindtap="onDownloadHistory" data-file-id="{{item.fileId}}">
+        <text class="history-name">{{item.displayLabel}}</text>
+      </view>
+    </block>
+  </view>
+</view>

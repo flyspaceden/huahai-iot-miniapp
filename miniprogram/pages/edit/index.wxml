@@ -1,0 +1,81 @@
+<view class="edit">
+
+  <view class="edit-header van-hairline--surround">
+    <view class="edit-title">{{dayKey}}</view>
+    <view class="muted">更新该日进出栏及环境数据</view>
+  </view>
+
+  <view class="card">
+    <view class="card-title">进栏信息</view>
+    <van-cell-group inset>
+      <van-field label="进鸡厂商" value="{{entryForm.supplier}}" placeholder="请输入" data-name="supplier" bind:change="onEntryInput" />
+      <van-field label="进栏时间" value="{{entryForm.entryTime}}" placeholder="如 2024-06-01 08:00" data-name="entryTime" bind:change="onEntryInput" />
+      <van-field label="数量(羽)" value="{{entryForm.entryQuantity}}" type="number" placeholder="请输入" data-name="entryQuantity" bind:change="onEntryInput" />
+      <van-field label="品种" value="{{entryForm.breed}}" placeholder="请输入" data-name="breed" bind:change="onEntryInput" />
+      <van-field label="饲料厂" value="{{entryForm.feedVendor}}" placeholder="请输入" data-name="feedVendor" bind:change="onEntryInput" />
+      <van-field label="首次饲料(千克)" value="{{entryForm.entryFeedWeight}}" type="digit" placeholder="如 0.5" data-name="entryFeedWeight" bind:change="onEntryInput" />
+      <van-field label="初始鸡龄(天)" value="{{entryForm.initialChickenAge}}" type="number" placeholder="请输入" data-name="initialChickenAge" bind:change="onEntryInput" />
+    </van-cell-group>
+    <view class="certificate-field">
+      <view class="certificate-label">检验检疫证</view>
+      <view class="certificate-content">
+        <block wx:if="{{entryCertPreview}}">
+          <image class="certificate-preview" mode="aspectFill" src="{{entryCertPreview}}" data-type="entry" bindtap="onPreviewCertificate" />
+          <view class="certificate-actions">
+            <button class="certificate-btn" plain size="mini" data-type="entry" bindtap="onChooseCertificate">重新上传</button>
+            <button class="certificate-btn certificate-btn--danger" plain size="mini" data-type="entry" bindtap="onRemoveCertificate">删除</button>
+          </view>
+        </block>
+        <block wx:else>
+          <button class="certificate-btn" type="primary" plain size="small" data-type="entry" bindtap="onChooseCertificate" loading="{{entryCertLoading}}">{{entryCertLoading ? '处理中' : '上传检疫证'}}</button>
+        </block>
+      </view>
+    </view>
+  </view>
+
+  <view class="card">
+    <view class="card-title">养殖环境</view>
+    <van-cell-group inset>
+      <van-field label="今日补料(克)" value="{{form.feedSupplementWeight}}" type="digit" placeholder="如 1000" data-name="feedSupplementWeight" bind:change="onInput" />
+      <van-field label="补料厂商" value="{{form.feedSupplementVendor}}" placeholder="如 XX 饲料" data-name="feedSupplementVendor" bind:change="onInput" />
+      <van-field label="温度(℃)" value="{{form.temperature}}" type="digit" data-name="temperature" placeholder="如 25" bind:change="onInput" />
+      <van-field label="湿度(%)" value="{{form.humidity}}" type="digit" data-name="humidity" placeholder="如 60" bind:change="onInput" />
+      <van-field label="鸡龄(天)" value="{{form.chickenAge}}" type="number" data-name="chickenAge" placeholder="填写或自动" bind:change="onInput" />
+      <van-field label="饲料(克/羽)" value="{{form.feedGrams}}" type="digit" data-name="feedGrams" placeholder="今日饲料" bind:change="onInput" />
+      <van-field label="喂料总量(克)" value="{{form.totalFeed}}" type="digit" data-name="totalFeed" placeholder="总饲料" bind:change="onInput" />
+      <van-field label="死淘(只)" value="{{form.deaths}}" type="number" data-name="deaths" placeholder="如 3" bind:change="onInput" />
+      <van-field label="备注" value="{{form.remark}}" type="textarea" rows="3" autosize="{{true}}" data-name="remark" placeholder="补充说明" bind:change="onInput" />
+    </van-cell-group>
+  </view>
+
+  <view class="card">
+    <view class="card-title">出栏信息</view>
+    <van-cell-group inset>
+      <van-field label="出栏时间" value="{{exitForm.exitTime}}" placeholder="如 2024-08-01" data-name="exitTime" bind:change="onExitInput" />
+      <van-field label="出栏数量" value="{{exitForm.exitQuantity}}" type="number" placeholder="请输入" data-name="exitQuantity" bind:change="onExitInput" />
+      <van-field label="出栏品种" value="{{exitForm.exitBreed}}" placeholder="请输入" data-name="exitBreed" bind:change="onExitInput" />
+      <van-field label="总重量(kg)" value="{{exitForm.exitWeight}}" type="digit" placeholder="请输入" data-name="exitWeight" bind:change="onExitInput" />
+      <van-field label="质量说明" value="{{exitForm.exitQuality}}" type="textarea" rows="3" autosize="{{true}}" placeholder="如 合格" data-name="exitQuality" bind:change="onExitInput" />
+    </van-cell-group>
+    <view class="certificate-field">
+      <view class="certificate-label">检验检疫证</view>
+      <view class="certificate-content">
+        <block wx:if="{{exitCertPreview}}">
+          <image class="certificate-preview" mode="aspectFill" src="{{exitCertPreview}}" data-type="exit" bindtap="onPreviewCertificate" />
+          <view class="certificate-actions">
+            <button class="certificate-btn" plain size="mini" data-type="exit" bindtap="onChooseCertificate">重新上传</button>
+            <button class="certificate-btn certificate-btn--danger" plain size="mini" data-type="exit" bindtap="onRemoveCertificate">删除</button>
+          </view>
+        </block>
+        <block wx:else>
+          <button class="certificate-btn" type="primary" plain size="small" data-type="exit" bindtap="onChooseCertificate" loading="{{exitCertLoading}}">{{exitCertLoading ? '处理中' : '上传检疫证'}}</button>
+        </block>
+      </view>
+    </view>
+  </view>
+
+  <view class="edit-actions">
+    <van-button type="warning" plain block round bindtap="saveDraft">保存草稿</van-button>
+    <van-button type="primary" block round bindtap="submit">提交/更新</van-button>
+  </view>
+</view>

@@ -1,0 +1,6 @@
+.entry-loading {
+  padding: 120rpx 40rpx;
+  text-align: center;
+  color: #6b7280;
+  font-size: 28rpx;
+}

@@ -1,0 +1,48 @@
+<view class="species-console">
+  <view class="species-console__header">
+    <view>
+      <view class="species-console__title">物种模板</view>
+      <view class="species-console__subtitle">统一管理进栏、出栏、每日字段</view>
+    </view>
+    <van-button type="primary" size="small" icon="add" bindtap="onAdd">新增物种</van-button>
+  </view>
+
+  <view wx:if="{{loading}}" class="species-console__loading">
+    <van-loading type="spinner" size="32rpx" color="#2563eb" />
+    <text class="species-console__loading-text">正在加载物种...</text>
+  </view>
+
+  <van-empty wx:elif="{{!list.length}}" description="暂无物种，请先创建" />
+
+  <view wx:else class="species-console__list">
+    <block wx:for="{{list}}" wx:key="id" wx:for-item="item">
+      <view
+        class="species-item {{item.id === selectedId ? 'species-item--active' : ''}}"
+        data-id="{{item.id}}"
+        bindtap="onSelect"
+      >
+        <view class="species-item__header">
+          <view class="species-item__name">{{item.name || '未命名物种'}}</view>
+          <van-tag plain type="primary" wx:if="{{item.code}}">{{item.code}}</van-tag>
+        </view>
+        <view class="species-item__desc">最近更新：{{item.updatedAtLabel || '暂无'}}</view>
+        <view class="species-item__footer">
+          <van-button
+            size="mini"
+            type="primary"
+            plain
+            data-id="{{item.id}}"
+            bindtap="onConfig"
+          >字段配置</van-button>
+          <van-button
+            size="mini"
+            type="default"
+            plain
+            data-id="{{item.id}}"
+            bindtap="onEdit"
+          >编辑信息</van-button>
+        </view>
+      </view>
+    </block>
+  </view>
+</view>

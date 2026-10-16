@@ -1,0 +1,42 @@
+<view class="dashboard">
+  <view class="dashboard__header">
+    <view class="header-title">平台总览</view>
+    <view class="header-subtitle">快速了解系统运行情况</view>
+  </view>
+
+  <view class="stats" wx:if="{{!loading}}">
+    <view class="stat-card">
+      <view class="stat-value">{{stats.tenants || 0}}</view>
+      <view class="stat-label">授权企业数量</view>
+    </view>
+    <view class="stat-card">
+      <view class="stat-value">{{stats.superAdmins || 0}}</view>
+      <view class="stat-label">超级管理员</view>
+    </view>
+    <view class="stat-card">
+      <view class="stat-value">{{stats.species || 0}}</view>
+      <view class="stat-label">物种模板</view>
+    </view>
+  </view>
+  <view class="stats--loading" wx:elif="{{loading}}">
+    <van-loading type="spinner" size="32rpx" color="#2563eb" />
+    <text class="stats--loading-text">统计加载中...</text>
+  </view>
+
+  <view class="actions">
+    <block wx:for="{{cards}}" wx:key="type">
+      <view class="action-card action-card--{{item.tone}}" data-type="{{item.type}}" bindtap="onAction">
+        <view class="action-icon">
+          <van-icon name="{{item.icon}}" size="48rpx" />
+        </view>
+        <view class="action-content">
+          <view class="action-title">{{item.title}}</view>
+          <view class="action-desc">{{item.desc}}</view>
+        </view>
+        <view class="action-arrow">
+          <van-icon name="arrow" size="28rpx" color="#9ca3af" />
+        </view>
+      </view>
+    </block>
+  </view>
+</view>

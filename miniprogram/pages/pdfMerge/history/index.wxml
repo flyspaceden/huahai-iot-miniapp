@@ -1,0 +1,22 @@
+<view class="history-page">
+  <view class="history-list">
+    <block wx:for="{{entries}}" wx:key="id">
+      <view class="history-row" bindtap="onDownload" data-file-id="{{item.fileId}}">
+        <text class="history-name">{{item.displayLabel}}</text>
+        <text class="history-arrow">›</text>
+      </view>
+    </block>
+    <view class="empty" wx:if="{{!loading && !entries.length}}">
+      暂无历史合成文件
+    </view>
+  </view>
+
+  <view class="load-more" wx:if="{{!finished && entries.length}}">
+    <button class="load-button"
+            bindtap="onLoadMore"
+            loading="{{loading}}"
+            disabled="{{loading}}">
+      {{loading ? '加载中' : '加载更多'}}
+    </button>
+  </view>
+</view>

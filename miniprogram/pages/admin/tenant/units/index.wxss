@@ -1,0 +1,156 @@
+.unit-page {
+  min-height: 100%;
+  padding: 32rpx;
+  box-sizing: border-box;
+  background: #f5f7fb;
+  display: flex;
+  flex-direction: column;
+  gap: 24rpx;
+}
+
+.page-header {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+
+.page-title {
+  font-size: 36rpx;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.page-subtitle {
+  font-size: 26rpx;
+  color: #64748b;
+}
+
+.page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16rpx;
+}
+
+.page-actions .van-button {
+  flex: 1 1 220rpx;
+  min-width: 200rpx;
+  max-width: 360rpx;
+}
+
+.page-filters {
+  display: flex;
+  gap: 12rpx;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.page-filters .van-field {
+  flex: 1;
+}
+
+.page-filter-tags {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+
+.page-content {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 80rpx 0;
+}
+
+.unit-cell {
+  padding: 20rpx 12rpx;
+}
+
+.unit-cell__title {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  flex-wrap: wrap;
+}
+
+.unit-cell__name {
+  font-size: 32rpx;
+  font-weight: 600;
+  color: #1f2937;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.unit-cell__label {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+  font-size: 24rpx;
+  color: #64748b;
+}
+
+.unit-cell__actions {
+  display: flex;
+  gap: 12rpx;
+  flex-wrap: wrap;
+}
+
+.editor {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 32rpx;
+  box-sizing: border-box;
+  background: #ffffff;
+  gap: 24rpx;
+}
+
+.editor__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.editor__title {
+  font-size: 32rpx;
+  font-weight: 600;
+  color: #111827;
+}
+
+.editor__body {
+  display: flex;
+  flex-direction: column;
+  gap: 24rpx;
+  flex: 1;
+  overflow-y: auto;
+}
+
+.editor__footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16rpx;
+  justify-content: flex-end;
+}
+
+.editor__footer .van-button {
+  flex: 1 1 220rpx;
+  min-width: 200rpx;
+  max-width: 360rpx;
+}
+
+.editor__switch {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+
+.editor__switch-label {
+  font-size: 26rpx;
+  color: #475569;
+}
+
+.editor__switch-text {
+  font-size: 24rpx;
+  color: #1f2937;
+}

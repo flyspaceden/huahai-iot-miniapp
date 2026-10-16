@@ -1,0 +1,22 @@
+{
+  "navigationBarTitleText": "管理员设置",
+  "usingComponents": {
+    "van-button": "@vant/weapp/button/index",
+    "van-cell-group": "@vant/weapp/cell-group/index",
+    "van-field": "@vant/weapp/field/index",
+    "van-loading": "@vant/weapp/loading/index",
+    "van-empty": "@vant/weapp/empty/index",
+    "van-radio-group": "@vant/weapp/radio-group/index",
+    "van-radio": "@vant/weapp/radio/index",
+    "van-checkbox-group": "@vant/weapp/checkbox-group/index",
+    "van-checkbox": "@vant/weapp/checkbox/index",
+    "van-tag": "@vant/weapp/tag/index",
+    "van-tabs": "@vant/weapp/tabs/index",
+    "van-tab": "@vant/weapp/tab/index",
+    "van-popup": "@vant/weapp/popup/index",
+    "super-admin-dashboard": "./super-admin/dashboard/index",
+    "super-admin-management": "./super-admin/management-modal/index",
+    "tenant-directory": "./tenant/directory/index",
+    "tenant-workspace": "./tenant/workspace/index"
+  }
+}

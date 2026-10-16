@@ -1,0 +1,108 @@
+<view class="gallery">
+
+  <view class="summary">
+    <view class="summary-header">
+      <view>
+        <view class="summary-title">照片管理</view>
+        <view class="summary-sub">共 {{totalLocal}} 张 · 待上传 {{unsyncedCount}}</view>
+      </view>
+      <van-button
+        type="primary"
+        size="small"
+        plain
+        round
+        loading="{{uploading && uploadingScope === 'all'}}"
+        loading-text="上传中"
+        disabled="{{uploading || !totalLocal}}"
+        bindtap="onUploadAll"
+      >上传全部</van-button>
+    </view>
+    <view class="summary-stats">
+      <view class="stat-box">
+        <view class="stat-value">{{totalLocal}}</view>
+        <view class="stat-label">全部照片</view>
+      </view>
+      <view class="stat-box warning">
+        <view class="stat-value">{{unsyncedCount}}</view>
+        <view class="stat-label">待上传</view>
+      </view>
+      <view class="stat-box success">
+        <view class="stat-value">{{uploadedCount}}</view>
+        <view class="stat-label">已上传</view>
+      </view>
+    </view>
+    <view class="upload-extra" wx:if="{{uploading}}">
+      <van-progress color="#22c55e" stroke-width="6" percentage="{{progressPercent}}" />
+      <view class="muted progress-info">进度 {{progress.current}} / {{progress.total}} · 成功 {{progress.success}} · 失败 {{progress.fail}}</view>
+    </view>
+    <view class="muted" wx:if="{{!uploading && lastResult}}">
+      上次上传：成功 {{lastResult.success}} / {{lastResult.total}}，失败 {{lastResult.fail}}
+    </view>
+  </view>
+
+  <view class="day-list" wx:if="{{days.length}}">
+    <block wx:for="{{days}}" wx:key="dayKey">
+      <view class="day-item" data-day="{{item.dayKey}}" bindtap="onViewDay">
+        <view class="day-item__header">
+          <view>
+            <view class="day-item__date">{{item.displayDate}}</view>
+            <view class="day-item__meta">共 {{item.total}} 张 · 待上传 {{item.pending}} · 已上传 {{item.uploaded}}</view>
+          </view>
+          <view class="day-item__status {{item.pending ? 'pending' : 'synced'}}">
+            {{item.pending ? '待上传' : '已全部上传'}}
+          </view>
+        </view>
+        <view class="day-item__thumbs">
+          <block wx:for="{{item.samples}}" wx:key="id">
+            <view class="day-thumb" catchtap="onPreview" data-src="{{item.tempFilePath}}">
+              <image class="day-thumb__img" mode="aspectFill" src="{{item.tempFilePath}}" />
+              <view class="day-thumb__tag" wx:if="{{item.isPending}}">待传</view>
+              <view class="day-thumb__badge" wx:if="{{item.unitName || item.speciesName}}">
+                {{item.unitName || item.speciesName}}
+              </view>
+            </view>
+          </block>
+          <view class="day-thumb day-thumb__more" wx:if="{{item.leftover > 0}}">+{{item.leftover}}</view>
+        </view>
+        <view class="day-item__actions">
+          <van-button
+            type="primary"
+            round
+            plain
+            custom-class="day-btn day-btn--view"
+            data-day="{{item.dayKey}}"
+            catchtap="onViewDay"
+          >查看详情</van-button>
+          <van-button
+            type="success"
+            plain
+            round
+            custom-class="day-btn day-btn--upload"
+            data-day="{{item.dayKey}}"
+            catchtap="onUploadDay"
+            loading="{{uploading && uploadingScope === item.dayKey}}"
+            loading-text="上传中"
+            disabled="{{uploading}}"
+          >上传当天</van-button>
+        </view>
+      </view>
+    </block>
+  </view>
+
+  <van-empty wx:else description="暂无本地照片" image="default" />
+
+  <view
+    class="upload-mask"
+    wx:if="{{uploading}}"
+    catchtouchmove="noop"
+  >
+    <view class="upload-mask__content" catchtap="noop">
+      <van-loading type="spinner" size="48rpx" color="#ffffff" />
+      <view class="upload-mask__title">图片正在上传</view>
+      <view class="upload-mask__desc">请稍候，页面会自动刷新</view>
+      <view class="upload-mask__progress" wx:if="{{progress.total}}">当前进度 {{progress.current}} / {{progress.total}}</view>
+      <view class="upload-mask__progress" wx:else>正在准备上传数据…</view>
+      <view class="upload-mask__tips">上传过程中请勿关闭小程序</view>
+    </view>
+  </view>
+</view>

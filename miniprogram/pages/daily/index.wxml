@@ -1,0 +1,626 @@
+<view class="daily">
+  <view class="daily-context" wx:if="{{context}}">
+    <view class="daily-context__top">
+      <view class="daily-context__info">
+        <view class="daily-context__line">种类：{{context.speciesName || '未选择'}}</view>
+        <view class="daily-context__line" wx:if="{{context.groupName}}">管理组：{{context.groupName}}</view>
+        <view class="daily-context__line">单元：{{context.unitName || context.unitId || '未选择'}}</view>
+      </view>
+      <view class="daily-context__actions">
+        <button class="context-btn context-btn--primary" bindtap="handleDailyCapture">⚡ 拍照记录</button>
+        <button class="context-btn context-btn--ghost" bindtap="onViewUnitGallery">🛰️ 查看照片</button>
+      </view>
+    </view>
+  </view>
+  <view class="daily-header van-hairline--surround">
+    <view class="daily-header__left">
+      <button class="header-link header-link--back" size="mini" type="default" bindtap="onBackToContextStep">← 返回选择</button>
+      <view class="daily-header__info">
+        <view class="daily-title">{{todayDayKey}}</view>
+        <view class="muted">阶段：{{stageLabel}}</view>
+      </view>
+    </view>
+    <van-tag
+      type="{{stage === 'daily' ? 'success' : (stage === 'entry' ? 'warning' : (stage === 'exit' ? 'danger' : 'primary'))}}"
+      plain
+      size="medium"
+    >{{stageLabel}}</van-tag>
+  </view>
+
+  <view class="card batch-summary" wx:if="{{stage !== 'inactive'}}">
+    <view class="card-title">重要信息</view>
+    <view class="batch-row">
+      <text class="batch-label">批次号</text>
+      <text class="batch-value">{{importantInfo.batchId || todayForm.batchId || (activeBatch ? activeBatch.id : '--')}}</text>
+    </view>
+    <view class="batch-row">
+      <text class="batch-label">日龄</text>
+      <text class="batch-value">{{importantInfo.chickenAge || todayForm.chickenAge || '--'}} 天</text>
+    </view>
+  </view>
+
+  <view class="card last-batch-card" wx:if="{{!activeBatch && lastBatchSummary}}">
+    <view class="card-title">上个批次</view>
+    <view class="batch-row">
+      <text class="batch-label">批次ID</text>
+      <text class="batch-value">{{lastBatchSummary.id}}</text>
+    </view>
+    <view class="batch-row">
+      <text class="batch-label">进栏日期</text>
+      <text class="batch-value">{{lastBatchSummary.entryDay || '--'}}</text>
+    </view>
+    <view class="batch-row">
+      <text class="batch-label">出栏日期</text>
+      <text class="batch-value">{{lastBatchSummary.exitDay || '--'}}</text>
+    </view>
+    <view class="batch-row">
+      <text class="batch-label">出栏数量</text>
+      <text class="batch-value">{{lastBatchSummary.quantity || '--'}} 羽 · {{lastBatchSummary.weight || '--'}} kg</text>
+    </view>
+    <view class="batch-row">
+      <text class="batch-label">剩余饲料</text>
+      <text class="batch-value">{{lastBatchSummary.remainingFeed || '--'}} 克 · 存栏 {{lastBatchSummary.currentQuantity || '--'}} 只</text>
+    </view>
+  </view>
+
+  <view class="card entry-card" wx:if="{{stage === 'entry' || !activeBatch}}">
+    <view class="card-title">进栏信息</view>
+    <van-cell-group inset>
+      <block wx:for="{{extraSections.entry}}" wx:key="id">
+        <view class="extra-section extra-section--entry">
+          <view
+            class="extra-section__header extra-section__header--entry"
+            wx:if="{{item.showHeader}}"
+            data-type="entry"
+            data-id="{{item.id}}"
+            bindtap="onToggleExtraSection"
+          >
+            <view>
+              <view class="extra-section__title">{{item.label}}</view>
+              <view class="extra-section__desc" wx:if="{{item.description}}">{{item.description}}</view>
+            </view>
+            <view class="extra-section__fold-indicator">
+              <van-icon
+                name="{{extraSectionCollapse.entry[item.id] ? 'arrow-down' : 'arrow-up'}}"
+                size="30rpx"
+                color="#fff"
+              />
+              <text>{{extraSectionCollapse.entry[item.id] ? '展开' : '折叠'}}</text>
+            </view>
+          </view>
+          <view class="extra-section__body" wx:if="{{!extraSectionCollapse.entry[item.id]}}">
+            <block wx:for="{{item.baseKeys}}" wx:key="key" wx:for-item="fieldKey">
+              <block wx:if="{{fieldKey === 'supplier'}}">
+                <van-field
+                  label="{{entryFieldMeta.supplier.label || '进栏单位'}}"
+                  label-class="{{entryFieldMeta.supplier.required ? 'field-label field-label--required' : 'field-label field-label--optional'}}"
+                  placeholder="{{entryFieldMeta.supplier.placeholder || '请输入'}}"
+                  value="{{entryForm.supplier}}"
+                  data-name="supplier"
+                  data-scope="entry"
+                  bind:change="onEntryInput"
+                />
+              </block>
+              <block wx:elif="{{fieldKey === 'entryTime'}}">
+                <picker mode="date" value="{{entryForm.entryTime}}" bindchange="onEntryDateChange">
+                  <van-field
+                    label="{{entryFieldMeta.entryTime.label || '进栏日期'}}"
+                    label-class="{{entryFieldMeta.entryTime.required ? 'field-label field-label--required' : 'field-label field-label--optional'}}"
+                    value="{{entryForm.entryTime || entryFieldMeta.entryTime.placeholder || '请选择日期'}}"
+                    is-link
+                    readonly
+                  />
+                </picker>
+              </block>
+              <block wx:elif="{{fieldKey === 'entryQuantity'}}">
+                <van-field
+                  label="{{entryFieldMeta.entryQuantity.label || '进栏数量'}}"
+                  label-class="{{entryFieldMeta.entryQuantity.required ? 'field-label field-label--required' : 'field-label field-label--optional'}}"
+                  type="number"
+                  placeholder="{{entryFieldMeta.entryQuantity.placeholder || '请输入'}}"
+                  value="{{entryForm.entryQuantity}}"
+                  data-name="entryQuantity"
+                  data-scope="entry"
+                  bind:change="onEntryInput"
+                />
+              </block>
+              <block wx:elif="{{fieldKey === 'breed'}}">
+                <van-field
+                  label="{{entryFieldMeta.breed.label || '品种'}}"
+                  label-class="{{entryFieldMeta.breed.required ? 'field-label field-label--required' : 'field-label field-label--optional'}}"
+                  placeholder="{{entryFieldMeta.breed.placeholder || '如 品种'}}"
+                  value="{{entryForm.breed}}"
+                  data-name="breed"
+                  data-scope="entry"
+                  bind:change="onEntryInput"
+                />
+              </block>
+              <block wx:elif="{{fieldKey === 'feedVendor'}}">
+                <van-field
+                  label="{{entryFieldMeta.feedVendor.label || '饲料来源'}}"
+                  label-class="{{entryFieldMeta.feedVendor.required ? 'field-label field-label--required' : 'field-label field-label--optional'}}"
+                  placeholder="{{entryFieldMeta.feedVendor.placeholder || '如 XX 饲料'}}"
+                  value="{{entryForm.feedVendor}}"
+                  data-name="feedVendor"
+                  data-scope="entry"
+                  bind:change="onEntryInput"
+                />
+              </block>
+              <block wx:elif="{{fieldKey === 'entryFeedWeight'}}">
+                <van-field
+                  label="{{entryFieldMeta.entryFeedWeight.label || '首次饲料(千克)'}}"
+                  label-class="{{entryFieldMeta.entryFeedWeight.required ? 'field-label field-label--required' : 'field-label field-label--optional'}}"
+                  type="digit"
+                  placeholder="{{entryFieldMeta.entryFeedWeight.placeholder || '如 0.5'}}"
+                  value="{{entryForm.entryFeedWeight}}"
+                  data-name="entryFeedWeight"
+                  data-scope="entry"
+                  bind:change="onEntryInput"
+                />
+              </block>
+              <block wx:elif="{{fieldKey === 'initialChickenAge'}}">
+                <van-field
+                  label="{{entryFieldMeta.initialChickenAge.label || '初始日龄(天)'}}"
+                  label-class="{{entryFieldMeta.initialChickenAge.required ? 'field-label field-label--required' : 'field-label field-label--optional'}}"
+                  type="number"
+                  placeholder="{{entryFieldMeta.initialChickenAge.placeholder || '请输入'}}"
+                  value="{{entryForm.initialChickenAge}}"
+                  data-name="initialChickenAge"
+                  data-scope="entry"
+                  bind:change="onEntryInput"
+                />
+              </block>
+            </block>
+            <block wx:for="{{item.fields}}" wx:key="key" wx:for-item="field">
+              <block wx:if="{{field.type === 'textarea'}}">
+                <van-field
+                  label="{{field.label}}"
+                  label-class="{{field.required ? 'field-label field-label--required' : 'field-label field-label--optional'}}"
+                  type="textarea"
+                  rows="{{field.rows || 3}}"
+                  autosize="{{true}}"
+                  placeholder="{{field.placeholder || '请输入'}}"
+                  value="{{entryExtras[field.key] || ''}}"
+                  data-name="{{field.key}}"
+                  data-scope="entry-extra"
+                  bind:change="onEntryInput"
+                />
+              </block>
+              <block wx:elif="{{field.type === 'digit' || field.type === 'number'}}">
+                <van-field
+                  label="{{field.label}}"
+                  label-class="{{field.required ? 'field-label field-label--required' : 'field-label field-label--optional'}}"
+                  type="digit"
+                  placeholder="{{field.placeholder || '请输入'}}"
+                  value="{{entryExtras[field.key] || ''}}"
+                  data-name="{{field.key}}"
+                  data-scope="entry-extra"
+                  bind:change="onEntryInput"
+                />
+              </block>
+              <block wx:else>
+                <van-field
+                  label="{{field.label}}"
+                  label-class="{{field.required ? 'field-label field-label--required' : 'field-label field-label--optional'}}"
+                  placeholder="{{field.placeholder || '请输入'}}"
+                  value="{{entryExtras[field.key] || ''}}"
+                  data-name="{{field.key}}"
+                  data-scope="entry-extra"
+                  bind:change="onEntryInput"
+                />
+              </block>
+            </block>
+          </view>
+        </view>
+      </block>
+    </van-cell-group>
+    <view class="certificate-field">
+      <view class="certificate-label">检验检疫证</view>
+      <view class="certificate-content">
+        <block wx:if="{{entryCertPreview}}">
+          <image class="certificate-preview" mode="aspectFill" src="{{entryCertPreview}}" data-type="entry" bindtap="onPreviewCertificate" />
+          <view class="certificate-actions">
+            <button class="certificate-btn" plain size="mini" data-type="entry" bindtap="onChooseCertificate">重新上传</button>
+            <button class="certificate-btn certificate-btn--danger" plain size="mini" data-type="entry" bindtap="onRemoveCertificate">删除</button>
+          </view>
+        </block>
+        <block wx:else>
+          <button class="certificate-btn" type="primary" plain size="small" data-type="entry" bindtap="onChooseCertificate" loading="{{entryCertLoading}}">{{entryCertLoading ? '处理中' : '上传检疫证'}}</button>
+        </block>
+      </view>
+    </view>
+    <view class="form-actions">
+      <van-button type="primary" block round bindtap="saveEntryInfo">保存信息，进入养殖</van-button>
+    </view>
+  </view>
+
+  <view class="card deaths-card" wx:if="{{stage !== 'inactive'}}">
+    <view class="deaths-card__header">
+      <view class="deaths-card__text">
+        <text class="deaths-card__title">今日死淘</text>
+        <text class="deaths-card__subtitle">及时记录淘汰数量以掌握存栏变化</text>
+      </view>
+      <view class="deaths-card__value">{{todayForm.deaths || 0}} {{stockUnitText || '只'}}</view>
+    </view>
+    <view class="deaths-card__input">
+      <view class="deaths-field-wrapper">
+        <van-field
+          type="number"
+          placeholder="数量：如 3"
+          value="{{pendingDeaths}}"
+          data-name="pendingDeaths"
+          bind:change="onTodayInput"
+          bind:focus="onTodayFieldFocus"
+          selection-start="{{deathsSelectionStart}}"
+          selection-end="{{deathsSelectionEnd}}"
+          custom-class="deaths-field"
+          input-class="deaths-field__input"
+          label-width="0"
+          disabled="{{deathsConfirmed}}"
+        />
+        <button class="deaths-field__confirm" bindtap="onToggleDeathsConfirm">
+          {{deathsConfirmed ? '修改' : '确认提交'}}
+        </button>
+      </view>
+      <button class="deaths-field__photo" bindtap="onCaptureDeathPhoto">
+        <text class="deaths-field__photo-text">异常上报</text>
+      </button>
+    </view>
+  </view>
+
+  <view class="card daily-card" wx:if="{{stage !== 'inactive'}}">
+    <view class="card-title">养殖环境记录</view>
+    <van-cell-group inset>
+      <block wx:for="{{extraSections.daily}}" wx:key="id">
+        <view class="extra-section extra-section--daily">
+          <view
+            class="extra-section__header extra-section__header--daily"
+            wx:if="{{item.showHeader}}"
+            data-type="daily"
+            data-id="{{item.id}}"
+            bindtap="onToggleExtraSection"
+          >
+            <view>
+              <view class="extra-section__title">{{item.label}}</view>
+              <view class="extra-section__desc" wx:if="{{item.description}}">{{item.description}}</view>
+            </view>
+            <view class="extra-section__fold-indicator">
+              <van-icon
+                name="{{extraSectionCollapse.daily[item.id] ? 'arrow-down' : 'arrow-up'}}"
+                size="30rpx"
+                color="#fff"
+              />
+              <text>{{extraSectionCollapse.daily[item.id] ? '展开' : '折叠'}}</text>
+            </view>
+          </view>
+          <view class="extra-section__body" wx:if="{{!extraSectionCollapse.daily[item.id]}}">
+            <block wx:for="{{item.baseKeys}}" wx:key="key" wx:for-item="fieldKey">
+              <block wx:if="{{fieldKey === 'feedSupplementWeight'}}">
+                <van-field
+                  label="{{dailyFieldMeta.feedSupplementWeight.label || '今日补料'}}"
+                  label-class="{{dailyFieldMeta.feedSupplementWeight.required ? 'field-label field-label--required' : 'field-label field-label--optional'}}"
+                  type="digit"
+                  placeholder="{{dailyFieldMeta.feedSupplementWeight.placeholder || '如 1000'}}"
+                  value="{{todayForm.feedSupplementWeight}}"
+                  data-name="feedSupplementWeight"
+                  data-scope="daily"
+                  bind:change="onTodayInput"
+                />
+              </block>
+              <block wx:elif="{{fieldKey === 'feedSupplementVendor'}}">
+                <van-field
+                  label="{{dailyFieldMeta.feedSupplementVendor.label || '补料来源'}}"
+                  label-class="{{dailyFieldMeta.feedSupplementVendor.required ? 'field-label field-label--required' : 'field-label field-label--optional'}}"
+                  placeholder="{{dailyFieldMeta.feedSupplementVendor.placeholder || '如 XX 饲料'}}"
+                  value="{{todayForm.feedSupplementVendor}}"
+                  data-name="feedSupplementVendor"
+                  data-scope="daily"
+                  bind:change="onTodayInput"
+                />
+              </block>
+              <block wx:elif="{{fieldKey === 'temperature'}}">
+                <van-field
+                  label="{{dailyFieldMeta.temperature.label || '温度(℃)'}}"
+                  label-class="{{dailyFieldMeta.temperature.required ? 'field-label field-label--required' : 'field-label field-label--optional'}}"
+                  type="digit"
+                  placeholder="{{dailyFieldMeta.temperature.placeholder || '如 25'}}"
+                  value="{{todayForm.temperature}}"
+                  data-name="temperature"
+                  data-scope="daily"
+                  bind:change="onTodayInput"
+                />
+              </block>
+              <block wx:elif="{{fieldKey === 'humidity'}}">
+                <van-field
+                  label="{{dailyFieldMeta.humidity.label || '湿度(%)'}}"
+                  label-class="{{dailyFieldMeta.humidity.required ? 'field-label field-label--required' : 'field-label field-label--optional'}}"
+                  type="digit"
+                  placeholder="{{dailyFieldMeta.humidity.placeholder || '如 60'}}"
+                  value="{{todayForm.humidity}}"
+                  data-name="humidity"
+                  data-scope="daily"
+                  bind:change="onTodayInput"
+                />
+              </block>
+              <block wx:elif="{{fieldKey === 'chickenAge'}}">
+                <van-cell
+                  title="{{dailyFieldMeta.chickenAge.label || '日龄'}}"
+                  title-class="{{dailyFieldMeta.chickenAge.required ? 'field-label field-label--required' : 'field-label field-label--optional'}}"
+                  value="{{todayForm.chickenAge || '--'}}"
+                />
+              </block>
+              <block wx:elif="{{fieldKey === 'feedSuggestion'}}">
+                <van-cell
+                  title="{{dailyFieldMeta.feedSuggestion.label || '推荐饲料'}}"
+                  title-class="{{dailyFieldMeta.feedSuggestion.required ? 'field-label field-label--required' : 'field-label field-label--optional'}}"
+                  value="{{feedSuggestionText || '待计算'}}"
+                />
+              </block>
+              <block wx:elif="{{fieldKey === 'totalFeed'}}">
+                <van-cell
+                  title="{{dailyFieldMeta.totalFeed.label || '今日喂料总量'}}"
+                  title-class="{{dailyFieldMeta.totalFeed.required ? 'field-label field-label--required' : 'field-label field-label--optional'}}"
+                  value="{{todayFeedTotal || 0}}"
+                />
+              </block>
+              <block wx:elif="{{fieldKey === 'currentQuantity'}}">
+                <van-cell
+                  title="{{dailyFieldMeta.currentQuantity.label || '当前存栏'}}"
+                  title-class="{{dailyFieldMeta.currentQuantity.required ? 'field-label field-label--required' : 'field-label field-label--optional'}}"
+                  value="{{currentQuantityDisplay}}"
+                />
+              </block>
+              <block wx:elif="{{fieldKey === 'remainingFeed'}}">
+                <van-cell
+                  title="{{dailyFieldMeta.remainingFeed.label || '剩余饲料'}}"
+                  title-class="{{dailyFieldMeta.remainingFeed.required ? 'field-label field-label--required' : 'field-label field-label--optional'}}"
+                  value="{{remainingFeedText}}"
+                />
+              </block>
+              <block wx:elif="{{fieldKey === 'remark'}}">
+                <van-field
+                  label="{{dailyFieldMeta.remark.label || '备注'}}"
+                  label-class="{{dailyFieldMeta.remark.required ? 'field-label field-label--required' : 'field-label field-label--optional'}}"
+                  type="textarea"
+                  rows="3"
+                  autosize="{{true}}"
+                  placeholder="{{dailyFieldMeta.remark.placeholder || '补充情况'}}"
+                  value="{{todayForm.remark}}"
+                  data-name="remark"
+                  data-scope="daily"
+                  bind:change="onTodayInput"
+                />
+              </block>
+            </block>
+            <block wx:for="{{item.fields}}" wx:key="key" wx:for-item="field">
+              <block wx:if="{{field.type === 'textarea'}}">
+                <van-field
+                  label="{{field.label}}"
+                  label-class="{{field.required ? 'field-label field-label--required' : 'field-label field-label--optional'}}"
+                  type="textarea"
+                  rows="{{field.rows || 3}}"
+                  autosize="{{true}}"
+                  placeholder="{{field.placeholder || '请输入'}}"
+                  value="{{dailyExtras[field.key] || ''}}"
+                  data-name="{{field.key}}"
+                  data-scope="daily-extra"
+                  bind:change="onTodayInput"
+                />
+              </block>
+              <block wx:elif="{{field.type === 'digit' || field.type === 'number'}}">
+                <van-field
+                  label="{{field.label}}"
+                  label-class="{{field.required ? 'field-label field-label--required' : 'field-label field-label--optional'}}"
+                  type="digit"
+                  placeholder="{{field.placeholder || '请输入'}}"
+                  value="{{dailyExtras[field.key] || ''}}"
+                  data-name="{{field.key}}"
+                  data-scope="daily-extra"
+                  bind:change="onTodayInput"
+                />
+              </block>
+              <block wx:else>
+                <van-field
+                  label="{{field.label}}"
+                  label-class="{{field.required ? 'field-label field-label--required' : 'field-label field-label--optional'}}"
+                  placeholder="{{field.placeholder || '请输入'}}"
+                  value="{{dailyExtras[field.key] || ''}}"
+                  data-name="{{field.key}}"
+                  data-scope="daily-extra"
+                  bind:change="onTodayInput"
+                />
+              </block>
+            </block>
+          </view>
+        </view>
+      </block>
+    </van-cell-group>
+    <view class="form-actions">
+      <van-button type="primary" block round bindtap="submitToday">提交/更新</van-button>
+    </view>
+    <view class="muted form-status">
+      状态：{{todayForm.status || '草稿'}} {{todayForm.synced ? '· 已同步云端' : '· 待同步'}}
+    </view>
+  </view>
+
+  <view class="card exit-card" wx:if="{{exitFormVisible}}">
+    <view class="card-title">出栏信息</view>
+    <van-cell-group inset>
+      <block wx:for="{{extraSections.exit}}" wx:key="id">
+        <view class="extra-section extra-section--exit">
+          <view
+            class="extra-section__header extra-section__header--exit"
+            wx:if="{{item.showHeader}}"
+            data-type="exit"
+            data-id="{{item.id}}"
+            bindtap="onToggleExtraSection"
+          >
+            <view>
+              <view class="extra-section__title">{{item.label}}</view>
+              <view class="extra-section__desc" wx:if="{{item.description}}">{{item.description}}</view>
+            </view>
+            <view class="extra-section__fold-indicator">
+              <van-icon
+                name="{{extraSectionCollapse.exit[item.id] ? 'arrow-down' : 'arrow-up'}}"
+                size="30rpx"
+                color="#fff"
+              />
+              <text>{{extraSectionCollapse.exit[item.id] ? '展开' : '折叠'}}</text>
+            </view>
+          </view>
+          <view class="extra-section__body" wx:if="{{!extraSectionCollapse.exit[item.id]}}">
+            <block wx:for="{{item.baseKeys}}" wx:key="key" wx:for-item="fieldKey">
+              <block wx:if="{{fieldKey === 'exitTime'}}">
+                <picker mode="date" value="{{exitForm.exitTime}}" bindchange="onExitDateChange">
+                  <van-field
+                    label="{{exitFieldMeta.exitTime.label || '出栏日期'}}"
+                    label-class="{{exitFieldMeta.exitTime.required ? 'field-label field-label--required' : 'field-label field-label--optional'}}"
+                    value="{{exitForm.exitTime || exitFieldMeta.exitTime.placeholder || '请选择日期'}}"
+                    is-link
+                    readonly
+                  />
+                </picker>
+              </block>
+              <block wx:elif="{{fieldKey === 'exitQuantity'}}">
+                <van-field
+                  label="{{exitFieldMeta.exitQuantity.label || '出栏数量'}}"
+                  label-class="{{exitFieldMeta.exitQuantity.required ? 'field-label field-label--required' : 'field-label field-label--optional'}}"
+                  type="number"
+                  placeholder="{{exitFieldMeta.exitQuantity.placeholder || '请输入'}}"
+                  value="{{exitForm.exitQuantity}}"
+                  data-name="exitQuantity"
+                  data-scope="exit"
+                  bind:change="onExitInput"
+                />
+              </block>
+              <block wx:elif="{{fieldKey === 'exitBreed'}}">
+                <van-field
+                  label="{{exitFieldMeta.exitBreed.label || '出栏规格'}}"
+                  label-class="{{exitFieldMeta.exitBreed.required ? 'field-label field-label--required' : 'field-label field-label--optional'}}"
+                  placeholder="{{exitFieldMeta.exitBreed.placeholder || '请输入'}}"
+                  value="{{exitForm.exitBreed}}"
+                  data-name="exitBreed"
+                  data-scope="exit"
+                  bind:change="onExitInput"
+                />
+              </block>
+              <block wx:elif="{{fieldKey === 'exitWeight'}}">
+                <van-field
+                  label="{{exitFieldMeta.exitWeight.label || '总重量(kg)'}}"
+                  label-class="{{exitFieldMeta.exitWeight.required ? 'field-label field-label--required' : 'field-label field-label--optional'}}"
+                  type="digit"
+                  placeholder="{{exitFieldMeta.exitWeight.placeholder || '合计重量'}}"
+                  value="{{exitForm.exitWeight}}"
+                  data-name="exitWeight"
+                  data-scope="exit"
+                  bind:change="onExitInput"
+                />
+              </block>
+              <block wx:elif="{{fieldKey === 'exitQuality'}}">
+                <van-field
+                  label="{{exitFieldMeta.exitQuality.label || '质量说明'}}"
+                  label-class="{{exitFieldMeta.exitQuality.required ? 'field-label field-label--required' : 'field-label field-label--optional'}}"
+                  type="textarea"
+                  rows="2"
+                  autosize="{{true}}"
+                  placeholder="{{exitFieldMeta.exitQuality.placeholder || '如 合格'}}"
+                  value="{{exitForm.exitQuality}}"
+                  data-name="exitQuality"
+                  data-scope="exit"
+                  bind:change="onExitInput"
+                />
+              </block>
+            </block>
+            <block wx:for="{{item.fields}}" wx:key="key" wx:for-item="field">
+              <block wx:if="{{field.type === 'textarea'}}">
+                <van-field
+                  label="{{field.label}}"
+                  label-class="{{field.required ? 'field-label field-label--required' : 'field-label field-label--optional'}}"
+                  type="textarea"
+                  rows="{{field.rows || 3}}"
+                  autosize="{{true}}"
+                  placeholder="{{field.placeholder || '请输入'}}"
+                  value="{{exitExtras[field.key] || ''}}"
+                  data-name="{{field.key}}"
+                  data-scope="exit-extra"
+                  bind:change="onExitInput"
+                />
+              </block>
+              <block wx:elif="{{field.type === 'digit' || field.type === 'number'}}">
+                <van-field
+                  label="{{field.label}}"
+                  label-class="{{field.required ? 'field-label field-label--required' : 'field-label field-label--optional'}}"
+                  type="digit"
+                  placeholder="{{field.placeholder || '请输入'}}"
+                  value="{{exitExtras[field.key] || ''}}"
+                  data-name="{{field.key}}"
+                  data-scope="exit-extra"
+                  bind:change="onExitInput"
+                />
+              </block>
+              <block wx:else>
+                <van-field
+                  label="{{field.label}}"
+                  label-class="{{field.required ? 'field-label field-label--required' : 'field-label field-label--optional'}}"
+                  placeholder="{{field.placeholder || '请输入'}}"
+                  value="{{exitExtras[field.key] || ''}}"
+                  data-name="{{field.key}}"
+                  data-scope="exit-extra"
+                  bind:change="onExitInput"
+                />
+              </block>
+            </block>
+          </view>
+        </view>
+      </block>
+    </van-cell-group>
+    <view class="certificate-field">
+      <view class="certificate-label">检验检疫证</view>
+      <view class="certificate-content">
+        <block wx:if="{{exitCertPreview}}">
+          <image class="certificate-preview" mode="aspectFill" src="{{exitCertPreview}}" data-type="exit" bindtap="onPreviewCertificate" />
+          <view class="certificate-actions">
+            <button class="certificate-btn" plain size="mini" data-type="exit" bindtap="onChooseCertificate">重新上传</button>
+            <button class="certificate-btn certificate-btn--danger" plain size="mini" data-type="exit" bindtap="onRemoveCertificate">删除</button>
+          </view>
+        </block>
+        <block wx:else>
+          <button class="certificate-btn" type="primary" plain size="small" data-type="exit" bindtap="onChooseCertificate" loading="{{exitCertLoading}}">{{exitCertLoading ? '处理中' : '上传检疫证'}}</button>
+        </block>
+      </view>
+    </view>
+    <view class="form-actions">
+      <van-button type="default" plain block round bindtap="closeExitForm">暂不填写</van-button>
+      <van-button type="primary" block round bindtap="saveExitInfo">保存出栏信息</van-button>
+    </view>
+  </view>
+
+  <view class="card exit-toggle" wx:if="{{stage === 'daily' && !exitFormVisible}}">
+    <view class="exit-toggle__info">
+      <text class="exit-toggle__title">出栏信息</text>
+      <text class="exit-toggle__status" wx:if="{{!exitFormFilled}}">无需出栏时无需填写</text>
+    </view>
+    <van-button type="danger" plain block round bindtap="openExitForm">填写出栏信息</van-button>
+  </view>
+
+  <van-divider content-position="left">最近记录</van-divider>
+  <view class="history-list" wx:if="{{historyList.length}}">
+    <block wx:for="{{historyList}}" wx:key="dayKey">
+      <view class="history-item" data-day="{{item.dayKey}}" data-batch="{{item.batchId}}" bindtap="goEdit">
+        <view class="history-item__header">
+          <view class="history-item__title">
+            <text class="history-item__tag history-item__tag--{{item.tagClass}}">{{item.tag}}</text>
+            <text class="history-item__day">{{item.dayKey}}</text>
+          </view>
+          <view class="history-item__status">{{item.statusText || '草稿'}}</view>
+        </view>
+        <view class="history-item__subtitle">{{item.subtitle}}</view>
+      </view>
+    </block>
+  </view>
+  <van-empty wx:else description="暂无历史记录" image="default" />
+
+  <view class="history-btn">
+    <van-button type="primary" plain round size="small" icon="notes-o" bindtap="goHistory">查看全部历史</van-button>
+  </view>
+</view>

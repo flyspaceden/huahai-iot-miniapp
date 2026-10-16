@@ -1,0 +1,71 @@
+{
+  "pages": [
+    "pages/home/index",
+    "pages/gallery/index",
+    "pages/gallery/detail/index",
+    "pages/daily/context/index",
+    "pages/daily/index",
+    "pages/unitGallery/index",
+    "pages/unitGallery/day/index",
+    "pages/company/index",
+    "pages/company/people/index",
+    "pages/company/species/index",
+    "pages/company/species-config/index",
+    "pages/company/structure/index",
+    "pages/admin/index",
+    "pages/admin/species-template/index",
+    "pages/admin/logs/index",
+    "pages/admin/tenant/directory-entry/index",
+    "pages/admin/tenant/workspace-entry/index",
+    "pages/admin/tenant/set-admin/index",
+    "pages/admin/tenant/groups/index",
+    "pages/admin/tenant/units/index",
+    "pages/admin/tenant/group-unit/index",
+    "pages/admin/blocker/index",
+    "pages/user/index",
+    "pages/history/index",
+    "pages/batch/detail/index",
+    "pages/edit/index",
+    "pages/aiPoints/index",
+    "pages/aiDetection/index",
+    "pages/pdfMerge/index",
+    "pages/pdfMerge/history/index"
+  ],
+  "window": {
+    "navigationBarTitleText": "华海农产品AI确权",
+    "navigationBarBackgroundColor": "#ffffff",
+    "navigationBarTextStyle": "black",
+    "backgroundTextStyle": "light"
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json",
+  "lazyCodeLoading": "requiredComponents",
+  "tabBar": {
+    "custom": true,
+    "color": "#7A7E83",
+    "selectedColor": "#1296db",
+    "backgroundColor": "#ffffff",
+    "list": [
+      {
+        "pagePath": "pages/home/index",
+        "text": "主页"
+      },
+      {
+        "pagePath": "pages/gallery/index",
+        "text": "图库"
+      },
+      {
+        "pagePath": "pages/user/index",
+        "text": "用户"
+      }
+    ]
+  },
+  "permission": {
+    "scope.userLocation": {
+      "desc": "用于记录拍照时的位置信息，方便按地点管理养殖照片"
+    }
+  },
+  "requiredPrivateInfos": [
+    "getLocation"
+  ]
+}

@@ -1,0 +1,421 @@
+<view class="admin-page">
+  <block wx:if="{{loading}}">
+    <view class="loading">
+      <van-loading size="32rpx" type="spinner" color="#2563eb" /> 加载中...
+    </view>
+  </block>
+  <block wx:elif="{{message}}">
+    <van-empty description="{{message}}" />
+  </block>
+  <block wx:elif="{{currentView === 'super-admin'}}">
+    <super-admin-dashboard
+      stats="{{superAdminStats}}"
+      loading="{{superAdminDashboardLoading}}"
+      bind:action="onSuperAdminDashboardAction"
+    />
+    <super-admin-management
+      show="{{superAdminModalVisible}}"
+      list="{{superAdminList}}"
+      loading="{{superAdminModalLoading}}"
+      search-keyword="{{superAdminSearchKeyword}}"
+      search-results="{{superAdminSearchResults}}"
+      bind:close="onSuperAdminManagementClose"
+      bind:input="onSuperAdminSearchInput"
+      bind:search="onSuperAdminSearch"
+      bind:add="onSuperAdminAdd"
+      bind:remove="onSuperAdminRemove"
+    />
+  </block>
+  <block wx:elif="{{currentView === 'tenant-directory'}}">
+    <tenant-directory
+      list="{{tenantDirectoryList}}"
+      loading="{{tenantDirectoryLoading}}"
+      selected-id="{{currentTenantId}}"
+      bind:add="onTenantDirectoryAdd"
+      bind:enter="onTenantDirectoryEnter"
+      bind:edit="onTenantDirectoryEdit"
+      bind:toggle="onTenantDirectoryToggle"
+      bind:setadmin="onTenantDirectorySetAdmin"
+    />
+  </block>
+  <block wx:elif="{{currentView === 'tenant-workspace'}}">
+    <tenant-workspace
+      tenant-name="{{currentTenantName}}"
+      disabled="{{tenantDisabled}}"
+      tabs="{{workspaceTabs}}"
+      active-tab="{{activeWorkspaceTab}}"
+      stats="{{tenantWorkspaceStats}}"
+      overview="{{workspaceOverview}}"
+      show-back="{{isSuperAdmin}}"
+      bind:tabchange="onWorkspaceTabChange"
+      bind:back="onWorkspaceBack"
+    >
+      <block wx:if="{{activeWorkspaceTab === 'management'}}">
+    <view class="admin-management">
+        <view class="admin-management__actions">
+          <van-button size="small" type="primary" plain bindtap="onRefreshResources">刷新数据</van-button>
+        </view>
+        <view class="admin-tenant-bar" wx:if="{{isSuperAdmin}}">
+      <picker mode="selector" range="{{tenantOptions}}" range-key="name" bindchange="onSelectTenant">
+        <van-field label="当前授权企业" value="{{currentTenantName || '请选择授权企业'}}" is-link readonly />
+      </picker>
+        </view>
+    <view class="admin-tenant-info" wx:elif="{{currentTenantName}}">
+      <van-tag type="primary">{{currentTenantName}}</van-tag>
+    </view>
+
+    <view class="admin-quick-links" wx:if="{{currentTenantId}}">
+      <van-button size="small" type="primary" plain icon="setting" bindtap="onNavigateCompanyConsole">公司管理</van-button>
+      <van-button size="small" type="primary" plain icon="apps-o" bindtap="onNavigateGroupList">管理组列表</van-button>
+      <van-button size="small" type="primary" plain icon="records" bindtap="onNavigateUnitList">养殖单元列表</van-button>
+      <van-button size="small" type="default" plain icon="setting-o" bindtap="onNavigateBulkConfig">批量配置</van-button>
+      <van-button
+        wx:if="{{isSuperAdmin}}"
+        size="small"
+        type="danger"
+        plain
+        icon="notes-o"
+        bindtap="onNavigateAuditLogs"
+      >操作记录</van-button>
+    </view>
+
+    <view class="admin-card" wx:if="{{isSuperAdmin}}">
+      <view class="admin-card__title">授权企业管理</view>
+      <van-cell-group inset>
+        <van-field label="授权企业名称" placeholder="请输入授权企业名称" value="{{tenantForm.name}}" data-name="name" bind:change="onTenantFormInput" />
+        <van-field
+          label="备注"
+          type="textarea"
+          rows="2"
+          autosize="{{true}}"
+          placeholder="说明或备注"
+          value="{{tenantForm.description}}"
+          data-name="description"
+          bind:change="onTenantFormInput"
+        />
+      </van-cell-group>
+      <view class="admin-buttons">
+        <van-button type="primary" round loading="{{tenantSaving}}" bindtap="onSaveTenant">保存授权企业</van-button>
+      </view>
+    </view>
+
+    <block wx:if="{{currentTenantId || isSuperAdmin}}">
+    <view class="admin-card">
+      <view class="admin-card__title">物种管理</view>
+      <van-cell-group inset>
+        <van-field label="物种名称" placeholder="如 肉鸡" value="{{speciesForm.name}}" data-name="name" bind:change="onSpeciesInput" />
+        <van-field label="编码(选填)" placeholder="如 chicken" value="{{speciesForm.code}}" data-name="code" bind:change="onSpeciesInput" />
+        <van-field label="ID(选填)" placeholder="不填自动生成" value="{{speciesForm.id}}" data-name="id" bind:change="onSpeciesInput" />
+      </van-cell-group>
+      <view class="admin-buttons">
+        <van-button type="primary" round loading="{{saving}}" bindtap="onSaveSpecies" disabled="{{tenantDisabled}}">保存/新增</van-button>
+        <van-button round plain bindtap="resetSpeciesForm" disabled="{{tenantDisabled}}">清空</van-button>
+      </view>
+      <view class="admin-list">
+        <view class="admin-list__title">已有物种</view>
+        <view class="admin-list__items" wx:if="{{speciesOptions.length}}">
+          <block wx:for="{{speciesOptions}}" wx:key="id">
+            <view class="admin-chip">{{item.name}}（{{item.id}}）</view>
+          </block>
+        </view>
+        <view class="admin-empty" wx:else>暂无物种，请先新增</view>
+      </view>
+    </view>
+
+    <view class="admin-card">
+      <view class="admin-card__title">管理组设置</view>
+      <van-cell-group inset>
+        <picker mode="selector" range="{{speciesOptions}}" range-key="name" value="{{groupSpeciesIndex}}" bindchange="onGroupSpeciesPick">
+          <van-field label="所属物种" value="{{groupForm.speciesId ? (speciesOptions[groupSpeciesIndex] ? speciesOptions[groupSpeciesIndex].name : groupForm.speciesId) : '请选择'}}" is-link readonly />
+        </picker>
+        <van-field label="管理组名称" placeholder="如 一号养殖区" value="{{groupForm.name}}" data-name="name" bind:change="onGroupInput" />
+        <van-field label="ID(选填)" placeholder="不填自动生成" value="{{groupForm.id}}" data-name="id" bind:change="onGroupInput" />
+        <van-field
+          label="备注"
+          type="textarea"
+          rows="2"
+          autosize="{{true}}"
+          placeholder="说明或备注"
+          value="{{groupForm.description}}"
+          data-name="description"
+          bind:change="onGroupInput"
+        />
+      </van-cell-group>
+      <view class="admin-buttons">
+        <van-button type="primary" round loading="{{saving}}" bindtap="onSaveGroup" disabled="{{tenantDisabled}}">保存/新增</van-button>
+        <van-button round plain bindtap="resetGroupForm" disabled="{{tenantDisabled}}">清空</van-button>
+      </view>
+      <view class="admin-list">
+        <view class="admin-list__title">已有管理组</view>
+        <view class="admin-list__items" wx:if="{{groupOptions.length}}">
+          <block wx:for="{{groupOptions}}" wx:key="id">
+            <view class="admin-chip">{{item.name}} · {{item.speciesId}}</view>
+          </block>
+        </view>
+        <view class="admin-empty" wx:else>暂无管理组</view>
+      </view>
+    </view>
+
+    <view class="admin-card">
+      <view class="admin-card__title">养殖单元设置</view>
+      <van-cell-group inset>
+        <picker mode="selector" range="{{speciesOptions}}" range-key="name" value="{{unitSpeciesIndex}}" bindchange="onUnitSpeciesPick">
+          <van-field label="所属物种" value="{{unitForm.speciesId ? (speciesOptions[unitSpeciesIndex] ? speciesOptions[unitSpeciesIndex].name : unitForm.speciesId) : '请选择'}}" is-link readonly />
+        </picker>
+        <picker mode="selector" range="{{availableUnitGroups}}" range-key="name" value="{{unitGroupIndex}}" bindchange="onUnitGroupPick">
+          <van-field label="所属管理组" value="{{unitForm.groupId ? (availableUnitGroups[unitGroupIndex] ? availableUnitGroups[unitGroupIndex].name : unitForm.groupId) : '请选择'}}" is-link readonly />
+        </picker>
+        <van-field label="单元名称" placeholder="如 一号鱼塘" value="{{unitForm.name}}" data-name="name" bind:change="onUnitInput" />
+        <van-field label="编号(选填)" placeholder="如 001" value="{{unitForm.code}}" data-name="code" bind:change="onUnitInput" />
+        <van-field label="地址/位置" placeholder="填写详细位置" value="{{unitForm.location}}" data-name="location" bind:change="onUnitInput" />
+        <van-field label="状态" placeholder="如 active" value="{{unitForm.status}}" data-name="status" bind:change="onUnitInput" />
+        <van-field label="备注" type="textarea" rows="2" autosize="{{true}}" placeholder="备注说明" value="{{unitForm.notes}}" data-name="notes" bind:change="onUnitInput" />
+        <van-field label="ID(选填)" placeholder="不填自动生成" value="{{unitForm.id}}" data-name="id" bind:change="onUnitInput" />
+      </van-cell-group>
+      <view class="admin-buttons">
+        <van-button type="primary" round loading="{{saving}}" bindtap="onSaveUnit" disabled="{{tenantDisabled}}">保存/新增</van-button>
+        <van-button round plain bindtap="resetUnitForm" disabled="{{tenantDisabled}}">清空</van-button>
+      </view>
+      <view class="admin-list">
+        <view class="admin-list__title">已有养殖单元</view>
+        <view class="admin-list__items" wx:if="{{tree.units && tree.units.length}}">
+          <block wx:for="{{tree.units}}" wx:key="id">
+            <view class="admin-chip">{{item.name || item.id}} · {{item.groupId}}</view>
+          </block>
+        </view>
+        <view class="admin-empty" wx:else>暂无养殖单元</view>
+      </view>
+    </view>
+
+    <view class="admin-card">
+      <view class="admin-card__title">批量配置组与单元</view>
+      <van-cell-group inset>
+        <picker mode="selector" range="{{speciesOptions}}" range-key="name" value="{{bulkSpeciesIndex}}" bindchange="onBulkSpeciesPick">
+          <van-field
+            label="目标物种"
+            value="{{bulkConfig.speciesId ? (speciesOptions[bulkSpeciesIndex] ? speciesOptions[bulkSpeciesIndex].name : bulkConfig.speciesId) : '请选择'}}"
+            is-link
+            readonly
+          />
+        </picker>
+        <van-field
+          label="组数量"
+          type="number"
+          placeholder="如 5"
+          value="{{bulkConfig.groupCountInput}}"
+          bind:change="onBulkGroupCountInput"
+        />
+        <van-field
+          label="单元数量"
+          type="number"
+          placeholder="如 15"
+          value="{{bulkConfig.unitCountInput}}"
+          bind:change="onBulkUnitCountInput"
+        />
+      </van-cell-group>
+      <view class="admin-hint">设置数量后，可按编号快速分配单元至各管理组。</view>
+      <view wx:if="{{bulkConfig.groupCount > 0 && bulkConfig.unitCount > 0}}">
+        <block wx:for="{{bulkConfig.groupList}}" wx:key="index">
+          <view class="admin-bulk-group">
+            <view class="admin-bulk-group__title">{{item.name}}（#{{item.index}}）</view>
+            <van-checkbox-group value="{{bulkConfig.assignments[item.index] || []}}" data-index="{{item.index}}" bind:change="onBulkGroupAssignmentChange">
+              <view class="admin-bulk-unit-grid">
+                <block wx:for="{{bulkConfig.unitOptions}}" wx:key="index" wx:for-item="unit">
+                  <van-checkbox name="{{unit.index}}" disabled="{{tenantDisabled}}">
+                    {{unit.name}}（#{{unit.index}}）
+                  </van-checkbox>
+                </block>
+              </view>
+            </van-checkbox-group>
+          </view>
+        </block>
+        <view class="admin-bulk-actions">
+          <van-button size="small" type="primary" plain bindtap="onBulkEvenDistribution" disabled="{{tenantDisabled}}">平均分配</van-button>
+        </view>
+      </view>
+      <view wx:else class="admin-role-list__empty">请先设置组数量与单元数量</view>
+      <view class="admin-buttons">
+        <van-button type="primary" round loading="{{bulkSaving}}" bindtap="onBulkApply" disabled="{{tenantDisabled}}">同步保存</van-button>
+      </view>
+    </view>
+
+    <view class="admin-card">
+      <view class="admin-card__title">人员权限</view>
+      <view wx:if="{{roleTabViews.length}}">
+        <van-tabs active="{{activeRoleTab}}" bind:change="onRoleTabChange">
+          <block wx:for="{{roleTabViews}}" wx:key="key">
+            <van-tab name="{{item.key}}" title="{{item.label}}">
+              <view class="role-tab">
+                <view class="role-tab__header">
+                  <view class="role-tab__summary">共 {{item.count}} 人</view>
+                  <van-button wx:if="{{item.canAssign}}" size="small" type="primary" icon="add" data-role="{{item.key}}" bindtap="onTapAddRole" disabled="{{tenantDisabled}}">新增{{item.label}}</van-button>
+                </view>
+                <view wx:if="{{item.count}}">
+                  <block wx:for="{{item.members}}" wx:key="openid" wx:for-item="member">
+                    <view class="admin-role-item">
+                      <view class="admin-role-item__header">
+                        <view class="admin-role-item__name">{{member.displayName}}</view>
+                        <view class="admin-role-item__actions">
+                          <van-button size="mini" plain type="primary" data-openid="{{member.openid}}" data-role="{{member.role}}" bindtap="onRoleEdit" disabled="{{tenantDisabled}}">编辑</van-button>
+                          <van-button size="mini" plain type="danger" data-openid="{{member.openid}}" bindtap="onRoleRemove" disabled="{{tenantDisabled}}">重置</van-button>
+                        </view>
+                      </view>
+                      <view class="admin-role-item__meta">OpenID：{{member.openid}}</view>
+                      <view class="admin-role-item__meta" wx:if="{{member.tenantName}}">授权企业：{{member.tenantName}}</view>
+                      <view class="admin-role-item__meta">角色：{{member.roleLabel}}</view>
+                      <view class="admin-role-item__meta" wx:if="{{member.role === ROLE_STAFF}}">管理组：{{member.groupLabels}}</view>
+                      <view class="admin-role-item__meta" wx:if="{{member.role === ROLE_STAFF}}">养殖单元：{{member.unitLabels}}</view>
+                    </view>
+                  </block>
+                </view>
+                <view class="admin-role-list__empty" wx:else>暂无{{item.label}}</view>
+              </view>
+            </van-tab>
+          </block>
+        </van-tabs>
+      </view>
+      <view wx:else class="admin-role-list__empty">当前角色无可管理的成员</view>
+      <view class="admin-role-search">
+        <van-field label="筛选人员" placeholder="输入昵称关键字" value="{{roleSearch}}" bind:change="onRoleSearchInput" />
+        <van-button size="small" type="primary" plain loading="{{roleListLoading}}" bindtap="onRoleSearch" disabled="{{tenantDisabled}}">搜索</van-button>
+      </view>
+      <view class="admin-role-load" wx:if="{{roleListHasMore}}">
+        <van-button size="small" type="primary" plain loading="{{roleListLoading}}" bindtap="onRoleLoadMore" disabled="{{tenantDisabled}}">加载更多</van-button>
+      </view>
+    </view>
+    </block>
+    <view wx:else class="admin-empty-tenant">
+      <van-empty description="请选择或新建授权企业后进行配置" />
+    </view>
+    </view>
+      </block>
+    </tenant-workspace>
+  </block>
+
+  <van-popup
+    show="{{tenantModalVisible}}"
+    position="bottom"
+    round
+    custom-style="height: {{popupHeights.lg}};"
+    bind:close="onTenantModalClose"
+  >
+    <view class="tenant-modal">
+      <view class="tenant-modal__header">
+        <view class="tenant-modal__title">{{tenantModalMode === 'edit' ? '编辑授权企业' : '新增授权企业'}}</view>
+        <van-icon name="cross" size="40rpx" color="#9ca3af" bindtap="onTenantModalClose" />
+      </view>
+      <view class="tenant-modal__body">
+        <van-field
+          label="授权企业名称"
+          placeholder="请输入授权企业名称"
+          value="{{tenantForm.name}}"
+          data-name="name"
+          bind:change="onTenantFormInput"
+          required
+        />
+        <van-field
+          label="备注"
+          type="textarea"
+          rows="3"
+          autosize="{{true}}"
+          placeholder="可填写简介或备注"
+          value="{{tenantForm.description}}"
+          data-name="description"
+          bind:change="onTenantFormInput"
+        />
+        <view class="tenant-modal__switch">
+          <view class="tenant-modal__switch-label">启用状态</view>
+          <van-switch
+            size="53.44rpx"
+            active-color="#22c55e"
+            inactive-color="#d1d5db"
+            checked="{{!tenantForm.disabled}}"
+            bind:change="onTenantStatusChange"
+          />
+          <text class="tenant-modal__switch-text">{{tenantForm.disabled ? '已禁用' : '已启用'}}</text>
+        </view>
+      </view>
+      <view class="tenant-modal__actions">
+        <van-button type="primary" round loading="{{tenantSaving}}" bindtap="onSaveTenant">
+          {{tenantModalMode === 'edit' ? '保存修改' : '新增授权企业'}}
+        </van-button>
+        <van-button round plain bindtap="onTenantModalClose">取消</van-button>
+      </view>
+    </view>
+  </van-popup>
+</view>
+
+<van-popup show="{{showRolePopup}}" position="bottom" round bind:close="onCloseRolePopup">
+  <view class="role-popup">
+    <view class="role-popup__header">{{formMode === 'edit' ? '编辑' : '新增'}}{{roleLabelMap[roleForm.role] || ''}}</view>
+    <van-field label="员工昵称" placeholder="输入昵称搜索" value="{{userSearchKeyword}}" bind:change="onRoleUserSearchInput" />
+    <view class="role-popup__search" wx:if="{{userSearchResults.length}}">
+      <block wx:for="{{userSearchResults}}" wx:key="openid">
+        <view class="role-popup__search-item" data-openid="{{item.openid}}" data-nickname="{{item.nickname || item.openid}}" data-tenant-id="{{item.tenantId}}" bindtap="onRolePickUser">
+          {{item.nickname || '未命名'}}（{{item.openid}}）
+        </view>
+      </block>
+      <view class="admin-role-list__loading" wx:if="{{userSearchLoading}}">
+        <van-loading size="24rpx" type="spinner" color="#2563eb" /> 搜索中
+      </view>
+    </view>
+    <van-field label="已选员工" value="{{roleForm.nickname || roleForm.openid || '未选择'}}" readonly />
+    <picker wx:if="{{roleForm.role !== ROLE_SUPER_ADMIN && isSuperAdmin && tenantOptions.length}}" mode="selector" range="{{tenantOptions}}" range-key="name" value="{{roleTenantIndex < 0 ? 0 : roleTenantIndex}}" bindchange="onRoleTenantPick">
+      <van-field label="分配授权企业" value="{{roleFormTenantName || '请选择授权企业'}}" is-link readonly />
+    </picker>
+    <van-field wx:elif="{{roleForm.role !== ROLE_SUPER_ADMIN && isSuperAdmin}}" label="分配授权企业" value="请先创建授权企业" readonly />
+    <view class="role-popup__hint" wx:if="{{roleForm.role !== ROLE_STAFF}}">{{roleLabelMap[roleForm.role] || ''}}默认可访问当前授权企业全部管理组与养殖单元</view>
+    <view class="admin-role-section" wx:if="{{roleForm.role === ROLE_STAFF}}">
+      <view class="admin-role-section__title">管理组</view>
+      <block wx:if="{{groupOptions.length}}">
+        <view class="admin-role-section__toolbar">
+          <van-checkbox
+            class="admin-checkbox admin-checkbox--inline"
+            checked="{{roleGroupSelectAll}}"
+            disabled="{{tenantDisabled}}"
+            bind:change="onRoleGroupSelectAllToggle"
+          >全选管理组</van-checkbox>
+        </view>
+        <van-checkbox-group
+          value="{{roleForm.assignedGroupIds}}"
+          bind:change="onRoleGroupChange"
+          disabled="{{tenantDisabled}}"
+        >
+          <block wx:for="{{groupOptions}}" wx:key="id">
+            <van-checkbox class="admin-checkbox" name="{{item.id}}">{{item.name}}</van-checkbox>
+          </block>
+        </van-checkbox-group>
+      </block>
+      <view class="admin-role-section__empty" wx:else>暂无管理组，请先在上方创建</view>
+    </view>
+    <view class="admin-role-section" wx:if="{{roleForm.role === ROLE_STAFF}}">
+      <view class="admin-role-section__title">养殖单元</view>
+      <block wx:if="{{roleAvailableUnits.length}}">
+        <view class="admin-role-section__toolbar">
+          <van-checkbox
+            class="admin-checkbox admin-checkbox--inline"
+            checked="{{roleUnitSelectAll}}"
+            disabled="{{tenantDisabled}}"
+            bind:change="onRoleUnitSelectAllToggle"
+          >全选养殖单元</van-checkbox>
+        </view>
+        <van-checkbox-group
+          value="{{roleForm.assignedUnitIds}}"
+          bind:change="onRoleUnitChange"
+          disabled="{{tenantDisabled}}"
+        >
+          <block wx:for="{{roleAvailableUnits}}" wx:key="id">
+            <van-checkbox class="admin-checkbox" name="{{item.id}}">{{item.name || item.id}}</van-checkbox>
+          </block>
+        </van-checkbox-group>
+      </block>
+      <view class="admin-role-section__empty" wx:else>
+        {{roleForm.assignedGroupIds.length ? '所选管理组暂无养殖单元' : '请选择管理组后进行分配'}}
+      </view>
+    </view>
+    <view class="role-popup__footer">
+      <van-button type="primary" round loading="{{roleSaving}}" bindtap="onRoleSubmit">保存</van-button>
+      <van-button round plain bindtap="onCloseRolePopup">取消</van-button>
+    </view>
+  </view>
+</van-popup>

@@ -1,0 +1,10 @@
+<view class="ai-detect">
+  <view class="hero">
+    <text class="hero-title">AI 检测</text>
+    <text class="hero-subtitle">请选择需要使用的智能检测功能</text>
+  </view>
+  <view class="actions">
+    <button class="action action--disease" bindtap="onGoDisease">疫病检测</button>
+    <button class="action action--sound" bindtap="onGoSound">声音检测</button>
+  </view>
+</view>

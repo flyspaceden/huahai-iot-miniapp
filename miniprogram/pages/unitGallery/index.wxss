@@ -1,0 +1,135 @@
+.unit-gallery {
+  padding: 24rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+  background: radial-gradient(circle at 20% 20%, rgba(96, 165, 250, 0.12), transparent 32%),
+    radial-gradient(circle at 80% 10%, rgba(168, 85, 247, 0.12), transparent 32%),
+    #f7f9fb;
+  min-height: 100vh;
+  box-sizing: border-box;
+}
+
+.info-card {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.96), rgba(245, 250, 255, 0.9));
+  border-radius: 24rpx;
+  padding: 24rpx;
+  box-shadow: 0 16rpx 38rpx rgba(59, 130, 246, 0.14), inset 0 1rpx 0 rgba(255, 255, 255, 0.6);
+  backdrop-filter: blur(10rpx);
+}
+
+.info-header {
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+.info-title {
+  font-size: 34rpx;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.info-sub {
+  font-size: 26rpx;
+  color: #475569;
+}
+
+.chip-row {
+  display: flex;
+  gap: 12rpx;
+  margin-top: 16rpx;
+  flex-wrap: wrap;
+}
+
+.chip {
+  padding: 12rpx 18rpx;
+  border-radius: 999rpx;
+  background: rgba(148, 163, 184, 0.12);
+  color: #0f172a;
+  font-size: 24rpx;
+  border: 1rpx solid rgba(148, 163, 184, 0.32);
+}
+
+.chip--active {
+  background: linear-gradient(135deg, #3b82f6, #a855f7);
+  color: #f8fafc;
+  border-color: transparent;
+  box-shadow: 0 10rpx 20rpx rgba(59, 130, 246, 0.25);
+}
+
+.placeholder {
+  text-align: center;
+  color: #64748b;
+  padding: 80rpx 0;
+  font-size: 28rpx;
+}
+
+.day-card {
+  background: rgba(255, 255, 255, 0.98);
+  border-radius: 22rpx;
+  padding: 20rpx;
+  box-shadow: 0 12rpx 28rpx rgba(15, 23, 42, 0.08), inset 0 1rpx 0 rgba(255, 255, 255, 0.6);
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+  border: 1rpx solid rgba(59, 130, 246, 0.08);
+}
+
+.day-card__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.day-title {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #0b1224;
+}
+
+.day-count {
+  font-size: 24rpx;
+  color: #64748b;
+}
+
+.day-meta {
+  font-size: 24rpx;
+  color: #475569;
+}
+
+.thumb-row {
+  display: flex;
+  gap: 12rpx;
+  align-items: center;
+}
+
+.thumb {
+  width: 150rpx;
+  height: 120rpx;
+  border-radius: 18rpx;
+  background: #e2e8f0;
+  box-shadow: 0 8rpx 18rpx rgba(15, 23, 42, 0.08);
+}
+
+.thumb--more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  color: #0f172a;
+  background: linear-gradient(135deg, #e0f2fe, #e9d5ff);
+}
+
+.footer {
+  text-align: center;
+  color: #94a3b8;
+  font-size: 24rpx;
+  padding: 20rpx 0;
+}
+
+.error {
+  text-align: center;
+  color: #ef4444;
+  font-size: 24rpx;
+}

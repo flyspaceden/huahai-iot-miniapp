@@ -1,0 +1,11 @@
+<view class="blocker-page">
+  <view class="icon-wrap">
+    <van-icon name="info-o" size="80rpx" color="#2563eb" />
+  </view>
+  <view class="title">无访问权限</view>
+  <view class="desc">您当前账号没有管理员权限，请联系公司总管理员或经理处理。</view>
+  <view class="actions">
+    <van-button type="primary" round bindtap="goHome">返回首页</van-button>
+    <van-button round plain bindtap="goSupport">查看个人中心</van-button>
+  </view>
+</view>

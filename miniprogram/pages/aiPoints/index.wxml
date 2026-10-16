@@ -1,0 +1,81 @@
+<view class="page">
+  <view class="glow glow--one"></view>
+  <view class="glow glow--two"></view>
+
+  <view class="hero-card">
+    <view class="hero-tag">AI 点数实验室</view>
+    <view class="hero-title">上传即可识别，智能统计鸡群数量</view>
+    <view class="hero-subtitle">结合云端 YOLO 分割模型，让计数更高效、更准确，也为后续多物种扩展做好准备。</view>
+    <view class="hero-actions">
+      <button class="hero-btn hero-btn--primary" bindtap="onTapSelect" data-source="album" loading="{{status === 'uploading'}}" disabled="{{isBusy}}">
+        <text>上传照片</text>
+      </button>
+      <button class="hero-btn hero-btn--ghost" bindtap="onTapSelect" data-source="camera" disabled="{{isBusy}}">
+        <text>打开相机</text>
+      </button>
+    </view>
+  </view>
+
+  <view class="status-card">
+    <view class="status-header">
+      <view class="status-dot status-dot--{{status}}"></view>
+      <text class="status-title">{{statusLabel}}</text>
+      <text class="status-id" wx:if="{{requestId}}">任务号 {{requestId}}</text>
+    </view>
+    <text class="status-desc">{{statusMessage}}</text>
+    <text class="status-error" wx:if="{{status === 'error'}}">{{errorMessage}}</text>
+    <view class="status-actions" wx:if="{{status === 'error'}}">
+      <button class="status-btn" size="mini" bindtap="onReset">重新开始</button>
+    </view>
+  </view>
+
+  <view class="result-card" wx:if="{{previewImage}}">
+    <view class="result-header">
+      <view class="result-title-area">
+        <text class="result-title">分割可视化</text>
+        <text class="result-subtitle">高亮显示模型识别到的目标</text>
+      </view>
+      <view class="result-meta">
+        <text wx:if="{{inferenceTime}}">耗时 {{inferenceTime}} ms</text>
+        <text wx:if="{{status === 'processing'}}" class="result-processing">模型推理中...</text>
+      </view>
+    </view>
+    <view class="result-visual">
+      <image class="result-image" mode="widthFix" src="{{annotatedImage || previewImage}}" />
+      <block wx:if="{{!annotatedImage && boxes.length}}">
+        <block wx:for="{{boxes}}" wx:key="id">
+          <view class="bbox" style="left: {{item.left}}%; top: {{item.top}}%; width: {{item.width}}%; height: {{item.height}}%;">
+            <text class="bbox-label">{{item.label}}{{item.confidenceText ? (' · ' + item.confidenceText) : ''}}</text>
+          </view>
+        </block>
+      </block>
+    </view>
+  </view>
+
+  <view class="summary-card" wx:if="{{speciesSummary.length}}">
+    <view class="summary-header">
+      <text class="summary-title">物种统计</text>
+      <text class="summary-tip">未来可扩展至鸭、鹅等更多物种</text>
+    </view>
+    <view class="summary-grid">
+      <block wx:for="{{speciesSummary}}" wx:key="id">
+        <view class="summary-item">
+          <text class="summary-count">{{item.count}}</text>
+          <text class="summary-label">{{item.label}}</text>
+        </view>
+      </block>
+    </view>
+  </view>
+
+  <view class="tips-card">
+    <view class="tips-header">
+      <text class="tips-title">拍摄建议</text>
+      <view class="tips-dot"></view>
+    </view>
+    <view class="tips-list">
+      <view class="tips-item">保持环境光线均匀，避免强背光。</view>
+      <view class="tips-item">尽量让鸡群完整入镜，减少遮挡。</view>
+      <view class="tips-item">支持 JPG/PNG，建议单张小于 5MB。</view>
+    </view>
+  </view>
+</view>

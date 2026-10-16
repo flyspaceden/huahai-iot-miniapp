@@ -1,0 +1,88 @@
+@import 'miniprogram_npm/@vant/weapp/common/index.wxss';
+/* Theme: 清爽农业风 */
+page {
+  background: linear-gradient(180deg, #ecfdf5 0%, #eff6ff 100%);
+  color: #111; /* 主文本 */
+  padding-bottom: 180rpx; /* 自定义 tabbar 空间 */
+  padding-bottom: calc(180rpx + env(safe-area-inset-bottom));
+  min-height: 100%;
+  height: auto;
+  box-sizing: border-box;
+  font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
+.card {
+  background: #fff;
+  border-radius: 16rpx;
+  padding: 24rpx;
+  margin: 20rpx;
+  box-shadow: 0 8rpx 20rpx rgba(0,0,0,0.05);
+}
+.title {
+  font-size: 36rpx;
+  font-weight: 600;
+  margin-bottom: 16rpx;
+}
+.subtle { color: #666; }
+.muted { color: #9AA0A6; }
+.btn-primary {
+  background: #22C55E; /* 主色 */
+  color: #fff;
+}
+.btn-secondary {
+  background: linear-gradient(135deg, #22C55E, #3B82F6); /* 青绿→蓝 */
+  color: #fff;
+}
+.btn-ghost {
+  background: #fff;
+  color: #22C55E;
+  border: 2rpx solid #22C55E;
+}
+.panel {
+  background: #ffffff;
+  border-radius: 16rpx;
+  box-shadow: 0 10rpx 30rpx rgba(0,0,0,0.08);
+  padding: 20rpx;
+}
+.row { display: flex; align-items: center; }
+.space-between { justify-content: space-between; }
+.gap-8 { gap: 8rpx; }
+.gap-12 { gap: 12rpx; }
+.gap-16 { gap: 16rpx; }
+.mt-8 { margin-top: 8rpx; }
+.mt-16 { margin-top: 16rpx; }
+.mt-24 { margin-top: 24rpx; }
+.mb-8 { margin-bottom: 8rpx; }
+.mb-16 { margin-bottom: 16rpx; }
+.center { text-align: center; }
+.skeleton {
+  background: linear-gradient(90deg, #f2f3f5 25%, #e9ebee 37%, #f2f3f5 63%);
+  background-size: 400% 100%;
+  animation: shine 1.4s ease infinite;
+  border-radius: 12rpx;
+}
+@keyframes shine { 0% { background-position: 100% 0; } 100% { background-position: 0 0; } }
+
+/* Form fields */
+.field { display: flex; align-items: center; justify-content: space-between; padding: 18rpx 0; border-bottom: 1.91rpx solid #f0f2f5; }
+.field:last-child { border-bottom: 0; }
+.field-label { color: #666; font-size: 30rpx; }
+.field-control { text-align: right; }
+.field-control input { text-align: right; font-size: 30rpx; }
+.field-control textarea { width: 100%; min-height: 140rpx; background: #f5f6f7; border-radius: 12rpx; padding: 16rpx; }
+
+/* Fixed actions */
+.actions-fixed { position: fixed; left: 0; right: 0; bottom: 24rpx; padding: 0 24rpx; }
+.actions-fixed .bar { background: #fff; border-radius: 16rpx; box-shadow: 0 8rpx 24rpx rgba(0,0,0,0.08); padding: 16rpx; display: flex; gap: 16rpx; }
+
+/* Override vendor vh usage to keep keyboard稳定 */
+.van-dialog__message {
+  max-height: 60%;
+}
+
+.van-toast--top {
+  transform: translateY(-30%);
+}
+
+.van-toast--bottom {
+  transform: translateY(30%);
+}

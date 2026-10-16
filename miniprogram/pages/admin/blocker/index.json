@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "权限提示",
+  "usingComponents": {
+    "van-button": "@vant/weapp/button/index",
+    "van-icon": "@vant/weapp/icon/index"
+  }
+}

@@ -1,0 +1,107 @@
+<view class="batch-detail">
+    <view class="summary-card" wx:if="{{summary}}">
+      <view class="summary-title">批次 {{summary.id}}</view>
+      <view class="summary-grid">
+        <view class="summary-item">
+          <text class="label">进栏日期</text>
+        <text class="value">{{summary.entryDay}}</text>
+      </view>
+      <view class="summary-item">
+        <text class="label">进栏数量</text>
+        <text class="value">{{summary.entryQuantity}} 羽</text>
+      </view>
+      <view class="summary-item">
+        <text class="label">品种</text>
+        <text class="value">{{summary.entryBreed}}</text>
+      </view>
+      <view class="summary-item">
+        <text class="label">饲料厂</text>
+        <text class="value">{{summary.feedVendor}}</text>
+      </view>
+      <view class="summary-item">
+        <text class="label">首次饲料</text>
+        <text class="value">{{summary.entryFeedWeightKg || '--'}} 千克</text>
+      </view>
+      <view class="summary-item">
+        <text class="label">出栏日期</text>
+        <text class="value">{{summary.exitDay}}</text>
+      </view>
+      <view class="summary-item">
+        <text class="label">出栏数量</text>
+        <text class="value">{{summary.exitQuantity}} 羽</text>
+      </view>
+      <view class="summary-item">
+        <text class="label">出栏品种</text>
+        <text class="value">{{summary.exitBreed}}</text>
+      </view>
+      <view class="summary-item">
+        <text class="label">出栏重量</text>
+        <text class="value">{{summary.exitWeight}} kg</text>
+      </view>
+      <view class="summary-item full">
+        <text class="label">质量</text>
+        <text class="value">{{summary.exitQuality}}</text>
+      </view>
+      <view class="summary-item">
+        <text class="label">当前存栏</text>
+        <text class="value">{{summary.currentQuantity}} 只</text>
+      </view>
+      <view class="summary-item">
+        <text class="label">剩余饲料</text>
+        <text class="value">{{summary.remainingFeed}} 克</text>
+      </view>
+      <view class="summary-item">
+        <text class="label">累计进料</text>
+        <text class="value">{{summary.totalFeedIn}} 克</text>
+      </view>
+      <view class="summary-item">
+        <text class="label">累计喂料</text>
+        <text class="value">{{summary.totalFeedOut}} 克</text>
+      </view>
+      <view class="summary-item">
+        <text class="label">累计死淘</text>
+        <text class="value">{{summary.totalDeaths}} 只</text>
+      </view>
+      <view class="certificate-field" wx:if="{{summary.entryCertificate && (summary.entryCertificate.fileId || summary.entryCertificate.previewUrl || summary.entryCertificate.localPath)}}">
+        <view class="certificate-label">进栏检疫证</view>
+        <block wx:if="{{entryCertPreview}}">
+          <image class="certificate-preview" mode="aspectFill" src="{{entryCertPreview}}" data-type="entry" bindtap="onPreviewCertificate" />
+        </block>
+        <block wx:else>
+          <button class="certificate-btn" plain size="mini" data-type="entry" bindtap="onPreviewCertificate" loading="{{entryCertLoading}}">{{entryCertLoading ? '加载中' : '查看检疫证'}}</button>
+        </block>
+      </view>
+      <view class="certificate-field" wx:if="{{summary.exitCertificate && (summary.exitCertificate.fileId || summary.exitCertificate.previewUrl || summary.exitCertificate.localPath)}}">
+        <view class="certificate-label">出栏检疫证</view>
+        <block wx:if="{{exitCertPreview}}">
+          <image class="certificate-preview" mode="aspectFill" src="{{exitCertPreview}}" data-type="exit" bindtap="onPreviewCertificate" />
+        </block>
+        <block wx:else>
+          <button class="certificate-btn" plain size="mini" data-type="exit" bindtap="onPreviewCertificate" loading="{{exitCertLoading}}">{{exitCertLoading ? '加载中' : '查看检疫证'}}</button>
+        </block>
+      </view>
+    </view>
+  </view>
+
+  <view class="daily-section">
+    <view class="section-title">每日记录</view>
+    <view class="daily-list" wx:if="{{dailyList.length}}">
+      <block wx:for="{{dailyList}}" wx:key="dayKey">
+        <view class="daily-card">
+        <view class="daily-header">
+          <view class="daily-day">{{item.displayDay}}</view>
+          <button class="daily-edit" size="mini" bindtap="goEditDay" data-day="{{item.dayKey}}" data-batch="{{summary.id}}">编辑</button>
+        </view>
+        <view class="daily-body">
+          <view class="daily-line">温 {{item.temperature}}℃ · 湿 {{item.humidity}}% · 推荐 {{item.feedGrams}}克/羽</view>
+          <view class="daily-line">喂料总量：{{item.totalFeed || 0}} 克</view>
+          <view class="daily-line" wx:if="{{item.feedSupplementWeight}}">补料：{{item.feedSupplementWeight}} 克 · {{item.feedSupplementVendor || '—'}}</view>
+          <view class="daily-line">死淘：{{item.deaths || 0}} 只</view>
+          <view class="daily-line" wx:if="{{item.remark}}">备注：{{item.remark}}</view>
+        </view>
+      </view>
+    </block>
+  </view>
+    <van-empty wx:else description="暂无每日记录" image="default" />
+  </view>
+</view>

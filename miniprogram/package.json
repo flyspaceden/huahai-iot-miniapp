@@ -1,0 +1,8 @@
+{
+  "scripts": {
+    "build:ui": "rm -rf miniprogram_npm/@vant/weapp && mkdir -p miniprogram_npm/@vant && cp -R node_modules/@vant/weapp/dist miniprogram_npm/@vant/weapp"
+  },
+  "dependencies": {
+    "@vant/weapp": "^1.11.7"
+  }
+}

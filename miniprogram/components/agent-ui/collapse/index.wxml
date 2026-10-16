@@ -1,0 +1,10 @@
+<!--components/agent-ui/collapsibleCard/index.wxml-->
+<view class="collapse" style="{{collapsedStatus&&showBgColor?'background-color: #f5f5f5;':''}}">
+  <view class="collapse-header" bind:tap="changeCollapsedStatus">
+    <image wx:if="{{showExpandIcon}}" src="../imgs/arrow.svg" mode="aspectFill" style="width: 30.53rpx;height: 30.53rpx;transform: rotate({{collapsedStatus?360:270}}deg);" />
+    <slot name="title"></slot>
+  </view>
+  <block wx:if="{{collapsedStatus}}">
+    <slot name="content"></slot>
+  </block>
+</view>

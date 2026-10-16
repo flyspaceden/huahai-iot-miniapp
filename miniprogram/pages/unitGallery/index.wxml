@@ -1,0 +1,40 @@
+<view class="unit-gallery">
+  <view class="info-card">
+    <view class="info-header">
+      <view class="info-title">养殖单元图库</view>
+      <view class="info-sub">{{unitName || unitId}} · {{speciesName || '未选物种'}}{{groupName ? (' · ' + groupName) : ''}}</view>
+    </view>
+    <view class="chip-row">
+      <view class="chip {{filterType === 'all' ? 'chip--active' : ''}}" data-type="all" bindtap="onTypeChange">全部</view>
+      <view class="chip {{filterType === 'general' ? 'chip--active' : ''}}" data-type="general" bindtap="onTypeChange">日常</view>
+      <view class="chip {{filterType === 'exception' ? 'chip--active' : ''}}" data-type="exception" bindtap="onTypeChange">异常</view>
+    </view>
+  </view>
+
+  <block wx:if="{{loading}}">
+    <view class="placeholder">正在拉取云端照片...</view>
+  </block>
+  <block wx:elif="{{!days.length}}">
+    <view class="placeholder">暂无照片，去拍照记录试试</view>
+  </block>
+  <block wx:else>
+    <block wx:for="{{days}}" wx:key="dayKey">
+      <view class="day-card" data-day="{{item.dayKey}}" bindtap="onDayTap">
+        <view class="day-card__header">
+          <view class="day-title">{{item.displayDate}}</view>
+          <view class="day-count">共 {{item.total}} 张</view>
+        </view>
+        <view class="day-meta">已传 {{item.uploaded}} · 待传 {{item.pending}}</view>
+        <view class="thumb-row">
+          <block wx:for="{{item.samples}}" wx:key="index">
+            <image class="thumb" mode="aspectFill" src="{{item.thumb || item.previewUrl}}" lazy-load />
+          </block>
+          <view class="thumb thumb--more" wx:if="{{item.leftover > 0}}">+{{item.leftover}}</view>
+        </view>
+      </view>
+    </block>
+  </block>
+
+  <view class="footer" wx:if="{{hasMore}}">上拉加载更多</view>
+  <view class="error" wx:if="{{error}}">{{error}}</view>
+</view>

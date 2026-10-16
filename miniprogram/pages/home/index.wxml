@@ -1,0 +1,66 @@
+<view class="home">
+  <view class="weather-card">
+    <block wx:if="{{weatherLoading}}">
+      <text class="weather-loading">正在获取天气...</text>
+    </block>
+    <block wx:elif="{{weatherError}}">
+      <text class="weather-error">{{weatherError}}</text>
+    </block>
+    <block wx:else>
+      <block wx:if="{{weather}}">
+        <text class="weather-title">{{weather.titleText}}</text>
+        <text wx:if="{{weather.coordinateText}}" class="weather-coordinates">{{weather.coordinateText}}</text>
+        <text class="weather-primary">温度 {{weather.temperatureText || '--'}} · 湿度 {{weather.humidityText || '--'}}</text>
+        <text wx:if="{{weather.detailText}}" class="weather-secondary">{{weather.detailText}}</text>
+      </block>
+      <block wx:else>
+        <text class="weather-loading">暂无天气数据</text>
+      </block>
+    </block>
+  </view>
+
+  <view class="feed-info" wx:if="{{feedInfo}}">
+    <view class="feed-info__badge feed-info__badge--age">
+      <view class="feed-info__age-row">
+        <text class="feed-info__age-label">{{feedInfo.ageLabel || '日龄'}}</text>
+        <text class="feed-info__age-value">{{feedInfo.age}}</text>
+        <text class="feed-info__age-unit">天</text>
+      </view>
+      <text class="feed-info__stock">{{feedInfo.stockLabel || '存栏'}} {{feedInfo.stock}}</text>
+    </view>
+    <view class="feed-info__divider"></view>
+    <view class="feed-info__badge feed-info__badge--feed">
+      <text class="feed-info__feed-label">{{feedInfo.feedLabel || '每羽'}}</text>
+      <text class="feed-info__feed-value">{{feedInfo.feedPerChicken}}</text>
+      <text class="feed-info__feed-unit">{{feedInfo.feedUnit || '克'}}</text>
+    </view>
+    <view class="feed-info__divider"></view>
+    <view class="feed-info__totals">
+      <text class="feed-info__total-line">今日投喂总量：<text class="feed-info__total-number">{{feedInfo.feedTotal}}</text> 克</text>
+      <text class="feed-info__total-line">剩余饲料：{{feedInfo.remainingFeed}} 克</text>
+    </view>
+  </view>
+
+  <view class="capture-area">
+    <view class="capture-wrapper">
+      <view class="capture-ring"></view>
+      <view class="capture-button" bindtap="onTakePhoto" bindtouchstart="onPressDown" bindtouchend="onPressUp" bindtouchcancel="onPressUp" style="transform: scale({{buttonScale}});">
+        <text class="capture-icon">📷</text>
+        <text class="capture-text">AI农事拍拍</text>
+      </view>
+    </view>
+    <view class="hint">点击即可拍摄新照片或从相册中选择</view>
+    <view class="daily-actions">
+      <button class="daily-button" bindtap="goDaily">AI日志</button>
+      <button class="capture-dead-button capture-dead-button--inline" bindtap="onTakeDeadPhoto">
+        <text class="capture-dead-text capture-dead-text--inline">AI异常检测</text>
+      </button>
+    </view>
+    <view class="ai-actions">
+      <button class="ai-button" bindtap="onGoAiPoints">AI 点数</button>
+      <button class="ai-button" bindtap="onGoAiDetect">AI 检测</button>
+      <button class="ai-button" bindtap="onGoPdfMerge">AI 资料整理</button>
+      <button class="ai-button" bindtap="onGoAiWeigh">AI 称重</button>
+    </view>
+  </view>
+</view>

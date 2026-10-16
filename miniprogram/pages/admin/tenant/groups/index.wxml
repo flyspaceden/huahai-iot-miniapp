@@ -1,0 +1,112 @@
+<view class="group-page">
+  <view class="page-header">
+    <view class="page-title">{{tenantName || '管理组'}}</view>
+    <van-tag wx:if="{{disabled}}" type="danger" plain>已禁用</van-tag>
+  </view>
+
+  <view class="page-subtitle">共 {{groups.length}} 个管理组</view>
+
+  <view class="page-actions">
+    <van-button
+      size="small"
+      type="primary"
+      icon="add"
+      bindtap="onCreateTap"
+      disabled="{{disabled}}"
+    >新增管理组</van-button>
+    <van-button
+      size="small"
+      type="default"
+      plain
+      icon="replay"
+      bindtap="onBatchConfigTap"
+      disabled="{{disabled}}"
+    >批量生成</van-button>
+  </view>
+
+  <view class="page-content" wx:if="{{loading}}">
+    <van-loading size="36rpx" type="spinner" color="#2563eb" />
+  </view>
+
+  <block wx:elif="{{groups.length}}">
+    <van-cell-group inset>
+      <block wx:for="{{groups}}" wx:key="id" wx:for-item="group" wx:for-index="index">
+        <van-cell use-label-slot custom-class="group-cell">
+          <view slot="title" class="group-cell__title">
+            <text class="group-cell__name">{{group.name}}</text>
+            <van-tag wx:if="{{group.speciesName}}" type="primary" plain size="mini">{{group.speciesName}}</van-tag>
+          </view>
+          <view slot="label" class="group-cell__label">
+            <text>关联单元：{{group.unitCount}}</text>
+            <text wx:if="{{group.updatedAtLabel}}">更新时间：{{group.updatedAtLabel}}</text>
+          </view>
+          <view slot="right-icon" class="group-cell__actions">
+            <van-button
+              size="mini"
+              plain
+              type="default"
+              data-group-id="{{group.id}}"
+              data-group-name="{{group.name}}"
+              bindtap="onViewUnits"
+            >查看单元</van-button>
+            <van-button
+              size="mini"
+              type="primary"
+              plain
+              data-index="{{index}}"
+              bindtap="onEditTap"
+              disabled="{{disabled}}"
+            >编辑</van-button>
+          </view>
+        </van-cell>
+      </block>
+    </van-cell-group>
+  </block>
+  <van-empty wx:else description="暂无管理组" />
+
+  <van-popup
+    show="{{showEditor}}"
+    position="bottom"
+    round
+    custom-style="height: {{popupHeights.lg}};"
+    bind:close="onEditorClose"
+  >
+    <view class="editor">
+      <view class="editor__header">
+        <view class="editor__title">{{editorMode === 'create' ? '新增管理组' : '编辑管理组'}}</view>
+        <van-icon name="cross" size="40rpx" color="#9ca3af" bindtap="onEditorClose" />
+      </view>
+      <view class="editor__body">
+        <view class="editor__picker">
+          <picker mode="selector" range="{{speciesOptions}}" range-key="name" value="{{editorSpeciesIndex}}" bindchange="onEditorSpeciesPick">
+            <van-field label="所属物种" value="{{editorForm.speciesName || '请选择'}}" is-link readonly required />
+          </picker>
+        </view>
+        <van-field
+          label="名称"
+          placeholder="请输入管理组名称"
+          value="{{editorForm.name}}"
+          data-name="name"
+          bind:change="onEditorInput"
+          maxlength="40"
+          required
+        />
+        <van-field
+          label="备注"
+          type="textarea"
+          autosize="{{true}}"
+          placeholder="描述或备注信息"
+          value="{{editorForm.description}}"
+          data-name="description"
+          bind:change="onEditorInput"
+        />
+      </view>
+      <view class="editor__footer">
+        <van-button type="primary" round loading="{{saving}}" bindtap="onEditorSubmit" disabled="{{disabled}}">
+          {{editorMode === 'create' ? '保存并新增' : '保存修改'}}
+        </van-button>
+        <van-button round plain bindtap="onEditorClose">取消</van-button>
+      </view>
+    </view>
+  </van-popup>
+</view>

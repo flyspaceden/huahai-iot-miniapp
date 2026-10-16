@@ -1,0 +1,193 @@
+<view class="species-page">
+  <block wx:if="{{loading}}">
+    <view class="loading">
+      <van-loading size="32rpx" type="spinner" color="#2563eb" />
+      <text class="loading__text">正在加载...</text>
+    </view>
+  </block>
+  <block wx:else>
+    <block wx:if="{{notice}}">
+      <view class="notice">
+        <van-notice-bar text="{{notice}}" color="#d97706" background="#fffbeb" />
+      </view>
+    </block>
+
+    <view class="neo-hero">
+      <view class="neo-hero__info">
+        <view class="neo-hero__eyebrow">物种配置中心</view>
+        <view class="neo-hero__title">智能物种库</view>
+        <view class="neo-hero__subtitle">集中管理企业内所有物种的录入模版与字段配置</view>
+        <view class="neo-hero__badge" wx:if="{{tenantName}}">
+          <van-tag plain type="primary">{{tenantName}}</van-tag>
+        </view>
+      </view>
+      <view class="neo-hero__actions">
+        <van-button
+          type="primary"
+          round
+          icon="plus"
+          bindtap="onAddSpecies"
+        >新增物种</van-button>
+        <van-button
+          type="default"
+          round
+          plain
+          bindtap="onRefreshSpecies"
+        >刷新</van-button>
+      </view>
+    </view>
+
+    <view class="filter-panel">
+      <view class="search-bar">
+        <van-icon name="search" size="32rpx" color="#94a3b8" />
+        <input
+          class="search-input"
+          type="text"
+          placeholder="搜索物种名称或编码"
+          placeholder-class="search-input__placeholder"
+          value="{{searchKeyword}}"
+          bindinput="onSearchInput"
+          bindconfirm="onSearchConfirm"
+          confirm-type="search"
+        />
+        <van-icon
+          name="cross"
+          size="28rpx"
+          color="#9ca3af"
+          wx:if="{{searchKeyword}}"
+          bindtap="onClearSearch"
+        />
+      </view>
+      <scroll-view class="category-scroll" scroll-x="true" enable-flex="{{true}}">
+        <block wx:for="{{categoryFilters}}" wx:key="id">
+          <view
+            class="filter-chip {{activeCategory === item.id ? 'filter-chip--active' : ''}}"
+            data-id="{{item.id}}"
+            bindtap="onCategoryFilterTap"
+          >
+            <text class="filter-chip__label">{{item.name}}</text>
+            <text class="filter-chip__count">{{item.count}}</text>
+          </view>
+        </block>
+      </scroll-view>
+    </view>
+
+    <block wx:if="{{filteredSpecies.length}}">
+      <view class="species-grid">
+        <block wx:for="{{filteredSpecies}}" wx:key="__key">
+          <view class="species-card">
+            <view class="species-card__header">
+              <view>
+                <view class="species-card__name">{{item.displayName}}</view>
+                <view class="species-card__code" wx:if="{{item.displayCode}}">编码：{{item.displayCode}}</view>
+              </view>
+              <van-tag type="primary" plain size="small">{{item.categoryName}}</van-tag>
+            </view>
+            <view class="species-card__metrics">
+              <view class="metric-chip">
+                <text class="metric-chip__value">{{item.entryCount}}</text>
+                <text class="metric-chip__label">进栏记录表</text>
+              </view>
+              <view class="metric-chip metric-chip--success">
+                <text class="metric-chip__value">{{item.exitCount}}</text>
+                <text class="metric-chip__label">出栏记录表</text>
+              </view>
+              <view class="metric-chip metric-chip--warning">
+                <text class="metric-chip__value">{{item.dailyCount}}</text>
+                <text class="metric-chip__label">每日记录表</text>
+              </view>
+            </view>
+            <view class="species-card__footer">
+              <view class="species-card__updated">最近更新：{{item.updatedAtLabel || '—'}}</view>
+              <view class="species-card__actions">
+                <view
+                  class="card-action"
+                  data-id="{{item._id || item.id}}"
+                  bindtap="onOpenForm"
+                >
+                  <van-icon name="notes-o" size="32rpx" color="#6366f1" />
+                  <text>配置</text>
+                </view>
+                <view
+                  class="card-action"
+                  data-id="{{item._id || item.id}}"
+                  bindtap="onEditSpecies"
+                >
+                  <van-icon name="edit" size="32rpx" color="#0ea5e9" />
+                  <text>编辑</text>
+                </view>
+                <view
+                  class="card-action card-action--danger"
+                  data-id="{{item._id || item.id}}"
+                  data-name="{{item.displayName}}"
+                  bindtap="onDeleteSpecies"
+                >
+                  <block wx:if="{{deletingSpeciesId === (item._id || item.id)}}">
+                    <van-loading size="28rpx" type="spinner" color="#ef4444" />
+                  </block>
+                  <block wx:else>
+                    <van-icon name="delete" size="32rpx" color="#ef4444" />
+                  </block>
+                  <text>删除</text>
+                </view>
+              </view>
+            </view>
+          </view>
+        </block>
+      </view>
+    </block>
+    <van-empty wx:else description="{{searchKeyword ? '未找到符合条件的物种' : '尚未配置物种'}}" />
+
+    <van-popup
+      show="{{infoPopupVisible}}"
+      position="bottom"
+      round
+      custom-style="height: {{popupHeights.lg}};"
+      bind:close="closeInfoPopup"
+    >
+      <view class="popup">
+        <view class="popup__header">
+          <view class="popup__title">{{editingSpeciesId ? '编辑物种' : '新增物种'}}</view>
+        </view>
+        <van-cell-group inset>
+          <van-field
+            label="物种名称"
+            placeholder="请输入名称"
+            value="{{infoForm.name}}"
+            data-field="name"
+            bind:change="onInfoInput"
+          />
+          <van-field
+            label="所属大类"
+            is-link
+            readonly
+            value="{{categoryLabel}}"
+            bindtap="onShowCategoryAction"
+          />
+          <view class="field-with-switch">
+            <view>
+              <view class="field-with-switch__title">套用系统模版</view>
+              <view class="field-with-switch__desc">将根据大类加载默认字段，可在保存后继续调整</view>
+            </view>
+            <van-switch size="45.8rpx" checked="{{infoForm.applyTemplate}}" data-field="applyTemplate" bind:change="onInfoTemplateToggle" />
+          </view>
+          <view wx:if="{{infoForm.applyTemplate && templateOptions.length}}">
+            <picker mode="selector" range="{{templateOptions}}" range-key="label" value="{{templatePickerIndex}}" bindchange="onTemplatePick">
+              <van-field
+                label="选择模板"
+                value="{{templateLabel}}"
+                is-link
+                readonly
+              />
+            </picker>
+          </view>
+        </van-cell-group>
+        <view class="popup__footer">
+          <van-button size="small" plain type="default" bindtap="closeInfoPopup">取消</van-button>
+          <van-button size="small" type="primary" loading="{{saving}}" bindtap="onSubmitInfo">保存</van-button>
+        </view>
+      </view>
+    </van-popup>
+
+  </block>
+</view>
