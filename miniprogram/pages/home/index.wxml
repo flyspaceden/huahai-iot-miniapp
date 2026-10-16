@@ -18,7 +18,7 @@
     <block wx:if="{{!loading && !error}}">
       <view wx:if="{{!recordsReadable}}" class="empty">暂无作业记录查看权限</view>
       <view wx:elif="{{!unit}}" class="empty">请先选择生产单元</view>
-      <block wx:else><view class="recent-item" wx:for="{{events}}" wx:key="record_id" data-url="/pages/edit/index?id={{item.record_id || item.id}}" bindtap="go" aria-role="button"><view class="record-dot"/><view class="recent-copy"><view class="recent-type">{{eventNames[item.event_type] || '生产作业'}}</view><view class="recent-time">手机时间 {{item.timeLabel}}</view><view wx:if="{{item.note}}" class="recent-note">{{item.note}}</view><text class="status">{{reviewNames[item.effect_status] || '已记录'}} {{reviewNames[item.review_status] || ''}}</text></view><image class="recent-arrow" src="/assets/ui/arrow.png" aria-hidden="true"/></view><view wx:if="{{!events.length}}" class="empty">本单元暂无作业记录</view></block>
+      <block wx:else><view class="recent-item" wx:for="{{events}}" wx:key="record_id" data-url="/pages/edit/index?id={{item.record_id || item.id}}" bindtap="go" aria-role="button"><view class="record-dot"/><view class="recent-copy"><view class="recent-type">{{eventNames[item.event_type] || '生产作业'}}</view><view class="recent-time">{{item.time_text || '时间未提供'}}</view><view wx:if="{{item.time_basis}}" class="recent-time">{{item.time_basis}}</view><view wx:if="{{item.note}}" class="recent-note">{{item.note}}</view><text class="status">{{reviewNames[item.effect_status] || '已记录'}} {{reviewNames[item.review_status] || ''}}</text></view><image class="recent-arrow" src="/assets/ui/arrow.png" aria-hidden="true"/></view><view wx:if="{{!events.length}}" class="empty">本单元暂无作业记录</view></block>
     </block>
   </view>
   <view class="ui-section-head"><view>生产服务</view></view>

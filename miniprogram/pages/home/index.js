@@ -1,4 +1,5 @@
 const f = require('../../services/farm')
+const { timeView } = require('../history/display')
 const recordActions = ['stock', 'supplement', 'transfer', 'harvest', 'mortality', 'feed', 'close_cycle', 'observation']
 const same = scope => { const now = f.session.snapshot(); return now.userId === scope.userId && now.organizationId === scope.organizationId && now.generation === scope.generation }
 Page({
@@ -21,7 +22,7 @@ Page({
       if (unit && permissions['production.read']) {
         const [workspace, result] = await Promise.all([f.api.get('/units/' + unit.unit_id + '/workspace'), f.api.get('/production/events' + f.query({ unit_id: unit.unit_id }))])
         if (!active()) return
-        const events = f.items(result).slice(0, 8).map(item => ({ ...item, timeLabel: item.occurred_at ? new Date(item.occurred_at).toLocaleString('zh-CN', { hour12: false }) : '时间未提供' }))
+        const events = f.items(result).slice(0, 8).map(item => ({ ...item, ...timeView(item.occurred_at, item, boot) }))
         this.setData({ workspace, events })
       }
     } catch (error) {
