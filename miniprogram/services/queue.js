@@ -4,8 +4,20 @@ function uuid() {
 }
 function createQueue(platform, session, api, uploadFile) {
   let running = null
+  const listeners = new Set()
+  const sameScope = (a, b) => a.userId === b.userId && a.organizationId === b.organizationId && a.generation === b.generation
   function list() { const s = session.snapshot(); return s.userId && s.organizationId ? session.load('queue:v1', []) : [] }
-  function write(items) { session.save('queue:v1', items) }
+  function subscribe(listener) {
+    const {userId,organizationId,generation}=session.snapshot(),entry={scope:{userId,organizationId,generation},listener}
+    listeners.add(entry);return ()=>listeners.delete(entry)
+  }
+  function write(items) {
+    const scope=session.snapshot();session.save('queue:v1', items)
+    for(const entry of [...listeners])if(listeners.has(entry)&&sameScope(entry.scope,scope)&&sameScope(session.snapshot(),scope)){
+      // 显示监听失败不能改变已保存的命令或阻断同步。
+      try{entry.listener()}catch(_){}
+    }
+  }
   function add({ path, payload, files = [], dependencies = [], sourceBindings = [], kind = 'record', requiredAttachments = false, frozen = null, commandId = uuid() }) {
     const s = session.snapshot()
     if (!s.userId || !s.organizationId) throw new Error('首次登录及公司确认需联网完成')
@@ -83,6 +95,6 @@ function createQueue(platform, session, api, uploadFile) {
     running = { generation: scope.generation, promise }
     try { await promise } finally { if (running && running.promise === promise) running = null }
   }
-  return { list, add, update, synchronize, retry(id) { update(id, { state: 'LOCAL_ONLY', error: '' }); return synchronize() }, states: STATES }
+  return { list, add, update, subscribe, synchronize, retry(id) { update(id, { state: 'LOCAL_ONLY', error: '' }); return synchronize() }, states: STATES }
 }
 module.exports = { createQueue, uuid, STATES }
