@@ -1,0 +1,11 @@
+const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm')
+const root = path.join(__dirname, '../miniprogram/custom-tab-bar')
+const calls = []; let component
+vm.runInNewContext(fs.readFileSync(path.join(root, 'index.js'), 'utf8'), { Component: value => { component = value }, wx: { switchTab: value => calls.push(value.url) } })
+for (let i = 0; i < 4; i++) component.methods.switchTab.call(component, { currentTarget: { dataset: { index: String(i) } } })
+assert.deepEqual(calls, ['/pages/home/index', '/pages/daily/context/index', '/pages/gallery/index', '/pages/user/index'])
+component.methods.switchTab.call(component, { currentTarget: { dataset: { index: 'invalid' } } })
+assert.equal(calls.length, 4)
+assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, 'index.json'))).usingComponents, {})
+assert(!fs.readFileSync(path.join(root, 'index.wxml'), 'utf8').includes('van-icon'))
+console.log('PASS: all tab routes and local navigation icons without remote fonts')

@@ -1,1 +1,1 @@
-Page({data:{},back(){wx.switchTab({url:'/pages/user/index'})},join(){wx.navigateTo({url:'/pages/login/index'})}})
+Page({data:{"title": "管理组与单元归属", "description": "管理组和生产单元的归属关系在物联网后台维护；原记录与历史保留，不在本页更改。"},home(){wx.switchTab({url:'/pages/home/index'})},back(){wx.switchTab({url:'/pages/user/index'})},join(){wx.navigateTo({url:'/pages/login/index'})}})

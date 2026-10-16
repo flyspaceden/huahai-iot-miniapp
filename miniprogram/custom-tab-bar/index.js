@@ -1,1 +1,13 @@
-Component({data:{selected:0,list:[{pagePath:'/pages/home/index',text:'工作台',icon:'home-o'},{pagePath:'/pages/daily/context/index',text:'生产',icon:'records-o'},{pagePath:'/pages/gallery/index',text:'照片',icon:'photo-o'},{pagePath:'/pages/user/index',text:'我的',icon:'user-o'}]},methods:{switchTab(e){wx.switchTab({url:this.data.list[e.currentTarget.dataset.index].pagePath})}}})
+Component({
+  data: { selected: 0, list: [
+    { pagePath: '/pages/home/index', text: '工作台' },
+    { pagePath: '/pages/daily/context/index', text: '生产' },
+    { pagePath: '/pages/gallery/index', text: '照片' },
+    { pagePath: '/pages/user/index', text: '我的' }
+  ] },
+  methods: { switchTab(e) {
+    const index = Number(e.currentTarget.dataset.index)
+    if (!Number.isInteger(index) || !this.data.list[index]) return
+    wx.switchTab({ url: this.data.list[index].pagePath })
+  } }
+})

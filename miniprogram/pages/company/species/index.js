@@ -1,1 +1,1 @@
-Page({data:{},back(){wx.switchTab({url:'/pages/user/index'})},join(){wx.navigateTo({url:'/pages/login/index'})}})
+Page({data:{"title": "物种管理", "description": "本公司物种目录在物联网后台维护；现场记作业时可选用已经发布的物种资料。"},home(){wx.switchTab({url:'/pages/home/index'})},back(){wx.switchTab({url:'/pages/user/index'})},join(){wx.navigateTo({url:'/pages/login/index'})}})

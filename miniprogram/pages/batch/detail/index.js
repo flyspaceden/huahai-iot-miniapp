@@ -1,2 +1,22 @@
 const f=require('../../../services/farm')
-Page({data:{batch:{},trace:[],error:''},onLoad(o){this.id=o.id},onShow(){this.reload()},async reload(){if(!f.requireCompany(this))return;this.setData({loading:true,error:''});try{const [b,t]=await Promise.all([f.api.get('/batches/'+this.id),f.api.get('/batches/'+this.id+'/trace')]);this.setData({batch:b.batch,cycles:t.cycles||[],trace:(t.edges||[]).map(x=>({...x,event_type:'TRANSFER',source_name:x.from_cycle_id,destination_name:x.to_cycle_id})).concat((t.intakes||[]).map(x=>({...x,event_type:x.intake_kind,occurred_at:x.arrival_at}))).concat((t.lifecycle_events||[]).map(x=>({...x,event_type:x.event_type,occurred_at:x.computed_at}))).sort((a,b)=>String(a.occurred_at).localeCompare(String(b.occurred_at)))})}catch(e){f.error(this,e)}finally{this.setData({loading:false})}},record(e){if(e.currentTarget.dataset.id)f.route('/pages/edit/index?id='+e.currentTarget.dataset.id)}})
+const {batchView,timeView,cycleView}=require('../../history/display')
+const lifecycleNames={AUTO_COMPLETE:'批次自动结束',AUTO_REOPEN:'批次恢复进行中',CLOSURE_CONFLICT:'批次结束依据冲突'}
+Page({
+ data:{batch:{},trace:[],cycles:[],error:'',loading:false,showFullCode:false},
+ onLoad(o){this.id=o.id},onShow(){return this.reload()},
+ async reload(){
+  if(!f.requireCompany(this))return
+  if(!this.id){this.setData({batch:{},cycles:[],trace:[],error:'缺少批次标识，请从批次与历史页面重新进入。'});return}
+  const scope=f.session.snapshot(),id=this.id,sequence=(this.sequence||0)+1;this.sequence=sequence
+  const active=()=>sequence===this.sequence&&id===this.id&&scope.generation===f.session.snapshot().generation
+  this.setData({loading:true,error:'',batch:{},trace:[],cycles:[]})
+  try{
+   const t=await f.api.get('/batches/'+id+'/trace');if(!active())return
+   const boot=f.session.load('bootstrap',{}),directory=f.session.load('directory',{}),units=[...(boot.units||[]),...(directory.units||[])],cycles=(t.cycles||[]).map(c=>({...cycleView(c,boot,directory),unit_name:c.unit_name||(units.find(u=>u.unit_id===c.unit_id)||{}).name||'未提供单元名称'})),cycleName=id=>(cycles.find(c=>c.cycle_id===id)||{}).unit_name||id
+   const trace=(t.edges||[]).map(x=>({...x,entry_id:x.edge_id||[x.record_id,x.from_cycle_id,x.to_cycle_id].join(':'),event_type:'TRANSFER',source_name:cycleName(x.from_cycle_id),destination_name:cycleName(x.to_cycle_id)})).concat((t.intakes||[]).map(x=>({...x,entry_id:x.intake_id,event_type:x.intake_kind,occurred_at:x.arrival_at}))).concat((t.lifecycle_events||[]).map(x=>({...x,entry_id:x.lifecycle_event_id,record_id:x.trigger_record_id,event_label:lifecycleNames[x.action]||x.action,occurred_at:x.occurred_at||x.computed_at,note:x.reason_code}))).sort((a,b)=>String(a.occurred_at).localeCompare(String(b.occurred_at)))
+   this.setData({batch:batchView({...t.batch,source_precision:t.source_precision}),cycles,trace:trace.map(x=>({...x,...timeView(x.occurred_at,x,boot,directory)}))})
+  }catch(e){if(active()){this.setData({batch:{},cycles:[],trace:[]});f.error(this,e)}}finally{if(active())this.setData({loading:false})}
+ },
+ toggleCode(){this.setData({showFullCode:!this.data.showFullCode})},copyCode(){const code=this.data.batch.batch_code||this.data.batch.batch_id;if(code)wx.setClipboardData({data:code})},
+ record(e){if(e.currentTarget.dataset.id)f.route('/pages/edit/index?id='+e.currentTarget.dataset.id)}
+})

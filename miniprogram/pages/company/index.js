@@ -1,1 +1,1 @@
-Page({data:{},back(){wx.switchTab({url:'/pages/user/index'})},join(){wx.navigateTo({url:'/pages/login/index'})}})
+Page({data:{"title": "公司与成员管理", "description": "公司资料、加入申请确认、成员授权与复核负责人在物联网后台维护。"},home(){wx.switchTab({url:'/pages/home/index'})},back(){wx.switchTab({url:'/pages/user/index'})},join(){wx.navigateTo({url:'/pages/login/index'})}})

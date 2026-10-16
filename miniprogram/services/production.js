@@ -1,3 +1,4 @@
+const { advanced: validTime } = require('./record-time')
 const TYPES = [
   { code: 'FEED', name: '投喂' }, { code: 'MORTALITY', name: '死亡' },
   { code: 'STOCK', name: '放养／进栏／播种' }, { code: 'SUPPLEMENT', name: '补苗／补栏' },
@@ -11,7 +12,7 @@ function quantity(value, label, optional = false) {
   return text
 }
 function buildEvent(form, context, commandId) {
-  const payload = { client_command_id: commandId, record_id: context.recordId, occurred_at: new Date(form.occurred_at).toISOString(), event_type: form.event_type, unit_id: context.unit.unit_id, measurement_basis: form.measurement_basis, note: form.note || '', extra_values: form.extra_values || {} }
+  const payload = { client_command_id: commandId, record_id: context.recordId, occurred_at: validTime(form.occurred_at), event_type: form.event_type, unit_id: context.unit.unit_id, measurement_basis: form.measurement_basis, note: form.note || '', extra_values: form.extra_values || {} }
   if (form.calculation_corrections && form.calculation_corrections.length) payload.calculation_corrections = form.calculation_corrections.map(value=>({...value}))
   if (context.cycleId) payload.cycle_id = context.cycleId
   if (['STOCK', 'SUPPLEMENT', 'HARVEST', 'MORTALITY'].includes(form.event_type)) {

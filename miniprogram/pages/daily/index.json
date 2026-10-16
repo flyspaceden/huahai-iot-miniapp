@@ -1,1 +1,6 @@
-{"navigationBarTitleText":"记作业","usingComponents":{}}
+{
+  "navigationBarTitleText": "记作业",
+  "usingComponents": {
+    "record-time": "/components/record-time/index"
+  }
+}

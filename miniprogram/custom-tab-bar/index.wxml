@@ -1,9 +1,7 @@
-<view class="tabbar van-hairline--top">
+<view class="tabbar">
   <block wx:for="{{list}}" wx:key="pagePath">
-    <view class="tab-item {{selected==index?'active':''}}" data-index="{{index}}" bindtap="switchTab">
-      <view class="icon-wrapper">
-        <van-icon name="{{item.icon}}" size="49.62rpx" />
-      </view>
+    <view class="tab-item {{selected==index?'active':''}}" aria-role="button" aria-label="{{item.text}}" data-index="{{index}}" bindtap="switchTab">
+      <view class="nav-symbol nav-{{index}}" aria-hidden="true"><view class="part" /></view>
       <text class="text">{{item.text}}</text>
     </view>
   </block>

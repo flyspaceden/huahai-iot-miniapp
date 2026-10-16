@@ -1,7 +1,49 @@
-const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process'),assert=require('node:assert/strict')
-const root=path.resolve(__dirname,'../miniprogram'),app=JSON.parse(fs.readFileSync(path.join(root,'app.json')))
-let js=0,json=0,wxml=0
-function walk(dir){for(const d of fs.readdirSync(dir,{withFileTypes:true})){if(['node_modules','miniprogram_npm'].includes(d.name))continue;const file=path.join(dir,d.name);if(d.isDirectory())walk(file);else if(d.name.endsWith('.js')){const r=cp.spawnSync(process.execPath,['--check',file],{encoding:'utf8'});assert.equal(r.status,0,r.stderr);js++}else if(d.name.endsWith('.json')){JSON.parse(fs.readFileSync(file));json++}}}walk(root)
-for(const route of app.pages){const source=fs.readFileSync(path.join(root,route+'.wxml'),'utf8'),code=fs.readFileSync(path.join(root,route+'.js'),'utf8');for(const match of source.matchAll(/(?:bindtap|bindinput|bindchange)="([A-Za-z]\w*)"/g))assert(new RegExp('(?:async\\s+)?'+match[1]+'\\s*\\(').test(code),route+' missing handler '+match[1]);const compiler='/Applications/wechatwebdevtools.app/Contents/Resources/package.nw/node_modules/wcc-exec/wcc';if(fs.existsSync(compiler)){const r=cp.spawnSync(compiler,['-o','/tmp/farm-compiled-wxml.js',route+'.wxml'],{cwd:root,encoding:'utf8'});assert.equal(r.status,0,r.stderr);wxml++}}
-const css='/Applications/wechatwebdevtools.app/Contents/Resources/package.nw/node_modules/wcc-exec/wcsc';if(fs.existsSync(css)){const r=cp.spawnSync(css,['-o','/tmp/farm-compiled-wxss.js','app.wxss'],{cwd:root,encoding:'utf8'});assert.equal(r.status,0,r.stderr)}
-console.log(`PASS: ${js} JavaScript syntax, ${json} JSON, ${wxml} registered WXML native compiler, event handlers, global WXSS compiler`)
+const fs = require('node:fs'), path = require('node:path'), cp = require('node:child_process'), assert = require('node:assert/strict')
+const root = path.resolve(__dirname, '../miniprogram'), app = JSON.parse(fs.readFileSync(path.join(root, 'app.json')))
+const native = '/Applications/wechatwebdevtools.app/Contents/Resources/package.nw/node_modules/wcc-exec'
+const files = []
+function walk(dir) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (['node_modules', 'miniprogram_npm'].includes(entry.name)) continue
+    const file = path.join(dir, entry.name)
+    if (entry.isDirectory()) walk(file)
+    else files.push(file)
+  }
+}
+walk(root)
+const active = new Set(app.pages.map(route => path.join(root, route)))
+if (app.tabBar && app.tabBar.custom) active.add(path.join(root, 'custom-tab-bar/index'))
+for (const route of active) {
+  const config = JSON.parse(fs.readFileSync(route + '.json'))
+  for (const value of Object.values(config.usingComponents || {})) {
+    if (value.startsWith('.')) active.add(path.resolve(path.dirname(route), value))
+    else if (value.startsWith('/')) active.add(path.join(root, value))
+  }
+}
+let js = 0, json = 0, wxml = 0, wxss = 0
+for (const file of files) {
+  if (file.endsWith('.js')) {
+    const result = cp.spawnSync(process.execPath, ['--check', file], { encoding: 'utf8' })
+    assert.equal(result.status, 0, file + ': ' + result.stderr); js++
+  } else if (file.endsWith('.json')) {
+    JSON.parse(fs.readFileSync(file)); json++
+  } else if (file.endsWith('.wxml') && active.has(file.replace(/\.wxml$/, ''))) {
+    const source = fs.readFileSync(file, 'utf8'), code = fs.readFileSync(file.replace(/\.wxml$/, '.js'), 'utf8')
+    for (const match of source.matchAll(/(?:bind|catch)(?:tap|input|change|columnchange|cancel|confirm|blur|focus)="([A-Za-z]\w*)"/g)) {
+      assert(new RegExp('(?:async\\s+)?' + match[1] + '\\s*(?:\\(|:\\s*(?:async\\s+)?function\\s*\\()').test(code), file + ' missing handler ' + match[1])
+    }
+  }
+}
+for (const route of app.pages) {
+  for (const extension of ['js', 'json', 'wxml', 'wxss']) assert(fs.existsSync(path.join(root, route + '.' + extension)), route + ' missing ' + extension)
+}
+for (const [extension, compiler] of [['wxml', 'wcc'], ['wxss', 'wcsc']]) {
+  const executable = path.join(native, compiler)
+  if (!fs.existsSync(executable)) { console.log('SKIP: native ' + compiler + ' not installed'); continue }
+  for (const file of files.filter(file => file.endsWith('.' + extension))) {
+    const result = cp.spawnSync(executable, ['-o', '/tmp/farm-compiled-' + extension + '.js', path.relative(root, file)], { cwd: root, encoding: 'utf8' })
+    assert.equal(result.status, 0, file + ': ' + result.stderr)
+    if (extension === 'wxml') wxml++; else wxss++
+  }
+}
+console.log(`PASS: ${js} JavaScript syntax, ${json} JSON, ${app.pages.length} routes, event handlers, ${wxml} WXML / ${wxss} WXSS native compiles`)

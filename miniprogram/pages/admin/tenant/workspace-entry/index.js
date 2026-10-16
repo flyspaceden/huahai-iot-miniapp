@@ -1,1 +1,1 @@
-Page({data:{},back(){wx.switchTab({url:'/pages/user/index'})},join(){wx.navigateTo({url:'/pages/login/index'})}})
+Page({data:{"title": "公司生产管理", "description": "公司范围的生产资料、仓库目录和事后复核在物联网后台管理；现场作业仍在小程序逐次记录。"},home(){wx.switchTab({url:'/pages/home/index'})},back(){wx.switchTab({url:'/pages/user/index'})},join(){wx.navigateTo({url:'/pages/login/index'})}})

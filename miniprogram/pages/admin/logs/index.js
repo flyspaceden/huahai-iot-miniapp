@@ -1,1 +1,1 @@
-Page({data:{},back(){wx.switchTab({url:'/pages/user/index'})},join(){wx.navigateTo({url:'/pages/login/index'})}})
+Page({data:{"title": "操作日志与审计", "description": "公司管理日志和审计信息在物联网后台查看；现场作业及更正历史仍可从工作台进入。"},home(){wx.switchTab({url:'/pages/home/index'})},back(){wx.switchTab({url:'/pages/user/index'})},join(){wx.navigateTo({url:'/pages/login/index'})}})

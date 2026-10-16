@@ -1,0 +1,2 @@
+.knowledge-fact{margin:18rpx 0;word-break:break-all}.knowledge-version{font-size:32rpx;color:#5E6F65;line-height:1.6;margin-top:24rpx}.knowledge-source{padding:20rpx 0;border-bottom:1rpx solid #DCE5DD;word-break:break-all}.knowledge-source:last-child{border-bottom:0}
+.source-toggle{font-size:32rpx;text-align:left}

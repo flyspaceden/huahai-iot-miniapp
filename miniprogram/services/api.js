@@ -20,7 +20,7 @@ function createApi(platform, getConfig, session) {
         if (company && response.statusCode === 403 && session.blockAuthorization) session.blockAuthorization()
         reject(Object.assign(new Error(detail.message || '服务请求失败'), { reason_code: detail.reason_code || 'REQUEST_FAILED', status: response.statusCode, trace_id: body.trace_id, detail: detail.details, retryAfter: response.header && response.header['Retry-After'] }))
       },
-      fail(error) { reject(Object.assign(new Error(error.errMsg || '网络连接失败，记录仍保存在本机'), { reason_code: 'NETWORK_ERROR', retryable: true })) }
+      fail(error) { reject(Object.assign(new Error('网络暂时连接不上，请稍后重试。已保存的本机记录会保留。'), { reason_code: 'NETWORK_ERROR', retryable: true, detail: { platform_error: error.errMsg || '' } })) }
     }))
   }
   return { request, get: (path, opts) => request(path, opts), post: (path, data, opts) => request(path, { ...opts, method: 'POST', data }), patch: (path, data, opts) => request(path, { ...opts, method: 'PATCH', data }) }

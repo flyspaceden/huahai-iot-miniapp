@@ -27,3 +27,6 @@ miniprogram/config.js
 *.pem
 *.key
 *.p12
+
+# Local page acceptance artifacts and tooling
+.local/

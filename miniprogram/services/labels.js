@@ -7,4 +7,5 @@ const statusNames={PENDING:'待确认',APPROVED:'已批准',REJECTED:'已拒绝'
 function feedLabel(line,bootstrap){const lot=(bootstrap.feed_lots||[]).find(x=>x.lot_id===line.lot_id),product=lot&&(bootstrap.feed_products||[]).find(x=>x.product_id===lot.product_id);return [product&&product.brand,product&&product.name,lot?'批号 '+lot.lot_number:'批号未加载',line.line_id?'原领料 '+line.line_id.slice(-8):line.source_issue_line_id?'组分料 · 原领料 '+line.source_issue_line_id.slice(-8):''].filter(Boolean).join(' / ')}
 const photoCategoryNames={NORMAL:'普通照片',ABNORMAL:'异常照片',FEED:'饲料照片',MORTALITY:'死亡照片',OTHER:'其他照片'}
 const photoCategories=[{code:'NORMAL',name:'普通照片'},{code:'ABNORMAL',name:'异常照片'},{code:'FEED',name:'饲料照片'},{code:'MORTALITY',name:'死亡照片'},{code:'OTHER',name:'其他照片'}]
-module.exports={photoCategoryNames,photoCategories,eventNames,inventoryNames,assignmentNames,reviewNames,stateNames,statusNames,feedLabel}
+const unitTypeNames={POND:'养殖塘',COOP:'畜禽舍',FIELD:'种植地块',OTHER:'其他单元'}
+module.exports={photoCategoryNames,photoCategories,eventNames,inventoryNames,assignmentNames,reviewNames,stateNames,statusNames,feedLabel,unitTypeNames}
