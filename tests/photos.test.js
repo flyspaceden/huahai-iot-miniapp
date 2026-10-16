@@ -12,6 +12,31 @@ async function run(){
  const gallery=page('gallery',listFarm);await gallery.reload();assert.equal(gallery.data.hasMore,true);await gallery.loadMore();assert.equal(gallery.data.photos.length,2);assert(gallery.data.unitOptions.some(x=>x.unit_id==='unit-later'&&x.name==='后页塘'));assert.equal(gallery.data.photoGroups.length,2);await gallery.photoUnit({detail:{value:'1'}});assert(calls.some(url=>url.includes('unit_id=unit-other')));assert(calls.every(url=>url.startsWith('/photos')))
  const source=fs.readFileSync(path.join(__dirname,'../miniprogram/pages/gallery/index.js'),'utf8');assert(!source.includes('uploaded_by')&&!source.includes('author_id'),'gallery has no caller-imposed author filter')
  const html=fs.readFileSync(path.join(__dirname,'../miniprogram/pages/gallery/detail/index.wxml'),'utf8');assert(html.includes('canCorrect || canVoid || local'));assert(before.photo.unit_id.includes('other-pond'))
+ const categories=require('../miniprogram/services/labels').photoCategories
+ f.requireCompany=p=>{p.setData({photoCategories:categories});return true}
+ f.session.load=()=>({units:[{unit_id:'unit-first',name:'一号塘'},{unit_id:'unit-second',name:'二号塘'}]})
+ f.api.get=async url=>url.startsWith('/units/')?{items:[{cycle_id:'cycle-first'},{cycle_id:'cycle-second'}]}:url.endsWith('history')?{items:[]}:{photo_id:'picker-photo',category_code:'FEED',coordinate_system:'WGS84',latitude:30,longitude:120,allowed_actions:['CORRECT']}
+ const pickerPhoto=page('gallery/detail',f);pickerPhoto.id='picker-photo';await pickerPhoto.reload()
+ assert.equal(pickerPhoto.data.categoryIndex,2,'编辑照片时滚轮必须停在已有类别')
+ assert.equal(pickerPhoto.data.coordinateSystemIndex,1,'GPS原始坐标不能默认停在GCJ02')
+ assert.match(html,/<picker\b[^>]*value="\{\{categoryIndex\}\}"[^>]*bindchange="photoCategory"/)
+ assert.match(html,/<picker\b[^>]*value="\{\{coordinateSystemIndex\}\}"[^>]*bindchange="coordinateSystem"/)
+ pickerPhoto.photoCategory({detail:{value:String(pickerPhoto.data.categoryIndex)}});pickerPhoto.coordinateSystem({detail:{value:String(pickerPhoto.data.coordinateSystemIndex)}})
+ assert.equal(pickerPhoto.data.category,'FEED');assert.equal(pickerPhoto.data.coordinateSystemDraft,'WGS84')
+ pickerPhoto.photoCategory({detail:{value:'1'}});pickerPhoto.coordinateSystem({detail:{value:'0'}})
+ assert.equal(pickerPhoto.data.categoryIndex,1);assert.equal(pickerPhoto.data.coordinateSystemIndex,0)
+ await pickerPhoto.assignmentUnit({detail:{value:'1'}});pickerPhoto.assignmentCycle({detail:{value:'1'}})
+ assert.equal(pickerPhoto.data.assignmentUnitIndex,1);assert.equal(pickerPhoto.data.assignmentCycleIndex,1)
+ assert.match(html,/<picker\b[^>]*value="\{\{assignmentUnitIndex\}\}"[^>]*bindchange="assignmentUnit"/)
+ assert.match(html,/<picker\b[^>]*value="\{\{assignmentCycleIndex\}\}"[^>]*bindchange="assignmentCycle"/)
+ await pickerPhoto.assignmentUnit({detail:{value:'0'}});assert.equal(pickerPhoto.data.assignmentCycle,null);assert.equal(pickerPhoto.data.assignmentCycleIndex,0)
+ await pickerPhoto.reload();assert.equal(pickerPhoto.data.assignmentUnit,null);assert.equal(pickerPhoto.data.assignmentUnitIndex,0);assert.equal(pickerPhoto.data.assignmentCycleIndex,0)
+ f.queue={list:()=>[{id:'pending-photo',kind:'photo',state:'LOCAL_ONLY',payload:{category_code:'MORTALITY'},files:[{local_path:'/kept/photo.png'}]}]}
+ pickerPhoto.id='local:pending-photo';await pickerPhoto.reload();assert.equal(pickerPhoto.data.categoryIndex,3,'本机未上传照片也按原类别定位')
+ gallery.category({detail:{value:'2'}});assert.equal(gallery.data.categoryIndex,2)
+ await gallery.reload();assert.equal(gallery.data.categoryIndex,2,'刷新图库不重置本次拍照类别')
+ const galleryHtml=fs.readFileSync(path.join(__dirname,'../miniprogram/pages/gallery/index.wxml'),'utf8')
+ assert.match(galleryHtml,/<picker\b[^>]*value="\{\{categoryIndex\}\}"[^>]*bindchange="category"/)
  console.log('PASS: 同公司非作者无生产scope可查看/签预览、allowed_actions拒绝更正撤销、跨公司404不显示图片、图库无本人筛选、未跳入其他塘生产工作台')
 }
 run().catch(e=>{console.error(e);process.exitCode=1})
