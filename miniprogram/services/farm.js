@@ -16,6 +16,7 @@ const queue = createQueue(wx, session, api, files.upload)
 const feedSources = createFeedSources(session, queue)
 const capture = createPhotoCapture(wx, session, files, queue)
 function permissions() { return session.snapshot().organizationId ? permissionState(session.load('bootstrap',{})) : {} }
+function sessionExpired(error, scope) { const current = session.snapshot(); return error.status === 401 && current.generation === scope.generation + 1 && !current.userId && !current.organizationId && !current.token }
 function requireAction(code) { if (!permissions()[code]) throw new Error('当前账号没有这项操作权限，请联系公司管理人员') }
 async function capturePhotos(options) { requireAction('photos.submit'); return capture(options) }
 function items(result) { return Array.isArray(result) ? result : result && result.items || [] }
@@ -28,4 +29,4 @@ function tab(page, index) { if (page.getTabBar && page.getTabBar()) page.getTabB
 async function photoItems(result) { const scope = session.snapshot(); const photos = await Promise.all(items(result).map(async photo => { if (photo.assignment_state === 'RETRACTED') return photo; try { const signed = await api.post('/media/'+photo.asset_id+'/access-url', {purpose:'VIEW'}); return {...photo,thumbnail_url:mediaUrl(signed.url)} } catch (e) { if (e.reason_code === 'CONTEXT_CHANGED' || e.status === 401 || e.status === 403) throw e; return {...photo,preview_error:e.message} } })); if (session.snapshot().generation !== scope.generation) throw Object.assign(new Error('公司已切换，照片列表已丢弃'),{reason_code:'CONTEXT_CHANGED'}); return photos }
 function mediaUrl(url) { if (!url) return ''; if (url.startsWith('/')) return config.apiBaseUrl.match(/^https?:\/\/[^/]+/)[0] + url; return url }
 function query(values) { return '?' + Object.keys(values).filter(k => values[k] !== '' && values[k] !== undefined).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(values[k])).join('&') }
-module.exports = { config, session, api, queue, feedSources, files, uuid, items, error, route, requireCompany, selectedUnit, setUnit, tab, query, mediaUrl, photoItems, capturePhotos, permissions, requireAction, permissionState, labels, displayLabels }
+module.exports = { config, session, api, queue, feedSources, files, uuid, items, error, route, requireCompany, selectedUnit, setUnit, tab, query, mediaUrl, photoItems, capturePhotos, permissions, sessionExpired, requireAction, permissionState, labels, displayLabels }

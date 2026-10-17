@@ -8,19 +8,21 @@ Page({
  onShow(){this.hidden=false;return this.reload()},
  onHide(){this.hidden=true;this.sequence=(this.sequence||0)+1},onUnload(){this.onHide()},
  deny(error){this.sequence=(this.sequence||0)+1;this.setData({unit:null,overviewUnit:null,workspace:{},events:[],cycles:[],totals:[],sourceIntakes:[],permissions:{},isCurrentWorkUnit:false,loading:false,overviewLoading:false,error:error.message})},
+ expired(error,scope,sequence,unitId){if(this.hidden||sequence!==this.sequence||!this.data.unit||this.data.unit.unit_id!==unitId||error.status!==401||!f.sessionExpired(error,scope))return false;this.deny(error);this.setData({session:{}});return true},
  async reload(){
   if(!f.requireCompany(this))return
   const unit=readUnit(f,this.readUnitId);if(!unit){f.route('/pages/daily/context/index');return}
   const scope=f.session.snapshot(),sequence=(this.sequence||0)+1;this.sequence=sequence
   const active=()=>!this.hidden&&sequence===this.sequence&&scope.generation===f.session.snapshot().generation
   if(!this.data.unit||this.data.unit.unit_id!==unit.unit_id)this.setData({workspace:{},events:[],cycles:[],totals:[],sourceIntakes:[]})
-  this.setData({unit,loading:true,error:'',offline:false,productionDenied:false,isCurrentWorkUnit:(f.selectedUnit()||{}).unit_id===unit.unit_id,overviewUnit:null,overviewError:'',overviewLoading:true});this.loadOverview(unit,active)
+  this.setData({unit,loading:true,error:'',offline:false,productionDenied:false,isCurrentWorkUnit:(f.selectedUnit()||{}).unit_id===unit.unit_id,overviewUnit:null,overviewError:'',overviewLoading:true});this.loadOverview(unit,active,scope,sequence)
   if(!f.permissions()['production.read']){this.setData({workspace:{},events:[],cycles:[],totals:[],sourceIntakes:[],loading:false,error:'',productionDenied:true});return}
   try{
    const [w,c,t,e]=await Promise.all([f.api.get('/units/'+unit.unit_id+'/workspace'),allItems(f.api,'/units/'+unit.unit_id+'/cycles'),allItems(f.api,'/units/'+unit.unit_id+'/daily-totals'),allItems(f.api,'/production/events'+f.query({unit_id:unit.unit_id}))])
    if(!active())return
    const view={workspace:w,cycles:c,totals:t,events:e};this.showView(view);f.session.save('workspace:'+unit.unit_id,w);f.session.save('unit-view:'+unit.unit_id,view)
   }catch(e){
+   if(this.expired(e,scope,sequence,unit.unit_id))return
    if(!active())return
    if(isForbidden(e)){this.deny(e);return}
    const cached=e.reason_code==='NETWORK_ERROR'&&(f.session.load('unit-view:'+unit.unit_id,null)||f.session.load('workspace:'+unit.unit_id,null)&&{workspace:f.session.load('workspace:'+unit.unit_id,{}),events:[],cycles:[],totals:[]})
@@ -28,7 +30,7 @@ Page({
    else{this.setData({workspace:{},events:[],cycles:[],totals:[],sourceIntakes:[]});f.error(this,e)}
   }finally{if(active())this.setData({loading:false})}
  },
- async loadOverview(unit,active){try{const value=overviewView(await f.api.get('/overview'+f.query({scope:'COMPANY',unit_id:unit.unit_id,limit:1})));if(!active())return;const row=value.units.items.find(item=>item.unit_id===unit.unit_id);this.setData({overviewUnit:row||null,unit:row?{...unit,...row}:unit})}catch(error){if(active()){if(isForbidden(error)){this.deny(error);return}this.setData({overviewError:error.message})}}finally{if(active())this.setData({overviewLoading:false})}},
+ async loadOverview(unit,active,scope,sequence){try{const value=overviewView(await f.api.get('/overview'+f.query({scope:'COMPANY',unit_id:unit.unit_id,limit:1})));if(!active())return;const row=value.units.items.find(item=>item.unit_id===unit.unit_id);this.setData({overviewUnit:row||null,unit:row?{...unit,...row}:unit})}catch(error){if(this.expired(error,scope,sequence,unit.unit_id))return;if(active()){if(isForbidden(error)){this.deny(error);return}this.setData({overviewError:error.message})}}finally{if(active())this.setData({overviewLoading:false})}},
  monitor(e){const data=e.detail||{};f.route('/pages/aiDetection/index'+f.query({unit_id:this.data.unit.unit_id,gateway_id:data.gateway_id,channel_id:data.channel_id}))},
  unitPhotos(){f.route('/pages/unitGallery/day/index'+f.query({unit_id:this.data.unit.unit_id}))},
  selectWorkUnit(){if(this.data.unit){const {unit_id,station_id,group_id,name,unit_type,code,path}=this.data.unit;f.setUnit({unit_id,station_id,group_id,name,unit_type,code,path});this.setData({isCurrentWorkUnit:true})}},

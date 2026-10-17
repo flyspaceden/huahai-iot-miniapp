@@ -5,6 +5,7 @@ Page({
   onShow() { this.hidden = false; f.tab(this, 3); return this.reload() },
   onHide() { this.hidden = true; this.sequence = (this.sequence || 0) + 1 },
   onUnload() { this.onHide() },
+  expired(error, scope, sequence) { if (this.hidden || sequence !== this.sequence || error.status !== 401 || !f.sessionExpired(error, scope)) return false; this.sequence++; this.setData({ session: {}, me: {}, permissions: {}, pending: 0, profileReady: false, loading: false, saving: false, error: error.message }); return true },
   async reload() {
     const sequence = this.sequence = (this.sequence || 0) + 1, scope = f.session.snapshot()
     this.setData({ session: scope, error: '', me: {}, nickname: '', pending: 0, loading: !!scope.userId, profileReady: false, saving: false, permissions: scope.organizationId ? f.permissions() : {} })
@@ -14,7 +15,7 @@ Page({
       const me = await f.api.get('/me', { company: false })
       if (!active()) return
       this.setData({ me, nickname: me.display_name || '', pending: scope.organizationId ? f.queue.list().filter(x => x.state !== 'SYNCED').length : 0, profileReady: Number.isInteger(me.version) && me.version >= 1 })
-    } catch (error) { if (active()) f.error(this, error) }
+    } catch (error) { if (this.expired(error, scope, sequence)) return; if (active()) f.error(this, error) }
     finally { if (active()) this.setData({ loading: false }) }
   },
   input(e) { this.setData({ nickname: e.detail.value }) },
@@ -22,21 +23,21 @@ Page({
     if (this.data.saving || !this.data.profileReady) return
     const name = this.data.nickname.trim()
     if (!name) { this.setData({ error: '请先填写姓名或昵称。' }); return }
-    const scope = f.session.snapshot(); this.setData({ saving: true, error: '' })
+    const scope = f.session.snapshot(), sequence = this.sequence; this.setData({ saving: true, error: '' })
     try {
       await f.api.patch('/me', { client_command_id: f.uuid(), expected_version: this.data.me.version, display_name: name }, { company: false })
       if (!same(scope) || this.hidden) return
       await this.reload(); if (same(scope) && !this.hidden) wx.showToast({ title: '资料已保存', icon: 'none' })
-    } catch (error) { if (same(scope) && !this.hidden) f.error(this, error) }
+    } catch (error) { if (this.expired(error, scope, sequence)) return; if (same(scope) && !this.hidden) f.error(this, error) }
     finally { if (same(scope) && !this.hidden) this.setData({ saving: false }) }
   },
   copy() { if (this.data.session.userId) wx.setClipboardData({ data: this.data.session.userId }) },
   go(e) { f.route(e.currentTarget.dataset.url) },
   async logout() {
     if (this.loggingOut) return
-    this.loggingOut = true; const scope = f.session.snapshot()
+    this.loggingOut = true; const scope = f.session.snapshot(), sequence = this.sequence
     try { await f.api.post('/auth/logout', {}, { company: false }) }
-    catch (_) { if (same(scope) && !this.hidden) this.setData({ error: '服务端退出尚未确认；本机资料已锁定，请联网后重新登录。' }) }
+    catch (error) { if (this.expired(error, scope, sequence)) return; if (same(scope) && !this.hidden) this.setData({ error: '服务端退出尚未确认；本机资料已锁定，请联网后重新登录。' }) }
     finally { if (same(scope)) { f.session.logout(); this.setData({ session: {}, me: {}, nickname: '', pending: 0, profileReady: false, permissions: {} }); wx.reLaunch({ url: '/pages/login/index' }) } this.loggingOut = false }
   }
 })

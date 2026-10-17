@@ -6,6 +6,7 @@ Page({
  data:{overviewUnits:[],overviewError:'',overviewLoading:false,session:{},unitTypeNames,stations:[],groups:[],units:[],station:null,group:null,search:'',error:'',loading:false,choosing:false,offline:false},
  onShow(){f.tab(this,1);return this.reload()},
  deny(error){this.sequence=(this.sequence||0)+1;this.setData({overviewUnits:[],summaryUnits:[],stations:[],groups:[],units:[],allUnits:[],allGroups:[],station:null,group:null,permissions:{},loading:false,overviewLoading:false,choosing:false,error:error.message})},
+ expired(error,scope,sequence){if(sequence!==this.sequence||error.status!==401||!f.sessionExpired(error,scope))return false;this.deny(error);this.setData({session:{}});return true},
  async reload(){
   if(!f.requireCompany(this))return
   const scope=f.session.snapshot(),sequence=(this.sequence||0)+1;this.sequence=sequence
@@ -17,6 +18,7 @@ Page({
    if(!active())return
    f.session.save('directory',{stations,groups,units});this.showDirectory({stations,groups,units})
   }catch(e){
+   if(this.expired(e,scope,sequence))return
    if(!active())return
    if(isForbidden(e)){this.deny(e);return}
    const cached=e.reason_code==='NETWORK_ERROR'&&f.session.load('directory',null)
@@ -27,7 +29,7 @@ Page({
  showDirectory(directory){const stations=directory.stations||[],groups=directory.groups||[],station=this.data.station&&stations.find(x=>x.station_id===this.data.station.station_id)||null,group=this.data.group&&groups.find(x=>x.group_id===this.data.group.group_id&&(!station||x.station_id===station.station_id))||null;this.setData({stations,allGroups:groups,allUnits:directory.units||[],station,group});this.filter()},
  async loadOverview(sequence=this.sequence,scope=f.session.snapshot()){
   const active=()=>sequence===this.sequence&&scope.generation===f.session.snapshot().generation
-  this.setData({overviewLoading:true,overviewError:'',overviewUnits:[],summaryUnits:[]});try{const rows=await overviewUnits(f);if(!active())return;this.setData({overviewUnits:rows.map(unitView)});this.filter()}catch(error){if(active()){if(isForbidden(error)){this.deny(error);return}this.setData({overviewError:error.message})}}finally{if(active())this.setData({overviewLoading:false})}
+  this.setData({overviewLoading:true,overviewError:'',overviewUnits:[],summaryUnits:[]});try{const rows=await overviewUnits(f);if(!active())return;this.setData({overviewUnits:rows.map(unitView)});this.filter()}catch(error){if(this.expired(error,scope,sequence))return;if(active()){if(isForbidden(error)){this.deny(error);return}this.setData({overviewError:error.message})}}finally{if(active())this.setData({overviewLoading:false})}
  },
  retryOverview(){return this.loadOverview()},
  openUnit(e){f.route('/pages/unit/index'+f.query({unit_id:e.detail.unit_id}))},
@@ -48,7 +50,7 @@ Page({
    if(!active())return
    const station=this.data.stations.find(x=>x.station_id===unit.station_id),group=(this.data.allGroups||[]).find(x=>x.group_id===unit.group_id)
    f.setUnit({...unit,path:[scope.company&&scope.company.name,station&&station.name,group&&group.name,unit.name].filter(Boolean).join(' / ')});f.route('/pages/unit/index')
-  }catch(error){if(active()){if(isForbidden(error)){this.deny(error);return}f.error(this,error)}}finally{if(active())this.setData({choosing:false})}
+  }catch(error){if(this.expired(error,scope,sequence))return;if(active()){if(isForbidden(error)){this.deny(error);return}f.error(this,error)}}finally{if(active())this.setData({choosing:false})}
  },
  reset(){this.setData({station:null,group:null});this.filter()}
 })
