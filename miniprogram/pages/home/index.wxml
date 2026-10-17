@@ -24,7 +24,7 @@
       <view wx:if="{{overview.modules.inventory.state==='AVAILABLE'}}"><text class="stat-label">授权仓库饲料结余</text><text class="stat-value">{{overview.modules.inventory.quantity_kg}} 公斤</text></view>
       <view wx:if="{{overview.modules.photos.state==='AVAILABLE'}}"><text class="stat-label">今日照片</text><text class="stat-value">{{overview.modules.photos.today_count}} 张</text></view>
       <view wx:if="{{overview.modules.review.state==='AVAILABLE' && overview.modules.review.pending_count!==null && overview.modules.review.pending_count!==undefined}}"><text class="stat-label">待事后复核</text><text class="stat-value">{{overview.modules.review.pending_count}} 笔</text></view>
-      <view wx:if="{{overview.modules.review.state==='AVAILABLE' && overview.modules.review.discrepancy_count!==null && overview.modules.review.discrepancy_count!==undefined}}"><text class="stat-label">账实差异</text><text class="stat-value">{{overview.modules.review.discrepancy_count}} 笔</text></view>
+      <view wx:if="{{overview.modules.review.state==='AVAILABLE' && overview.modules.review.discrepancy_count!==null && overview.modules.review.discrepancy_count!==undefined}}"><text class="stat-label">{{overview.modules.review.visibility_scope==='OWN_RECORDS'?'本人记录差异':'账实差异'}}</text><text class="stat-value">{{overview.modules.review.discrepancy_count}} 笔</text></view>
     </view>
   </block>
   <view wx:if="{{weatherReadable}}" class="base-weather">

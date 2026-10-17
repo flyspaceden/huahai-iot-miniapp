@@ -8,6 +8,12 @@ function setup(handler){const boot={member:{permissions:['production.read','iot.
 const flush=async()=>{for(let i=0;i<16;i++)await Promise.resolve()}
 const scope=value=>({currentTarget:{dataset:{scope:value}}})
 
+test('本人记录差异的零值保留且明确范围，不能标成公司全部差异',()=>{
+ const response=overview();response.modules.review={state:'AVAILABLE',discrepancy_count:0,pending_count:null,visibility_scope:'OWN_RECORDS'}
+ const value=overviewView(response);assert.equal(value.modules.review.visibility_scope,'OWN_RECORDS');assert.equal(value.modules.review.discrepancy_count,0)
+ const source=fs.readFileSync(require('node:path').join(__dirname,'../miniprogram/pages/home/index.wxml'),'utf8');assert.match(source,/visibility_scope==='OWN_RECORDS'\?'本人记录差异':'账实差异'/)
+})
+
 test('同指标多个探头分开；未知/过期读数、质量和标定不伪装正常',()=>{
  const r=unitView({...row,telemetry:{state:'AVAILABLE',items:[{metric_code:41206,gateway_id:'g1',channel_id:'c',value_text:'4.1',state:'AVAILABLE',observed_at:'2026-10-16T01:00:00Z',quality:'SUSPECT',calibration_state:'UNVERIFIED'},{metric_code:41206,gateway_id:'g2',channel_id:'c',value_text:'6.5',state:'STALE',observed_at:'2026-10-15T01:00:00Z'},{metric_code:41207,value_text:null,state:'NOT_CONFIGURED'}]}})
  assert.equal(r.readings.length,3);assert.equal(r.readings[0].valueText,'4.1');assert.equal(r.readings[1].valueText,'6.5');assert.notEqual(r.readings[0].key,r.readings[1].key);assert.equal(r.readings[1].stateText,'未更新');assert.equal(r.readings[2].valueText,'未接入');assert.match(r.readings[0].qualityText,/待复核/);assert.match(r.readings[0].calibrationText,/待核验/);assert.equal(r.readings[0].timeText,'2026-10-16 09:00');assert.equal(r.feedText,'今日暂无投喂登记')
