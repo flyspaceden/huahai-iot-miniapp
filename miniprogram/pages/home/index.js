@@ -1,12 +1,14 @@
 const f = require('../../services/farm')
 const { timeView } = require('../history/display')
 const {overviewView,overviewUnits,isForbidden}=require('../../services/overview')
+const {allItems}=require('../../services/pagination')
+const {weatherView}=require('../../services/weather')
 const recordActions = ['stock', 'supplement', 'transfer', 'harvest', 'mortality', 'feed', 'close_cycle', 'observation']
 const same = scope => { const now = f.session.snapshot(); return now.userId === scope.userId && now.organizationId === scope.organizationId && now.generation === scope.generation }
 const validFollows=result=>result&&Number.isSafeInteger(result.version)&&result.version>=0&&Array.isArray(result.unit_ids)&&result.unit_ids.every(id=>typeof id==='string'&&id.trim())&&new Set(result.unit_ids).size===result.unit_ids.length
 const sameIds=(a,b)=>a.length===b.length&&a.every(id=>b.includes(id))
 Page({
-  data: { overview:null,overviewError:'',overviewLoading:false,overviewMore:false,scopeMode:'COMPANY',followOpen:false,followUnits:[],followDraft:[],followVersion:0,followLoading:false,followError:'',followPending:false, session: {}, unit: null, events: [], pending: 0, error: '', loading: false, recordsReadable: false, canRecord: false },
+  data: { weatherReadable:false,weatherStations:[],weatherStationId:'',weatherStationIndex:0,weather:null,weatherLoading:false,weatherError:'',overview:null,overviewError:'',overviewLoading:false,overviewMore:false,scopeMode:'COMPANY',followOpen:false,followUnits:[],followDraft:[],followVersion:0,followLoading:false,followError:'',followPending:false, session: {}, unit: null, events: [], pending: 0, error: '', loading: false, recordsReadable: false, canRecord: false },
   onShow() { this.hidden = false; this.setData({followOpen:false,followLoading:false}); f.tab(this, 0); return this.reload() },
   onHide() { this.hidden = true; this.sequence = (this.sequence || 0) + 1 },
   onUnload() { this.onHide() },
@@ -16,7 +18,7 @@ Page({
     const scope = f.session.snapshot(), unit = f.selectedUnit(), cachedPermissions = f.permissions()
     const active = () => !this.hidden && sequence === this.sequence && same(scope) && (f.selectedUnit() || {}).unit_id === (unit || {}).unit_id
     const remembered=f.session.load('overview-scope','COMPANY'),scopeMode=['COMPANY','RESPONSIBLE','FOLLOWING'].includes(remembered)?remembered:'COMPANY'
-    this.setData({scopeMode,overview:null,overviewError:'',overviewLoading:true,overviewMore:false})
+    this.setData({weatherReadable:false,weatherStations:[],weatherStationId:'',weather:null,weatherLoading:false,weatherError:'',scopeMode,overview:null,overviewError:'',overviewLoading:true,overviewMore:false})
     this.setData({ unit, workspace: null, events: [], pending: f.queue.list().filter(x => x.state !== 'SYNCED').length, error: '', loading: true, recordsReadable: false, canRecord: recordActions.some(action => cachedPermissions['production.' + action]) })
     try {
       const boot = await f.api.get('/bootstrap')
@@ -25,6 +27,7 @@ Page({
       const permissions = f.permissionState(boot)
       this.setData({ bootstrap: boot, permissions, recordsReadable: !!permissions['production.read'], canRecord: recordActions.some(action => permissions['production.' + action]) })
       this.restoreFollows()
+      if(permissions['iot.weather.read'])this.loadWeatherStations(sequence,scope)
       const overviewTask=this.loadOverview(sequence,scope)
       if (unit && permissions['production.read']) {
         const [workspace, result] = await Promise.all([f.api.get('/units/' + unit.unit_id + '/workspace'), f.api.get('/production/events' + f.query({ unit_id: unit.unit_id }))])
@@ -48,10 +51,41 @@ Page({
       this.setData({overview:value})
     }catch(error){if(active()){if(isForbidden(error)){this.deny(error);return}this.setData({overviewError:error.message})}}finally{if(active())this.setData({overviewLoading:false,overviewMore:false})}
   },
+  weatherExpired(error,sequence,request,scope) {
+    const current=f.session.snapshot()
+    if(error.status!==401||sequence!==this.sequence||request!==this.weatherSequence||current.generation!==scope.generation+1||current.userId||current.organizationId||current.token)return false
+    this.deny(error);return true
+  },
+  async loadWeatherStations(sequence=this.sequence,scope=f.session.snapshot()) {
+    const request=this.weatherSequence=(this.weatherSequence||0)+1,active=()=>!this.hidden&&sequence===this.sequence&&request===this.weatherSequence&&same(scope)
+    this.setData({weatherReadable:true,weatherLoading:true,weatherError:'',weather:null})
+    try {
+      const stations=await allItems(f.api,'/weather/stations')
+      if(!active())return
+      if(stations.some(station=>!station.station_id||!station.name))throw new Error('基地目录读取不完整，请重试')
+      const remembered=f.session.load('weather-base',''),selected=stations.find(station=>station.station_id===remembered)||(stations.length===1?stations[0]:null)
+      this.setData({weatherStations:stations,weatherStationId:selected?selected.station_id:'',weatherStationIndex:selected?stations.indexOf(selected):0,weatherLoading:false})
+      if(selected)return this.readWeather(sequence,scope)
+    }catch(error){if(this.weatherExpired(error,sequence,request,scope))return;if(active()){if(isForbidden(error)){this.deny(error);return}this.setData({weatherError:error.message,weatherLoading:false})}}
+  },
+  weatherBase(e) {
+    const station=this.data.weatherStations[Number(e.detail.value)]
+    if(!station)return
+    f.session.save('weather-base',station.station_id);this.setData({weatherStationId:station.station_id,weatherStationIndex:Number(e.detail.value),weather:null})
+    return this.readWeather()
+  },
+  async readWeather(sequence=this.sequence,scope=f.session.snapshot()) {
+    const stationId=this.data.weatherStationId;if(!stationId)return this.loadWeatherStations(sequence,scope)
+    const request=this.weatherSequence=(this.weatherSequence||0)+1,active=()=>!this.hidden&&sequence===this.sequence&&request===this.weatherSequence&&same(scope)&&stationId===this.data.weatherStationId
+    this.setData({weatherLoading:true,weatherError:'',weather:null})
+    try {const value=weatherView(await f.api.get('/stations/'+encodeURIComponent(stationId)+'/weather'));if(!active())return;if(value.station_id!==stationId)throw new Error('天气基地不匹配，请重新读取');this.setData({weather:value})}
+    catch(error){if(this.weatherExpired(error,sequence,request,scope))return;if(active()){if(isForbidden(error)){this.deny(error);return}this.setData({weatherError:error.message})}}
+    finally{if(active())this.setData({weatherLoading:false})}
+  },
   retryOverview(){return this.loadOverview()},
   scope(e){const value=e.currentTarget.dataset.scope;if(!['COMPANY','RESPONSIBLE','FOLLOWING'].includes(value)||value===this.data.scopeMode)return;f.session.save('overview-scope',value);this.setData({scopeMode:value,followOpen:false});return this.reload()},
   more(){if(this.data.overviewMore||!this.data.overview||!this.data.overview.units.has_more)return;return this.loadOverview(this.sequence,f.session.snapshot(),this.data.overview.units.next_cursor)},
-  deny(error){this.sequence=(this.sequence||0)+1;this.overviewSequence=(this.overviewSequence||0)+1;this.setData({overview:null,overviewLoading:false,overviewMore:false,workspace:null,events:[],unit:null,bootstrap:null,permissions:{},recordsReadable:false,canRecord:false,followOpen:false,followUnits:[],followLoading:false,loading:false,error:error.message})},
+  deny(error){this.setData({weatherReadable:false,weatherStations:[],weatherStationId:'',weather:null,weatherError:'',weatherLoading:false});this.sequence=(this.sequence||0)+1;this.overviewSequence=(this.overviewSequence||0)+1;this.setData({overview:null,overviewLoading:false,overviewMore:false,workspace:null,events:[],unit:null,bootstrap:null,permissions:{},recordsReadable:false,canRecord:false,followOpen:false,followUnits:[],followLoading:false,loading:false,error:error.message})},
   restoreFollows(){
     const pending=f.session.load('follows-pending:v1',null),owner=f.session.snapshot()
     this.followSubmitted=pending&&pending.userId===owner.userId&&pending.organizationId===owner.organizationId?pending:null

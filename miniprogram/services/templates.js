@@ -1,4 +1,10 @@
 function visibleFields(template, eventType) { return (template && template.fields || []).filter(field => !(field.event_types || []).length || field.event_types.includes(eventType)) }
+function groupedFields(template, fields) {
+  const sections = (template && template.sections || []).filter((name, index, all) => all.indexOf(name) === index)
+  const groups = sections.map(name => ({ name, fields: fields.filter(field => field.section === name) }))
+  groups.push({ name: '', fields: fields.filter(field => !sections.includes(field.section)) })
+  return groups.flatMap(group => group.fields.map((field, index) => ({ ...field, sectionHeading: index === 0 ? group.name : '' })))
+}
 function validateFields(fields, values) {
   const result={}
   for (const field of fields) {
@@ -12,4 +18,4 @@ function validateFields(fields, values) {
   }
   return result
 }
-module.exports={visibleFields,validateFields}
+module.exports={visibleFields,groupedFields,validateFields}

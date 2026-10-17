@@ -7,6 +7,7 @@
   <view class="scope-tabs"><button class="{{scopeMode==='COMPANY'?'chosen':''}}" data-scope="COMPANY" bindtap="scope">公司总览</button><button class="{{scopeMode==='RESPONSIBLE'?'chosen':''}}" data-scope="RESPONSIBLE" bindtap="scope">我负责的塘</button><button class="{{scopeMode==='FOLLOWING'?'chosen':''}}" data-scope="FOLLOWING" bindtap="scope">我关注的塘</button></view>
   <view wx:if="{{scopeMode==='FOLLOWING'}}" class="follow-toolbar"><button class="ui-inline-action" bindtap="editFollows">选择关注的塘</button></view>
   <view wx:if="{{followOpen}}" class="follow-editor"><view class="ui-section-head">选择关注的塘</view><view wx:if="{{followError}}" class="error">{{followError}}<button wx:if="{{!followPending}}" bindtap="editFollows" disabled="{{followLoading}}">重新读取</button></view><view wx:if="{{followLoading}}" class="empty">正在读取…</view><checkbox-group wx:else bindchange="follows"><label class="follow-option" wx:for="{{followUnits}}" wx:key="unit_id"><checkbox value="{{item.unit_id}}" checked="{{item.checked}}" disabled="{{followPending || followLoading}}" color="#19764F"/><text>{{item.name}}</text></label></checkbox-group><view wx:if="{{!followUnits.length && !followLoading && !followError}}" class="empty">暂无可关注的单元</view><view class="actions"><button bindtap="cancelFollows" disabled="{{followLoading || followPending}}">取消</button><button class="primary" bindtap="saveFollows" loading="{{followLoading}}" disabled="{{followLoading || (!!followError && !followPending)}}">{{followPending?'重试原操作':'保存关注'}}</button></view></view>
+
   <button class="work-unit" data-url="/pages/daily/context/index" bindtap="go"><image src="/assets/ui/pond.png" aria-hidden="true"/><view><view>当前作业：{{unit.name || '尚未选择'}}</view><text>{{unit.path || '选择基地与生产单元'}}</text></view><text>切换 ›</text></button>
   <view class="quick-actions {{!permissions['photos.submit'] || !canRecord ? 'single-action' : ''}}">
     <button wx:if="{{permissions['photos.submit']}}" class="quick-card capture-card" bindtap="capture"><image src="/assets/ui/camera-white.png" aria-hidden="true"/><view class="quick-title">农事拍拍</view></button>
@@ -25,6 +26,16 @@
       <view wx:if="{{overview.modules.review.state==='AVAILABLE' && overview.modules.review.pending_count!==null && overview.modules.review.pending_count!==undefined}}"><text class="stat-label">待事后复核</text><text class="stat-value">{{overview.modules.review.pending_count}} 笔</text></view>
       <view wx:if="{{overview.modules.review.state==='AVAILABLE' && overview.modules.review.discrepancy_count!==null && overview.modules.review.discrepancy_count!==undefined}}"><text class="stat-label">账实差异</text><text class="stat-value">{{overview.modules.review.discrepancy_count}} 笔</text></view>
     </view>
+  </block>
+  <view wx:if="{{weatherReadable}}" class="base-weather">
+    <view class="base-weather-head"><view class="base-weather-title">基地天气</view><picker wx:if="{{weatherStations.length}}" range="{{weatherStations}}" range-key="name" value="{{weatherStationIndex}}" bindchange="weatherBase"><view class="base-weather-picker">{{weatherStationId?weatherStations[weatherStationIndex].name:'选择基地'}} ⌄</view></picker></view>
+    <view wx:if="{{weatherLoading}}" class="base-weather-state">正在读取天气…</view>
+    <view wx:elif="{{weatherError}}" class="base-weather-state">{{weatherError}}<button class="ui-inline-action" bindtap="readWeather">重新读取天气</button></view>
+    <view wx:elif="{{weather}}" class="base-weather-state">{{weather.statusText}}</view>
+    <view wx:elif="{{weatherStations.length}}" class="base-weather-state">选择基地查看天气</view>
+    <view wx:else class="base-weather-state">暂无可查看天气的基地</view>
+  </view>
+  <block wx:if="{{overview}}">
     <view class="ui-section-head"><view>{{scopeMode==='COMPANY'?'塘与生产单元':scopeMode==='RESPONSIBLE'?'我负责的塘':'我关注的塘'}}</view><text class="ui-caption">{{overview.coverage.selected_unit_count}} 个</text></view>
     <unit-summary wx:for="{{overview.units.items}}" wx:key="unit_id" unit="{{item}}" bind:openunit="openUnit" bind:monitor="monitor" bind:photos="unitPhotos"/>
     <view wx:if="{{!overview.units.items.length}}" class="empty">{{scopeMode==='RESPONSIBLE'?'公司尚未分配负责的塘，或当前没有查看权限':scopeMode==='FOLLOWING'?'还没有关注的塘，点击上方选择':'当前范围暂无可查看的单元'}}</view>

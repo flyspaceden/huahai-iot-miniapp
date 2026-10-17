@@ -28,3 +28,9 @@ test('公司切换后摘要不能借用旧公司名称和编号展开状态，�
  h.f.session.select({}, {organization_id:'company-b',name:'测试公司B'});h.f.session.save('bootstrap',{member:{permissions:['inventory.read']},units:[],groups:[]});h.f.session.save('directory',{units:[],groups:[]});h.f.feedSources.save({summary:[row('same-line')],lots:[]});await p.reload()
  assert.equal(p.data.summary[0].display_recipient,'生产单元 编号末8位 5678abcd');assert.equal(p.data.summary[0].display_feed_label,'批号未加载');assert.equal(p.data.summary[0].details_open,false);assert.equal(p.data.offline,true);assert.equal(h.f.queue.list().length,0)
 })
+
+test('领料来源变更的差异保持可见，不改现场汇总数量',()=>{
+ const h=farm(),p=page('feed',h.f),summary=row('changed',{source_binding_changed:true,used_kg:'20.000',unused_kg:'80.000'});catalogs(h,[summary]);p.showSources(false)
+ assert.equal(p.data.summary[0].source_binding_changed,true);assert.equal(p.data.summary[0].used_kg,'20.000');assert.equal(p.data.summary[0].unused_kg,'80.000')
+ const wxml=fs.readFileSync(path.join(__dirname,'../miniprogram/pages/feed/index.wxml'),'utf8');assert.match(wxml,/wx:if="\{\{item.source_binding_changed\}\}"[^>]*>领料批号或去向已变更，请核对原记录/)
+})

@@ -5,7 +5,7 @@ const { EVENT_PERMISSIONS } = require('../../services/permissions')
 const { feedBindings, allItems } = require('../../services/feed-sources')
 const calculations=require('../../services/formulas')
 const recordTime=require('../../services/record-time')
-const { visibleFields, validateFields } = require('../../services/templates')
+const { visibleFields, groupedFields, validateFields } = require('../../services/templates')
 Page({
   data: { showReferenceDetails:false, form: { event_type: 'FEED', occurred_at: new Date().toISOString(), measurement_basis: 'REPORTED', count: '', weight_kg: '', note: '', destinations: [], feeds: [], extra_values: {},calculation_corrections:[] }, types: TYPES, bases: [{ code:'REPORTED',name:'现场报数' },{ code:'ESTIMATED',name:'估算' },{ code:'MEASURED',name:'实测' }], unit:null, recordTimeZone:'',recordTimeStationName:'',species:[], units:[], batches:[], issues:[], templates:[],selectedTemplate:null,dynamicFields:[],requiredAttachments:0,computedFields:[],calculationSnapshots:[],sourceIntakes:[],sourceContext:{},referenceError:'',referenceLoading:false,referenceVerified:false,templateUnavailable:false, files:[], loading:false,saving:false,pendingCommandId:null,pendingState:'',pendingQueueState:'',pendingOperationName:'',pendingQuantityText:'',error:'',success:'' },
   onLoad(options) { this.setData({'form.occurred_at':new Date().toISOString()}); this.requestedCycleId = options.cycle_id; this.initialForm=JSON.parse(JSON.stringify(this.data.form)); if (options.type) this.setData({'form.event_type':options.type}); this.commandId = f.uuid(); this.recordId = f.uuid(); this.batchId = f.uuid(); this.newCycleId=f.uuid() },
@@ -31,7 +31,7 @@ Page({
       f.session.save('workspace:'+unit.unit_id,w);this.workspace=w;this.setData({workspace:w,sourceIntakes:w.source_intakes||[],sourceContext:w.source_context||{}});this.cycleId=this.cycleId||(w.current_cycle&&w.current_cycle.cycle_id)
       const templates=t.filter(x=>x.status==='ACTIVE'&&x.current_version>0);await this.useTemplateCatalog(templates,active)
       if(!active())return
-      this.setData({dynamicFields:calculations.manualFields(visibleFields(this.data.selectedTemplate,this.data.form.event_type)),computedFields:calculations.computedFields(visibleFields(this.data.selectedTemplate,this.data.form.event_type))})
+      this.setData({dynamicFields:groupedFields(this.data.selectedTemplate,calculations.manualFields(visibleFields(this.data.selectedTemplate,this.data.form.event_type))),computedFields:calculations.computedFields(visibleFields(this.data.selectedTemplate,this.data.form.event_type))})
       if(permissions['inventory.read'])f.feedSources.save({issues:i,allocations:a},sourceRead);if(permissions['templates.read'])f.session.save('templates:v1',templates);this.setData({species:f.items(s),batches:w.source_batches||[],issues:permissions['inventory.read']?f.feedSources.forUnit(unit.unit_id).map(x=>({...x,label:f.labels.feedLabel(x,boot)+(x.pending?' · 本机待同步':'' )})):[]});await this.refreshReference(active)
     } catch(e) {
       if(!active())return
@@ -55,11 +55,11 @@ Page({
     try{versions=await allItems(f.api,'/templates/'+template.template_id+'/versions');if(!current())return;f.session.save('template-versions:'+template.template_id,versions)}catch(e){if(!current())return;if(e.reason_code!=='NETWORK_ERROR')throw e;versions=f.session.load('template-versions:'+template.template_id,[])}
     if(!current())return
     const selected=versions.find(x=>x.template_id===template.template_id&&x.version===(version||template.current_version));if(!selected)throw new Error('模板当前版本不可用，请联系管理人员')
-    this.setData({templateUnavailable:false,selectedTemplate:{...selected,name:template.name},dynamicFields:calculations.manualFields(visibleFields(selected,this.data.form.event_type)),computedFields:calculations.computedFields(visibleFields(selected,this.data.form.event_type)),requiredAttachments:selected.required_attachments||0})
+    this.setData({templateUnavailable:false,selectedTemplate:{...selected,name:template.name},dynamicFields:groupedFields(selected,calculations.manualFields(visibleFields(selected,this.data.form.event_type))),computedFields:calculations.computedFields(visibleFields(selected,this.data.form.event_type)),requiredAttachments:selected.required_attachments||0})
   },
   recordTimeChange(e){if(this.data.saving||this.data.pendingCommandId||this.data.loading||e.detail.value===this.data.form.occurred_at)return;this.input({currentTarget:{dataset:{field:'occurred_at'}},detail:{value:e.detail.value}})},
   input(e){this.setData({['form.'+e.currentTarget.dataset.field]:e.detail.value});this.invalidateReference(e.currentTarget.dataset.field==='occurred_at',e.currentTarget.dataset.field==='occurred_at');this.setData({success:''})},
-  type(e){const eventType=this.data.types[Number(e.detail.value)].code;this.setData({'form.event_type':eventType,success:'',error:'',dynamicFields:calculations.manualFields(visibleFields(this.data.selectedTemplate,eventType)),computedFields:calculations.computedFields(visibleFields(this.data.selectedTemplate,eventType))});this.invalidateReference(true,true)},
+  type(e){const eventType=this.data.types[Number(e.detail.value)].code;this.setData({'form.event_type':eventType,success:'',error:'',dynamicFields:groupedFields(this.data.selectedTemplate,calculations.manualFields(visibleFields(this.data.selectedTemplate,eventType))),computedFields:calculations.computedFields(visibleFields(this.data.selectedTemplate,eventType))});this.invalidateReference(true,true)},
   basis(e){this.setData({'form.measurement_basis':this.data.bases[Number(e.detail.value)].code})},
   species(e){const item=this.data.species[Number(e.detail.value)];this.setData({'form.species_id':item.species_id,'form.species_name':item.name})},
   batch(e){const item=this.data.batches[Number(e.detail.value)];this.setData({'form.batch_id':item.batch_id,'form.batch_name':item.batch_code});this.invalidateReference(true,true)},
