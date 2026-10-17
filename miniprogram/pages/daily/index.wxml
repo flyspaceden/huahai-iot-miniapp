@@ -48,7 +48,7 @@
 <view class="card-heading"><image src="/assets/ui/folder.png" mode="aspectFit" aria-hidden="true"/>
 <view>补充资料</view></view><label class="label">现场说明</label><textarea value="{{form.note}}" data-field="note" bindinput="input" placeholder="现场情况、估算或结束依据"/><label wx:if="{{templates.length}}" class="label">物种作业模板</label><picker wx:if="{{templates.length}}" range="{{templates}}" range-key="name" bindchange="template">
 <view class="picker">{{selectedTemplate.name}} · 版本 {{selectedTemplate.version}}</view></picker>
-<view wx:for="{{dynamicFields}}" wx:key="key"><view wx:if="{{item.sectionHeading}}" class="ui-section-head">{{item.sectionHeading}}</view><label class="label">{{item.label}} {{item.unit}} {{item.required?'（必填）':''}}</label><switch wx:if="{{item.value_type==='BOOLEAN'}}" checked="{{form.extra_values[item.key]}}" data-key="{{item.key}}" bindchange="extra"/><input wx:else value="{{form.extra_values[item.key]}}" data-key="{{item.key}}" bindinput="extra" placeholder="{{item.value_type==='DATE'?'年-月-日':'按当前模板填写'}}"/></view></view>
+<view wx:for="{{dynamicFields}}" wx:key="key"><view wx:if="{{item.sectionHeading}}" class="ui-section-head">{{item.sectionHeading}}</view><label class="label">{{item.label}} {{item.unit || ''}} {{item.required?'（必填）':''}}</label><switch wx:if="{{item.value_type==='BOOLEAN'}}" checked="{{form.extra_values[item.key]}}" data-key="{{item.key}}" bindchange="extra"/><input wx:else value="{{form.extra_values[item.key]}}" data-key="{{item.key}}" bindinput="extra" placeholder="{{item.value_type==='DATE'?'年-月-日':'按当前模板填写'}}"/></view></view>
 <view class="form-group reference-card">
 <view class="card-heading"><image src="/assets/ui/sensor.png" mode="aspectFit" aria-hidden="true"/>
 <view>日龄与参考值</view></view>
@@ -61,7 +61,7 @@
 <view>{{item.intake_kind==='SUPPLEMENT'?'本次补苗来源':'放养／进栏来源'}}</view><view wx:if="{{showReferenceDetails}}" class="technical-detail">来源编号 {{item.intake_id || '本次新来源'}}</view>
 <view>来源日期 {{item.arrival_business_date || '未知'}} · 第 {{item.age_days || '未知'}} 天</view></view>
 <view class="panel" wx:for="{{calculationSnapshots}}" wx:for-index="calculationIndex" wx:key="displayId">
-<view class="subtitle">{{item.label}} {{item.unit}}</view>
+<view class="subtitle">{{item.label}} {{item.unit || ''}}</view>
 <view class="small muted">{{item.sourceLabel}}</view>
 <view>计算值 {{item.calculated_value===null?'未计算':item.calculated_value}}</view>
 <view wx:if="{{item.corrected_value!==null}}">人工校正 {{item.corrected_value}}</view>
