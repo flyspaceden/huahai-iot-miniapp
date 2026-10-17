@@ -76,3 +76,12 @@ test('旧天气目录或读数的晚401不能清新公司、重新登录或新�
   if(next!=='sequence')assert(h.f.session.snapshot().userId)
  }
 })
+
+test('腾讯当前天气仅首页四项，保留零值及来源时间，不把错误态回退旧读数',async()=>{
+ const actual={...result('base-a'),state:'AVAILABLE',provider:{code:'TENCENT_LOCATION',name:'腾讯位置服务'},received_at:'2026-10-17T04:00:00Z',current:{temperature_c:0,humidity_pct:0,condition_text:'晴',observed_at:'2026-10-17T11:55:00+08:00'}}
+ const view=weatherView(actual);assert.equal(view.currentView.temperatureText,'0℃');assert.equal(view.currentView.humidityText,'0%');assert.equal(view.currentView.conditionText,'晴');assert.equal(view.currentView.updatedText,'2026-10-17 11:55 北京时间');assert.equal(view.currentView.sourceText,'腾讯位置服务')
+ for(const invalid of [{...actual,provider:{code:'DEVICE'}},{...actual,current:{...actual.current,humidity_pct:101}},{...actual,current:{...actual.current,observed_at:'unknown'}}])assert.throws(()=>weatherView(invalid),/暂不可用/)
+ const h=farm(()=>actual),p=page('home',h.f);p.setData({weatherStationId:'base-a'});await p.readWeather();assert.equal(p.data.weather.currentView.temperatureText,'0℃')
+ h.respond(()=>({...result('base-a'),state:'ERROR',provider:{code:'TENCENT_LOCATION'},reason_code:'WEATHER_RATE_LIMITED'}));await p.readWeather();assert.equal(p.data.weather.current,null);assert.equal(p.data.weather.currentView,undefined);assert.equal(p.data.weather.statusText,'天气服务调用受限')
+ const source=fs.readFileSync(path.join(__dirname,'../miniprogram/pages/home/index.wxml'),'utf8');for(const field of ['temperatureText','humidityText','conditionText','updatedText','sourceText'])assert(source.includes('weather.currentView.'+field));assert(!source.includes('weather.forecast'))
+})
