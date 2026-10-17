@@ -18,7 +18,7 @@
   <view class="ui-section-head"><view>选择当前作业单元</view></view>
   <view wx:if="{{loading}}" class="empty">正在读取生产单元…</view>
   <view wx:if="{{choosing}}" class="safe-note">正在打开生产单元…</view>
-  <view class="unit-entry" wx:for="{{units}}" wx:key="unit_id" data-id="{{item.unit_id}}" bindtap="choose">
+  <view class="unit-entry" wx:for="{{units}}" wx:key="unit_id" data-id="{{item.unit_id}}" bindtap="choose" aria-role="button" aria-label="选择{{item.name}}作为当前作业单元">
     <view class="unit-mark"><image src="{{item.unit_type==='FIELD'?'/assets/ui/leaf.png':item.unit_type==='COOP'?'/assets/ui/company.png':item.unit_type==='POND'?'/assets/ui/pond.png':'/assets/ui/folder.png'}}" mode="aspectFit" aria-hidden="true"/></view>
     <view class="unit-copy"><view class="unit-name">{{item.name}}</view><view class="unit-meta">{{unitTypeNames[item.unit_type] || '其他单元'}}<text wx:if="{{item.species_name}}"> / {{item.species_name}}</text></view><view class="unit-code" wx:if="{{item.code}}">编号 {{item.code}}</view></view>
     <text class="unit-arrow" aria-hidden="true">›</text>
