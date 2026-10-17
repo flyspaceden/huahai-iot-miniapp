@@ -3,17 +3,36 @@
     <button class="company-picker" data-url="/pages/login/index" bindtap="go"><image class="company-mark" src="/assets/ui/company.png" aria-hidden="true"/><text>{{session.company.name || session.company.organization_name || '选择公司'}}</text><text class="company-caret">⌄</text></button>
     <button class="sync-entry" data-url="/pages/sync/index" bindtap="go"><image src="/assets/ui/sync.png" aria-hidden="true"/><text>待同步 {{pending}}</text></button>
   </view>
-  <button class="farm-hero" data-url="/pages/daily/context/index" bindtap="go">
-    <image class="hero-landscape" src="/assets/ui/farm-network.png" mode="aspectFit" aria-hidden="true"/>
-    <view class="hero-content"><view class="hero-label">农事工作台</view><view class="hero-title">{{unit.name || '先选择生产单元'}}</view><view class="hero-path" wx:if="{{unit.path}}">{{unit.path}}</view><view class="hero-switch">{{unit ? '切换生产单元' : '选择基地与生产单元'}}<text>⌄</text></view></view>
-  </button>
+  <view class="overview-heading"><view class="overview-title">生产概况</view><view class="overview-range">{{overview.scope_label || '当前授权范围'}}<text wx:if="{{overview.business_date}}"> · {{overview.business_date}} 北京时间</text></view></view>
+  <view class="scope-tabs"><button class="{{scopeMode==='COMPANY'?'chosen':''}}" data-scope="COMPANY" bindtap="scope">公司总览</button><button class="{{scopeMode==='RESPONSIBLE'?'chosen':''}}" data-scope="RESPONSIBLE" bindtap="scope">我负责的塘</button><button class="{{scopeMode==='FOLLOWING'?'chosen':''}}" data-scope="FOLLOWING" bindtap="scope">我关注的塘</button></view>
+  <view wx:if="{{scopeMode==='FOLLOWING'}}" class="follow-toolbar"><button class="ui-inline-action" bindtap="editFollows">选择关注的塘</button></view>
+  <view wx:if="{{followOpen}}" class="follow-editor"><view class="ui-section-head">选择关注的塘</view><view wx:if="{{followError}}" class="error">{{followError}}<button wx:if="{{!followPending}}" bindtap="editFollows" disabled="{{followLoading}}">重新读取</button></view><view wx:if="{{followLoading}}" class="empty">正在读取…</view><checkbox-group wx:else bindchange="follows"><label class="follow-option" wx:for="{{followUnits}}" wx:key="unit_id"><checkbox value="{{item.unit_id}}" checked="{{item.checked}}" disabled="{{followPending || followLoading}}" color="#19764F"/><text>{{item.name}}</text></label></checkbox-group><view wx:if="{{!followUnits.length && !followLoading && !followError}}" class="empty">暂无可关注的单元</view><view class="actions"><button bindtap="cancelFollows" disabled="{{followLoading || followPending}}">取消</button><button class="primary" bindtap="saveFollows" loading="{{followLoading}}" disabled="{{followLoading || (!!followError && !followPending)}}">{{followPending?'重试原操作':'保存关注'}}</button></view></view>
+  <button class="work-unit" data-url="/pages/daily/context/index" bindtap="go"><image src="/assets/ui/pond.png" aria-hidden="true"/><view><view>当前作业：{{unit.name || '尚未选择'}}</view><text>{{unit.path || '选择基地与生产单元'}}</text></view><text>切换 ›</text></button>
   <view class="quick-actions {{!permissions['photos.submit'] || !canRecord ? 'single-action' : ''}}">
     <button wx:if="{{permissions['photos.submit']}}" class="quick-card capture-card" bindtap="capture"><image src="/assets/ui/camera-white.png" aria-hidden="true"/><view class="quick-title">农事拍拍</view></button>
     <button wx:if="{{canRecord}}" class="quick-card record-card" data-url="/pages/daily/index" bindtap="go"><image src="/assets/ui/record.png" aria-hidden="true"/><view class="quick-title">记一笔</view></button>
   </view>
+  <view wx:if="{{overviewLoading}}" class="empty">正在读取关键数据…</view>
+  <view wx:if="{{overviewError}}" class="error">关键数据读取失败：{{overviewError}}<button bindtap="retryOverview">重试读取</button></view>
+  <block wx:if="{{overview}}">
+    <view wx:if="{{overview.modules.alerts.state!=='FORBIDDEN'}}" class="overview-alert {{overview.modules.alerts.total>0?'has-alert':''}}"><view class="overview-alert-title"><image src="/assets/ui/alert.png" aria-hidden="true"/>{{overview.modules.alerts.label}}</view><button wx:for="{{overview.modules.alerts.items}}" wx:key="alert_id" class="priority-alert" data-unit="{{item.unit_id}}" data-station="{{item.station_id}}" bindtap="monitor"><view><text class="severity">{{item.severityText}}</text>{{item.title || item.message}}</view><view class="alert-time">{{item.timeText}} 北京时间 {{item.sourceText}}</view></button></view>
+    <view wx:for="{{overview.issues}}" wx:key="name" class="overview-issue">{{item.name}}：{{item.text}}</view>
+    <view class="overview-stats">
+      <view wx:if="{{overview.modules.production.state==='AVAILABLE'}}"><text class="stat-label">进行中轮次</text><text class="stat-value">{{overview.modules.production.active_cycle_count}}</text></view>
+      <view wx:if="{{overview.modules.production.state==='AVAILABLE'}}"><text class="stat-label">今日已记投喂</text><text class="stat-value">{{overview.modules.production.today_feed_kg===null?'暂无登记':overview.modules.production.today_feed_kg+' 公斤'}}</text></view>
+      <view wx:if="{{overview.modules.inventory.state==='AVAILABLE'}}"><text class="stat-label">授权仓库饲料结余</text><text class="stat-value">{{overview.modules.inventory.quantity_kg}} 公斤</text></view>
+      <view wx:if="{{overview.modules.photos.state==='AVAILABLE'}}"><text class="stat-label">今日照片</text><text class="stat-value">{{overview.modules.photos.today_count}} 张</text></view>
+      <view wx:if="{{overview.modules.review.state==='AVAILABLE' && overview.modules.review.pending_count!==null && overview.modules.review.pending_count!==undefined}}"><text class="stat-label">待事后复核</text><text class="stat-value">{{overview.modules.review.pending_count}} 笔</text></view>
+      <view wx:if="{{overview.modules.review.state==='AVAILABLE' && overview.modules.review.discrepancy_count!==null && overview.modules.review.discrepancy_count!==undefined}}"><text class="stat-label">账实差异</text><text class="stat-value">{{overview.modules.review.discrepancy_count}} 笔</text></view>
+    </view>
+    <view class="ui-section-head"><view>{{scopeMode==='COMPANY'?'塘与生产单元':scopeMode==='RESPONSIBLE'?'我负责的塘':'我关注的塘'}}</view><text class="ui-caption">{{overview.coverage.selected_unit_count}} 个</text></view>
+    <unit-summary wx:for="{{overview.units.items}}" wx:key="unit_id" unit="{{item}}" bind:openunit="openUnit" bind:monitor="monitor" bind:photos="unitPhotos"/>
+    <view wx:if="{{!overview.units.items.length}}" class="empty">{{scopeMode==='RESPONSIBLE'?'公司尚未分配负责的塘，或当前没有查看权限':scopeMode==='FOLLOWING'?'还没有关注的塘，点击上方选择':'当前范围暂无可查看的单元'}}</view>
+    <button wx:if="{{overview.units.has_more}}" bindtap="more" loading="{{overviewMore}}" disabled="{{overviewMore}}">继续查看单元</button>
+  </block>
   <view wx:if="{{error}}" class="error">{{error}}<button bindtap="reload">重新读取工作台</button></view>
   <view wx:if="{{loading}}" class="empty">正在读取工作台，请稍候…</view>
-  <view class="ui-section-head"><view>最近的作业记录</view><button wx:if="{{permissions['production.read']}}" class="ui-inline-action" data-url="/pages/history/index" bindtap="go">查看历史</button></view>
+  <view class="ui-section-head"><view>{{unit ? unit.name+'最近作业' : '最近作业'}}</view><button wx:if="{{permissions['production.read']}}" class="ui-inline-action" data-url="/pages/history/index" bindtap="go">查看历史</button></view>
   <view class="recent-records">
     <block wx:if="{{!loading && !error}}">
       <view wx:if="{{!recordsReadable}}" class="empty">暂无作业记录查看权限</view>

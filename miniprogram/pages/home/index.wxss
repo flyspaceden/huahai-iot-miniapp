@@ -6,13 +6,6 @@
 .company-caret{flex-shrink:0;color:#6C8878}
 .home-topbar .sync-entry{display:flex;align-items:center;gap:8rpx;flex-shrink:0;margin:0;padding:12rpx 16rpx;background:#E6F0EA;width:auto;font-size:13px;min-height:48px;border-radius:12rpx}
 .sync-entry image{width:30rpx;height:30rpx}
-button.farm-hero{position:relative;overflow:hidden;background:#153F35;color:#FFF;text-align:left;border-radius:24rpx;padding:30rpx;margin:0 0 24rpx;min-height:290rpx}
-.hero-landscape{position:absolute;right:-70rpx;bottom:-20rpx;width:520rpx;height:300rpx;opacity:.58;pointer-events:none}
-.hero-content{position:relative;z-index:1}
-.hero-label{font-size:14px;color:#CAE3D4;margin-bottom:14rpx}
-.hero-title{font-size:28px;font-weight:650;line-height:1.35;word-break:break-word;margin-right:90rpx}
-.hero-path{font-size:14px;line-height:1.65;color:#D6E8DE;margin:14rpx 0 22rpx;word-break:break-word}
-.hero-switch{display:inline-flex;align-items:center;gap:18rpx;font-size:14px;background:#2A5946;border:1rpx solid #6A8F75;border-radius:10rpx;padding:10rpx 18rpx}
 .quick-actions{display:grid;grid-template-columns:1fr 1fr;gap:18rpx}
 .quick-actions.single-action{grid-template-columns:1fr}
 button.quick-card{display:block;text-align:left;border-radius:18rpx;margin:0;padding:26rpx}
@@ -38,3 +31,9 @@ button.sensor-service{grid-column:1 / -1;display:flex;align-items:center;gap:20r
 .sensor-service>image{margin:0;width:54rpx;height:54rpx;flex-shrink:0}
 .sensor-service>view{flex:1;min-width:0}
 .sensor-service>image.service-arrow{width:24rpx;height:24rpx;opacity:.5}
+
+.overview-heading{padding:18rpx 0 16rpx}.overview-title{font-size:29px;font-weight:700;line-height:1.35}.overview-range{font-size:14px;color:#627C72;margin-top:12rpx}.scope-tabs{display:grid;grid-template-columns:1fr 1fr 1fr;border-bottom:1rpx solid #C7DCD0;margin:10rpx 0 22rpx}.scope-tabs button{margin:0;padding:14rpx 4rpx;background:transparent;font-size:15px;border-radius:0;min-height:52px;color:#617F70;border-bottom:4rpx solid transparent}.scope-tabs button.chosen{color:#176C4C;font-weight:700;border-bottom-color:#19764F}.follow-toolbar{display:flex;justify-content:flex-end}.follow-editor{padding:24rpx;background:#FFF;border:1rpx solid #B8D5C2;border-radius:16rpx;margin:18rpx 0}.follow-editor .ui-section-head{margin-top:0}.follow-option{display:flex;gap:18rpx;align-items:center;padding:18rpx 0;min-height:48px;border-bottom:1rpx solid #E3ECE6;font-size:17px}.follow-option text{word-break:break-word}.overview-alert{background:#E8F2EE;border-radius:18rpx;padding:24rpx;margin:22rpx 0;color:#335D4B}.overview-alert.has-alert{background:#FFF0E6;color:#9B492E;border-left:5rpx solid #CE7950}.overview-alert-title{display:flex;align-items:center;gap:14rpx;font-size:21px;font-weight:650}.overview-alert-title image{width:42rpx;height:42rpx;flex-shrink:0}.overview-alert .priority-alert{background:transparent;color:inherit;text-align:left;font-size:16px;border-top:1rpx solid #E8CCB8;border-radius:0;padding:18rpx 0 0;margin:18rpx 0 0}.severity{font-weight:650;margin-right:12rpx}.alert-time{font-size:13px;line-height:1.6;opacity:.8;margin-top:6rpx}.overview-stats{display:grid;grid-template-columns:1fr 1fr;background:#FFF;border-radius:16rpx;border:1rpx solid #DDEAE3}.overview-stats>view{padding:22rpx}.stat-label,.stat-value{display:block}.stat-label{font-size:14px;color:#627C72}.stat-value{font-size:22px;font-weight:650;margin-top:8rpx;word-break:break-word;line-height:1.4}.work-unit{display:flex;align-items:center;gap:16rpx;background:#E7F0EB;text-align:left;border-radius:14rpx;margin:30rpx 0 18rpx;padding:20rpx;font-size:17px}.work-unit image{width:42rpx;height:42rpx;flex-shrink:0}.work-unit>view{flex:1;min-width:0}.work-unit view text{font-size:13px;color:#627C72;display:block;line-height:1.7}.work-unit>text{font-size:14px;flex-shrink:0;color:#19764F}
+
+.overview-issue{font-size:15px;color:#866231;border-left:3rpx solid #D7AA56;padding-left:16rpx;margin:14rpx 0}
+
+button.quick-card{display:flex;align-items:center;gap:16rpx;padding:22rpx}.quick-card image{width:40rpx;height:40rpx;margin:0;flex-shrink:0}.quick-title{font-size:19px}

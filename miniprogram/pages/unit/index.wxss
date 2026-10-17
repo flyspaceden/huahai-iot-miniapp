@@ -27,3 +27,5 @@
 .total-date{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}
 .total-value{font-size:19px;font-weight:650;text-align:right;word-break:break-word}
 .total-value text{font-size:14px;font-weight:400;color:#627C72}
+
+.source-intake{padding:20rpx 24rpx;background:#FFF;border-left:4rpx solid #91B176;margin:14rpx 0;font-size:17px}.source-intake>text{display:block;color:#147D92;font-size:19px;margin-top:8rpx}

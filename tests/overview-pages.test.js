@@ -1,0 +1,85 @@
+const assert=require('node:assert/strict'),test=require('node:test'),fs=require('node:fs')
+const {farm,page,deferred,failure,offline}=require('./production-page-harness')
+const {unitView,overviewView}=require('../miniprogram/services/overview')
+const unit={unit_id:'pond-a',name:'一号塘',station_id:'station-a',group_id:'group-a'},other={...unit,unit_id:'pond-b',name:'二号塘'}
+const alert={state:'AVAILABLE',total:0,items:[]},forbidden={state:'FORBIDDEN'},row={...unit,alerts:alert,telemetry:{state:'AVAILABLE',items:[]},production:{state:'AVAILABLE',active_cycle_count:1,today_feed_kg:null},photos:{state:'AVAILABLE',today_count:0}}
+const overview=(scope='COMPANY',units=[row])=>({scope,scope_label:'授权范围',business_date:'2026-10-16',generated_at:'2026-10-16T00:00:00Z',coverage:{selected_unit_count:units.length},modules:{alerts:alert,telemetry:{state:'NO_DATA'},production:{state:'AVAILABLE',today_feed_kg:null},photos:forbidden,review:forbidden,inventory:forbidden},units:{items:units,has_more:false}})
+function setup(handler){const boot={member:{permissions:['production.read','iot.telemetry.read','iot.alerts.read']},units:[unit,other],stations:[{station_id:'station-a',name:'甲基地'}]},h=farm((url,method,body)=>url==='/bootstrap'?boot:url.startsWith('/overview?')?url.includes('limit=100')?overview('COMPANY',[row,{...row,...other}]):overview():handler?handler(url,method,body):{items:[]});h.f.session.save('bootstrap',boot);return h}
+const flush=async()=>{for(let i=0;i<16;i++)await Promise.resolve()}
+const scope=value=>({currentTarget:{dataset:{scope:value}}})
+
+test('同指标多个探头分开；未知/过期读数、质量和标定不伪装正常',()=>{
+ const r=unitView({...row,telemetry:{state:'AVAILABLE',items:[{metric_code:41206,gateway_id:'g1',channel_id:'c',value_text:'4.1',state:'AVAILABLE',observed_at:'2026-10-16T01:00:00Z',quality:'SUSPECT',calibration_state:'UNVERIFIED'},{metric_code:41206,gateway_id:'g2',channel_id:'c',value_text:'6.5',state:'STALE',observed_at:'2026-10-15T01:00:00Z'},{metric_code:41207,value_text:null,state:'NOT_CONFIGURED'}]}})
+ assert.equal(r.readings.length,3);assert.equal(r.readings[0].valueText,'4.1');assert.equal(r.readings[1].valueText,'6.5');assert.notEqual(r.readings[0].key,r.readings[1].key);assert.equal(r.readings[1].stateText,'未更新');assert.equal(r.readings[2].valueText,'未接入');assert.match(r.readings[0].qualityText,/待复核/);assert.match(r.readings[0].calibrationText,/待核验/);assert.equal(r.readings[0].timeText,'2026-10-16 09:00');assert.equal(r.feedText,'今日暂无投喂登记')
+ const v=overviewView(overview());assert.equal(v.modules.alerts.label,'本范围暂无进行中预警');assert.deepEqual(v.issues,[{name:'监测',text:'暂无数据'}]);assert.equal(v.modules.photos.state,'FORBIDDEN')
+})
+
+test('默认公司总览，负责与关注独立请求，账号公司隔离记忆且不补目录清单',async()=>{
+ const h=setup(),p=page('home',h.f);await p.reload();assert.equal(p.data.scopeMode,'COMPANY');await p.scope(scope('RESPONSIBLE'));assert.equal(p.data.scopeMode,'RESPONSIBLE');assert.equal(h.f.session.load('overview-scope'),'RESPONSIBLE');assert(h.requests.some(x=>x.path.includes('scope=RESPONSIBLE')));h.f.session.select({}, {organization_id:'company-b',name:'B公司'});await p.reload();assert.equal(p.data.scopeMode,'COMPANY');h.f.session.select({}, {organization_id:'company-a',name:'A公司'});await p.reload();assert.equal(p.data.scopeMode,'RESPONSIBLE');h.respond(url=>url==='/bootstrap'?{member:{permissions:[]},units:[unit,other]}:overview('RESPONSIBLE',[]));await p.reload();assert.equal(p.data.overview.units.items.length,0)
+})
+
+test('切模式、公司和隐藏页面时迟到概览不能覆盖；请求失败清旧值不造零',async()=>{
+ const h=setup(),p=page('home',h.f),old=deferred();h.respond(url=>url==='/bootstrap'?{member:{permissions:[]},units:[unit]}:old.promise);const first=p.reload();await flush();h.respond(url=>url==='/bootstrap'?{member:{permissions:[]}}:overview('FOLLOWING',[]));await p.scope(scope('FOLLOWING'));old.resolve(overview('COMPANY'));await first;assert.equal(p.data.overview.scope,'FOLLOWING');assert.equal(p.data.overview.units.items.length,0)
+ const delayed=deferred();h.respond(()=>delayed.promise);const pending=p.loadOverview();p.onHide();delayed.resolve(overview());await pending;assert.equal(p.data.overview,null)
+ p.hidden=false;h.respond(()=>{throw new Error('暂时离线')});await p.loadOverview();assert.equal(p.data.overview,null);assert.match(p.data.overviewError,/离线/);assert.equal(p.data.overviewLoading,false)
+})
+
+test('个人关注仅PUT本人清单带版本；失败保留草稿，不改变当前作业单元/负责范围',async()=>{
+ const h=setup((url,method,body)=>url==='/me/follows'?method==='GET'?{version:3,unit_ids:['pond-a']}:{version:4,unit_ids:body.unit_ids}:{items:[]}),p=page('home',h.f);h.f.setUnit(unit);await p.reload();await p.editFollows();assert.equal(p.data.followVersion,3);assert.equal(p.data.followUnits.length,2);p.follows({detail:{value:['pond-b']}});await p.saveFollows();const write=h.requests.find(x=>x.method==='PUT');assert.equal(write.path,'/me/follows');assert.equal(write.body.expected_version,3);assert.deepEqual(write.body.unit_ids,['pond-b']);assert(write.body.client_command_id);assert.equal(h.f.selectedUnit().unit_id,'pond-a');assert.equal(h.requests.filter(x=>x.method!=='GET').length,1)
+ await p.editFollows();p.follows({detail:{value:['pond-b']}});h.respond(()=>{throw new Error('网络断开')});await p.saveFollows();assert.deepEqual(p.data.followDraft,['pond-b']);assert.equal(p.data.followOpen,true);assert.match(p.data.followError,/断开/);assert.equal(h.f.queue.list().length,0)
+})
+
+test('概览钻塘/传感器/照片不悄悄改作业对象；只监测身份不被生产失败挡住',async()=>{
+ const h=setup(),home=page('home',h.f);h.f.setUnit(other);home.openUnit({detail:{unit_id:'pond-a'}});home.monitor({detail:{unit_id:'pond-a',gateway_id:'g1',channel_id:'c1'}});home.unitPhotos({detail:{unit_id:'pond-a'}});assert.equal(h.f.selectedUnit().unit_id,'pond-b');assert(h.routes[0].includes('unit_id=pond-a'));assert(h.routes[1].includes('gateway_id=g1'));assert(h.routes[2].includes('/unitGallery/day/'))
+ h.permissions(['iot.telemetry.read','iot.alerts.read']);const detail=page('unit',h.f);detail.onLoad({unit_id:'pond-a'});await detail.reload();await flush();assert.equal(detail.data.overviewUnit.unit_id,'pond-a');assert.equal(detail.data.isCurrentWorkUnit,false);assert.equal(h.f.selectedUnit().unit_id,'pond-b');assert(!h.requests.some(x=>x.path.endsWith('/workspace')));detail.selectWorkUnit();assert.equal(h.f.selectedUnit().unit_id,'pond-a');assert.equal(detail.data.isCurrentWorkUnit,true)
+})
+
+test('带测点入口读准确通道趋势；基地预警不冒用当前塘且只GET',async()=>{
+ const h=setup((url)=>url.endsWith('/iot/snapshot')?{items:[{gateway_id:'g1',channel_id:'c1',metric_code:41206}]}:{items:[]}),p=page('aiDetection',h.f);h.f.setUnit(other);p.onLoad({unit_id:'pond-a',gateway_id:'g1',channel_id:'c1'});await p.reload();assert.equal(p.data.unit.unit_id,'pond-a');assert.equal(p.data.selectedChannel,'g1:c1');assert(h.requests.some(x=>x.path.includes('/units/pond-a/iot/series?gateway_id=g1&channel_id=c1')));assert.equal(h.f.selectedUnit().unit_id,'pond-b');const station=page('aiDetection',h.f);station.onLoad({station_id:'station-a'});await station.reload();assert.equal(station.data.stationOnly,true);assert(h.requests.some(x=>x.path==='/stations/station-a/alerts'));assert(!h.requests.some(x=>x.path==='/stations/station-a/iot/snapshot'));assert(h.requests.every(x=>x.method==='GET'))
+})
+
+test('生产列表完整分页且重复cursor有限失败，不把未完成第一页当全量',async()=>{
+ let calls=0;const h=setup(),p=page('daily/context',h.f);h.respond(()=>{calls++;return {...overview(),units:{items:[row],has_more:true,next_cursor:'same'}}});await p.loadOverview();assert.equal(calls,2);assert.match(p.data.overviewError,/分页/);assert.equal(p.data.overviewUnits.length,0)
+ const wxml=fs.readFileSync(require.resolve('../miniprogram/pages/home/index.wxml'),'utf8');assert.match(wxml,/农事拍拍/);assert.match(wxml,/记一笔/);assert.match(wxml,/我负责的塘/);assert.match(wxml,/我关注的塘/)
+})
+
+
+test('关注已提交断网后重试复用原命令，内容/取消锁定；重进页面仍能接续',async()=>{
+ const receipts=new Map();let commits=0
+ const h=setup((url,method,body)=>{if(url!=='/me/follows')return{items:[]};if(method==='GET')return{version:3,unit_ids:['pond-a']};if(!receipts.has(body.client_command_id)){commits++;receipts.set(body.client_command_id,{version:4,unit_ids:body.unit_ids});throw offline()}return receipts.get(body.client_command_id)}),p=page('home',h.f)
+ await p.reload();await p.editFollows();p.follows({detail:{value:['pond-b']}});await p.saveFollows();assert.equal(p.data.followPending,true);const original=h.requests.find(x=>x.method==='PUT').body;p.follows({detail:{value:[]}});p.cancelFollows();assert.deepEqual(p.data.followDraft,['pond-b']);assert.equal(p.data.followOpen,true)
+ const resumed=page('home',h.f);await resumed.reload();assert.equal(resumed.data.followPending,true);await resumed.saveFollows();const writes=h.requests.filter(x=>x.method==='PUT');assert.equal(commits,1);assert.deepEqual(writes[1].body,original);assert.equal(resumed.data.followPending,false);assert.equal(resumed.data.followOpen,false);assert.equal(h.f.session.load('follows-pending:v1',null),null);assert.equal(h.f.queue.list().length,0)
+})
+
+test('关注null/错内容回执保留原命令锁定；坏GET不当空清单，监测独立目录完整分页',async()=>{
+ let brokenGet=false
+ const h=setup((url,method)=>url==='/me/follows'?method==='GET'?brokenGet?null:{version:0,unit_ids:[]}:null:{items:[]}),p=page('home',h.f);await p.reload();await p.editFollows();p.follows({detail:{value:['pond-a']}});await p.saveFollows();assert.equal(p.data.followPending,true);assert.equal(p.data.followOpen,true);assert.match(p.data.followError,/尚未确认/);const command=h.requests.find(x=>x.method==='PUT').body;await p.saveFollows();assert.deepEqual(h.requests.filter(x=>x.method==='PUT')[1].body,command)
+ h.f.session.save('follows-pending:v1',null);p.followSubmitted=null;p.setData({followPending:false});brokenGet=true;await p.editFollows();assert.match(p.data.followError,/读取失败/);assert.equal(p.data.followUnits.length,0)
+ const directory=setup(),d=page('home',directory.f);directory.respond(url=>url==='/bootstrap'?{member:{permissions:['iot.telemetry.read']},units:[]}:url==='/me/follows'?{version:0,unit_ids:[]}:url.includes('cursor=next')?overview('COMPANY',[{...row,...other}]):{...overview(),units:{items:[row],has_more:true,next_cursor:'next'}});await d.reload();await d.editFollows();assert.equal(d.data.followUnits.length,2);assert.deepEqual(d.data.followUnits.map(x=>x.unit_id),['pond-a','pond-b']);assert(!directory.requests.some(x=>x.path==='/units'))
+})
+
+test('403立即失效单塘和生产列表整轮，迟到兄弟200不能复活敏感数据',async()=>{
+ for(const denyOverview of [true,false]){
+  const held=deferred(),h=setup(),p=page('unit',h.f);h.f.setUnit(unit);h.respond(url=>url.startsWith('/overview?')?denyOverview?Promise.reject(failure()):held.promise:url.endsWith('/workspace')?denyOverview?held.promise:Promise.reject(failure()):{items:[]});const pending=p.reload();await flush();held.resolve(denyOverview?{unit,quantity:{count:777},source_batches:[]} : overview());await pending;await flush();assert.equal(p.data.overviewUnit,null);assert.equal(p.data.workspace.quantity,undefined);assert.equal(Object.keys(p.data.permissions).length,0);assert.equal(p.data.loading,false)
+ }
+ const held=deferred(),h=setup(),p=page('daily/context',h.f);h.permissions(['structure.station.read','structure.group.read','structure.unit.read','iot.telemetry.read']);h.respond(url=>url.startsWith('/overview?')?held.promise:url==='/stations'?Promise.reject(failure()):{items:[unit]});await p.reload();held.resolve(overview('COMPANY',[{...row,telemetry:{state:'AVAILABLE',items:[{metric_code:41206,value_text:'7.7',state:'AVAILABLE'}]}}]));await flush();assert.equal(p.data.summaryUnits.length,0);assert.equal(p.data.overviewUnits.length,0);assert.equal(p.data.units.length,0);assert.equal(Object.keys(p.data.permissions).length,0)
+})
+
+test('首页生产403及监测allSettled单路403，不被同轮概览/读数成功覆盖',async()=>{
+ const held=deferred(),h=setup(),p=page('home',h.f);h.f.setUnit(unit);h.respond(url=>url==='/bootstrap'?{member:{permissions:['production.read','iot.telemetry.read']}}:url.startsWith('/overview?')?held.promise:url.endsWith('/workspace')?Promise.reject(failure()):{items:[]});await p.reload();held.resolve(overview());await flush();assert.equal(p.data.overview,null);assert.equal(p.data.workspace,null);assert.equal(p.data.events.length,0);assert.equal(Object.keys(p.data.permissions).length,0)
+ const late=deferred(),iot=setup(),m=page('aiDetection',iot.f);iot.f.setUnit(unit);iot.respond(url=>url.endsWith('/alerts')?Promise.reject(failure()):url.endsWith('/iot/snapshot')?late.promise:{items:[]});const pending=m.reload();await flush();assert.equal(m.data.loading,false);late.resolve({items:[{gateway_id:'g',channel_id:'c',value:777}]});await pending;assert.equal(m.data.channels.length,0);assert.equal(m.data.snapshot.items,undefined);assert.equal(Object.keys(m.data.permissions).length,0)
+})
+
+test('生产概况固定公司范围完整分页，保留筛选后切全部也能看到其他基地',async()=>{
+ const h=setup(),p=page('daily/context',h.f);p.setData({station:{station_id:'station-a'},group:{group_id:'group-a'}});h.respond(url=>url.includes('cursor=next')?{...overview(),units:{items:[{...row,...other,station_id:'station-b'}],has_more:false}}:{...overview(),units:{items:[row],has_more:true,next_cursor:'next'}});await p.loadOverview();assert.equal(p.data.summaryUnits.length,1);p.reset();assert.equal(p.data.summaryUnits.length,2);assert(h.requests.every(x=>!x.path.includes('station_id=')&&!x.path.includes('group_id=')))
+})
+
+
+test('生产概况成功后重读失败清旧卡，加载中也不把上次读数当当前值',async()=>{
+ const h=setup(),p=page('daily/context',h.f);await p.loadOverview();assert.equal(p.data.summaryUnits.length,2);const held=deferred();h.respond(()=>held.promise);const pending=p.loadOverview();assert.equal(p.data.overviewUnits.length,0);assert.equal(p.data.summaryUnits.length,0);held.reject(new Error('服务暂不可用'));await pending;assert.equal(p.data.summaryUnits.length,0);assert.equal(p.data.overviewUnits.length,0);assert.match(p.data.overviewError,/不可用/)
+})
+
+
+test('选择单元预检期间概况403，迟到workspace不能重新缓存或导航',async()=>{
+ const overviewWait=deferred(),workspaceWait=deferred(),h=setup(),p=page('daily/context',h.f);h.permissions(['structure.unit.read','production.read','iot.telemetry.read']);h.respond(url=>url.startsWith('/overview?')?overviewWait.promise:url==='/units'?{items:[unit]}:url.endsWith('/workspace')?workspaceWait.promise:{items:[]});await p.reload();const choosing=p.choose({currentTarget:{dataset:{id:unit.unit_id}}});overviewWait.reject(failure());await flush();workspaceWait.resolve({unit,quantity:{count:777},source_batches:[]});await choosing;assert.equal(h.routes.length,0);assert.equal(p.data.choosing,false);assert.equal(p.data.units.length,0);assert.equal(h.f.session.load('workspace:'+unit.unit_id,null),null)
+})

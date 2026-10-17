@@ -1,4 +1,1 @@
-{
-  "navigationBarTitleText": "单元工作页",
-  "usingComponents": {}
-}
+{"navigationBarTitleText":"单元工作页","usingComponents":{"unit-summary":"/components/unit-summary/index"}}

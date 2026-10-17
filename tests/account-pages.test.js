@@ -34,9 +34,9 @@ async function run() {
   {
     const env = setup(['production.harvest', 'photos.submit']), p = page('home', env.f, env.wx)
     await p.onShow()
-    assert.deepEqual(env.calls, ['/bootstrap']); assert.equal(p.data.recordsReadable, false); assert.equal(p.data.canRecord, true)
+    assert.deepEqual(env.calls, ['/bootstrap','/overview?scope=COMPANY&limit=20&cursor=']); assert.equal(p.data.recordsReadable, false); assert.equal(p.data.canRecord, true)
     const wxml = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/home/index.wxml'), 'utf8')
-    assert(wxml.includes('最近的作业记录') && !wxml.includes('今天还没有作业'))
+    assert(wxml.includes("unit.name+'最近作业'") && !wxml.includes('今天还没有作业'))
     assert(wxml.includes('!loading && !error')); assert(wxml.includes('暂无作业记录查看权限'))
   }
   {

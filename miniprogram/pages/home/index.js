@@ -1,10 +1,13 @@
 const f = require('../../services/farm')
 const { timeView } = require('../history/display')
+const {overviewView,overviewUnits,isForbidden}=require('../../services/overview')
 const recordActions = ['stock', 'supplement', 'transfer', 'harvest', 'mortality', 'feed', 'close_cycle', 'observation']
 const same = scope => { const now = f.session.snapshot(); return now.userId === scope.userId && now.organizationId === scope.organizationId && now.generation === scope.generation }
+const validFollows=result=>result&&Number.isSafeInteger(result.version)&&result.version>=0&&Array.isArray(result.unit_ids)&&result.unit_ids.every(id=>typeof id==='string'&&id.trim())&&new Set(result.unit_ids).size===result.unit_ids.length
+const sameIds=(a,b)=>a.length===b.length&&a.every(id=>b.includes(id))
 Page({
-  data: { session: {}, unit: null, events: [], pending: 0, error: '', loading: false, recordsReadable: false, canRecord: false },
-  onShow() { this.hidden = false; f.tab(this, 0); return this.reload() },
+  data: { overview:null,overviewError:'',overviewLoading:false,overviewMore:false,scopeMode:'COMPANY',followOpen:false,followUnits:[],followDraft:[],followVersion:0,followLoading:false,followError:'',followPending:false, session: {}, unit: null, events: [], pending: 0, error: '', loading: false, recordsReadable: false, canRecord: false },
+  onShow() { this.hidden = false; this.setData({followOpen:false,followLoading:false}); f.tab(this, 0); return this.reload() },
   onHide() { this.hidden = true; this.sequence = (this.sequence || 0) + 1 },
   onUnload() { this.onHide() },
   async reload() {
@@ -12,6 +15,8 @@ Page({
     if (!f.requireCompany(this)) return
     const scope = f.session.snapshot(), unit = f.selectedUnit(), cachedPermissions = f.permissions()
     const active = () => !this.hidden && sequence === this.sequence && same(scope) && (f.selectedUnit() || {}).unit_id === (unit || {}).unit_id
+    const remembered=f.session.load('overview-scope','COMPANY'),scopeMode=['COMPANY','RESPONSIBLE','FOLLOWING'].includes(remembered)?remembered:'COMPANY'
+    this.setData({scopeMode,overview:null,overviewError:'',overviewLoading:true,overviewMore:false})
     this.setData({ unit, workspace: null, events: [], pending: f.queue.list().filter(x => x.state !== 'SYNCED').length, error: '', loading: true, recordsReadable: false, canRecord: recordActions.some(action => cachedPermissions['production.' + action]) })
     try {
       const boot = await f.api.get('/bootstrap')
@@ -19,18 +24,74 @@ Page({
       f.session.save('bootstrap', boot)
       const permissions = f.permissionState(boot)
       this.setData({ bootstrap: boot, permissions, recordsReadable: !!permissions['production.read'], canRecord: recordActions.some(action => permissions['production.' + action]) })
+      this.restoreFollows()
+      const overviewTask=this.loadOverview(sequence,scope)
       if (unit && permissions['production.read']) {
         const [workspace, result] = await Promise.all([f.api.get('/units/' + unit.unit_id + '/workspace'), f.api.get('/production/events' + f.query({ unit_id: unit.unit_id }))])
         if (!active()) return
         const events = f.items(result).slice(0, 8).map(item => ({ ...item, ...timeView(item.occurred_at, item, boot) }))
         this.setData({ workspace, events })
       }
+      await overviewTask
     } catch (error) {
+      if(isForbidden(error)&&!this.hidden&&sequence===this.sequence&&same(scope)){this.deny(error);return}
       if (!active()) return
       if (error.reason_code === 'SCOPE_FORBIDDEN' || error.reason_code === 'RESOURCE_NOT_FOUND') { f.setUnit(null); this.setData({ unit: null, loading: false }) }
-      f.error(this, error)
+      this.setData({overviewLoading:false});f.error(this, error)
     } finally { if (active()) this.setData({ loading: false }) }
   },
+  async loadOverview(sequence=this.sequence,scope=f.session.snapshot(),cursor='') {
+    const request=this.overviewSequence=(this.overviewSequence||0)+1,mode=this.data.scopeMode,active=()=>!this.hidden&&sequence===this.sequence&&request===this.overviewSequence&&same(scope)&&mode===this.data.scopeMode
+    if(cursor)this.setData({overviewMore:true});else this.setData({overviewLoading:true,overviewError:'',overview:null})
+    try {const value=overviewView(await f.api.get('/overview'+f.query({scope:mode,limit:20,cursor})));if(!active())return
+      if(cursor&&this.data.overview)value.units.items=this.data.overview.units.items.concat(value.units.items.filter(row=>!this.data.overview.units.items.some(old=>old.unit_id===row.unit_id)))
+      this.setData({overview:value})
+    }catch(error){if(active()){if(isForbidden(error)){this.deny(error);return}this.setData({overviewError:error.message})}}finally{if(active())this.setData({overviewLoading:false,overviewMore:false})}
+  },
+  retryOverview(){return this.loadOverview()},
+  scope(e){const value=e.currentTarget.dataset.scope;if(!['COMPANY','RESPONSIBLE','FOLLOWING'].includes(value)||value===this.data.scopeMode)return;f.session.save('overview-scope',value);this.setData({scopeMode:value,followOpen:false});return this.reload()},
+  more(){if(this.data.overviewMore||!this.data.overview||!this.data.overview.units.has_more)return;return this.loadOverview(this.sequence,f.session.snapshot(),this.data.overview.units.next_cursor)},
+  deny(error){this.sequence=(this.sequence||0)+1;this.overviewSequence=(this.overviewSequence||0)+1;this.setData({overview:null,overviewLoading:false,overviewMore:false,workspace:null,events:[],unit:null,bootstrap:null,permissions:{},recordsReadable:false,canRecord:false,followOpen:false,followUnits:[],followLoading:false,loading:false,error:error.message})},
+  restoreFollows(){
+    const pending=f.session.load('follows-pending:v1',null),owner=f.session.snapshot()
+    this.followSubmitted=pending&&pending.userId===owner.userId&&pending.organizationId===owner.organizationId?pending:null
+    this.setData({followPending:!!this.followSubmitted})
+    if(this.followSubmitted)this.setData({followOpen:true,followVersion:pending.expected_version,followDraft:pending.unit_ids,followError:'上次保存结果尚未确认，请重试原操作。'})
+  },
+  async editFollows(){
+    if(this.data.followLoading)return;const scope=f.session.snapshot();this.restoreFollows();this.setData({followOpen:true,followLoading:true,followError:this.followSubmitted?'上次保存结果尚未确认，请重试原操作。':''})
+    try{
+      const result=this.followSubmitted?{version:this.followSubmitted.expected_version,unit_ids:this.followSubmitted.unit_ids}:await f.api.get('/me/follows')
+      if(!same(scope)||this.hidden)return
+      if(!validFollows(result)||(result.organization_id&&result.organization_id!==scope.organizationId)||(result.user_id&&result.user_id!==scope.userId))throw Error('关注列表读取失败，请重新读取。')
+      const units=await overviewUnits(f)
+      if(!same(scope)||this.hidden)return
+      const ids=result.unit_ids;this.setData({followVersion:result.version,followDraft:ids,followUnits:units.map(unit=>({unit_id:unit.unit_id,name:unit.name,checked:ids.includes(unit.unit_id)}))})
+    }catch(error){if(same(scope)&&!this.hidden){if(isForbidden(error)){this.deny(error);return}this.setData({followError:error.message,followUnits:[]})}}finally{if(same(scope)&&!this.hidden)this.setData({followLoading:false})}
+  },
+  follows(e){if(!this.data.followPending&&!this.data.followLoading)this.setData({followDraft:e.detail.value})},
+  cancelFollows(){if(!this.data.followLoading&&!this.data.followPending)this.setData({followOpen:false,followError:''})},
+  async saveFollows(){
+    if(this.data.followLoading||this.data.followError&&!this.data.followPending)return
+    const scope=f.session.snapshot();this.setData({followLoading:true,followError:''})
+    try{
+      const submitted=this.followSubmitted||{userId:scope.userId,organizationId:scope.organizationId,client_command_id:f.uuid(),expected_version:this.data.followVersion,unit_ids:[...this.data.followDraft]}
+      if(submitted.userId!==scope.userId||submitted.organizationId!==scope.organizationId)throw Error('账号或公司已切换，请重新读取。')
+      f.session.save('follows-pending:v1',submitted);this.followSubmitted=submitted;this.setData({followPending:true})
+      const {client_command_id,expected_version,unit_ids}=submitted,result=await f.api.request('/me/follows',{method:'PUT',data:{client_command_id,expected_version,unit_ids}})
+      if(!same(scope))return
+      if(!validFollows(result)||result.version!==expected_version+1||!sameIds(result.unit_ids,unit_ids)||(result.organization_id&&result.organization_id!==scope.organizationId)||(result.user_id&&result.user_id!==scope.userId))throw Error('保存结果尚未确认，请重试原操作。')
+      f.session.save('follows-pending:v1',null);this.followSubmitted=null
+      if(this.hidden)return
+      this.setData({followOpen:false,followPending:false});await this.reload()
+    }catch(error){if(same(scope)){
+      if(error.status>=400&&error.status<500&&error.status!==408){f.session.save('follows-pending:v1',null);this.followSubmitted=null;if(!this.hidden)this.setData({followPending:false})}
+      if(!this.hidden){if(isForbidden(error)){this.deny(error);return}this.setData({followError:error.message})}
+    }}finally{if(same(scope)&&!this.hidden)this.setData({followLoading:false})}
+  },
+  openUnit(e){const id=e.detail.unit_id;f.route('/pages/unit/index'+f.query({unit_id:id}))},
+  monitor(e){const detail=e.detail||{},row=e.currentTarget&&e.currentTarget.dataset||{};f.route('/pages/aiDetection/index'+f.query({unit_id:detail.unit_id||row.unit||'',station_id:(detail.unit_id||row.unit)?'':row.station||'',gateway_id:detail.gateway_id,channel_id:detail.channel_id}))},
+  unitPhotos(e){f.route('/pages/unitGallery/day/index'+f.query({unit_id:e.detail.unit_id}))},
   go(e) { f.route(e.currentTarget.dataset.url) },
   async capture() {
     if (!f.requireCompany(this) || this.capturing) return

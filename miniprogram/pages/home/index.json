@@ -1,4 +1,1 @@
-{
-  "navigationBarTitleText": "工作台",
-  "usingComponents": {}
-}
+{"navigationBarTitleText":"工作台","usingComponents":{"unit-summary":"/components/unit-summary/index"}}

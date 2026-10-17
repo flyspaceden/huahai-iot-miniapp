@@ -1,28 +1,37 @@
 const f=require('../../services/farm')
 const {allItems}=require('../../services/pagination')
 const {batchView,timeView,cycleView}=require('../history/display')
+const {overviewView,readUnit,isForbidden}=require('../../services/overview')
 Page({
- data:{unit:null,workspace:{},events:[],cycles:[],totals:[],error:'',loading:false,offline:false},
- onShow(){return this.reload()},
+ data:{overviewUnit:null,overviewError:'',overviewLoading:false,isCurrentWorkUnit:false,sourceIntakes:[],productionDenied:false,unit:null,workspace:{},events:[],cycles:[],totals:[],error:'',loading:false,offline:false},
+ onLoad(options){this.readUnitId=options.unit_id||''},
+ onShow(){this.hidden=false;return this.reload()},
+ onHide(){this.hidden=true;this.sequence=(this.sequence||0)+1},onUnload(){this.onHide()},
+ deny(error){this.sequence=(this.sequence||0)+1;this.setData({unit:null,overviewUnit:null,workspace:{},events:[],cycles:[],totals:[],sourceIntakes:[],permissions:{},isCurrentWorkUnit:false,loading:false,overviewLoading:false,error:error.message})},
  async reload(){
   if(!f.requireCompany(this))return
-  const unit=f.selectedUnit();if(!unit){f.route('/pages/daily/context/index');return}
+  const unit=readUnit(f,this.readUnitId);if(!unit){f.route('/pages/daily/context/index');return}
   const scope=f.session.snapshot(),sequence=(this.sequence||0)+1;this.sequence=sequence
-  const active=()=>sequence===this.sequence&&scope.generation===f.session.snapshot().generation
-  if(!this.data.unit||this.data.unit.unit_id!==unit.unit_id)this.setData({workspace:{},events:[],cycles:[],totals:[]})
-  this.setData({unit,loading:true,error:'',offline:false})
-  if(!f.permissions()['production.read']){this.setData({workspace:{},events:[],cycles:[],totals:[],loading:false,error:'当前账号没有生产历史读取权限；仍可按已授权动作记录本人实际作业。'});return}
+  const active=()=>!this.hidden&&sequence===this.sequence&&scope.generation===f.session.snapshot().generation
+  if(!this.data.unit||this.data.unit.unit_id!==unit.unit_id)this.setData({workspace:{},events:[],cycles:[],totals:[],sourceIntakes:[]})
+  this.setData({unit,loading:true,error:'',offline:false,productionDenied:false,isCurrentWorkUnit:(f.selectedUnit()||{}).unit_id===unit.unit_id,overviewUnit:null,overviewError:'',overviewLoading:true});this.loadOverview(unit,active)
+  if(!f.permissions()['production.read']){this.setData({workspace:{},events:[],cycles:[],totals:[],sourceIntakes:[],loading:false,error:'',productionDenied:true});return}
   try{
    const [w,c,t,e]=await Promise.all([f.api.get('/units/'+unit.unit_id+'/workspace'),allItems(f.api,'/units/'+unit.unit_id+'/cycles'),allItems(f.api,'/units/'+unit.unit_id+'/daily-totals'),allItems(f.api,'/production/events'+f.query({unit_id:unit.unit_id}))])
    if(!active())return
    const view={workspace:w,cycles:c,totals:t,events:e};this.showView(view);f.session.save('workspace:'+unit.unit_id,w);f.session.save('unit-view:'+unit.unit_id,view)
   }catch(e){
    if(!active())return
+   if(isForbidden(e)){this.deny(e);return}
    const cached=e.reason_code==='NETWORK_ERROR'&&(f.session.load('unit-view:'+unit.unit_id,null)||f.session.load('workspace:'+unit.unit_id,null)&&{workspace:f.session.load('workspace:'+unit.unit_id,{}),events:[],cycles:[],totals:[]})
    if(cached){this.showView(cached);this.setData({offline:true,error:'当前离线，显示上次读取的本单元资料；新作业可先保存在本机。'})}
-   else{this.setData({workspace:{},events:[],cycles:[],totals:[]});f.error(this,e)}
+   else{this.setData({workspace:{},events:[],cycles:[],totals:[],sourceIntakes:[]});f.error(this,e)}
   }finally{if(active())this.setData({loading:false})}
  },
- showView(view){const boot=f.session.load('bootstrap',{}),directory=f.session.load('directory',{});this.setData({...view,workspace:{...view.workspace,source_batches:((view.workspace||{}).source_batches||[]).map(batchView)},events:(view.events||[]).map(x=>({...x,...timeView(x.occurred_at,x,boot,directory)})),cycles:(view.cycles||[]).map(x=>cycleView(x,boot,directory))})},
+ async loadOverview(unit,active){try{const value=overviewView(await f.api.get('/overview'+f.query({scope:'COMPANY',unit_id:unit.unit_id,limit:1})));if(!active())return;const row=value.units.items.find(item=>item.unit_id===unit.unit_id);this.setData({overviewUnit:row||null,unit:row?{...unit,...row}:unit})}catch(error){if(active()){if(isForbidden(error)){this.deny(error);return}this.setData({overviewError:error.message})}}finally{if(active())this.setData({overviewLoading:false})}},
+ monitor(e){const data=e.detail||{};f.route('/pages/aiDetection/index'+f.query({unit_id:this.data.unit.unit_id,gateway_id:data.gateway_id,channel_id:data.channel_id}))},
+ unitPhotos(){f.route('/pages/unitGallery/day/index'+f.query({unit_id:this.data.unit.unit_id}))},
+ selectWorkUnit(){if(this.data.unit){const {unit_id,station_id,group_id,name,unit_type,code,path}=this.data.unit;f.setUnit({unit_id,station_id,group_id,name,unit_type,code,path});this.setData({isCurrentWorkUnit:true})}},
+ showView(view){const boot=f.session.load('bootstrap',{}),directory=f.session.load('directory',{});this.setData({...view,sourceIntakes:((view.workspace||{}).source_intakes||[]).map(item=>({...item,...timeView(item.arrival_at,{...item,station_id:item.station_id||view.workspace.unit&&view.workspace.unit.station_id},boot,directory)})),workspace:{...view.workspace,source_batches:((view.workspace||{}).source_batches||[]).map(batchView)},events:(view.events||[]).map(x=>({...x,...timeView(x.occurred_at,x,boot,directory)})),cycles:(view.cycles||[]).map(x=>cycleView(x,boot,directory))})},
  go(e){f.route(e.currentTarget.dataset.url)}
 })

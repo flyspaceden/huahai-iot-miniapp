@@ -1,0 +1,25 @@
+const clock = require('./record-time')
+const {allItems}=require('./pagination')
+const states = { FORBIDDEN:'暂无查看权限', NOT_CONFIGURED:'未接入', NO_DATA:'暂无数据', STALE:'未更新', ERROR:'读取失败' }
+const metrics = {41206:'溶氧',41201:'水温',41202:'pH',41207:'氨氮'}
+function stateText(value) { return states[value] || '状态待核对' }
+function time(value) { const result=clock.inspect(value,'Asia/Shanghai'); return result.date && result.time ? result.date+' '+result.time : value || '采样时间未知' }
+function unitView(row) {
+ const telemetry=row.telemetry||{},production=row.production||{},alerts=row.alerts||{},photos=row.photos||{}
+ return {...row, alertsText:alerts.state==='AVAILABLE' ? alerts.total>0 ? alerts.total+'条进行中预警' : '暂无进行中预警' : stateText(alerts.state),telemetryText:stateText(telemetry.state),productionText:production.state==='AVAILABLE' ? production.active_cycle_count>0 ? '进行中' : '暂无进行中的轮次' : stateText(production.state),feedText:production.state==='AVAILABLE' ? production.today_feed_kg===null || production.today_feed_kg===undefined ? '今日暂无投喂登记' : '今日已记投喂 '+production.today_feed_kg+' 公斤' : '',photoText:photos.state==='AVAILABLE' ? '今日照片 '+photos.today_count+' 张' : stateText(photos.state),readings:(telemetry.items||[]).map((item,index)=>({...item,key:[item.gateway_id,item.channel_id,item.metric_code,index].join(':'),gatewayText:item.gateway_name||String(item.gateway_id||'').slice(-8),label:item.metric_label||metrics[item.metric_code]||'监测指标',valueText:item.value_text===null||item.value_text===undefined ? stateText(item.state) : String(item.value_text),stateText:item.state==='AVAILABLE'?'':stateText(item.state),timeText:time(item.observed_at),qualityText:({SUSPECT:'数据待复核',BAD:'采集异常',MISSING:'缺测',UNKNOWN:'质量未知'})[item.quality]||'',calibrationText:({UNVERIFIED:'标定待核验',EXPIRED:'标定已过期',UNKNOWN:'标定状态未知'})[item.calibration_state]||'',sourceText:({TEST_GENERATOR:'演练数据',MANUAL:'人工登记'})[item.source_type]||''}))}
+}
+function overviewView(value) {
+ const modules=value.modules||{},alerts=modules.alerts||{}
+ const issues=Object.entries(modules).filter(([,module])=>module&&['ERROR','STALE','NOT_CONFIGURED','NO_DATA'].includes(module.state)).map(([name,module])=>({name:({alerts:'预警',telemetry:'监测',production:'生产',photos:'照片',review:'复核',inventory:'饲料库存'})[name]||name,text:stateText(module.state)}))
+ return {...value,scope_label:value.scope==='COMPANY'&&(value.coverage||{}).company_wide!==true?'授权范围总览':value.scope_label,issues,units:{...(value.units||{}),items:((value.units||{}).items||[]).map(unitView)},modules:{...modules,alerts:{...alerts,label:alerts.state==='AVAILABLE' ? alerts.total>0 ? alerts.total+'条进行中预警' : '本范围暂无进行中预警' : stateText(alerts.state),items:(alerts.items||[]).map(item=>({...item,timeText:time(item.triggered_at),severityText:({CRITICAL:'紧急',HIGH:'高',MEDIUM:'中',LOW:'低',WARNING:'预警'})[item.severity]||item.severity||'预警',sourceText:item.source_type==='TEST_GENERATOR'?'演练数据':''}))}},generatedText:time(value.generated_at)}
+}
+function readUnit(f,id) {
+ if (!id) return f.selectedUnit()
+ const boot=f.session.load('bootstrap',{}),directory=f.session.load('directory',{}),unit=[...(boot.units||[]),...(directory.units||[])].find(row=>row.unit_id===id)
+ if (!unit) return {unit_id:id,name:'生产单元'}
+ const station=[...(boot.stations||[]),...(directory.stations||[])].find(row=>row.station_id===unit.station_id),group=[...(boot.groups||[]),...(directory.groups||[])].find(row=>row.group_id===unit.group_id)
+ return {...unit,path:[station&&station.name,group&&group.name,unit.name].filter(Boolean).join(' / ')}
+}
+function overviewUnits(f){return allItems({get:async path=>{const result=await f.api.get(path);return result&&result.units}},'/overview'+f.query({scope:'COMPANY',limit:100}))}
+function isForbidden(error){return error&&error.status===403}
+module.exports={stateText,time,unitView,overviewView,readUnit,overviewUnits,isForbidden}
