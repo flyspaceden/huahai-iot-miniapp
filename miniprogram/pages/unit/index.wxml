@@ -1,4 +1,14 @@
 <view class="screen unit-screen">
+  <block wx:if="{{!unit}}">
+    <view wx:if="{{loading || overviewLoading}}" class="empty">正在读取单元资料…</view>
+    <view wx:else class="panel">
+      <view class="ui-page-title">当前单元暂不可访问</view>
+      <view wx:if="{{error || overviewError}}" class="error">{{error || overviewError}}</view>
+      <button class="primary" bindtap="reload">重新读取</button>
+      <button data-url="/pages/daily/context/index" bindtap="go">返回生产列表</button>
+    </view>
+  </block>
+  <block wx:else>
   <view class="company unit-breadcrumb">{{unit.path}}</view>
   <view class="ui-page-head"><view class="ui-icon-plate"><image class="ui-icon" src="{{unit.unit_type==='FIELD'?'/assets/ui/leaf.png':unit.unit_type==='COOP'?'/assets/ui/company.png':unit.unit_type==='OTHER'?'/assets/ui/folder.png':'/assets/ui/pond.png'}}" aria-hidden="true"/></view><view><view class="ui-page-title">{{unit.name}}</view></view></view>
   <view wx:if="{{overviewLoading}}" class="empty">正在读取监测概况…</view><view wx:if="{{overviewError}}" class="error">监测概况读取失败：{{overviewError}}<button bindtap="reload">重试读取</button></view>
@@ -29,4 +39,5 @@
   <view wx:for="{{cycles}}" wx:key="cycle_id" class="panel cycle-history"><view class="row"><image class="ui-icon" src="/assets/ui/calendar.png" aria-hidden="true"/><text class="status">{{item.state_text}}</text></view><view wx:if="{{item.date_issue_text}}" class="error">{{item.date_issue_text}} · 待负责人核对</view><view class="cycle-dates">{{item.opened_time_text}}<text>至</text>{{item.closed_time_text}}</view><view class="ui-caption">{{item.time_basis}}</view><button wx:if="{{isCurrentWorkUnit && (permissions['production.stock'] || permissions['production.supplement'] || permissions['production.transfer'] || permissions['production.harvest'] || permissions['production.mortality'] || permissions['production.feed'] || permissions['production.close_cycle'] || permissions['production.observation'])}}" data-url="/pages/daily/index?cycle_id={{item.cycle_id}}" bindtap="go">补记本轮实际作业</button></view>
   <view wx:if="{{totals.length}}" class="ui-section-head">按日汇总</view>
   <view wx:if="{{totals.length}}" class="daily-total-list"><view wx:for="{{totals}}" wx:key="index" class="daily-total"><view><view class="total-date">{{item.business_date}}</view><view class="ui-caption">{{eventNames[item.event_type] || item.event_type}}</view></view><view class="total-value" wx:if="{{item.event_type==='FEED'}}">{{item.feed_kg===null || item.feed_kg===undefined?'未提供':item.feed_kg}}<text wx:if="{{item.feed_kg!==null && item.feed_kg!==undefined}}"> 公斤</text></view><view wx:else class="total-value">{{item.count===null || item.count===undefined?'未报数量':item.count}}</view></view></view>
+  </block>
 </view>

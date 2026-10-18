@@ -89,3 +89,48 @@ test('生产概况成功后重读失败清旧卡，加载中也不把上次读�
 test('选择单元预检期间概况403，迟到workspace不能重新缓存或导航',async()=>{
  const overviewWait=deferred(),workspaceWait=deferred(),h=setup(),p=page('daily/context',h.f);h.permissions(['structure.unit.read','production.read','iot.telemetry.read']);h.respond(url=>url.startsWith('/overview?')?overviewWait.promise:url==='/units'?{items:[unit]}:url.endsWith('/workspace')?workspaceWait.promise:{items:[]});await p.reload();const choosing=p.choose({currentTarget:{dataset:{id:unit.unit_id}}});overviewWait.reject(failure());await flush();workspaceWait.resolve({unit,quantity:{count:777},source_batches:[]});await choosing;assert.equal(h.routes.length,0);assert.equal(p.data.choosing,false);assert.equal(p.data.units.length,0);assert.equal(h.f.session.load('workspace:'+unit.unit_id,null),null)
 })
+
+function unitAccessFixture(){
+ const h=farm(),permissions=['production.read','production.feed','production.mortality','production.observation','iot.telemetry.read','iot.alerts.read','photos.read','inventory.read']
+ function company(id,selected){h.f.session.select({}, {organization_id:id,name:id});h.f.session.save('bootstrap',{member:{permissions},units:[selected],stations:[{station_id:selected.station_id,name:'基地'}]});h.f.setUnit({...selected,path:'基地 / 管理组 / '+selected.name})}
+ const success=selected=>url=>url.startsWith('/overview?')?overview('COMPANY',[{...row,...selected,telemetry:{state:'AVAILABLE',items:[{metric_code:41206,value_text:'4.2',observed_at:'2026-10-16T00:00:00Z'}]}}]):url.endsWith('/workspace')?{unit:selected,quantity:{count:'95'},current_cycle:{cycle_id:'cycle-a',state:'OPEN'},source_batches:[{batch_id:'batch-a'}],source_intakes:[{intake_id:'intake-a'}]}:url.endsWith('/cycles')?{items:[{cycle_id:'cycle-a',state:'OPEN'}]}:url.endsWith('/daily-totals')?{items:[{event_type:'FEED',feed_kg:'10'}]}:{items:[{record_id:'event-a',event_type:'FEED'}]}
+ company('company-a',unit);h.respond(success(unit))
+ h.f.queue.add({path:'/photos',kind:'photo',payload:{note:'待同步原命令'},files:[{local_path:'/persistent/original.jpg'}]})
+ h.f.session.save('draft:event:'+unit.unit_id,{note:'未提交现场草稿'});h.f.session.save('photos-cache',{photos:[{photo_id:'company-photo'}]});h.f.session.save('workspace:'+other.unit_id,{quantity:{count:'222'}})
+ h.stored.set('farm:page-user:company-b:queue:v1',[{id:'other-company-original'}])
+ const protectedKeys=[...h.stored.keys()].filter(key=>!key.endsWith(':unit')),before=new Map(protectedKeys.map(key=>[key,JSON.stringify(h.stored.get(key))]))
+ const p=page('unit',h.f);p.onLoad({unit_id:unit.unit_id})
+ return{...h,p,company,success,unchanged(){for(const [key,value]of before)assert.equal(JSON.stringify(h.stored.get(key)),value,'不改原队列/原件/草稿/公司照片/其他塘或公司缓存')}}
+}
+function assertUnitUnavailable(h){
+ const data=h.p.data
+ assert.equal(data.unit,null);assert.equal(data.overviewUnit,null);assert.equal(Object.keys(data.workspace).length,0)
+ for(const name of ['events','cycles','totals','sourceIntakes'])assert.equal(data[name].length,0,name)
+ assert.equal(Object.keys(data.permissions).length,0);assert.equal(data.isCurrentWorkUnit,false);assert.equal(data.loading,false);assert.equal(data.overviewLoading,false)
+ assert.match(data.error,/权限或范围已变化/)
+}
+for(const denyOverview of [false,true])test('已加载单塘'+(denyOverview?'概况':'生产')+'404 RESOURCE_NOT_FOUND清旧资料/按钮/该当前单元，迟到200不能复活',async()=>{
+ const h=unitAccessFixture();await h.p.reload();await flush();assert.equal(h.p.data.workspace.quantity.count,'95');assert.equal(h.p.data.unit.name,'一号塘');assert.equal(h.p.data.permissions['production.feed'],true)
+ const held=deferred();h.respond(url=>url.startsWith('/overview?')?denyOverview?Promise.reject(failure('RESOURCE_NOT_FOUND',404)):held.promise:url.endsWith('/workspace')?denyOverview?held.promise:Promise.reject(failure('RESOURCE_NOT_FOUND',404)):{items:[]})
+ const pending=h.p.reload();await flush();assertUnitUnavailable(h);assert.equal(h.f.selectedUnit(),null)
+ held.resolve(denyOverview?h.success(unit)('/units/pond-a/workspace'):overview());await pending;await flush();assertUnitUnavailable(h)
+ assert.equal(h.f.session.snapshot().organizationId,'company-a');assert.equal(h.f.session.load('unit-view:'+unit.unit_id,null),null);assert.equal(h.f.session.load('workspace:'+unit.unit_id,null),null);h.unchanged()
+})
+test('网络错误仍显示既有离线缓存，其他404原因不撤销当前单元',async()=>{
+ const h=unitAccessFixture();await h.p.reload();await flush()
+ h.respond(()=>{throw offline()});await h.p.reload();await flush();assert.equal(h.p.data.offline,true);assert.equal(h.p.data.workspace.quantity.count,'95');assert.equal(h.p.data.permissions['production.feed'],true);assert.equal(h.f.selectedUnit().unit_id,unit.unit_id)
+ h.respond(url=>url.endsWith('/workspace')?Promise.reject(failure('ROUTE_NOT_FOUND',404)):h.success(unit)(url));await h.p.reload();await flush();assert.equal(h.p.data.unit.unit_id,unit.unit_id);assert.equal(h.f.selectedUnit().unit_id,unit.unit_id);assert.equal(h.p.data.permissions['production.feed'],true);h.unchanged()
+})
+test('已知撤塘权限后离线重试不复活旧名和按钮，重新授予后在线重试恢复',async()=>{
+ const h=unitAccessFixture();await h.p.reload();await flush();h.respond(()=>Promise.reject(failure('RESOURCE_NOT_FOUND',404)));await h.p.reload();await flush();assertUnitUnavailable(h)
+ h.respond(()=>{throw offline()});await h.p.reload();await flush();assert.equal(h.p.data.unit,null);assert.equal(Object.keys(h.p.data.permissions).length,0);assert.equal(h.p.data.offline,false)
+ h.respond(h.success(unit));await h.p.reload();await flush();assert.equal(h.p.data.unit.name,unit.name);assert.equal(h.p.data.workspace.quantity.count,'95');assert.equal(h.p.data.permissions['production.feed'],true);assert.equal(h.p.data.isCurrentWorkUnit,false);h.p.selectWorkUnit();assert.equal(h.f.selectedUnit().unit_id,unit.unit_id);assert.equal(h.p.data.isCurrentWorkUnit,true);h.unchanged()
+})
+test('A塘不可访问不清用户另选的B塘当前作业',async()=>{
+ const h=unitAccessFixture();await h.p.reload();await flush();h.f.setUnit(other);h.respond(()=>Promise.reject(failure('RESOURCE_NOT_FOUND',404)));await h.p.reload();await flush();assertUnitUnavailable(h);assert.equal(h.f.selectedUnit().unit_id,other.unit_id);h.unchanged()
+})
+test('旧A公司404不清切换后B公司页面或当前作业',async()=>{
+ const h=unitAccessFixture();await h.p.reload();await flush();const held=deferred();h.respond(url=>url.endsWith('/workspace')?held.promise:h.success(unit)(url));const old=h.p.reload();await flush()
+ h.company('company-b',other);h.p.readUnitId=other.unit_id;h.respond(h.success(other));await h.p.reload();await flush();const current=JSON.stringify(h.p.data),selected=JSON.stringify(h.f.selectedUnit())
+ held.reject(failure('RESOURCE_NOT_FOUND',404));await old;await flush();assert.equal(JSON.stringify(h.p.data),current);assert.equal(JSON.stringify(h.f.selectedUnit()),selected);assert.equal(h.f.session.snapshot().organizationId,'company-b')
+})
