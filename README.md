@@ -4,7 +4,7 @@
 
 ## 当前本地状态
 
-当前后端源码及本任务8941/8942为 `3fae65f`，目录默认关闭/仅最高负责人或平台admin修改，71纯测试和87全新隔离PG通过。真实微信新身份登录后，已在合成公司17完成原生申请→后台批准FARMER/SCOPED→选公司；AX读取无范围时首页0塘，只授A塘后原会话刷新仅A、两独立DO探头和1条TEST_ONLY预警，B不出现。后台分页修复`ec25b48`经27项FarmWorkspace测试、tsc及独审，4192实际已可选该公司；照片/功能拒绝/撤权仍在验，不称权限全链通过。小程序产品JS仍 `62cb20b`/测试 `18bdf09`，旧后台 `1ab3358`大套只属历史。详见[补充验收](docs/本地补充验收-20261017.md)末节及[58项对照](docs/已确认需求实现与验收对照-20261016.md)。
+当前后端两API为`3fae65f`、后台分页修复`ec25b48`；小程序已本地提交`20db04a`，修复撤塘权限404后旧塘名/按钮残留并提供重新读取/返回生产列表。新JS/测试的28入口119 Node通过；追加WXML后46项相关测试和本机check通过，均经独审。开发者工具AX与截图不同步，新页和返回按钮的原生验收尚未确认，不把本机check当微信工具已加载新源。真实微信申请/批准和单A读取已验；照片/单功能UI拒绝、新版撤权空态仍待验。恢复A后的只读收据确认最终成员v5/A唯一范围/观察写入DENY，原UI及指定合成事实未变。详见[补充验收](docs/本地补充验收-20261017.md)末节及[58项对照](docs/已确认需求实现与验收对照-20261016.md)。
 
 已实现发生时管理组冻结与迟到补传原组统计、停用塘既有事实统计、日期矛盾提示及照片保归属策略。天气沿用原腾讯服务，仅首页当前温度／湿度／天气／更新时间，不写照片、不接7日；公开北京示例已成功返回，真实基地尚无明确坐标系证明，不能据示例声称已接入真实基地天气。
 
@@ -45,7 +45,7 @@
 
 在 `miniprogram/`：
 
-- `npm test`：测试候选`18bdf09`完整28入口、113个Node用例及其它脚本断言通过；只比此前27入口/109例新增4个真实Page微信入口边界测试，产品JS仍62cb20b。精确收据`.local/page-audit/wechat-auth-regression-receipt.json`，日志`wechat-auth-full-tests.log`；测试未调用真实微信。
+- `20db04a`：新增6例单塘404回归，JS/测试阶段完整28入口119 Node及其他断言通过；这两个文件的哈希与最终提交一致。WXML空态追加后只重跑46项相关测试及check，未称对新增WXML再全跑119。精确[源码与分层收据](.local/page-audit/unit404-20db-exact-source.json)为`PASS_LOCAL_TESTS_ONLY`；旧18bdf09的28/113、62cb20b产品JS结论保留历史。
 - `npm run check`：70个JS、46个JSON、35个注册页面及事件绑定；原生`wcc`／`wcsc`编译42份WXML、44份WXSS通过。
 - 后端`3fae65f`定向纯测试71通过、1既有warning、1.82秒；全新一次性PG87通过、1既有warning、163.97秒，62初装/重复跳过62、受限角色、测试前业务0/无seed，库和新DSN已删。PG官方微信边界仍为fake，真实原生登录证据另记。`ec25b48`仅后台分页修复，27项FarmWorkspace定向、tsc及独审通过，4192实际选公司已验；不套用旧`1ab3358`的79文件574例为新源全量结果。d53的67纯/84PG及更早130/83均属历史。
 - `764df29`一次性库62迁移初装、重复按登记跳过62份、运行角色非superuser／非BYPASSRLS已核；库与临时DSN已删除。新增ASGI路由+真实PG断言不代替loopback HTTP、原生、真机或现场设备验收。历史`7bb099c`70例/87.70秒及`0ddfcfa`24入口/74例各绑定当时源码。
@@ -98,4 +98,12 @@ CG真实边界裁切及焦点守卫通过、rawclick后退可用，Cua语义滚�
 
 后台`ec25b48`修复公司选择器漏翻页，4192已实际看到并选择合成公司17。平台admin将目录closed v1保存为公开true v2；[搜索结果/申请入口图](.local/page-audit/wechat-live-join-pending.png)只显示申请入口，提交后的PENDING由AX读取及[只读回滚收据](../huahai-iot-platform-farm-20261015/.local/farm-dev/wechat-live-pending-readonly.json)的pending1/member0确认。后台批准FARMER/SCOPED后，AX读到刷新可选公司且首页0塘，[批准后汇总图](.local/page-audit/wechat-live-approved-no-units.png)可见0轮/无警。随后只授A塘scope、成员v2，无base/group/B范围；原会话刷新后AX读到仅A塘、独立DO4.2/7.1及1条TEST_ONLY预警，B未出现；[授权后汇总图](.local/page-audit/wechat-live-scoped-a-home.png)仅可见1轮/1合成警，不作为A名称、双DO或B隐藏的截图证据。这些操作只在新合成公司。
 
-照片访问、功能拒绝及撤权仍在验，未把上述单塘读取扩大为权限全链通过。AX可读、语义按钮可用、用户可手动输入；绘制仍有延迟，坐标点击/激活仍noWindowsAvailable，控制台输入无效，不当全面视觉验收。真实手机/相机/GPS/物理断网、现场设备/AI和真实基地天气另验，未上线、不影响原系统。
+上述为恢复A之前的过程证据；后续撤权发现的页面问题、20db修复及最终只读状态见下一节，不把单塘正向读取扩大为权限全链通过。
+
+## 收尾：20db04a本地修复与实际未完项
+
+[撤权只读收据](../huahai-iot-platform-farm-20261015/.local/farm-dev/wechat-live-scope-revoked.json)确认成员v4仍ACTIVE/SCOPED、有效范围0、观察写入DENY，查询后rollback。旧版原生同会话刷新返回404/RESOURCE_NOT_FOUND，数量和DO消失但塘名/作业按钮残留。20db只改unit JS/WXML和原overview测试：精确该错误清单塘远端内容/对应当前选择，按用户公司隔离的单塘标记阻止离线复活；网络错误仍可用既有缓存，其他公司/队列/草稿/公司照片不清。空态只留提示、重新读取与返回生产列表，未改全局导航。
+
+源码与测试分两次独审无High/Medium；[完整JS测试](.local/page-audit/unit404-full-tests.log)、[追加WXML后46例](.local/page-audit/unit404-empty-state-tests.log)及[check](.local/page-audit/unit404-empty-state-check.log)通过。尝试普通编译时AX在Home而截图仍是旧Unit，当前无法确认20db是否已在工具实际加载，新空态/返回按钮原生未验，已请用户手动编译；不使用错名截图当导航证明。照片访问和单功能UI拒绝也未关闭。
+
+主任务已恢复A并完成[最终只读核验](../huahai-iot-platform-farm-20261015/.local/farm-dev/wechat-live-postflight.json)：COMPLETE/READ ONLY/rollback，最终成员v5为APPROVED/FARMER/ACTIVE/SCOPED，仅A当前有效、production.observation显式DENY、photos.read无覆盖沿FARMER基线；这不是原生已点验照片或拒绝写入。原UI记录/照片/职责关注指标逐项未变，新合成死亡v2/模板1/尾数5/参考6/人工0/VERIFIED/存量95也保持。新增[设备移动方案](../huahai-iot-platform-farm-20261015/docs/FARM_DEVICE_RELOCATION_DESIGN_20261018.md)的九条仅为已确认并独审的设计，efd261c本地提交，尚无业务/SQL/设备实现。真机及现场提供方另验，未上线或修改原系统。
