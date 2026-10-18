@@ -53,9 +53,9 @@ async function run(){
  assert(previewControl,'详情原图必须使用可访问按钮触发预览')
  const previewAttributes=Object.fromEntries([...previewControl[1].matchAll(/([\w:-]+)="([^"]*)"/g)].map(match=>[match[1],match[2]]))
  assert.equal(previewAttributes['aria-label'],'预览照片原图');assert.equal(previewAttributes['wx:if'],'{{url}}');assert.equal(previewAttributes.bindtap,'preview');assert.match(previewControl[2],/mode="aspectFit" src="\{\{url\}\}"/);assert(!previewControl[2].includes('aria-hidden'),'业务原图仍可被辅助功能读取')
- const previews=[],previewPage=page('gallery/detail',f,{previewImage:options=>previews.push(options)}),previewVisible=new Function('url','return Boolean('+previewAttributes['wx:if'].slice(2,-2)+')')
- previewPage.data.url=before.url;assert.equal(previewVisible(previewPage.data.url),true);previewPage[previewAttributes.bindtap]();assert.equal(previews.length,1);assert.deepEqual(Array.from(previews[0].urls),[before.url])
- previewPage.data.loading=true;previewPage[previewAttributes.bindtap]();assert.equal(previews.length,1,'加载中不打开旧原图');previewPage.data.loading=false;previewPage.data.url='';assert.equal(previewVisible(previewPage.data.url),false);previewPage[previewAttributes.bindtap]();assert.equal(previews.length,1,'无原图时不打开预览')
+ const previews=[],previewPage=page('gallery/detail',f,{previewImage:options=>{previews.push(options);options.success({})}}),previewVisible=new Function('url','return Boolean('+previewAttributes['wx:if'].slice(2,-2)+')')
+ previewPage.data.local=true;previewPage.data.url=before.url;assert.equal(previewVisible(previewPage.data.url),true);await previewPage[previewAttributes.bindtap]();assert.equal(previews.length,1);assert.deepEqual(Array.from(previews[0].urls),[before.url])
+ previewPage.data.loading=true;await previewPage[previewAttributes.bindtap]();assert.equal(previews.length,1,'加载中不打开旧原图');previewPage.data.loading=false;previewPage.data.url='';assert.equal(previewVisible(previewPage.data.url),false);await previewPage[previewAttributes.bindtap]();assert.equal(previews.length,1,'无原图时不打开预览')
  const categories=require('../miniprogram/services/labels').photoCategories
  f.requireCompany=p=>{p.setData({photoCategories:categories});return true}
  f.session.load=()=>({units:[{unit_id:'unit-first',name:'一号塘'},{unit_id:'unit-second',name:'二号塘'}]})
