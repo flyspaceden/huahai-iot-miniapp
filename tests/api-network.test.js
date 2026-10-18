@@ -66,6 +66,10 @@ async function run(){
   const api=createApi({request:options=>options.fail({errMsg:platformMessage})},()=>({apiBaseUrl:'http://127.0.0.1:8941',localTest:true}),session)
   await assert.rejects(api.get('/photos'),error=>error.reason_code==='NETWORK_ERROR'&&error.retryable===true&&error.message.includes('网络暂时连接不上')&&error.detail.platform_error===platformMessage)
  }
+ for(const [status,message] of [[401,'登录已失效'],[403,'当前账号没有这项权限'],[404,'资源不存在'],[409,'资料已更新'],[422,'填写内容有误'],[429,'操作太频繁'],[503,'服务暂不可用']]){
+  const api=createApi({request:options=>options.success({statusCode:status,data:{trace_id:'trace-zh',error:{reason_code:'NEW_TECHNICAL_CODE',message:'upstream request failed',details:{field:'sensor_id'}}}})},()=>({apiBaseUrl:'https://copy-test.invalid'}),{...session,logout:()=>{}})
+  await assert.rejects(api.get('/photos'),error=>error.message.includes(message)&&error.reason_code==='NEW_TECHNICAL_CODE'&&error.status===status&&error.trace_id==='trace-zh'&&error.detail.field==='sensor_id','中文错误展示保留原错误码、状态与诊断信息')
+ }
  await recovery();await realLoginPage();await originalQueueResumes()
  console.log('PASS: network recovery guidance; current401 single login recovery, stale401/403/anonymous isolation, real login Page stops looping and original queue/receipt/files resume')
 }

@@ -12,7 +12,7 @@
   <view wx:if="{{!batches.length && !loading && !error}}" class="empty">暂无批次</view>
   <view class="ui-section-head record-section"><view>逐次作业</view></view>
   <view wx:for="{{events}}" wx:key="record_id" class="record-entry" data-url="/pages/edit/index?id={{item.record_id}}" bindtap="go">
-    <view class="record-dot"></view><view class="record-copy"><view class="entry-heading"><view class="record-name">{{eventNames[item.event_type] || item.event_type}}</view><image class="entry-arrow" src="/assets/ui/arrow.png" mode="aspectFit" aria-hidden="true"/></view><view class="record-date">{{item.time_text}}</view><view class="entry-note">{{item.time_basis}}</view><view class="record-status"><text class="status">{{reviewNames[item.effect_status] || item.effect_status}}</text><text class="status review-status">{{reviewNames[item.review_status] || item.review_status}}</text></view></view>
+    <view class="record-dot"></view><view class="record-copy"><view class="entry-heading"><view class="record-name">{{eventNames[item.event_type] || '生产作业'}}</view><image class="entry-arrow" src="/assets/ui/arrow.png" mode="aspectFit" aria-hidden="true"/></view><view class="record-date">{{item.time_text}}</view><view class="entry-note">{{item.time_basis}}</view><view class="record-status"><text class="status">{{reviewNames[item.effect_status] || '生效状态待核对'}}</text><text class="status review-status">{{reviewNames[item.review_status] || '复核状态待核对'}}</text></view></view>
   </view>
   <view wx:if="{{!events.length && !loading && !error}}" class="empty">暂无作业记录</view>
 </view>

@@ -9,7 +9,7 @@
 <view wx:if="{{error}}" class="error">{{error}}</view>
 <view wx:if="{{detail}}" class="panel record-overview">
 <view class="version-heading"><text class="version-number">当前版本 {{detail.record.current_version}}</text><image src="/assets/ui/check.png" mode="aspectFit" aria-hidden="true"/></view>
-<view>当前状态 {{reviewNames[effectStatus] || '状态未提供'}} · {{reviewNames[detail.review_status] || detail.review_status}}</view>
+<view>当前状态 {{reviewNames[effectStatus] || '状态未提供'}} · {{reviewNames[detail.review_status] || '复核状态待核对'}}</view>
 <view class="small">作业编号 {{recordShortCode}}</view><button size="mini" class="detail-action" bindtap="toggleRecord">{{showFullRecord?'收起完整编号与时间':'查看完整编号与时间'}}</button>
 <view wx:if="{{showFullRecord}}" class="small technical-detail">{{detail.record.record_id}}<button size="mini" class="detail-action" bindtap="copyRecord">复制完整作业编号</button>
 <view>原始时间 {{detail.current_revision.occurred_at}}</view></view>
@@ -60,7 +60,7 @@
 <view class="ui-section-head version-section">
 <view>每次版本与复核</view><image class="section-icon" src="/assets/ui/batch.png" mode="aspectFit" aria-hidden="true"/></view>
 <view class="timeline version-entry" wx:for="{{history}}" wx:key="revision_id">
-<view>版本 {{item.revision_no}} · {{item.operation==='CREATE'?'首次记录':item.operation==='CORRECT'?'更正':item.operation==='VOID'?'撤销':item.operation}}</view>
+<view>版本 {{item.revision_no}} · {{item.operation==='CREATE'?'首次记录':item.operation==='CORRECT'?'更正':item.operation==='VOID'?'撤销':'历史变更'}}</view>
 <view class="small muted">{{item.time_basis}}</view>
 <view wx:if="{{item.reason}}">{{item.reason}}</view>
 <view class="history-time">{{item.time_text}}</view>

@@ -10,8 +10,8 @@ function unitView(row) {
 }
 function overviewView(value) {
  const modules=value.modules||{},alerts=modules.alerts||{}
- const issues=Object.entries(modules).filter(([,module])=>module&&['ERROR','STALE','NOT_CONFIGURED','NO_DATA'].includes(module.state)).map(([name,module])=>({name:({alerts:'预警',telemetry:'监测',production:'生产',photos:'照片',review:'复核',inventory:'饲料库存'})[name]||name,text:stateText(module.state)}))
- return {...value,scope_label:value.scope==='COMPANY'&&(value.coverage||{}).company_wide!==true?'授权范围总览':value.scope_label,issues,units:{...(value.units||{}),items:((value.units||{}).items||[]).map(unitView)},modules:{...modules,alerts:{...alerts,label:alerts.state==='AVAILABLE' ? alerts.total>0 ? alerts.total+'条进行中预警' : '本范围暂无进行中预警' : stateText(alerts.state),items:(alerts.items||[]).map(item=>({...item,timeText:time(item.triggered_at),severityText:({CRITICAL:'紧急',HIGH:'高',MEDIUM:'中',LOW:'低',WARNING:'预警'})[item.severity]||item.severity||'预警',sourceText:item.source_type==='TEST_GENERATOR'?'演练数据':''}))}},generatedText:time(value.generated_at)}
+ const issues=Object.entries(modules).filter(([,module])=>module&&['ERROR','STALE','NOT_CONFIGURED','NO_DATA'].includes(module.state)).map(([name,module])=>({name:({alerts:'预警',telemetry:'监测',production:'生产',photos:'照片',review:'复核',inventory:'饲料库存'})[name]||'功能模块',text:stateText(module.state)}))
+ return {...value,scope_label:value.scope==='COMPANY'&&(value.coverage||{}).company_wide!==true?'授权范围总览':value.scope_label,issues,units:{...(value.units||{}),items:((value.units||{}).items||[]).map(unitView)},modules:{...modules,alerts:{...alerts,label:alerts.state==='AVAILABLE' ? alerts.total>0 ? alerts.total+'条进行中预警' : '本范围暂无进行中预警' : stateText(alerts.state),items:(alerts.items||[]).map(item=>({...item,timeText:time(item.triggered_at),severityText:({CRITICAL:'紧急',HIGH:'高',MEDIUM:'中',LOW:'低',WARNING:'预警'})[item.severity]||'预警',sourceText:item.source_type==='TEST_GENERATOR'?'演练数据':''}))}},generatedText:time(value.generated_at)}
 }
 function readUnit(f,id) {
  if (!id) return f.selectedUnit()
