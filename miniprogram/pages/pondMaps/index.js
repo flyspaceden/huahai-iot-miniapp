@@ -4,6 +4,11 @@ const states = { AUTO_CREATED: '已建档', CREATED: '已建档', MATCHED: '已�
 const jobs = { QUEUED: '等待识别', RUNNING: '正在识别', SUCCEEDED: '已整理', FAILED_BEFORE_ATTEMPT: '暂未完成识别', UNKNOWN: '识别结果待核对', HELD_PERMISSION: '等待负责人核对' }
 const reasons = { AREA_CONFLICT: '图中面积与档案不同', STRUCTURE_TYPE_CONFLICT: '塘档案待核对', DEFAULT_GROUP_REQUIRED: '所属管理组待核对', GROUP_REQUIRED: '所属管理组待核对', CREATE_AUTHORITY_REQUIRED: '等待负责人核对', UNIT_CREATE_FORBIDDEN: '等待负责人核对', DUPLICATE_CODE_IN_IMAGE: '图中塘号重复', CODE_DUPLICATE: '图中塘号重复', DUPLICATE_CODE: '图中塘号重复', UNREADABLE_CODE: '塘号待核对', CODE_UNREADABLE: '塘号待核对', UNREADABLE_AREA: '面积待核对', AREA_UNREADABLE: '面积待核对', AREA_REQUIRES_CONFIRMATION: '面积待核对', AREA_TEXT_REQUIRES_REVIEW: '面积待核对', AREA_UNIT_TEXT_MISMATCH: '面积单位待核对', AREA_UNIT_UNREADABLE: '面积单位待核对' }
 const text = value => typeof value === 'string' ? value : ''
+reasons.DUPLICATE_IMAGE_LOCATION = '不同塘号的原图位置重复'
+reasons.RESULT_FORMAT_REQUIRES_REVIEW = '识别信息不完整，需核对'
+reasons.PROVIDER_QUALITY_REQUIRES_REVIEW = '识别质量待核对'
+reasons.CROP_LOCATION_INVALID = '原图位置需核对'
+const issueText = value => Object.prototype.hasOwnProperty.call(reasons, value) ? reasons[value] : (/[\u3400-\u9fff]/.test(text(value)) ? value : '识别信息待核对')
 const validBox = box => Array.isArray(box) && box.length === 4 && box.every(n => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1) && box[0] < box[2] && box[1] < box[3]
 function areaToken(value) {
   if (typeof value !== 'string' && (typeof value !== 'number' || !Number.isFinite(value))) return ''
@@ -13,12 +18,12 @@ function areaToken(value) {
 const completeArea = (value, unit) => areaToken(value) !== '' && typeof unit === 'string' && Boolean(unit.trim())
 function itemView(row) {
   const unit = row.matched_unit || {}, issues = [...(Array.isArray(row.reason_codes) ? row.reason_codes : []), ...(Array.isArray(row.uncertainties) ? row.uncertainties : [])]
-  const raw = text(row.code_text), latest = text(unit.code), codeDisplay = latest.trim() ? latest : raw.trim() ? raw : '塘号待核对'
+  const raw = text(row.code_text), latest = text(unit.code), recognized = text(row.normalized_code), codeDisplay = latest.trim() ? latest : recognized.trim() ? recognized : raw.trim() ? raw : '塘号待核对'
   const originalArea = text(row.area_text).trim() ? row.area_text : completeArea(row.area_value, row.area_unit) ? row.area_value + ' ' + row.area_unit : ''
   const registeredArea = completeArea(unit.area_value, unit.area_unit) ? unit.area_value + ' ' + unit.area_unit : ''
   const areaUncertain = issues.some(code => ['AREA_TEXT_REQUIRES_REVIEW', 'AREA_UNIT_TEXT_MISMATCH', 'UNREADABLE_AREA', 'AREA_UNREADABLE', 'AREA_REQUIRES_CONFIRMATION', 'AREA_UNIT_UNREADABLE'].includes(code))
   const showOriginalArea = Boolean(originalArea && (areaUncertain || !registeredArea || areaToken(unit.area_value) !== areaToken(row.area_value) || text(unit.area_unit).trim() !== text(row.area_unit).trim()))
-  return { ...row, codeDisplay, originalCode: raw.trim() && raw !== codeDisplay ? raw : '', areaDisplay: registeredArea || (originalArea ? '原识别面积 ' + originalArea : '面积待核对'), registeredArea, originalArea, showOriginalArea, stateDisplay: states[row.state] || '待核对', issueDisplay: [...new Set(issues.map(code => reasons[code] || '识别信息待核对'))].join('；'), canOpen: row.can_open_unit === true && typeof unit.unit_id === 'string' && Boolean(unit.unit_id) }
+  return { ...row, codeDisplay, originalCode: raw.trim() && raw !== codeDisplay ? raw : '', areaDisplay: registeredArea || (originalArea ? '原识别面积 ' + originalArea : '面积待核对'), registeredArea, originalArea, showOriginalArea, stateDisplay: states[row.state] || '待核对', issueDisplay: [...new Set(issues.map(issueText))].join('；'), canOpen: row.can_open_unit === true && typeof unit.unit_id === 'string' && Boolean(unit.unit_id) }
 }
 function pageRows(value, cursor, seen) {
   if (!value || !Array.isArray(value.items) || typeof value.has_more !== 'boolean' || value.items.some(row => !row || typeof row.map_id !== 'string' || !row.map_id || typeof row.station_id !== 'string')) throw new Error('塘图目录未完整读取，请重试')

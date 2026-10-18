@@ -33,6 +33,20 @@ function scene(handler = response, capability = true) {
 }
 const select = (p, id) => p.chooseItem({ currentTarget: { dataset: { id } } })
 const stationEvent = (p, index) => ({ currentTarget: { dataset: { ticket: p.data.stationPickerTicket, index } } })
+
+test('服务端规范塘号去掉号标记展示，保留前导零及原文搜索，不改变当前作业塘', async () => {
+  const row = { ...items[0], code_text: '0034#', normalized_code: '0034', source_text: '0034# 24亩', matched_unit: null, can_open_unit: false, state: 'NEEDS_REVIEW', reason_codes: ['RESULT_FORMAT_REQUIRES_REVIEW'] }
+  const before = JSON.stringify(row)
+  const h = scene((route, method) => route === '/pond-maps/map-a' ? { map: mapA, items: [row], latest_job: null } : response(route, method))
+  await h.p.reload(); await h.p.openMap('map-a'); select(h.p, 'one')
+  assert.equal(h.p.data.selectedItem.codeDisplay, '0034')
+  assert.equal(h.p.data.selectedItem.originalCode, '0034#')
+  assert.equal(h.p.data.selectedItem.source_text, '0034# 24亩')
+  assert.equal(h.p.data.selectedItem.issueDisplay, '识别信息不完整，需核对')
+  h.p.search({ detail: { value: '0034#' } }); assert.equal(h.p.data.filteredItems.length, 1)
+  h.p.search({ detail: { value: '0034' } }); assert.equal(h.p.data.filteredItems.length, 1)
+  assert.equal(JSON.stringify(row), before); h.unchanged()
+})
 function selectStation(p, index) { p.openStationPicker(); p.chooseStationDraft(stationEvent(p, index)); p.confirmStationPicker(stationEvent(p)) }
 async function waitFor(check) { for (let i = 0; i < 60 && !check(); i++) await Promise.resolve(); assert(check(), 'expected asynchronous callback boundary') }
 
@@ -294,4 +308,19 @@ test('原面积文本或单位存疑时，即使解析值相同也保留原文�
     assert.equal(h.p.data.filteredItems[0].areaDisplay, '24.000 亩'); assert.equal(h.p.data.selectedItem.showOriginalArea, true); assert.equal(h.p.data.selectedItem.originalArea, original)
     assert.equal(h.p.data.selectedItem.state, 'NEEDS_REVIEW'); assert.equal(JSON.stringify(row), before); h.unchanged()
   }
+})
+
+test('风险字段隐藏未知英文并保留中文，真实英文图名塘号名称和原文不翻译', async () => {
+  const englishMap = { ...mapA, title: 'Green Farm Map' }
+  const row = { ...items[0], code_text: 'A-0034', source_text: 'Original pond A-0034 24mu', matched_unit: { ...items[0].matched_unit, code: 'A-0034', name: 'Green Pond' }, reason_codes: ['DUPLICATE_IMAGE_LOCATION', 'PROVIDER_QUALITY_REQUIRES_REVIEW', 'UNKNOWN_INTERNAL_CODE', 'Many pond labels are small.', '局部文字偏小，请核对'], uncertainties: ['some lower-case risk', 'constructor', '此处单位模糊，请核对'] }
+  const before = JSON.stringify(row)
+  const h = scene((route, method) => route.startsWith('/pond-maps?') ? { items: [englishMap], has_more: false, next_cursor: null } : route === '/pond-maps/map-a' ? { map: englishMap, items: [row], latest_job: null } : response(route, method))
+  await h.p.reload(); await h.p.openMap('map-a'); select(h.p, 'one')
+  assert.equal(h.p.data.currentMap.title, 'Green Farm Map')
+  assert.equal(h.p.data.selectedItem.codeDisplay, 'A-0034')
+  assert.equal(h.p.data.selectedItem.matched_unit.name, 'Green Pond')
+  assert.equal(h.p.data.selectedItem.source_text, 'Original pond A-0034 24mu')
+  assert.equal(h.p.data.selectedItem.issueDisplay, '不同塘号的原图位置重复；识别质量待核对；识别信息待核对；局部文字偏小，请核对；此处单位模糊，请核对')
+  assert(!/Many pond labels|PROVIDER_QUALITY_REQUIRES_REVIEW|UNKNOWN_INTERNAL_CODE|some lower-case risk|constructor/.test(h.p.data.selectedItem.issueDisplay))
+  assert.equal(JSON.stringify(row), before); h.unchanged()
 })
