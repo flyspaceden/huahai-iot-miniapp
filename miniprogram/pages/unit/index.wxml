@@ -11,6 +11,7 @@
   <block wx:else>
   <view class="company unit-breadcrumb">{{unit.path}}</view>
   <view class="ui-page-head"><view class="ui-icon-plate"><image class="ui-icon" src="{{unit.unit_type==='FIELD'?'/assets/ui/leaf.png':unit.unit_type==='COOP'?'/assets/ui/company.png':unit.unit_type==='OTHER'?'/assets/ui/folder.png':'/assets/ui/pond.png'}}" aria-hidden="true"/></view><view><view class="ui-page-title">{{unit.name}}</view></view></view>
+  <view class="unit-identity" wx:if="{{(unit.code && unit.code!==true) || (unit.area_value!==null && unit.area_value!==undefined && unit.area_value!==false && unit.area_value!==true && unit.area_value!=='' && unit.area_unit && unit.area_unit!==true)}}"><text class="unit-identity-code" wx:if="{{unit.code && unit.code!==true}}">编号 {{unit.code}}</text><text class="unit-identity-area" wx:if="{{unit.area_value!==null && unit.area_value!==undefined && unit.area_value!==false && unit.area_value!==true && unit.area_value!=='' && unit.area_unit && unit.area_unit!==true}}">面积 {{unit.area_value}} {{unit.area_unit}}</text></view>
   <view wx:if="{{overviewLoading}}" class="empty">正在读取监测概况…</view><view wx:if="{{overviewError}}" class="error">监测概况读取失败：{{overviewError}}<button bindtap="reload">重试读取</button></view>
   <unit-summary wx:if="{{overviewUnit}}" unit="{{overviewUnit}}" detail="{{true}}" bind:monitor="monitor" bind:photos="unitPhotos"/>
   <view wx:if="{{productionDenied}}" class="ui-caption">暂无生产资料查看权限</view>

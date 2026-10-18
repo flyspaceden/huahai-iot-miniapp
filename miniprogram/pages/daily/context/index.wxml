@@ -3,6 +3,7 @@
     <view class="head-symbol"><image src="/assets/ui/pond-white.png" mode="aspectFit" aria-hidden="true"/></view>
     <view class="head-copy"><view class="ui-page-title">塘与生产单元</view><view class="ui-page-desc">{{session.company.name}}</view></view>
   </view>
+  <button wx:if="{{pondMapsAvailable}}" class="context-map-entry" bindtap="pondMaps"><image src="/assets/ui/pond.png" aria-hidden="true"/><view><view>基地塘图</view><text>按图找塘</text></view><text aria-hidden="true">›</text></button>
   <view class="context-path"><image src="/assets/ui/company.png" mode="aspectFit" aria-hidden="true"/><text>{{station.name || '全部基地'}} / {{group.name || '全部管理组'}}</text></view>
   <view wx:if="{{error}}" class="error">{{error}}<button size="mini" bindtap="reload">重试加载</button></view>
   <view class="context-search"><image src="/assets/ui/search.png" mode="aspectFit" aria-hidden="true"/><input placeholder="搜索单元名称或编号" value="{{search}}" bindinput="input"/></view>

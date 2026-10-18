@@ -3,13 +3,15 @@ const {allItems}=require('../../../services/pagination')
 const {unitTypeNames}=require('../../../services/labels')
 const {unitView,overviewUnits,isForbidden}=require('../../../services/overview')
 Page({
- data:{overviewUnits:[],overviewError:'',overviewLoading:false,session:{},unitTypeNames,stations:[],groups:[],units:[],station:null,group:null,search:'',error:'',loading:false,choosing:false,offline:false},
+ data:{overviewUnits:[],overviewError:'',overviewLoading:false,session:{},unitTypeNames,stations:[],groups:[],units:[],station:null,group:null,search:'',error:'',loading:false,choosing:false,offline:false,pondMapsAvailable:false},
  onShow(){f.tab(this,1);return this.reload()},
- deny(error){this.sequence=(this.sequence||0)+1;this.setData({overviewUnits:[],summaryUnits:[],stations:[],groups:[],units:[],allUnits:[],allGroups:[],station:null,group:null,permissions:{},loading:false,overviewLoading:false,choosing:false,error:error.message})},
+ deny(error){const current=f.session.snapshot(),known=this.pondMapsScope,pondMapsAvailable=Boolean(error.status!==401&&current.userId&&current.organizationId&&known&&known.generation===current.generation&&known.userId===current.userId&&known.organizationId===current.organizationId);if(!pondMapsAvailable)this.pondMapsScope=null;this.sequence=(this.sequence||0)+1;this.setData({overviewUnits:[],summaryUnits:[],stations:[],groups:[],units:[],allUnits:[],allGroups:[],station:null,group:null,permissions:{},loading:false,overviewLoading:false,choosing:false,error:error.message,pondMapsAvailable})},
  expired(error,scope,sequence){if(sequence!==this.sequence||error.status!==401||!f.sessionExpired(error,scope))return false;this.deny(error);this.setData({session:{}});return true},
  async reload(){
-  if(!f.requireCompany(this))return
+  if(!f.requireCompany(this)){this.pondMapsScope=null;this.setData({pondMapsAvailable:false});return}
   const scope=f.session.snapshot(),sequence=(this.sequence||0)+1;this.sequence=sequence
+  const bootstrap=f.session.load('bootstrap',null),known=this.pondMapsScope,offered=Boolean(bootstrap?(bootstrap.capabilities||{}).pond_maps===true:known&&known.generation===scope.generation&&known.userId===scope.userId&&known.organizationId===scope.organizationId)
+  this.pondMapsScope=offered?{generation:scope.generation,userId:scope.userId,organizationId:scope.organizationId}:null;this.setData({pondMapsAvailable:offered})
   if(this.chooseGeneration!==undefined&&this.chooseGeneration!==scope.generation)this.setData({choosing:false})
   const active=()=>sequence===this.sequence&&scope.generation===f.session.snapshot().generation
   this.setData({loading:true,error:'',offline:false,choosing:false,overviewUnits:[],summaryUnits:[],overviewError:'',overviewLoading:true});this.loadOverview(sequence,scope)
@@ -32,6 +34,7 @@ Page({
   this.setData({overviewLoading:true,overviewError:'',overviewUnits:[],summaryUnits:[]});try{const rows=await overviewUnits(f);if(!active())return;this.setData({overviewUnits:rows.map(unitView)});this.filter()}catch(error){if(this.expired(error,scope,sequence))return;if(active()){if(isForbidden(error)){this.deny(error);return}this.setData({overviewError:error.message})}}finally{if(active())this.setData({overviewLoading:false})}
  },
  retryOverview(){return this.loadOverview()},
+ pondMaps(){const current=f.session.snapshot(),known=this.pondMapsScope;if(this.data.pondMapsAvailable&&current.userId&&current.organizationId&&known&&known.generation===current.generation&&known.userId===current.userId&&known.organizationId===current.organizationId)f.route('/pages/pondMaps/index'+(this.data.station?f.query({station_id:this.data.station.station_id}):''))},
  openUnit(e){f.route('/pages/unit/index'+f.query({unit_id:e.detail.unit_id}))},
  monitor(e){f.route('/pages/aiDetection/index'+f.query(e.detail))},
  unitPhotos(e){f.route('/pages/unitGallery/day/index'+f.query({unit_id:e.detail.unit_id}))},

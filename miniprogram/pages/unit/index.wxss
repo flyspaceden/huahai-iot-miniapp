@@ -2,6 +2,7 @@
 .unit-screen .ui-page-head{display:flex;align-items:flex-start;gap:22rpx}
 .unit-screen .ui-page-head>view:last-child{min-width:0}
 .unit-screen .ui-page-title{word-break:break-word}
+.unit-identity{display:flex;flex-wrap:wrap;gap:10rpx 24rpx;font-size:17px;color:#3F6A52;margin:-8rpx 0 24rpx}.unit-identity text{word-break:break-word;font-variant-numeric:tabular-nums}
 .cycle-summary{padding:28rpx;background:#FFF;border:1rpx solid #DDEAE3;border-top:5rpx solid #71A34D;border-radius:18rpx;margin:26rpx 0}
 .cycle-summary-top{display:flex;gap:24rpx;justify-content:space-between;align-items:flex-start;margin-bottom:18rpx;flex-wrap:wrap}
 .cycle-state{font-size:22px;font-weight:650;margin-top:10rpx;line-height:1.4}
