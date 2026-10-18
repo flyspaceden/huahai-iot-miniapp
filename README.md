@@ -4,11 +4,11 @@
 
 ## 当前本地状态
 
-当前微信接入源码及本地API为后端 `d53f4c0`；后台界面仍 `1ab3358`、小程序产品 JS 仍 `62cb20b`，小程序测试候选 `18bdf09` 只新增测试/入口。新适配器已通过84项隔离PG，本任务8941/8942新进程及GET OpenAPI已就绪；secret_configured=false，实际平台交换仍待凭据，不能据进程就绪称真实登录完成。最新测试、原生及 Page→HTTP 分层证据见[10月17日补充验收](docs/本地补充验收-20261017.md)。整套已确认用途、实现与剩余验收以[58项对照](docs/已确认需求实现与验收对照-20261016.md)为准；下面旧SHA段落保留历史证据，不作为新源码的全量页面验收。
+当前后端源码及本任务8941/8942为 `3fae65f`，目录默认关闭/仅最高负责人或平台admin修改，71纯测试和87全新隔离PG通过。真实微信新身份登录后，已在合成公司17完成原生申请→后台批准FARMER/SCOPED→选公司；AX读取无范围时首页0塘，只授A塘后原会话刷新仅A、两独立DO探头和1条TEST_ONLY预警，B不出现。后台分页修复`ec25b48`经27项FarmWorkspace测试、tsc及独审，4192实际已可选该公司；照片/功能拒绝/撤权仍在验，不称权限全链通过。小程序产品JS仍 `62cb20b`/测试 `18bdf09`，旧后台 `1ab3358`大套只属历史。详见[补充验收](docs/本地补充验收-20261017.md)末节及[58项对照](docs/已确认需求实现与验收对照-20261016.md)。
 
 已实现发生时管理组冻结与迟到补传原组统计、停用塘既有事实统计、日期矛盾提示及照片保归属策略。天气沿用原腾讯服务，仅首页当前温度／湿度／天气／更新时间，不写照片、不接7日；公开北京示例已成功返回，真实基地尚无明确坐标系证明，不能据示例声称已接入真实基地天气。
 
-025～028已仅增量应用本任务的独立本机数据库，没有prepare或seed；迁移前后7类主事实计数一致。上一阶段两个loopback API安全重启至`f01ada0`的收据保留；本次`d53f4c0`已只重启本任务两个loopback API并只GET OpenAPI200，未做微信认证POST或UI登录，生产与原系统未改动。凭据只保存在受忽略保护的0600私密文件及本地运维登记中，不在小程序、提交文件或日志中提供。
+025～028已仅增量应用本任务的独立本机数据库，没有prepare或seed；迁移前后7类主事实计数一致。`f01ada0`、未配置凭据时`d53f4c0`的重启和只读基线属于历史；当前`3fae65f`受控重载只替换指定的两个本任务API、GET OpenAPI200，重载脚本不发认证探针或迁移。真实认证另由原生按钮完成，新增认证身份和会话，不全局声称零写入。凭据仅在忽略保护的0600后端私密文件，运维登记只写存储路径和用途，没有复制Secret；本轮文档未读凭据内容。没有上线或修改原系统。
 
 ## 本地运行
 
@@ -47,7 +47,7 @@
 
 - `npm test`：测试候选`18bdf09`完整28入口、113个Node用例及其它脚本断言通过；只比此前27入口/109例新增4个真实Page微信入口边界测试，产品JS仍62cb20b。精确收据`.local/page-audit/wechat-auth-regression-receipt.json`，日志`wechat-auth-full-tests.log`；测试未调用真实微信。
 - `npm run check`：70个JS、46个JSON、35个注册页面及事件绑定；原生`wcc`／`wcsc`编译42份WXML、44份WXSS通过。
-- 后端`d53f4c0`新增微信适配器60例+旧天气配置7例，共67通过、1既有warning、1.39秒。此前`f01ada0`纯测试130/1 deselected/1 warning、`764df29`隔离PG83/1 warning/107.15秒为历史证据；d53f4c0新84项一次性PG已通过、1既有warning、115.18秒；库/新DSN已删，官方HTTP仅fake边界，未实际微信实登。后台`1ab3358`仅给有效作业摘要时间附电脑实际时区，79文件574例、TypeScript及API构建通过；既有act/chunk警告保留，旧`aeda9e2`8文件56例仍属前轮证据。
+- 后端`3fae65f`定向纯测试71通过、1既有warning、1.82秒；全新一次性PG87通过、1既有warning、163.97秒，62初装/重复跳过62、受限角色、测试前业务0/无seed，库和新DSN已删。PG官方微信边界仍为fake，真实原生登录证据另记。`ec25b48`仅后台分页修复，27项FarmWorkspace定向、tsc及独审通过，4192实际选公司已验；不套用旧`1ab3358`的79文件574例为新源全量结果。d53的67纯/84PG及更早130/83均属历史。
 - `764df29`一次性库62迁移初装、重复按登记跳过62份、运行角色非superuser／非BYPASSRLS已核；库与临时DSN已删除。新增ASGI路由+真实PG断言不代替loopback HTTP、原生、真机或现场设备验收。历史`7bb099c`70例/87.70秒及`0ddfcfa`24入口/74例各绑定当时源码。
 
 以下三个HTTP脚本的通过结论属于此前本机联调，不因本文收尾自动重跑：
@@ -72,18 +72,30 @@
 
 该阶段原公司已恢复；不能据此声称10月17日新演练结束后也已恢复。历史证据不覆盖后续新源码或测试事实。
 
-## 10月17日补充验收与待办
+## 10月17日上一阶段补充验收（历史）
 
 本轮前驱阶段及最终62cb20b均从小程序按钮自动打开WPS并看到完整1/1页四色PDF，新临时文件5642字节/hash匹配此前只读核实asset；最终打开未重新查询asset；`32b2fe1`完成接口中断下原图预览、普通编译后同UUID保留、恢复后原命令同步，未把上传日当拍摄日。`4abbeea`阶段实际看到双溶氧4.2/7.1、测点优先、北京时间12:27与准确趋势标题；这些是TEST_ONLY/SUSPECT/UNVERIFIED合成数据。`62cb20b`已原生看到模板v3新分组和空单位隐藏。受控真实Page→HTTP已仅更正新合成公司的一笔v1记录，保原模板v1/微秒/实际数5/人工参考0与原因，计算4→6、塘账95；不等于原生触控提交。
 
 CG真实边界裁切及焦点守卫通过、rawclick后退可用，Cua语义滚动可见变化，AX导航仍偶有旧帧、Quartz滚轮未确认；不宣称画面/输入问题根治。SDK的9436 wildcard监听已立即关闭并恢复普通工具，未测试SDK业务，工程配置字节未改。后台GUI事后复核已保存，当前原生重读记录v2/模板1、数5/计算6/人工0原因及“已生效/已复核”存量95；保存由Page→HTTP完成，未称原生点击保存。最终62cb普通编译成功（15ProMax71%/font16/热重载关），已切回原UI公司/一号塘/公司总览、本人差异0、旧AI待同步1未处理。新的SELECT-only事务已回滚，原UI v2/微秒/2修订/5照片/职责关注指标逐项未变，新公司v2/模板1/5/6/0/VERIFIED/95与回执相符；后台1ab实际时区/复核画面已见并恢复原公司生产概览。配置字节与SDK前备份和trackedHEAD一致、private.condition空、9436无监听，8941/8942/4191均200。完整收据和准确截图见[补充验收](docs/本地补充验收-20261017.md)。
 
-真实基地坐标系证明和天气、真实微信、真机离线／拍照／定位、现场传感器与AI提供方仍需相应条件。没有push、PR、main合并、部署、微信上传／提审／发布或原系统修改。当前规则见[58项对照](docs/已确认需求实现与验收对照-20261016.md)及[天气接入方案](docs/基地天气接入方案-20261016.md)。
+该阶段尚未验真实微信，后续登录进度见末节；真机离线／拍照／定位、真实基地天气、现场传感器与AI仍需对应条件。没有push、PR、main合并、部署、微信上传／提审／发布或原系统修改。当前规则见[58项对照](docs/已确认需求实现与验收对照-20261016.md)及[天气接入方案](docs/基地天气接入方案-20261016.md)。
 
-## 后续：微信接入本地就绪，待凭据后真实登录
+## 历史准备阶段：d53f4c0，尚未配置凭据
+
+以下记录只描述当时状态，已由下一节的激活、真实登录及目录修复补充。
 
 后端d53f4c0新增WechatCodeExchange和本地runner注入；有效配置只从后端忽略目录`.local/farm-dev/wechat-login.json`读取，限当前UID的regular文件、0600、最多4096字节，仅appid/app_secret且固定本AppID。缺配置仍503且不外呼；`wechat-login.pending.json`不加载。用户只在已准备的0600 pending文件中填写现有AppSecret，不在聊天发送，不重置；由主任务校验后激活。本次文档不读取凭据。
 
 主按钮即使localTest开启仍走wx.login→POST /auth/wechat，失败不自动降级本地身份、不重复消费旧code；成功只给IDENTITY，新微信身份不绑定演练用户、不自动给公司权限，仍搜索/申请/后台确认。旧测试入口独立保留。
 
-目前真实微信平台尚未登录成功：AppSecret待用户填写/校验；新84项PG已通过清理，受审helper已仅重启8941/8942至d53，新PID88928/88978、GET OpenAPI200且PID文件原子更新；noProbe/noPrepare/noSchemaChange。新的SELECT-only/rollback基线与上次完全一致，原UI和company17数据均未变。本轮仅尝试导航My、未退出/点击登录/申请账号，未发fakecode POST，没有新增原生登录或UI恢复证据；真实入口负例与交换待凭据后验。TLSv1.3/证书验证仅握手已通过，未发HTTP/凭据/code，不代称认证成功。主任务最新只读检查pending_secret_filled=false、active_config_exists=false，尚未新增实际凭据或启用配置/改密码本。上一阶段83PG/109mini/574admin及原生本地收尾各按旧版本保留；相机/GPS/物理断网和现场提供方另验。没有push、上线或原系统修改。
+当时真实微信平台尚未登录成功：AppSecret待用户填写/校验；新84项PG已通过清理，受审helper已仅重启8941/8942至d53，新PID88928/88978、GET OpenAPI200且PID文件原子更新；noProbe/noPrepare/noSchemaChange。新的SELECT-only/rollback基线与上次完全一致，原UI和company17数据均未变。该阶段仅尝试导航My、未退出/点击登录/申请账号，未发fakecode POST，没有新增原生登录或UI恢复证据。TLSv1.3/证书验证仅握手已通过，未发HTTP/凭据/code，不代称认证成功。当时pending_secret_filled=false、active_config_exists=false，尚未启用配置。以上不作为当前凭据或登录状态。
+
+## 本阶段：真实微信登录通过，目录权限已修复
+
+用户已授权使用现有本机AppSecret。受审激活脚本创建忽略保护的0600 active配置，pending原文件保持；激活收据只记安全元数据和布尔，不复制Secret或其哈希。配置启用后，主任务从原生主按钮实际完成微信code交换；[安全身份收据](../huahai-iot-platform-farm-20261015/.local/farm-dev/wechat-live-identity.json)为`VERIFIED_REAL_IDENTITY`，目标AppID匹配、新身份/IDENTITY会话1、有效公司成员0，未复用demo身份。[原生已登录画面](.local/page-audit/wechat-live-authenticated-cua.png)与该核验相符；该时点没有公司权限。
+
+`3fae65f`修复公司申请目录：无设置记录时GET返回关闭/version1且不写目录；首次PATCH才懒初始化并沿原命令/CAS生效，只有公司最高负责人或平台admin可更新，普通COMPANY_ADMIN即使有allow覆盖仍不可更新。71纯测试、87隔离PG及[目录运行收据](../huahai-iot-platform-farm-20261015/.local/farm-dev/wechat-directory-runtime.json)已核；两指定API现为52656/52724，GET健康，secret_configured=true，无auth探针/prepare/seed/迁移。
+
+后台`ec25b48`修复公司选择器漏翻页，4192已实际看到并选择合成公司17。平台admin将目录closed v1保存为公开true v2；[搜索结果/申请入口图](.local/page-audit/wechat-live-join-pending.png)只显示申请入口，提交后的PENDING由AX读取及[只读回滚收据](../huahai-iot-platform-farm-20261015/.local/farm-dev/wechat-live-pending-readonly.json)的pending1/member0确认。后台批准FARMER/SCOPED后，AX读到刷新可选公司且首页0塘，[批准后汇总图](.local/page-audit/wechat-live-approved-no-units.png)可见0轮/无警。随后只授A塘scope、成员v2，无base/group/B范围；原会话刷新后AX读到仅A塘、独立DO4.2/7.1及1条TEST_ONLY预警，B未出现；[授权后汇总图](.local/page-audit/wechat-live-scoped-a-home.png)仅可见1轮/1合成警，不作为A名称、双DO或B隐藏的截图证据。这些操作只在新合成公司。
+
+照片访问、功能拒绝及撤权仍在验，未把上述单塘读取扩大为权限全链通过。AX可读、语义按钮可用、用户可手动输入；绘制仍有延迟，坐标点击/激活仍noWindowsAvailable，控制台输入无效，不当全面视觉验收。真实手机/相机/GPS/物理断网、现场设备/AI和真实基地天气另验，未上线、不影响原系统。
