@@ -32,11 +32,13 @@ function privateImage(value) {
 }
 
 Page({
-  data: { session: {}, available: false, unavailable: false, stations: [], stationOptions: [{ name: '全部基地', station_id: '' }], stationId: '', stationIndex: 0, maps: [], filteredMaps: [], hasMore: false, cursor: '', loading: false, loadingMore: false, detailLoading: false, previewLoading: false, error: '', currentMap: null, selectedMapId: '', itemCount: 0, filteredItems: [], selectedItem: null, search: '', imageUrl: '', imageFailed: false, imageTicket: 0, boxStyle: '', jobDisplay: '' },
+  data: { session: {}, available: false, unavailable: false, stations: [], stationOptions: [{ name: '全部基地', station_id: '' }], stationId: '', stationIndex: 0, stationPickerOpen: false, stationDraftIndex: 0, stationPickerTicket: 0, maps: [], filteredMaps: [], hasMore: false, cursor: '', loading: false, loadingMore: false, detailLoading: false, previewLoading: false, error: '', currentMap: null, selectedMapId: '', itemCount: 0, filteredItems: [], selectedItem: null, search: '', imageUrl: '', imageFailed: false, imageTicket: 0, boxStyle: '', jobDisplay: '' },
   onLoad(options) { this.initialStation = text(options.station_id) },
   onShow() { return this.reload() },
-  onUnload() { this.sequence = (this.sequence || 0) + 1; this.detailSequence = (this.detailSequence || 0) + 1; this.mapItems = [] },
+  onHide() { this.cancelStationPicker() },
+  onUnload() { this.cancelStationPicker(); this.sequence = (this.sequence || 0) + 1; this.detailSequence = (this.detailSequence || 0) + 1; this.mapItems = [] },
   clearReads(error = '', unavailable = false) {
+    this.cancelStationPicker()
     this.sequence = (this.sequence || 0) + 1; this.detailSequence = (this.detailSequence || 0) + 1
     this.mapItems = []
     this.setData({ available: false, unavailable, stations: [], stationOptions: [{ name: '全部基地', station_id: '' }], stationId: '', stationIndex: 0, maps: [], filteredMaps: [], hasMore: false, cursor: '', loading: false, loadingMore: false, detailLoading: false, previewLoading: false, currentMap: null, selectedMapId: '', itemCount: 0, filteredItems: [], selectedItem: null, search: '', imageUrl: '', imageFailed: false, boxStyle: '', jobDisplay: '', error })
@@ -49,12 +51,13 @@ Page({
     this.setData({ error: error.message || '读取失败，请重试' }); return true
   },
   async reload() {
+    this.cancelStationPicker()
     this.sequence = (this.sequence || 0) + 1; this.detailSequence = (this.detailSequence || 0) + 1
     const sequence = this.sequence; this.cursors = new Set(); this.mapItems = []
     if (!f.requireCompany(this)) { this.clearReads(); return }
-    const scope = f.session.snapshot(), keep = this.data.selectedMapId, stationId = this.data.stationId || this.initialStation || ''
+    const scope = f.session.snapshot(), sameCompany = this.readGeneration === scope.generation, keep = sameCompany ? this.data.selectedMapId : '', stationId = (sameCompany ? this.data.stationId : '') || this.initialStation || ''
     this.readGeneration = scope.generation
-    this.setData({ available: true, unavailable: false, loading: false, loadingMore: false, detailLoading: false, previewLoading: false, error: '', maps: [], filteredMaps: [], stations: [], currentMap: null, selectedMapId: '', itemCount: 0, filteredItems: [], selectedItem: null, imageUrl: '', boxStyle: '', jobDisplay: '', hasMore: false, cursor: '' })
+    this.setData({ available: true, unavailable: false, loading: false, loadingMore: false, detailLoading: false, previewLoading: false, error: '', maps: [], filteredMaps: [], stations: [], stationOptions: [{ name: '全部基地', station_id: '' }], stationIndex: 0, stationId: '', currentMap: null, selectedMapId: '', itemCount: 0, filteredItems: [], selectedItem: null, imageUrl: '', boxStyle: '', jobDisplay: '', hasMore: false, cursor: '' })
     const active = () => sequence === this.sequence && scope.generation === f.session.snapshot().generation
     this.setData({ loading: true })
     try {
@@ -62,6 +65,7 @@ Page({
       if (!active()) return
       if (!options || !Array.isArray(options.stations) || options.stations.some(row => !row || typeof row.station_id !== 'string' || typeof row.name !== 'string')) throw new Error('基地目录未完整读取，请重试')
       const result = pageRows(raw, '', this.cursors), stationOptions = [{ name: '全部基地', station_id: '' }, ...options.stations], index = Math.max(0, stationOptions.findIndex(row => row.station_id === stationId))
+      this.initialStation = ''
       this.setData({ stations: options.stations, stationOptions, stationIndex: index, stationId: stationOptions[index].station_id, maps: [...new Map(result.items.map(row => [row.map_id, row])).values()], hasMore: result.has_more, cursor: result.has_more ? result.next_cursor : '' })
       this.filterMaps()
       if (keep && this.data.filteredMaps.some(row => row.map_id === keep)) await this.openMap(keep)
@@ -72,12 +76,35 @@ Page({
     } finally { if (active()) this.setData({ loading: false }) }
   },
   filterMaps() { this.setData({ filteredMaps: this.data.maps.filter(row => !this.data.stationId || row.station_id === this.data.stationId).map(row => ({ ...row, stationName: (this.data.stations.find(base => base.station_id === row.station_id) || {}).name || '基地', jobDisplay: row.latest_job ? jobs[row.latest_job.state] || '等待负责人核对' : '尚未识别' })) }) },
-  stationChanged(event) {
-    if (this.readGeneration !== f.session.snapshot().generation) return
-    const index = Number(event.detail.value), station = this.data.stationOptions[index]
+  openStationPicker() {
+    if (!this.data.available || this.data.loading || this.readGeneration !== f.session.snapshot().generation) return
+    const ticket = this.data.stationPickerTicket + 1
+    this.stationPickerScope = { sequence: this.sequence, generation: this.readGeneration, ticket }
+    this.setData({ stationPickerOpen: true, stationDraftIndex: this.data.stationIndex, stationPickerTicket: ticket })
+  },
+  stationPickerActive(event) {
+    const scope = this.stationPickerScope
+    return Boolean(scope && this.data.stationPickerOpen && scope.sequence === this.sequence && scope.generation === f.session.snapshot().generation && Number(event.currentTarget.dataset.ticket) === scope.ticket)
+  },
+  chooseStationDraft(event) {
+    if (!this.stationPickerActive(event)) return
+    const index = Number(event.currentTarget.dataset.index)
+    if (Number.isInteger(index) && this.data.stationOptions[index]) this.setData({ stationDraftIndex: index })
+  },
+  cancelStationPicker(event) {
+    if (event && !this.stationPickerActive(event)) return
+    this.stationPickerScope = null
+    this.setData({ stationPickerOpen: false, stationDraftIndex: 0 })
+  },
+  preventPageScroll() {},
+  confirmStationPicker(event) {
+    if (!this.stationPickerActive(event)) return
+    const index = this.data.stationDraftIndex, station = this.data.stationOptions[index]
     if (!station) return
+    const selected = this.data.maps.find(row => row.map_id === this.data.selectedMapId)
+    this.cancelStationPicker()
     this.setData({ stationId: station.station_id, stationIndex: index }); this.filterMaps()
-    if (this.data.currentMap && station.station_id && this.data.currentMap.station_id !== station.station_id) { this.detailSequence++; this.mapItems = []; this.setData({ currentMap: null, selectedMapId: '', itemCount: 0, filteredItems: [], selectedItem: null, imageUrl: '', boxStyle: '', detailLoading: false, previewLoading: false, jobDisplay: '' }) }
+    if (selected && station.station_id && selected.station_id !== station.station_id) { this.detailSequence++; this.mapItems = []; this.setData({ currentMap: null, selectedMapId: '', itemCount: 0, filteredItems: [], selectedItem: null, imageUrl: '', boxStyle: '', detailLoading: false, previewLoading: false, jobDisplay: '' }) }
   },
   async more() {
     if (!this.data.hasMore || this.data.loadingMore || this.data.loading || !this.data.available || this.readGeneration !== f.session.snapshot().generation) return

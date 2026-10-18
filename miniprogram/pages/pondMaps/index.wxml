@@ -4,7 +4,7 @@
   <view wx:if="{{error}}" class="error">{{error}}<button bindtap="reload">重新读取塘图</button></view>
   <view wx:if="{{loading}}" class="empty">正在读取基地塘图…</view>
   <block wx:if="{{available}}">
-    <picker range="{{stationOptions}}" range-key="name" value="{{stationIndex}}" bindchange="stationChanged"><view class="picker map-base-picker" aria-role="button" aria-label="选择塘图基地，当前{{stationOptions[stationIndex].name}}"><image src="/assets/ui/company.png" aria-hidden="true"/><text>{{stationOptions[stationIndex].name}}</text><text aria-hidden="true">⌄</text></view></picker>
+    <button class="map-base-picker" bindtap="openStationPicker" disabled="{{loading}}" aria-label="选择塘图基地，当前{{stationOptions[stationIndex].name}}"><image class="map-base-icon" src="/assets/ui/company.png" aria-hidden="true"/><text class="map-base-name">{{stationOptions[stationIndex].name}}</text><view class="map-base-chevron" aria-hidden="true"/></button>
     <scroll-view class="map-library" scroll-x><button class="map-choice {{selectedMapId===item.map_id?'active':''}}" wx:for="{{filteredMaps}}" wx:key="map_id" data-id="{{item.map_id}}" bindtap="openMap"><view>{{item.title || '基地塘图'}}</view><text>{{item.stationName}} · {{item.jobDisplay}}</text></button></scroll-view>
     <view wx:if="{{!filteredMaps.length && !loading && !error}}" class="empty">{{hasMore?'暂未找到，请继续读取更多塘图':'该范围暂无塘图'}}</view>
     <button wx:if="{{hasMore}}" bindtap="more" loading="{{loadingMore}}" disabled="{{loadingMore || loading}}">{{loadingMore?'正在读取…':'更多基地塘图'}}</button>
@@ -21,5 +21,14 @@
       <view wx:if="{{!itemCount && !detailLoading}}" class="empty">{{jobDisplay==='正在识别'?'正在识别塘号与面积':jobDisplay==='等待识别'?'等待整理塘号与面积':'塘号与面积尚未整理'}}</view>
       <view wx:if="{{itemCount && !filteredItems.length}}" class="empty">未找到这个塘号</view>
     </block>
+  </block>
+  <block wx:if="{{stationPickerOpen}}">
+    <view class="station-picker-mask" data-ticket="{{stationPickerTicket}}" catchtap="cancelStationPicker" catchtouchmove="preventPageScroll"/>
+    <view class="station-picker-panel" aria-role="dialog" aria-modal="true" aria-label="选择基地">
+      <view class="station-picker-header"><button class="station-picker-action" data-ticket="{{stationPickerTicket}}" bindtap="cancelStationPicker">取消</button><text class="station-picker-title">选择基地</text><button class="station-picker-action station-picker-confirm" data-ticket="{{stationPickerTicket}}" bindtap="confirmStationPicker">确定</button></view>
+      <scroll-view class="station-picker-options" scroll-y style="height:{{stationOptions.length > 5 ? 380 : stationOptions.length * 76}}px" scroll-into-view="station-option-{{stationDraftIndex}}">
+        <button id="station-option-{{index}}" class="station-picker-option {{stationDraftIndex===index?'station-picker-selected':''}}" wx:for="{{stationOptions}}" wx:key="station_id" data-index="{{index}}" data-ticket="{{stationPickerTicket}}" bindtap="chooseStationDraft" aria-role="radio" aria-checked="{{stationDraftIndex===index}}"><text class="station-option-name">{{item.name}}</text><view wx:if="{{stationDraftIndex===index}}" class="station-option-check" aria-hidden="true"/></button>
+      </scroll-view>
+    </view>
   </block>
 </view>

@@ -32,6 +32,8 @@ function scene(handler = response, capability = true) {
   return { ...h, p, downloads, previews, unchanged: () => assert.equal(JSON.stringify([...h.stored.entries()].filter(([key]) => key.includes('queue:'))), queue) }
 }
 const select = (p, id) => p.chooseItem({ currentTarget: { dataset: { id } } })
+const stationEvent = (p, index) => ({ currentTarget: { dataset: { ticket: p.data.stationPickerTicket, index } } })
+function selectStation(p, index) { p.openStationPicker(); p.chooseStationDraft(stationEvent(p, index)); p.confirmStationPicker(stationEvent(p)) }
 async function waitFor(check) { for (let i = 0; i < 60 && !check(); i++) await Promise.resolve(); assert(check(), 'expected asynchronous callback boundary') }
 
 test('公司塘图只读，精确bool才进入生产详情，保留塘号、原图面积和档案面积', async () => {
@@ -50,17 +52,70 @@ test('公司塘图只读，精确bool才进入生产详情，保留塘号、原�
 
 test('按基地筛图、按塘号搜索，未识别值和非图内坐标不造数据', async () => {
   const h = scene(); await h.p.reload()
-  h.p.stationChanged({ detail: { value: '2' } }); assert.deepEqual(Array.from(h.p.data.filteredMaps, row => row.map_id), ['map-b'])
-  h.p.stationChanged({ detail: { value: '0' } }); await h.p.openMap('map-a')
+  selectStation(h.p, 2); assert.deepEqual(Array.from(h.p.data.filteredMaps, row => row.map_id), ['map-b'])
+  selectStation(h.p, 0); await h.p.openMap('map-a')
   h.p.search({ detail: { value: '0035' } }); assert.deepEqual(Array.from(h.p.data.filteredItems, row => row.item_id), ['two'])
   select(h.p, 'two'); h.p.search({ detail: { value: '' } }); select(h.p, 'unclear')
   assert.equal(h.p.data.boxStyle, ''); assert.equal(h.p.data.selectedItem.codeDisplay, '塘号待核对'); assert.equal(h.p.data.selectedItem.areaDisplay, '面积待核对')
   assert.equal(h.p.data.selectedItem.canOpen, false); h.unchanged()
 })
 
+test('基地选择草稿取消不筛图，确认后才生效；再次打开保留已确认项', async () => {
+  const h = scene(); await h.p.reload(); await h.p.openMap('map-a')
+  const before = h.requests.length
+  h.p.openStationPicker(); h.p.chooseStationDraft(stationEvent(h.p, 2))
+  assert.equal(h.p.data.stationDraftIndex, 2); assert.equal(h.p.data.stationIndex, 0); assert.equal(h.p.data.filteredMaps.length, 2)
+  h.p.cancelStationPicker(stationEvent(h.p)); assert.equal(h.p.data.stationPickerOpen, false); assert.equal(h.p.data.stationDraftIndex, 0); assert.equal(h.p.data.currentMap.map_id, 'map-a')
+  selectStation(h.p, 1); assert.equal(h.p.data.stationId, 'base-a'); assert.equal(h.p.data.currentMap.map_id, 'map-a')
+  h.p.openStationPicker(); assert.equal(h.p.data.stationDraftIndex, 1)
+  h.p.chooseStationDraft(stationEvent(h.p, 2)); h.p.confirmStationPicker(stationEvent(h.p))
+  assert.equal(h.p.data.stationIndex, 2); assert.equal(h.p.data.filteredMaps[0].map_id, 'map-b'); assert.equal(h.p.data.currentMap, null)
+  selectStation(h.p, 0); assert.equal(h.p.data.stationId, ''); assert.equal(h.p.data.filteredMaps.length, 2)
+  assert.equal(h.requests.length, before, '基地选择仅筛选已读塘图，不新增数据访问'); h.unchanged()
+})
+
+test('切公司清空选择弹层及旧基地名，旧确认或取消事件不能操作新公司弹层', async () => {
+  const h = scene(), fresh = deferred(); await h.p.reload(); selectStation(h.p, 1)
+  h.p.openStationPicker(); h.p.chooseStationDraft(stationEvent(h.p, 2)); const oldEvent = stationEvent(h.p, 1)
+  h.f.session.select({ access_token: 'synthetic-b-token' }, { organization_id: 'company-b', name: '公司B' }); bootstrap(h)
+  h.p.confirmStationPicker(oldEvent); assert.equal(h.p.data.stationId, 'base-a', '失效旧事件不能改变已确认选择')
+  h.respond(route => route === '/pond-maps/options' ? fresh.promise : { items: [], has_more: false, next_cursor: null })
+  const pending = h.p.reload()
+  assert.equal(h.p.data.stationPickerOpen, false); assert.equal(h.p.data.stationDraftIndex, 0); assert.equal(h.p.data.stationIndex, 0)
+  assert.deepEqual(Array.from(h.p.data.stationOptions, row => row.name), ['全部基地'])
+  fresh.resolve({ stations: [{ station_id: 'new-base', name: '新公司基地' }] }); await pending
+  assert.equal(h.p.data.stationId, ''); assert.equal(h.p.data.stationIndex, 0)
+  h.p.openStationPicker(); h.p.chooseStationDraft(oldEvent); h.p.confirmStationPicker(oldEvent); h.p.cancelStationPicker(oldEvent)
+  assert.equal(h.p.data.stationPickerOpen, true); assert.equal(h.p.data.stationDraftIndex, 0); assert.equal(h.p.data.stationId, '')
+  assert.deepEqual(Array.from(h.p.data.stationOptions, row => row.name), ['全部基地', '新公司基地']); h.unchanged()
+})
+
+for (const leave of ['onHide', 'onUnload', 'clearReads']) test(leave + '关闭基地弹层并丢弃草稿，迟到选择不能恢复弹层', async () => {
+  const h = scene(); await h.p.reload(); h.p.openStationPicker(); h.p.chooseStationDraft(stationEvent(h.p, 2))
+  const oldEvent = stationEvent(h.p, 1)
+  h.p[leave](); h.p.chooseStationDraft(oldEvent); h.p.confirmStationPicker(oldEvent)
+  assert.equal(h.p.data.stationPickerOpen, false); assert.equal(h.p.data.stationDraftIndex, 0); assert.equal(h.p.data.stationId, ''); h.unchanged()
+})
+
+test('弹层打开时失权关闭并清除基地名，随后确认不能恢复已清数据', async () => {
+  const h = scene(); await h.p.reload(); h.p.openStationPicker(); h.p.chooseStationDraft(stationEvent(h.p, 2)); const event = stationEvent(h.p)
+  h.respond(() => { throw failure('SCOPE_FORBIDDEN', 403) }); await h.p.openMap('map-a')
+  h.p.confirmStationPicker(event)
+  assert.equal(h.p.data.available, false); assert.equal(h.p.data.stationPickerOpen, false); assert.equal(h.p.data.stationDraftIndex, 0)
+  assert.deepEqual(Array.from(h.p.data.stationOptions, row => row.name), ['全部基地']); h.unchanged()
+})
+
+test('确认筛到另一基地后，原基地尚未返回的塘图不能再次显示或申请签链', async () => {
+  const late = deferred(), h = scene((route, method) => route === '/pond-maps/map-a' ? late.promise : response(route, method))
+  await h.p.reload(); const pending = h.p.openMap('map-a'); selectStation(h.p, 2)
+  late.resolve(response('/pond-maps/map-a', 'GET')); await pending
+  assert.equal(h.p.data.stationId, 'base-b'); assert.equal(h.p.data.currentMap, null); assert.equal(h.p.data.selectedMapId, ''); assert.equal(h.p.data.detailLoading, false)
+  assert(!h.requests.some(row => row.path === '/media/asset-a/access-url')); h.unchanged()
+})
+
 test('真实分页去重并完成，筛选尚未加载基地时仍保留更多入口', async () => {
   const h = scene((route, method) => route === '/pond-maps?limit=50' ? { items: [mapA], has_more: true, next_cursor: 'next' } : route.endsWith('cursor=next') ? { items: [mapA, mapB], has_more: false, next_cursor: null } : response(route, method))
-  await h.p.reload(); h.p.stationChanged({ detail: { value: '2' } }); assert.equal(h.p.data.filteredMaps.length, 0); assert.equal(h.p.data.hasMore, true)
+  await h.p.reload(); selectStation(h.p, 2); assert.equal(h.p.data.filteredMaps.length, 0); assert.equal(h.p.data.hasMore, true)
   await h.p.more(); assert.deepEqual(Array.from(h.p.data.maps, row => row.map_id), ['map-a', 'map-b']); assert.equal(h.p.data.hasMore, false); assert.equal(h.p.data.filteredMaps[0].map_id, 'map-b')
   await h.p.more(); assert.equal(h.requests.filter(request => request.path.includes('cursor=')).length, 1)
 })
