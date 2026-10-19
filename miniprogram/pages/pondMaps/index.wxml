@@ -4,6 +4,18 @@
   <view wx:if="{{error}}" class="error">{{error}}<button bindtap="reload">重新读取塘图</button></view>
   <view wx:if="{{loading}}" class="empty">正在读取基地塘图…</view>
   <block wx:if="{{available}}">
+    <button wx:if="{{canUpload && !uploadOpen}}" class="map-upload-entry primary" bindtap="openUpload" disabled="{{loading || mutationBusy || pendingKind==='analyze'}}">上传基地图</button>
+    <view wx:if="{{commandMessage}}" class="map-command-message" aria-live="polite">{{commandMessage}}</view>
+    <button wx:if="{{pendingKind}}" class="map-confirm-command" bindtap="retryCommand" loading="{{mutationBusy}}" disabled="{{loading || mutationBusy || (pendingKind==='create' ? !canUpload : (!canAnalyze || !providerConfigured))}}">继续确认原请求</button>
+    <view wx:if="{{uploadOpen && canUpload}}" class="map-upload-card">
+      <view class="map-upload-heading"><text>上传基地图</text><button class="ui-inline-action" bindtap="cancelUpload" disabled="{{mutationBusy}}">收起</button></view>
+      <button class="map-upload-image" bindtap="chooseUploadImage" loading="{{captureBusy}}" disabled="{{captureBusy || mutationBusy || pendingKind}}"><image wx:if="{{uploadImage}}" class="map-upload-preview" src="{{uploadImage}}" mode="aspectFit"/><text>{{uploadImage?'重新选择原图':'选择一张原图'}}</text></button>
+      <view class="map-upload-hint">JPG或PNG · 不超过8MB</view>
+      <view class="map-field-label">所属基地</view><button class="map-form-choice" bindtap="openUploadStationPicker" disabled="{{mutationBusy || pendingKind}}">{{uploadStationName || '请选择基地'}}<view class="map-base-chevron" aria-hidden="true"/></button>
+      <block wx:if="{{canAssignGroup}}"><view class="map-field-label">管理组（可选）</view><button class="map-form-choice" bindtap="openUploadGroupPicker" disabled="{{!uploadStationId || mutationBusy || pendingKind}}">{{uploadGroupName}}<view class="map-base-chevron" aria-hidden="true"/></button></block>
+      <view class="map-field-label">图名</view><input class="map-title-input" value="{{uploadTitle}}" bindinput="uploadTitleInput" maxlength="200" placeholder="例如：青禾基地总图" aria-label="基地图名称" disabled="{{mutationBusy || pendingKind}}"/>
+      <button class="primary map-save-upload" bindtap="saveUpload" loading="{{mutationBusy}}" disabled="{{loading || captureBusy || mutationBusy}}">{{pendingKind==='create'?'继续确认保存':'保存原图'}}</button>
+    </view>
     <button class="map-base-picker" bindtap="openStationPicker" disabled="{{loading}}" aria-label="选择塘图基地，当前{{stationOptions[stationIndex].name}}"><image class="map-base-icon" src="/assets/ui/company.png" aria-hidden="true"/><text class="map-base-name">{{stationOptions[stationIndex].name}}</text><view class="map-base-chevron" aria-hidden="true"/></button>
     <scroll-view class="map-library" scroll-x><button class="map-choice {{selectedMapId===item.map_id?'active':''}}" wx:for="{{filteredMaps}}" wx:key="map_id" data-id="{{item.map_id}}" bindtap="openMap"><view>{{item.title || '基地塘图'}}</view><text>{{item.stationName}} · {{item.jobDisplay}}</text></button></scroll-view>
     <view wx:if="{{!filteredMaps.length && !loading && !error}}" class="empty">{{hasMore?'暂未找到，请继续读取更多塘图':'该范围暂无塘图'}}</view>
@@ -11,6 +23,9 @@
     <view wx:if="{{detailLoading}}" class="empty">正在打开塘图…</view>
     <block wx:if="{{currentMap}}">
       <view class="ui-section-head"><view>{{currentMap.title || '基地塘图'}}</view><button class="ui-inline-action" bindtap="refreshMap" disabled="{{detailLoading}}">重新读取</button></view>
+      <view class="map-job-status" aria-live="polite"><view class="map-job-label">{{jobDisplay}}</view><view class="map-job-message">{{jobMessage}}</view></view>
+      <button wx:if="{{analysisAllowed}}" class="primary map-analyze" bindtap="startAnalysis" loading="{{mutationBusy}}" disabled="{{mutationBusy || pendingKind || detailLoading}}">{{latestJob.state==='FAILED_BEFORE_ATTEMPT'?'重新发起识别':'开始识别塘号与面积'}}</button>
+      <view wx:if="{{canAnalyze && !providerConfigured}}" class="map-upload-hint">识别服务暂未接入，原图可正常保存和查看</view>
       <view class="map-search"><image src="/assets/ui/search.png" aria-hidden="true"/><input aria-label="搜索塘号" placeholder="输入塘号，如0034" value="{{search}}" bindinput="search"/></view>
       <view class="map-stage" wx:if="{{imageUrl && !imageFailed}}" aria-role="button" aria-label="放大基地塘图原图" bindtap="preview"><image class="map-original" src="{{imageUrl}}" mode="widthFix" data-ticket="{{imageTicket}}" binderror="imageError"/><view wx:if="{{boxStyle}}" class="map-pond-box" style="{{boxStyle}}" aria-hidden="true"><text>{{selectedItem.codeDisplay}}</text></view></view>
       <view wx:else class="empty">{{imageFailed?'原图加载失败，请重新读取':'原图暂不可用'}}</view>
@@ -18,16 +33,15 @@
       <view wx:if="{{selectedItem}}" class="map-selection"><view class="selection-heading"><text>{{selectedItem.codeDisplay}}</text><text class="map-state">{{selectedItem.stateDisplay}}</text></view><view wx:if="{{selectedItem.originalCode}}" class="map-original-code">原识别编号 {{selectedItem.originalCode}}</view><view wx:if="{{selectedItem.registeredArea}}">档案面积 {{selectedItem.registeredArea}}</view><view wx:if="{{selectedItem.showOriginalArea}}" class="map-original-code">原识别面积 {{selectedItem.originalArea}}</view><view wx:if="{{!selectedItem.registeredArea && !selectedItem.originalArea}}">面积待核对</view><view wx:if="{{selectedItem.issueDisplay}}" class="map-review">{{selectedItem.issueDisplay}}</view><button wx:if="{{selectedItem.canOpen}}" class="primary" bindtap="openProduction">查看生产详情</button></view>
       <view class="ui-section-head"><view>塘号与面积</view></view>
       <button class="map-pond-row {{selectedItem.item_id===item.item_id?'active':''}}" wx:for="{{filteredItems}}" wx:key="item_id" data-id="{{item.item_id}}" bindtap="chooseItem" aria-label="定位{{item.codeDisplay}}，{{item.areaDisplay}}"><view class="pond-row-main"><text>{{item.codeDisplay}}</text><text>{{item.areaDisplay}}</text></view><view class="pond-row-state">{{item.stateDisplay}}</view></button>
-      <view wx:if="{{!itemCount && !detailLoading}}" class="empty">{{jobDisplay==='正在识别'?'正在识别塘号与面积':jobDisplay==='等待识别'?'等待整理塘号与面积':'塘号与面积尚未整理'}}</view>
       <view wx:if="{{itemCount && !filteredItems.length}}" class="empty">未找到这个塘号</view>
     </block>
   </block>
   <block wx:if="{{stationPickerOpen}}">
     <view class="station-picker-mask" data-ticket="{{stationPickerTicket}}" catchtap="cancelStationPicker" catchtouchmove="preventPageScroll"/>
-    <view class="station-picker-panel" aria-role="dialog" aria-modal="true" aria-label="选择基地">
-      <view class="station-picker-header"><button class="station-picker-action" data-ticket="{{stationPickerTicket}}" bindtap="cancelStationPicker">取消</button><text class="station-picker-title">选择基地</text><button class="station-picker-action station-picker-confirm" data-ticket="{{stationPickerTicket}}" bindtap="confirmStationPicker">确定</button></view>
-      <scroll-view class="station-picker-options" scroll-y style="height:{{stationOptions.length > 5 ? 380 : stationOptions.length * 76}}px" scroll-into-view="station-option-{{stationDraftIndex}}">
-        <button id="station-option-{{index}}" class="station-picker-option {{stationDraftIndex===index?'station-picker-selected':''}}" wx:for="{{stationOptions}}" wx:key="station_id" data-index="{{index}}" data-ticket="{{stationPickerTicket}}" bindtap="chooseStationDraft" aria-role="radio" aria-checked="{{stationDraftIndex===index}}"><text class="station-option-name">{{item.name}}</text><view wx:if="{{stationDraftIndex===index}}" class="station-option-check" aria-hidden="true"/></button>
+    <view class="station-picker-panel" aria-role="dialog" aria-modal="true" aria-label="{{stationPickerTitle}}">
+      <view class="station-picker-header"><button class="station-picker-action" data-ticket="{{stationPickerTicket}}" bindtap="cancelStationPicker">取消</button><text class="station-picker-title">{{stationPickerTitle}}</text><button class="station-picker-action station-picker-confirm" data-ticket="{{stationPickerTicket}}" bindtap="confirmStationPicker">确定</button></view>
+      <scroll-view class="station-picker-options" scroll-y style="height:{{stationPickerOptions.length > 5 ? 380 : stationPickerOptions.length * 76}}px" scroll-into-view="station-option-{{stationDraftIndex}}">
+        <button id="station-option-{{index}}" class="station-picker-option {{stationDraftIndex===index?'station-picker-selected':''}}" wx:for="{{stationPickerOptions}}" wx:key="picker_id" data-index="{{index}}" data-ticket="{{stationPickerTicket}}" bindtap="chooseStationDraft" aria-role="radio" aria-checked="{{stationDraftIndex===index}}"><text class="station-option-name">{{item.name}}</text><view wx:if="{{stationDraftIndex===index}}" class="station-option-check" aria-hidden="true"/></button>
       </scroll-view>
     </view>
   </block>

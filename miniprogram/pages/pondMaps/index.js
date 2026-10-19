@@ -1,9 +1,21 @@
 const f = require('../../services/farm')
 
 const states = { AUTO_CREATED: '已建档', CREATED: '已建档', MATCHED: '已匹配', NEEDS_REVIEW: '待核对', CORRECTED: '已更正', KEPT_EXISTING: '保留原档案', IGNORED: '已忽略' }
-const jobs = { QUEUED: '等待识别', RUNNING: '正在识别', SUCCEEDED: '已整理', FAILED_BEFORE_ATTEMPT: '暂未完成识别', UNKNOWN: '识别结果待核对', HELD_PERMISSION: '等待负责人核对' }
+const jobs = { QUEUED: '等待识别', RUNNING: '正在识别', SUCCEEDED: '已整理', FAILED_BEFORE_ATTEMPT: '暂未完成识别', UNKNOWN: '未取得可用识别结果', HELD_PERMISSION: '等待负责人核对' }
 const reasons = { AREA_CONFLICT: '图中面积与档案不同', STRUCTURE_TYPE_CONFLICT: '塘档案待核对', DEFAULT_GROUP_REQUIRED: '所属管理组待核对', GROUP_REQUIRED: '所属管理组待核对', CREATE_AUTHORITY_REQUIRED: '等待负责人核对', UNIT_CREATE_FORBIDDEN: '等待负责人核对', DUPLICATE_CODE_IN_IMAGE: '图中塘号重复', CODE_DUPLICATE: '图中塘号重复', DUPLICATE_CODE: '图中塘号重复', UNREADABLE_CODE: '塘号待核对', CODE_UNREADABLE: '塘号待核对', UNREADABLE_AREA: '面积待核对', AREA_UNREADABLE: '面积待核对', AREA_REQUIRES_CONFIRMATION: '面积待核对', AREA_TEXT_REQUIRES_REVIEW: '面积待核对', AREA_UNIT_TEXT_MISMATCH: '面积单位待核对', AREA_UNIT_UNREADABLE: '面积单位待核对' }
 const text = value => typeof value === 'string' ? value : ''
+const commandKey = 'pond-map-command-v1'
+const chinese = value => /[\u3400-\u9fff]/.test(text(value)) ? value : ''
+const jobLabel = job => job && job.state === 'SUCCEEDED' && job.apply_state === 'PENDING' ? '正在整理结果' : job ? chinese(job.status_label) || jobs[job.state] || '等待负责人核对' : '尚未识别'
+function jobMessage(job, count) {
+  if (job && job.state === 'SUCCEEDED') {
+    if (job.apply_state === 'PENDING') return '正在整理塘号与面积'
+    if (!count) return '未识别到塘号和面积'
+  }
+  return job ? chinese(job.status_message) || ({ QUEUED: '等待识别塘号与面积', RUNNING: '正在识别塘号与面积', UNKNOWN: '原图已保存，本次没有可用的塘号和面积。', FAILED_BEFORE_ATTEMPT: '本次识别未开始，可稍后重新发起。', HELD_PERMISSION: '请联系公司负责人核对识别权限。', SUCCEEDED: '可查看图中塘号与面积。' })[job.state] || '请联系公司负责人核对。' : '原图已保存，尚未发起识别。'
+}
+const jobPending = job => Boolean(job && (['QUEUED', 'RUNNING'].includes(job.state) || (job.state === 'SUCCEEDED' && job.apply_state === 'PENDING')))
+const sameOwner = (scope, value) => value && value.owner_user_id === scope.userId && value.owner_organization_id === scope.organizationId
 reasons.DUPLICATE_IMAGE_LOCATION = '不同塘号的原图位置重复'
 reasons.RESULT_FORMAT_REQUIRES_REVIEW = '识别信息不完整，需核对'
 reasons.PROVIDER_QUALITY_REQUIRES_REVIEW = '识别质量待核对'
@@ -41,16 +53,17 @@ function privateImage(value) {
 }
 
 Page({
-  data: { session: {}, available: false, unavailable: false, stations: [], stationOptions: [{ name: '全部基地', station_id: '' }], stationId: '', stationIndex: 0, stationPickerOpen: false, stationDraftIndex: 0, stationPickerTicket: 0, maps: [], filteredMaps: [], hasMore: false, cursor: '', loading: false, loadingMore: false, detailLoading: false, previewLoading: false, error: '', currentMap: null, selectedMapId: '', itemCount: 0, filteredItems: [], selectedItem: null, search: '', imageUrl: '', imageFailed: false, imageTicket: 0, boxStyle: '', jobDisplay: '' },
+  data: { session: {}, available: false, unavailable: false, stations: [], groups: [], canUpload: false, canAnalyze: false, canAssignGroup: false, providerConfigured: false, stationOptions: [{ name: '全部基地', station_id: '' }], stationId: '', stationIndex: 0, stationPickerOpen: false, stationDraftIndex: 0, stationPickerTicket: 0, stationPickerOptions: [], stationPickerTitle: '选择基地', maps: [], filteredMaps: [], hasMore: false, cursor: '', loading: false, loadingMore: false, detailLoading: false, previewLoading: false, error: '', currentMap: null, selectedMapId: '', itemCount: 0, filteredItems: [], selectedItem: null, search: '', imageUrl: '', imageFailed: false, imageTicket: 0, boxStyle: '', jobDisplay: '', jobMessage: '', latestJob: null, analysisAllowed: false, uploadOpen: false, uploadTitle: '', uploadStationId: '', uploadStationName: '', uploadGroupId: '', uploadGroupName: '不指定管理组', uploadImage: '', captureBusy: false, mutationBusy: false, pendingKind: '', commandMessage: '' },
   onLoad(options) { this.initialStation = text(options.station_id) },
-  onShow() { return this.reload() },
-  onHide() { this.cancelStationPicker() },
-  onUnload() { this.cancelStationPicker(); this.sequence = (this.sequence || 0) + 1; this.detailSequence = (this.detailSequence || 0) + 1; this.mapItems = [] },
+  onShow() { this.hidden = false; return this.reload(false) },
+  onHide() { this.hidden = true; this.stopPoll(); this.cancelStationPicker(); this.mutation = null; this.setData({ mutationBusy: false }) },
+  onUnload() { this.onHide(); this.unloaded = true; this.captureTicket = (this.captureTicket || 0) + 1; this.sequence = (this.sequence || 0) + 1; this.detailSequence = (this.detailSequence || 0) + 1; this.mapItems = [] },
   clearReads(error = '', unavailable = false) {
+    this.stopPoll(); this.mutation = null; this.captureTicket = (this.captureTicket || 0) + 1; this.uploadFile = null; this.pendingCommand = null
     this.cancelStationPicker()
     this.sequence = (this.sequence || 0) + 1; this.detailSequence = (this.detailSequence || 0) + 1
     this.mapItems = []
-    this.setData({ available: false, unavailable, stations: [], stationOptions: [{ name: '全部基地', station_id: '' }], stationId: '', stationIndex: 0, maps: [], filteredMaps: [], hasMore: false, cursor: '', loading: false, loadingMore: false, detailLoading: false, previewLoading: false, currentMap: null, selectedMapId: '', itemCount: 0, filteredItems: [], selectedItem: null, search: '', imageUrl: '', imageFailed: false, boxStyle: '', jobDisplay: '', error })
+    this.setData({ available: false, unavailable, stations: [], groups: [], canUpload: false, canAnalyze: false, canAssignGroup: false, providerConfigured: false, stationOptions: [{ name: '全部基地', station_id: '' }], stationPickerOptions: [], stationId: '', stationIndex: 0, maps: [], filteredMaps: [], hasMore: false, cursor: '', loading: false, loadingMore: false, detailLoading: false, previewLoading: false, currentMap: null, selectedMapId: '', itemCount: 0, filteredItems: [], selectedItem: null, search: '', imageUrl: '', imageFailed: false, boxStyle: '', jobDisplay: '', jobMessage: '', latestJob: null, analysisAllowed: false, uploadOpen: false, uploadTitle: '', uploadStationId: '', uploadStationName: '', uploadGroupId: '', uploadGroupName: '不指定管理组', uploadImage: '', captureBusy: false, mutationBusy: false, pendingKind: '', commandMessage: '', error })
   },
   handleError(error, scope, sequence, detail) {
     if (sequence !== this.sequence || (detail !== undefined && detail !== this.detailSequence)) return false
@@ -59,14 +72,17 @@ Page({
     if (error.status === 401 || error.status === 403) { this.clearReads(error.message || '当前公司塘图暂不可访问'); if (expired) this.setData({ session: {} }); return true }
     this.setData({ error: error.message || '读取失败，请重试' }); return true
   },
-  async reload() {
+  async reload(resetPoll = true) {
+    this.stopPoll(); this.mutation = null
+    if (resetPoll !== false) this.pollWindow = null
     this.cancelStationPicker()
     this.sequence = (this.sequence || 0) + 1; this.detailSequence = (this.detailSequence || 0) + 1
     const sequence = this.sequence; this.cursors = new Set(); this.mapItems = []
     if (!f.requireCompany(this)) { this.clearReads(); return }
     const scope = f.session.snapshot(), sameCompany = this.readGeneration === scope.generation, keep = sameCompany ? this.data.selectedMapId : '', stationId = (sameCompany ? this.data.stationId : '') || this.initialStation || ''
+    if (!sameCompany) { this.captureTicket = (this.captureTicket || 0) + 1; this.uploadFile = null; this.setData({ uploadOpen: false, uploadTitle: '', uploadStationId: '', uploadStationName: '', uploadGroupId: '', uploadGroupName: '不指定管理组', uploadImage: '', captureBusy: false, pendingKind: '', commandMessage: '' }) }
     this.readGeneration = scope.generation
-    this.setData({ available: true, unavailable: false, loading: false, loadingMore: false, detailLoading: false, previewLoading: false, error: '', maps: [], filteredMaps: [], stations: [], stationOptions: [{ name: '全部基地', station_id: '' }], stationIndex: 0, stationId: '', currentMap: null, selectedMapId: '', itemCount: 0, filteredItems: [], selectedItem: null, imageUrl: '', boxStyle: '', jobDisplay: '', hasMore: false, cursor: '' })
+    this.setData({ available: true, unavailable: false, loading: false, loadingMore: false, detailLoading: false, previewLoading: false, mutationBusy: false, canUpload: false, canAnalyze: false, canAssignGroup: false, providerConfigured: false, error: '', maps: [], filteredMaps: [], stations: [], groups: [], stationOptions: [{ name: '全部基地', station_id: '' }], stationIndex: 0, stationId: '', currentMap: null, selectedMapId: '', itemCount: 0, filteredItems: [], selectedItem: null, imageUrl: '', boxStyle: '', jobDisplay: '', jobMessage: '', latestJob: null, analysisAllowed: false, hasMore: false, cursor: '' })
     const active = () => sequence === this.sequence && scope.generation === f.session.snapshot().generation
     this.setData({ loading: true })
     try {
@@ -74,22 +90,27 @@ Page({
       if (!active()) return
       if (!options || !Array.isArray(options.stations) || options.stations.some(row => !row || typeof row.station_id !== 'string' || typeof row.name !== 'string')) throw new Error('基地目录未完整读取，请重试')
       const result = pageRows(raw, '', this.cursors), stationOptions = [{ name: '全部基地', station_id: '' }, ...options.stations], index = Math.max(0, stationOptions.findIndex(row => row.station_id === stationId))
+      const caps = options.capabilities || {}, groups = Array.isArray(options.groups) ? options.groups.filter(row => row && typeof row.group_id === 'string' && typeof row.station_id === 'string' && typeof row.name === 'string') : []
       this.initialStation = ''
-      this.setData({ stations: options.stations, stationOptions, stationIndex: index, stationId: stationOptions[index].station_id, maps: [...new Map(result.items.map(row => [row.map_id, row])).values()], hasMore: result.has_more, cursor: result.has_more ? result.next_cursor : '' })
+      this.setData({ stations: options.stations, groups, canUpload: caps.upload === true, canAnalyze: caps.analyze === true, canAssignGroup: caps.create_unit === true, providerConfigured: caps.provider_configured === true, stationOptions, stationIndex: index, stationId: stationOptions[index].station_id, maps: [...new Map(result.items.map(row => [row.map_id, row])).values()], hasMore: result.has_more, cursor: result.has_more ? result.next_cursor : '' })
+      this.restoreCommand(scope)
       this.filterMaps()
-      if (keep && this.data.filteredMaps.some(row => row.map_id === keep)) await this.openMap(keep)
+      if (keep && this.data.filteredMaps.some(row => row.map_id === keep)) await this.openMap(keep, false, resetPoll !== false)
     } catch (error) {
       if (!active() && !f.sessionExpired(error, scope)) return
       if (error.status === 404 && sequence === this.sequence) this.clearReads('', true)
       else this.handleError(error, scope, sequence)
     } finally { if (active()) this.setData({ loading: false }) }
   },
-  filterMaps() { this.setData({ filteredMaps: this.data.maps.filter(row => !this.data.stationId || row.station_id === this.data.stationId).map(row => ({ ...row, stationName: (this.data.stations.find(base => base.station_id === row.station_id) || {}).name || '基地', jobDisplay: row.latest_job ? jobs[row.latest_job.state] || '等待负责人核对' : '尚未识别' })) }) },
+  filterMaps() { this.setData({ filteredMaps: this.data.maps.filter(row => !this.data.stationId || row.station_id === this.data.stationId).map(row => ({ ...row, stationName: (this.data.stations.find(base => base.station_id === row.station_id) || {}).name || '基地', jobDisplay: jobLabel(row.latest_job) })) }) },
   openStationPicker() {
     if (!this.data.available || this.data.loading || this.readGeneration !== f.session.snapshot().generation) return
+    this.openPicker('filter', this.data.stationOptions, this.data.stationIndex, '选择基地')
+  },
+  openPicker(kind, options, index, title) {
     const ticket = this.data.stationPickerTicket + 1
-    this.stationPickerScope = { sequence: this.sequence, generation: this.readGeneration, ticket }
-    this.setData({ stationPickerOpen: true, stationDraftIndex: this.data.stationIndex, stationPickerTicket: ticket })
+    this.stationPickerScope = { sequence: this.sequence, generation: this.readGeneration, ticket, kind }
+    this.setData({ stationPickerOpen: true, stationDraftIndex: Math.max(0, index), stationPickerTicket: ticket, stationPickerOptions: options.map((row, number) => ({ ...row, picker_id: String(number) })), stationPickerTitle: title })
   },
   stationPickerActive(event) {
     const scope = this.stationPickerScope
@@ -98,7 +119,7 @@ Page({
   chooseStationDraft(event) {
     if (!this.stationPickerActive(event)) return
     const index = Number(event.currentTarget.dataset.index)
-    if (Number.isInteger(index) && this.data.stationOptions[index]) this.setData({ stationDraftIndex: index })
+    if (Number.isInteger(index) && this.data.stationPickerOptions[index]) this.setData({ stationDraftIndex: index })
   },
   cancelStationPicker(event) {
     if (event && !this.stationPickerActive(event)) return
@@ -108,12 +129,134 @@ Page({
   preventPageScroll() {},
   confirmStationPicker(event) {
     if (!this.stationPickerActive(event)) return
-    const index = this.data.stationDraftIndex, station = this.data.stationOptions[index]
+    const index = this.data.stationDraftIndex, station = this.data.stationPickerOptions[index], kind = this.stationPickerScope.kind
     if (!station) return
+    if (kind !== 'filter') {
+      this.cancelStationPicker()
+      if (!this.writeAllowed('upload') || this.pendingCommand || this.data.mutationBusy) return
+      if (kind === 'uploadStation') this.setData({ uploadStationId: station.station_id, uploadStationName: station.name, uploadGroupId: '', uploadGroupName: '不指定管理组' })
+      else this.setData({ uploadGroupId: station.group_id, uploadGroupName: station.name })
+      return
+    }
     const selected = this.data.maps.find(row => row.map_id === this.data.selectedMapId)
     this.cancelStationPicker()
     this.setData({ stationId: station.station_id, stationIndex: index }); this.filterMaps()
-    if (selected && station.station_id && selected.station_id !== station.station_id) { this.detailSequence++; this.mapItems = []; this.setData({ currentMap: null, selectedMapId: '', itemCount: 0, filteredItems: [], selectedItem: null, imageUrl: '', boxStyle: '', detailLoading: false, previewLoading: false, jobDisplay: '' }) }
+    if (selected && station.station_id && selected.station_id !== station.station_id) { this.stopPoll(); this.detailSequence++; this.mapItems = []; this.setData({ currentMap: null, selectedMapId: '', itemCount: 0, filteredItems: [], selectedItem: null, imageUrl: '', boxStyle: '', detailLoading: false, previewLoading: false, jobDisplay: '', jobMessage: '', latestJob: null, analysisAllowed: false }) }
+  },
+  writeAllowed(kind) {
+    return this.data.available && !this.data.loading && !this.hidden && !this.unloaded && this.readGeneration === f.session.snapshot().generation && (kind === 'upload' ? this.data.canUpload : this.data.canAnalyze && this.data.providerConfigured)
+  },
+  restoreCommand(scope) {
+    const pending = f.session.load(commandKey, null)
+    this.pendingCommand = sameOwner(scope, pending) && ['create', 'analyze'].includes(pending.kind) && pending.body && typeof pending.body.client_command_id === 'string' ? pending : null
+    this.setData({ pendingKind: this.pendingCommand ? this.pendingCommand.kind : '', commandMessage: this.pendingCommand ? '上次请求结果尚未确认，请继续确认原请求。' : '' })
+    if (this.pendingCommand && this.pendingCommand.kind === 'create') {
+      const { body, file } = this.pendingCommand
+      if (!sameOwner(scope, file)) { this.pendingCommand = null; this.setData({ pendingKind: '', commandMessage: '本机上传记录需核对，请联系公司负责人。' }); return }
+      this.uploadFile = file
+      this.setData({ uploadOpen: true, uploadTitle: body.title, uploadStationId: body.station_id, uploadStationName: (this.data.stations.find(row => row.station_id === body.station_id) || {}).name || '原选择基地', uploadGroupId: body.default_group_id || '', uploadGroupName: (this.data.groups.find(row => row.group_id === body.default_group_id) || {}).name || '不指定管理组', uploadImage: file.local_path })
+    }
+  },
+  rememberCommand(command, scope) {
+    if (scope.generation !== f.session.snapshot().generation || !sameOwner(scope, command)) return false
+    try { f.session.save(commandKey, command) } catch (_) { this.setData({ error: '本机未能保存请求记录，请清理存储后重试' }); return false }
+    this.pendingCommand = command
+    this.setData({ pendingKind: command ? command.kind : '' }); return true
+  },
+  forgetCommand(scope) {
+    if (scope.generation !== f.session.snapshot().generation) return
+    f.session.save(commandKey, null); this.pendingCommand = null; this.setData({ pendingKind: '', commandMessage: '' })
+  },
+  openUpload() {
+    if (!this.writeAllowed('upload') || this.data.mutationBusy || (this.pendingCommand && this.pendingCommand.kind !== 'create')) return
+    const station = this.data.stations.find(row => row.station_id === this.data.uploadStationId) || this.data.stations.find(row => row.station_id === this.data.stationId) || (this.data.stations.length === 1 ? this.data.stations[0] : null)
+    this.setData({ uploadOpen: true, uploadStationId: station ? station.station_id : '', uploadStationName: station ? station.name : '', uploadImage: this.uploadFile ? this.uploadFile.local_path : '', error: '' })
+  },
+  cancelUpload() {
+    if (this.data.mutationBusy) return
+    this.captureTicket = (this.captureTicket || 0) + 1; this.cancelStationPicker()
+    this.setData({ uploadOpen: false, uploadImage: '', captureBusy: false })
+    if (!this.pendingCommand) { this.uploadFile = null; this.setData({ uploadTitle: '', uploadStationId: '', uploadStationName: '', uploadGroupId: '', uploadGroupName: '不指定管理组' }) }
+  },
+  uploadTitleInput(event) { if (this.writeAllowed('upload') && !this.pendingCommand && !this.data.mutationBusy) this.setData({ uploadTitle: text(event.detail.value).slice(0, 200) }) },
+  openUploadStationPicker() {
+    if (!this.writeAllowed('upload') || !this.data.uploadOpen || this.pendingCommand || this.data.mutationBusy) return
+    this.openPicker('uploadStation', this.data.stations, this.data.stations.findIndex(row => row.station_id === this.data.uploadStationId), '上传到哪个基地')
+  },
+  openUploadGroupPicker() {
+    if (!this.writeAllowed('upload') || !this.data.canAssignGroup || !this.data.uploadOpen || !this.data.uploadStationId || this.pendingCommand || this.data.mutationBusy) return
+    const options = [{ group_id: '', name: '不指定管理组' }, ...this.data.groups.filter(row => row.station_id === this.data.uploadStationId)]
+    this.openPicker('uploadGroup', options, options.findIndex(row => row.group_id === this.data.uploadGroupId), '选择管理组')
+  },
+  async chooseUploadImage() {
+    if (!this.writeAllowed('upload') || !this.data.uploadOpen || this.pendingCommand || this.data.mutationBusy || this.data.captureBusy) return
+    const scope = f.session.snapshot(), ticket = (this.captureTicket || 0) + 1; this.captureTicket = ticket
+    const active = () => !this.unloaded && ticket === this.captureTicket && scope.generation === f.session.snapshot().generation && this.data.canUpload
+    this.setData({ captureBusy: true, error: '' })
+    try {
+      const files = await f.files.capture(['camera', 'album'], ['image'], 1)
+      if (!active()) return
+      if (!Array.isArray(files) || files.length !== 1 || !sameOwner(scope, files[0]) || !Number.isSafeInteger(files[0].size) || files[0].size < 1 || files[0].size > 8 * 1024 * 1024 || !['image/jpeg', 'image/png'].includes(files[0].mime)) throw new Error('请选择一张不超过8MB的JPG或PNG原图')
+      this.uploadFile = files[0]; this.setData({ uploadImage: files[0].local_path })
+    } catch (error) {
+      if (active() && !/cancel/i.test(text(error.errMsg) + text(error.message))) this.setData({ error: chinese(error.message) || '未能选择原图，请重试' })
+    } finally { if (active()) this.setData({ captureBusy: false }) }
+  },
+  async saveUpload() {
+    if (!this.writeAllowed('upload') || this.data.mutationBusy || this.data.captureBusy || !this.data.uploadOpen) return
+    if (this.pendingCommand) { if (this.pendingCommand.kind === 'create') return this.retryCommand(); return }
+    const scope = f.session.snapshot(), station = this.data.stations.find(row => row.station_id === this.data.uploadStationId), group = this.data.uploadGroupId && this.data.groups.find(row => row.group_id === this.data.uploadGroupId && row.station_id === this.data.uploadStationId), title = this.data.uploadTitle.trim()
+    if (!station || !title || !sameOwner(scope, this.uploadFile) || (this.data.uploadGroupId && (!this.data.canAssignGroup || !group))) { this.setData({ error: '请选原图、基地并填写图名；管理组须属于该基地' }); return }
+    const body = { client_command_id: f.uuid(), station_id: station.station_id, title }
+    if (group) body.default_group_id = group.group_id
+    const command = { kind: 'create', owner_user_id: scope.userId, owner_organization_id: scope.organizationId, file: this.uploadFile, body }
+    if (this.rememberCommand(command, scope)) return this.retryCommand()
+  },
+  async startAnalysis() {
+    if (!this.writeAllowed('analyze') || !this.data.analysisAllowed || this.data.mutationBusy || this.pendingCommand || !this.data.currentMap) return
+    const scope = f.session.snapshot(), map = this.data.currentMap
+    const command = { kind: 'analyze', owner_user_id: scope.userId, owner_organization_id: scope.organizationId, map_id: map.map_id, body: { client_command_id: f.uuid(), expected_version: map.version } }
+    if (this.rememberCommand(command, scope)) return this.retryCommand()
+  },
+  async retryCommand() {
+    const command = this.pendingCommand, scope = f.session.snapshot()
+    if (!command || !sameOwner(scope, command) || this.data.mutationBusy || !this.writeAllowed(command.kind === 'create' ? 'upload' : 'analyze')) return
+    if (command.kind === 'create' && (!sameOwner(scope, command.file) || !this.data.stations.some(row => row.station_id === command.body.station_id) || (command.body.default_group_id && (!this.data.canAssignGroup || !this.data.groups.some(row => row.group_id === command.body.default_group_id && row.station_id === command.body.station_id))))) { this.setData({ commandMessage: '原请求的基地或管理组权限需核对，请联系公司负责人。' }); return }
+    const sequence = this.sequence, attempt = {}; this.mutation = attempt
+    const active = () => this.mutation === attempt && !this.hidden && !this.unloaded && scope.generation === f.session.snapshot().generation
+    this.setData({ mutationBusy: true, error: '', commandMessage: command.kind === 'create' ? '正在保存原图…' : '正在提交识别…' })
+    try {
+      if (command.kind === 'create') {
+        if (!command.body.asset_id) {
+          const asset = await f.files.upload(command.file, 'pond_map')
+          if (!active()) return
+          if (!asset || typeof asset.asset_id !== 'string' || !asset.asset_id) throw new Error('上传结果未确认，请继续确认原请求')
+          command.body.asset_id = asset.asset_id
+          if (!this.rememberCommand(command, scope)) return
+        }
+        if (!active()) return
+        const map = await f.api.post('/pond-maps', command.body)
+        if (!active()) return
+        if (!map || typeof map.map_id !== 'string' || !map.map_id || map.station_id !== command.body.station_id || map.asset_id !== command.body.asset_id || !Number.isSafeInteger(map.version) || map.version < 1) throw new Error('保存结果未确认，请继续确认原请求')
+        this.forgetCommand(scope); this.uploadFile = null
+        this.setData({ uploadOpen: false, uploadImage: '', uploadTitle: '', stationId: '', stationIndex: 0, maps: [map, ...this.data.maps.filter(row => row.map_id !== map.map_id)], commandMessage: '原图已保存，可发起识别。' }); this.filterMaps()
+        await this.openMap(map.map_id)
+      } else {
+        const job = await f.api.post('/pond-maps/' + encodeURIComponent(command.map_id) + '/analysis-jobs', command.body)
+        if (!active()) return
+        if (!job || typeof job.job_id !== 'string' || !job.job_id || job.map_id !== command.map_id || !Object.prototype.hasOwnProperty.call(jobs, job.state)) throw new Error('提交结果未确认，请继续确认原请求')
+        this.forgetCommand(scope)
+        this.setData({ commandMessage: '识别已提交，请查看下方进度。', maps: this.data.maps.map(row => row.map_id === command.map_id ? { ...row, latest_job: job } : row) }); this.filterMaps()
+        if (this.data.currentMap && this.data.currentMap.map_id === command.map_id) { this.showJob(job); this.schedulePoll(job) }
+      }
+    } catch (error) {
+      if (!active() && !f.sessionExpired(error, scope)) return
+      if ([401, 403].includes(error.status)) { this.handleError(error, scope, sequence); return }
+      const known = error.status >= 400 && error.status < 500 && error.retryable !== true
+      if (known) this.forgetCommand(scope)
+      this.setData({ error: chinese(error.message) || '请求暂未完成，请稍后确认', commandMessage: known ? '本次请求未完成，请核对后操作。' : '请求结果尚未确认，继续确认会使用原命令，不会另发一轮识别。' })
+      if (known && command.kind === 'analyze' && this.data.selectedMapId === command.map_id) await this.openMap(command.map_id, true)
+    } finally { if (this.mutation === attempt) this.mutation = null; if (active() || (scope.generation === f.session.snapshot().generation && !this.mutation && !this.hidden && !this.unloaded)) this.setData({ mutationBusy: false }) }
   },
   async more() {
     if (!this.data.hasMore || this.data.loadingMore || this.data.loading || !this.data.available || this.readGeneration !== f.session.snapshot().generation) return
@@ -129,14 +272,54 @@ Page({
       this.cursors.add(cursor); this.setData({ maps, hasMore: result.has_more, cursor: result.has_more ? result.next_cursor : '' }); this.filterMaps()
     } catch (error) { this.handleError(error, scope, sequence) } finally { if (active()) this.setData({ loadingMore: false }) }
   },
-  async openMap(event) {
+  showJob(job) {
+    this.setData({ latestJob: job || null, jobDisplay: jobLabel(job), jobMessage: jobMessage(job, this.data.itemCount), analysisAllowed: Boolean(this.data.canAnalyze && this.data.providerConfigured && this.data.currentMap && Number.isSafeInteger(this.data.currentMap.version) && (!job || job.state === 'FAILED_BEFORE_ATTEMPT')) })
+  },
+  stopPoll() {
+    if (this.pollTimer && typeof clearTimeout === 'function') clearTimeout(this.pollTimer)
+    this.pollTimer = null; this.pollScope = null
+  },
+  schedulePoll(job) {
+    this.stopPoll()
+    if (!jobPending(job) || !text(job.job_id) || !this.data.currentMap || job.map_id !== this.data.currentMap.map_id || this.hidden || this.unloaded || this.readGeneration !== f.session.snapshot().generation) return
+    const current = f.session.snapshot(), key = [current.userId, current.organizationId, current.generation, job.map_id, job.job_id].join(':')
+    if (!this.pollWindow || this.pollWindow.key !== key) this.pollWindow = { key, count: 0 }
+    if (this.pollWindow.count >= 180) { this.setData({ jobMessage: '进度尚未完成，请重新读取结果' }); return }
+    this.pollScope = { generation: this.readGeneration, sequence: this.sequence, detail: this.detailSequence, mapId: job.map_id, jobId: job.job_id, window: this.pollWindow }
+    if (typeof setTimeout === 'function') this.pollTimer = setTimeout(() => { this.pollTimer = null; this.pollJob() }, 4000)
+  },
+  async pollJob() {
+    const scope = this.pollScope
+    if (!scope || this.pollInFlight === scope) return
+    const active = () => this.pollScope === scope && !this.hidden && !this.unloaded && scope.generation === f.session.snapshot().generation && scope.sequence === this.sequence && scope.detail === this.detailSequence && this.data.selectedMapId === scope.mapId
+    if (!active()) { this.stopPoll(); return }
+    if (scope.window.count >= 180) { this.stopPoll(); this.setData({ jobMessage: '进度尚未完成，请重新读取结果' }); return }
+    scope.window.count++
+    this.pollInFlight = scope
+    try {
+      const job = await f.api.get('/pond-map-jobs/' + encodeURIComponent(scope.jobId))
+      if (!active()) return
+      if (!job || job.job_id !== scope.jobId || job.map_id !== scope.mapId || !Object.prototype.hasOwnProperty.call(jobs, job.state)) throw new Error('识别进度未完整读取，请重新读取塘图')
+      this.showJob(job)
+      this.setData({ maps: this.data.maps.map(row => row.map_id === scope.mapId ? { ...row, latest_job: job } : row) }); this.filterMaps()
+      if (jobPending(job)) this.schedulePoll(job)
+      else { this.stopPoll(); await this.openMap(scope.mapId, true) }
+    } catch (error) {
+      if (!active() && !f.sessionExpired(error, { generation: scope.generation })) return
+      this.stopPoll(); this.handleError(error, { generation: scope.generation }, scope.sequence, scope.detail)
+    } finally { if (this.pollInFlight === scope) this.pollInFlight = null }
+  },
+  async openMap(event, keepImage = false, resetWindow = !keepImage) {
     const id = typeof event === 'string' ? event : event.currentTarget.dataset.id
     const listed = this.data.filteredMaps.find(row => row.map_id === id)
     if (!listed || !this.data.available || this.readGeneration !== f.session.snapshot().generation) return
+    this.stopPoll()
+    if (resetWindow) this.pollWindow = null
+    const imageUrl = keepImage && this.data.currentMap && this.data.currentMap.map_id === id ? this.data.imageUrl : ''
     const scope = f.session.snapshot(), sequence = this.sequence, detail = (this.detailSequence || 0) + 1; this.detailSequence = detail
     const active = () => sequence === this.sequence && detail === this.detailSequence && scope.generation === f.session.snapshot().generation
     this.mapItems = []
-    this.setData({ selectedMapId: id, detailLoading: true, previewLoading: false, currentMap: null, itemCount: 0, filteredItems: [], selectedItem: null, imageUrl: '', imageFailed: false, boxStyle: '', jobDisplay: '', error: '' })
+    this.setData({ selectedMapId: id, detailLoading: true, previewLoading: false, currentMap: null, itemCount: 0, filteredItems: [], selectedItem: null, imageUrl, imageFailed: false, boxStyle: '', jobDisplay: '', jobMessage: '', latestJob: null, analysisAllowed: false, error: '' })
     let received = false
     try {
       const value = await f.api.get('/pond-maps/' + encodeURIComponent(id))
@@ -145,9 +328,12 @@ Page({
       received = true
       const job = value.latest_job || value.map.latest_job
       this.mapItems = value.items.map(itemView)
-      this.setData({ currentMap: { ...value.map, stationName: listed.stationName }, itemCount: this.mapItems.length, jobDisplay: job ? jobs[job.state] || '等待负责人核对' : '尚未识别' }); this.filterItems()
-      const signed = await f.api.post('/media/' + encodeURIComponent(value.map.asset_id) + '/access-url', { purpose: 'VIEW' })
-      if (active()) this.setData({ imageUrl: privateImage(signed), imageTicket: detail })
+      this.setData({ currentMap: { ...value.map, stationName: listed.stationName }, itemCount: this.mapItems.length, maps: this.data.maps.map(row => row.map_id === id ? { ...row, latest_job: job || null } : row) }); this.showJob(job); this.filterItems(); this.filterMaps()
+      if (!keepImage) {
+        const signed = await f.api.post('/media/' + encodeURIComponent(value.map.asset_id) + '/access-url', { purpose: 'VIEW' })
+        if (active()) this.setData({ imageUrl: privateImage(signed), imageTicket: detail })
+      } else this.setData({ imageTicket: detail })
+      if (active()) this.schedulePoll(job)
     } catch (error) {
       if (error.status === 404 && active()) this.setData({ error: received ? '原图暂不可用，请重新读取' : '这张塘图暂不可用，请重新选择', ...(received ? {} : { currentMap: null, selectedMapId: '' }) })
       else this.handleError(error, scope, sequence, detail)

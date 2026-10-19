@@ -1,7 +1,7 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs'), path = require('node:path')
-const { farm, page, failure, deferred } = require('./production-page-harness')
+const { farm, page, failure, deferred, offline } = require('./production-page-harness')
 
 const mapA = { map_id: 'map-a', station_id: 'base-a', asset_id: 'asset-a', title: '青禾基地塘图', version: 1 }
 const mapB = { map_id: 'map-b', station_id: 'base-b', asset_id: 'asset-b', title: '山川基地塘图', version: 1 }
@@ -210,7 +210,9 @@ test('生产目录只在严格true能力下显示新入口，导航不改作业�
   const contextMarkup = fs.readFileSync(path.join(root, 'pages/daily/context/index.wxml'), 'utf8'), markup = fs.readFileSync(path.join(root, 'pages/pondMaps/index.wxml'), 'utf8')
   assert.match(contextMarkup, /wx:if="\{\{pondMapsAvailable\}\}"[^>]*bindtap="pondMaps"/)
   assert.match(markup, /wx:if="\{\{selectedItem.canOpen\}\}"[^>]*bindtap="openProduction"/)
-  assert(!/上传|确认更正|确认新建/.test(markup)); assert(!/reason_codes|error_code/.test(markup)); h.unchanged()
+  assert.match(markup, /wx:if="\{\{canUpload && !uploadOpen\}\}"[^>]*bindtap="openUpload"/)
+  assert.match(markup, /wx:if="\{\{analysisAllowed\}\}"[^>]*bindtap="startAnalysis"/)
+  assert(!/确认更正|确认新建/.test(markup)); assert(!/reason_codes|error_code/.test(markup)); h.unchanged()
 })
 
 for (const count of [501, 1000, 1001]) test(count + '项塘图与服务端1000项上限一致，清单不重复传原文', async () => {
@@ -323,4 +325,185 @@ test('风险字段隐藏未知英文并保留中文，真实英文图名塘号�
   assert.equal(h.p.data.selectedItem.issueDisplay, '不同塘号的原图位置重复；识别质量待核对；部分分区未完整识别；分区边界标签需核对；整张原图存在识别疑点；该分区存在识别疑点；识别信息待核对；局部文字偏小，请核对；此处单位模糊，请核对')
   assert(!/Many pond labels|PROVIDER_QUALITY_REQUIRES_REVIEW|CROP_COVERAGE_REQUIRES_REVIEW|CROP_OWNERSHIP_CONFLICT|GLOBAL_UNCERTAINTY_REQUIRES_REVIEW|REGION_UNCERTAINTY_REQUIRES_REVIEW|UNKNOWN_INTERNAL_CODE|some lower-case risk|constructor/.test(h.p.data.selectedItem.issueDisplay))
   assert.equal(JSON.stringify(row), before); h.unchanged()
+})
+
+const editableOptions = { ...optionResult, groups: [{ group_id: 'group-a', station_id: 'base-a', name: '青禾一组' }, { group_id: 'group-b', station_id: 'base-b', name: '山川一组' }], capabilities: { upload: true, analyze: true, create_unit: true, provider_configured: true } }
+const queuedJob = { job_id: 'job-b', map_id: 'map-b', state: 'QUEUED', apply_state: 'PENDING', status_label: '等待识别', status_message: '原图已保存，正在等待识别。' }
+function uploadScene(handler = response, options = editableOptions) {
+  const h = scene((route, method, body) => route === '/pond-maps/options' ? options : handler(route, method, body)), captures = [], uploads = []
+  const file = { owner_user_id: 'page-user', owner_organization_id: 'company-a', local_path: '/private/original-map.png', mime: 'image/png', size: 1024, client_asset_id: 'original-asset-command', complete_command_id: 'original-complete-command' }
+  h.f.files.capture = async (...args) => { captures.push(structuredClone(args)); return [file] }
+  h.f.files.upload = async (...args) => { uploads.push(structuredClone(args)); return { asset_id: 'asset-a' } }
+  return { ...h, captures, uploads, file }
+}
+async function draftUpload(h, group = false) {
+  h.p.openUpload(); await h.p.chooseUploadImage()
+  h.p.openUploadStationPicker(); h.p.chooseStationDraft(stationEvent(h.p, 0)); h.p.confirmStationPicker(stationEvent(h.p))
+  if (group) { h.p.openUploadGroupPicker(); h.p.chooseStationDraft(stationEvent(h.p, 1)); h.p.confirmStationPicker(stationEvent(h.p)) }
+  h.p.uploadTitleInput({ detail: { value: '我的基地原图' } })
+}
+
+test('上传与识别仅接受服务端严格true能力，未配置提供方仍可保存原图', async () => {
+  for (const caps of [{ upload: 'true', analyze: 'true', provider_configured: true }, { upload: false, analyze: false, provider_configured: true }]) {
+    const h = uploadScene(response, { ...editableOptions, capabilities: caps }); await h.p.reload(); await h.p.openMap('map-b')
+    h.p.openUpload(); await h.p.chooseUploadImage(); await h.p.saveUpload(); await h.p.startAnalysis()
+    assert.equal(h.p.data.uploadOpen, false); assert.equal(h.p.data.analysisAllowed, false); assert.equal(h.captures.length, 0); assert(!h.requests.some(row => row.path.endsWith('/analysis-jobs') || row.path === '/pond-maps'))
+  }
+  const h = uploadScene(response, { ...editableOptions, capabilities: { ...editableOptions.capabilities, provider_configured: false } })
+  await h.p.reload(); h.p.openUpload(); assert.equal(h.p.data.uploadOpen, true); await h.p.openMap('map-b'); assert.equal(h.p.data.analysisAllowed, false)
+  await h.p.startAnalysis(); assert(!h.requests.some(row => row.path.endsWith('/analysis-jobs'))); h.unchanged()
+})
+
+test('一张原图选基地及管理组后显式保存，保存不自动发起识别', async () => {
+  const h = uploadScene((route, method, body) => route === '/pond-maps' && method === 'POST' ? { ...mapA, title: body.title, default_group_id: body.default_group_id } : response(route, method))
+  await h.p.reload(); await draftUpload(h, true)
+  assert.deepEqual(h.captures, [[['camera', 'album'], ['image'], 1]])
+  assert.equal(h.p.data.uploadImage, h.file.local_path); assert.equal(h.p.data.uploadGroupName, '青禾一组'); assert.equal(h.requests.filter(row => row.path === '/pond-maps').length, 0)
+  await h.p.saveUpload()
+  const request = h.requests.find(row => row.path === '/pond-maps')
+  assert.equal(request.body.station_id, 'base-a'); assert.equal(request.body.default_group_id, 'group-a'); assert.equal(request.body.asset_id, 'asset-a'); assert.equal(request.body.title, '我的基地原图')
+  assert.equal(h.uploads.length, 1); assert.equal(h.uploads[0][1], 'pond_map'); assert.equal(h.p.data.currentMap.map_id, 'map-a'); assert.equal(h.p.data.uploadOpen, false)
+  assert.equal(h.f.session.load('pond-map-command-v1', null), null); assert(!h.requests.some(row => row.path.endsWith('/analysis-jobs'))); h.unchanged()
+})
+
+test('切换上传基地清除原管理组，取消草稿不上传且不影响图库筛选', async () => {
+  const h = uploadScene(); await h.p.reload(); await draftUpload(h, true)
+  h.p.openUploadStationPicker(); h.p.chooseStationDraft(stationEvent(h.p, 1)); h.p.confirmStationPicker(stationEvent(h.p))
+  assert.equal(h.p.data.uploadStationId, 'base-b'); assert.equal(h.p.data.uploadGroupId, ''); assert.equal(h.p.data.uploadGroupName, '不指定管理组')
+  assert.equal(h.p.data.stationId, ''); assert.equal(h.p.data.filteredMaps.length, 2)
+  h.p.cancelUpload(); await h.p.saveUpload(); assert.equal(h.p.data.uploadImage, ''); assert.equal(h.p.uploadFile, null); assert.equal(h.uploads.length, 0); h.unchanged()
+})
+
+test('取消选图静默，拒绝多张、过大或他人原图，不压缩替换', async () => {
+  const h = uploadScene(); await h.p.reload(); h.p.openUpload()
+  h.f.files.capture = async () => { throw { errMsg: 'chooseMedia:fail cancel' } }; await h.p.chooseUploadImage(); assert.equal(h.p.data.error, '')
+  for (const files of [[h.file, h.file], [{ ...h.file, size: 8 * 1024 * 1024 + 1 }], [{ ...h.file, owner_organization_id: 'company-b' }], [{ ...h.file, mime: 'image/webp' }]]) {
+    h.f.files.capture = async () => files; await h.p.chooseUploadImage(); assert.match(h.p.data.error, /一张.*8MB/); assert.equal(h.p.data.uploadImage, '')
+  }
+  assert.equal(h.uploads.length, 0); h.unchanged()
+})
+
+test('选图晚回包受公司代际和取消票据隔离，不显示旧公司的本地图片', async () => {
+  const late = deferred(), h = uploadScene(); await h.p.reload(); h.p.openUpload(); h.f.files.capture = () => late.promise
+  const capture = h.p.chooseUploadImage(); h.f.session.select({}, { organization_id: 'company-b', name: '公司B' }); bootstrap(h); await h.p.reload()
+  late.resolve([h.file]); await capture; assert.equal(h.p.data.uploadImage, ''); assert.equal(h.p.data.uploadOpen, false); assert.equal(h.uploads.length, 0)
+  const cancelled = deferred(); h.p.openUpload(); h.f.files.capture = () => cancelled.promise; const second = h.p.chooseUploadImage(); h.p.cancelUpload(); cancelled.resolve([{ ...h.file, owner_organization_id: 'company-b' }]); await second
+  assert.equal(h.p.data.uploadImage, ''); assert.equal(h.p.data.uploadOpen, false); h.unchanged()
+})
+
+test('重复保存只执行一次，网络结果未知时原上传标识和建图命令持久保留', async () => {
+  const late = deferred(), h = uploadScene((route, method) => route === '/pond-maps' && method === 'POST' ? late.promise : response(route, method))
+  await h.p.reload(); await draftUpload(h); const save = h.p.saveUpload(); await waitFor(() => h.requests.some(row => row.path === '/pond-maps'))
+  await h.p.saveUpload(); await h.p.retryCommand(); assert.equal(h.uploads.length, 1); assert.equal(h.requests.filter(row => row.path === '/pond-maps').length, 1)
+  const first = h.requests.find(row => row.path === '/pond-maps').body; late.reject(offline()); await save
+  assert.equal(h.p.data.pendingKind, 'create'); assert.equal(h.p.data.mutationBusy, false); assert.match(h.p.data.commandMessage, /尚未确认/)
+  const pending = h.f.session.load('pond-map-command-v1', null)
+  assert.equal(pending.body.client_command_id, first.client_command_id); assert.equal(pending.file.client_asset_id, h.file.client_asset_id); assert.equal(pending.file.complete_command_id, h.file.complete_command_id)
+  await h.p.reload(); h.respond((route, method) => route === '/pond-maps' && method === 'POST' ? mapA : route === '/pond-maps/options' ? editableOptions : response(route, method)); await h.p.retryCommand()
+  assert.deepEqual(h.requests.filter(row => row.path === '/pond-maps').map(row => row.body), [first, first]); assert.equal(h.uploads.length, 1); assert.equal(h.p.data.pendingKind, ''); h.unchanged()
+})
+
+for (const leave of ['onHide', 'onUnload', 'company']) test(leave + '时保存原图的迟到上传不能接着向错误范围建图', async () => {
+  const late = deferred(), h = uploadScene(); await h.p.reload(); await draftUpload(h); h.f.files.upload = () => late.promise
+  const save = h.p.saveUpload()
+  if (leave === 'company') { h.f.session.select({}, { organization_id: 'company-b', name: '公司B' }); bootstrap(h); await h.p.reload() } else h.p[leave]()
+  const before = JSON.stringify(h.p.data); late.resolve({ asset_id: 'asset-a' }); await save
+  assert.equal(JSON.stringify(h.p.data), before); assert(!h.requests.some(row => row.path === '/pond-maps')); h.unchanged()
+})
+
+test('保存请求已发后切公司，旧成功或失权都不能更改新公司页面和pending记录', async () => {
+  for (const denied of [false, true]) {
+    const late = deferred(), h = uploadScene((route, method) => route === '/pond-maps' && method === 'POST' ? late.promise : response(route, method))
+    await h.p.reload(); await draftUpload(h); const save = h.p.saveUpload(); await waitFor(() => h.requests.some(row => row.path === '/pond-maps'))
+    h.f.session.select({}, { organization_id: 'company-b', name: '公司B' }); bootstrap(h); await h.p.reload(); const before = JSON.stringify(h.p.data)
+    if (denied) late.reject(failure('SCOPE_FORBIDDEN', 403)); else late.resolve(mapA)
+    await save; assert.equal(JSON.stringify(h.p.data), before); assert.equal(h.f.session.load('pond-map-command-v1', null), null); assert.equal(h.p.data.uploadImage, ''); h.unchanged()
+  }
+})
+
+test('显式发起识别只建一个命令，轻量GET轮询到终态重读一次详情且不重签图', async () => {
+  let job = null, details = 0
+  const h = uploadScene((route, method) => {
+    if (route === '/pond-maps/map-b') { details++; return { map: mapB, items: job && job.state === 'SUCCEEDED' && job.apply_state !== 'PENDING' ? items : [], latest_job: job } }
+    if (route === '/pond-maps/map-b/analysis-jobs') { job = queuedJob; return job }
+    if (route === '/pond-map-jobs/job-b') return job
+    return response(route, method)
+  })
+  await h.p.reload(); await h.p.openMap('map-b'); assert.equal(h.p.data.analysisAllowed, true)
+  const request = h.p.startAnalysis(); await h.p.startAnalysis(); await request
+  assert.equal(h.requests.filter(row => row.path.endsWith('/analysis-jobs')).length, 1); assert.equal(h.p.data.analysisAllowed, false); assert.equal(h.p.data.jobDisplay, '等待识别')
+  const signCount = h.requests.filter(row => row.path.endsWith('/access-url')).length
+  job = { ...queuedJob, state: 'RUNNING', status_label: '正在识别', status_message: '正在读取图中编号。' }; await h.p.pollJob()
+  assert.equal(h.p.data.jobMessage, '正在读取图中编号。'); assert.equal(details, 1)
+  job = { ...queuedJob, state: 'SUCCEEDED', apply_state: 'PENDING', status_label: '正在整理', status_message: '正在保存识别结果。' }; await h.p.pollJob()
+  assert(h.p.pollScope); assert.equal(details, 1); assert.equal(h.p.data.itemCount, 0)
+  job = { ...queuedJob, state: 'SUCCEEDED', apply_state: 'REVIEW_REQUIRED', status_label: '识别已完成', status_message: '请核对图中疑点。' }; await h.p.pollJob(); await h.p.pollJob()
+  assert.equal(details, 2); assert.equal(h.p.pollScope, null); assert.equal(h.p.data.itemCount, 3); assert.equal(h.p.data.jobDisplay, '识别已完成'); assert.equal(h.requests.filter(row => row.path.endsWith('/access-url')).length, signCount)
+  assert(h.requests.filter(row => row.path.startsWith('/pond-map-jobs/')).every(row => row.method === 'GET')); h.unchanged()
+})
+
+test('识别网络结果未知只允许人工确认原命令，不自动创建新一轮', async () => {
+  let fail = true
+  const h = uploadScene((route, method) => { if (route === '/pond-maps/map-b/analysis-jobs') { if (fail) throw offline(); return queuedJob } return response(route, method) })
+  await h.p.reload(); await h.p.openMap('map-b'); await h.p.startAnalysis(); const original = h.requests.find(row => row.path.endsWith('/analysis-jobs')).body
+  assert.equal(h.p.data.pendingKind, 'analyze'); await h.p.startAnalysis(); await h.p.pollJob(); assert.equal(h.requests.filter(row => row.path.endsWith('/analysis-jobs')).length, 1)
+  await h.p.reload(); assert.equal(h.p.data.pendingKind, 'analyze'); fail = false; await h.p.retryCommand()
+  assert.deepEqual(h.requests.filter(row => row.path.endsWith('/analysis-jobs')).map(row => row.body), [original, original]); assert.equal(h.p.data.pendingKind, ''); h.unchanged()
+})
+
+for (const state of ['UNKNOWN', 'HELD_PERMISSION', 'SUCCEEDED', 'RUNNING', 'QUEUED']) test(state + '任务不能通过新命令重跑，零结果使用明确中文状态', async () => {
+  const job = { ...queuedJob, state, apply_state: state === 'SUCCEEDED' ? 'COMPLETE' : 'PENDING', status_label: state === 'UNKNOWN' ? '识别输出未通过校验' : undefined, status_message: state === 'UNKNOWN' ? '原图已保存，本次没有可用的塘号和面积。' : undefined }
+  const h = uploadScene((route, method) => route === '/pond-maps/map-b' ? { map: mapB, items: [], latest_job: job } : response(route, method))
+  await h.p.reload(); await h.p.openMap('map-b'); await h.p.startAnalysis()
+  assert.equal(h.p.data.analysisAllowed, false); assert(!h.requests.some(row => row.path.endsWith('/analysis-jobs'))); assert(h.p.data.jobMessage); assert(!h.p.data.jobMessage.includes('尚未整理'))
+  if (state === 'UNKNOWN') { assert.equal(h.p.data.jobDisplay, '识别输出未通过校验'); assert.equal(h.p.data.jobMessage, job.status_message); assert.equal(h.p.pollScope, null) }
+  h.unchanged()
+})
+
+test('旧后端UNKNOWN采用不可用结果中文，只有明确未开始任务可重新发起', async () => {
+  let state = 'UNKNOWN'
+  const h = uploadScene((route, method) => route === '/pond-maps/map-b' ? { map: mapB, items: [], latest_job: { ...queuedJob, state, status_label: 'RAW_ERROR', status_message: 'RAW_PRIVATE_ERROR' } } : response(route, method))
+  await h.p.reload(); await h.p.openMap('map-b'); assert.equal(h.p.data.jobDisplay, '未取得可用识别结果'); assert.equal(h.p.data.jobMessage, '原图已保存，本次没有可用的塘号和面积。')
+  state = 'FAILED_BEFORE_ATTEMPT'; await h.p.openMap('map-b'); assert.equal(h.p.data.analysisAllowed, true); assert.equal(h.p.pollScope, null); h.unchanged()
+})
+
+for (const leave of ['onHide', 'onUnload', 'map', 'company', 'clearReads']) test(leave + '停止进度轮询，迟到job不能恢复原图或写新状态', async () => {
+  const late = deferred(), h = uploadScene((route, method) => route === '/pond-maps/map-b' ? { map: mapB, items: [], latest_job: queuedJob } : route === '/pond-map-jobs/job-b' ? late.promise : response(route, method))
+  await h.p.reload(); await h.p.openMap('map-b'); const poll = h.p.pollJob(); await waitFor(() => h.requests.some(row => row.path.startsWith('/pond-map-jobs/')))
+  if (leave === 'map') await h.p.openMap('map-a')
+  else if (leave === 'company') { h.f.session.select({}, { organization_id: 'company-b', name: '公司B' }); bootstrap(h); await h.p.reload() }
+  else h.p[leave]()
+  const before = JSON.stringify(h.p.data), count = h.requests.length
+  late.resolve({ ...queuedJob, state: 'UNKNOWN' }); await poll; await h.p.pollJob()
+  assert.equal(JSON.stringify(h.p.data), before); assert.equal(h.requests.length, count); assert.equal(h.p.pollScope, null); h.unchanged()
+})
+
+test('轮询失权清图和上传副本，保留原离线作业，不发额外POST', async () => {
+  const h = uploadScene((route, method) => { if (route === '/pond-maps/map-b') return { map: mapB, items: [], latest_job: queuedJob }; if (route === '/pond-map-jobs/job-b') throw failure('SCOPE_FORBIDDEN', 403); return response(route, method) })
+  await h.p.reload(); await draftUpload(h); await h.p.openMap('map-b'); await h.p.pollJob()
+  assert.equal(h.p.data.available, false); assert.equal(h.p.data.currentMap, null); assert.equal(h.p.data.uploadImage, ''); assert.equal(h.p.pollScope, null); assert(!h.requests.some(row => row.path.endsWith('/analysis-jobs'))); h.unchanged()
+})
+
+for (const state of ['QUEUED', 'SUCCEEDED']) test(state + '持续处理中最多180次GET，隐藏重显不续期，手动重新读取才恢复', async () => {
+  const job = { ...queuedJob, state, apply_state: 'PENDING', status_label: '识别已完成', status_message: '识别任务已完成。' }
+  const h = uploadScene((route, method) => route === '/pond-maps/map-b' ? { map: mapB, items: [], latest_job: job } : route === '/pond-map-jobs/job-b' ? job : response(route, method))
+  await h.p.reload(); await h.p.openMap('map-b')
+  if (state === 'SUCCEEDED') { assert.equal(h.p.data.jobDisplay, '正在整理结果'); assert.equal(h.p.data.jobMessage, '正在整理塘号与面积') }
+  for (let index = 0; index < 180; index++) await h.p.pollJob()
+  const reads = () => h.requests.filter(row => row.path === '/pond-map-jobs/job-b').length
+  assert.equal(reads(), 180); assert.equal(h.p.pollScope, null); assert.equal(h.p.data.jobMessage, '进度尚未完成，请重新读取结果'); assert.equal(h.p.data.latestJob.state, state); assert.equal(h.p.data.latestJob.apply_state, 'PENDING')
+  await h.p.pollJob(); h.p.schedulePoll(job); await h.p.pollJob(); assert.equal(reads(), 180)
+  h.p.onHide(); await h.p.onShow(); await h.p.pollJob(); assert.equal(reads(), 180); assert.equal(h.p.data.jobMessage, '进度尚未完成，请重新读取结果')
+  await h.p.refreshMap(); await h.p.pollJob(); assert.equal(reads(), 181); assert.equal(h.p.pollWindow.count, 1); assert(h.p.pollScope)
+  const next = { ...job, job_id: 'next-job' }; h.p.schedulePoll(next); assert.equal(h.p.pollWindow.count, 0); assert.equal(h.p.pollScope.jobId, 'next-job')
+  assert(!h.requests.some(row => row.path.endsWith('/analysis-jobs'))); h.unchanged()
+})
+
+test('完成但零候选优先明确空结果说明，状态信息仅渲染一次', async () => {
+  const job = { ...queuedJob, state: 'SUCCEEDED', apply_state: 'COMPLETE', status_label: '识别已完成', status_message: '识别任务已完成，可查看结果。' }
+  const h = uploadScene((route, method) => route === '/pond-maps/map-b' ? { map: mapB, items: [], latest_job: job } : response(route, method))
+  await h.p.reload(); await h.p.openMap('map-b')
+  assert.equal(h.p.data.jobMessage, '未识别到塘号和面积'); assert.equal(h.p.pollScope, null)
+  const markup = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/pondMaps/index.wxml'), 'utf8')
+  assert.equal([...markup.matchAll(/\{\{jobMessage\}\}/g)].length, 1); h.unchanged()
 })

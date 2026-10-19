@@ -4,10 +4,11 @@ function createFiles(platform, api, session, getConfig) {
   function save(path, name, size, mime, frozen = session.snapshot()) {
     return new Promise((resolve, reject) => platform.getFileSystemManager().saveFile({ tempFilePath: path, success: r => { if (session.snapshot().generation !== frozen.generation) { reject(Object.assign(new Error('账号或公司已切换，文件未归入新公司'), { reason_code: 'CONTEXT_CHANGED' })); return } resolve({ owner_user_id: frozen.userId, owner_organization_id: frozen.organizationId, local_path: r.savedFilePath, name: name || '现场照片.jpg', size, mime: mime || 'image/jpeg', client_asset_id: uuid(), complete_command_id: uuid() }) }, fail: () => reject(new Error('本机空间不足，文件尚未保存，请清理空间后重试')) }))
   }
-  async function capture(sourceType = ['camera', 'album'], mediaType = ['image']) {
+  async function capture(sourceType = ['camera', 'album'], mediaType = ['image'], count = 9) {
     const s = session.snapshot()
     if (!s.userId || !s.organizationId) throw new Error('请先登录并选择当前公司')
-    const result = await new Promise((resolve, reject) => platform.chooseMedia({ count: 9, mediaType, sourceType, success: resolve, fail: reject }))
+    if (!Number.isInteger(count) || count < 1 || count > 9) throw new Error('请选择1至9张图片')
+    const result = await new Promise((resolve, reject) => platform.chooseMedia({ count, mediaType, sourceType, ...(count === 1 ? { sizeType: ['original'] } : {}), success: resolve, fail: reject }))
     if (session.snapshot().generation !== s.generation) throw new Error('公司已切换，请在当前公司重新选择照片')
     const saved = await Promise.all(result.tempFiles.map(async file => { const info = await new Promise((resolve, reject) => platform.getImageInfo({ src: file.tempFilePath, success: resolve, fail: reject })); if (!['jpeg','jpg','png'].includes(info.type)) throw new Error('仅支持JPEG或PNG原图'); return save(file.tempFilePath, info.type==='png'?'现场照片.png':'现场照片.jpg', file.size, info.type==='png'?'image/png':'image/jpeg', s) }))
     if (session.snapshot().generation !== s.generation) throw new Error('账号或公司已切换，已保留原文件，请在当前上下文重新拍照')
@@ -16,10 +17,14 @@ function createFiles(platform, api, session, getConfig) {
   async function upload(file, kind) {
     const scope = session.snapshot()
     function active() { if (session.snapshot().generation !== scope.generation) throw Object.assign(new Error('公司已切换'), { reason_code: 'CONTEXT_CHANGED' }) }
+    const pondMap = kind === 'pond_map'
+    if (pondMap && (!scope.userId || !scope.organizationId || file.owner_user_id !== scope.userId || file.owner_organization_id !== scope.organizationId)) throw Object.assign(new Error('请在原账号和原公司上传这张基地图'), { reason_code: 'CONTEXT_CHANGED' })
+    if (pondMap && (!Number.isSafeInteger(file.size) || file.size <= 0 || file.size > 8 * 1024 * 1024 || !['image/jpeg', 'image/png'].includes(file.mime))) throw new Error('基地图仅支持8MB以内的JPEG或PNG图片')
     const data = await new Promise((resolve, reject) => platform.getFileSystemManager().readFile({ filePath: file.local_path, success: r => resolve(r.data), fail: () => reject(new Error('本地原文件不可用，请核对本机资料')) }))
     active()
+    if (pondMap && (!data || data.byteLength !== file.size)) throw new Error('本机基地图大小已变化，请重新选择原图')
     const digest = sha256(data)
-    const ticket = await api.post('/media/upload-tickets', { client_asset_id: file.client_asset_id, purpose: kind === 'photo' ? 'PHOTO' : kind === 'counting' ? 'ATTACHMENT' : 'DOCUMENT', content_type: file.mime, byte_size: file.size, sha256: digest })
+    const ticket = await api.post('/media/upload-tickets', { client_asset_id: file.client_asset_id, purpose: pondMap ? 'POND_MAP' : kind === 'photo' ? 'PHOTO' : kind === 'counting' ? 'ATTACHMENT' : 'DOCUMENT', content_type: file.mime, byte_size: file.size, sha256: digest })
     active()
     const uploadUrl = ticket.upload_url && ticket.upload_url.startsWith('/') ? getConfig().apiBaseUrl.match(/^https?:\/\/[^/]+/)[0] + ticket.upload_url : ticket.upload_url
     if (!uploadUrl) throw new Error('上传服务未返回私有文件凭证')

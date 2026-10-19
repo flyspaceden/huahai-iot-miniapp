@@ -13,3 +13,19 @@
 .pond-maps-page button.station-picker-selected{background:#EAF4EE;color:#195E42;font-weight:650}
 .station-option-name{flex:1;min-width:0;word-break:break-word}
 .station-option-check{width:11px;height:20px;margin:0 5px 6px;flex-shrink:0;border-right:3px solid #19764F;border-bottom:3px solid #19764F;transform:rotate(45deg)}
+
+.pond-maps-page .map-upload-entry{margin:24rpx 0;font-size:20px;min-height:58px}
+.map-upload-card{margin:24rpx 0 32rpx;padding:28rpx;border:1rpx solid #C7DCD0;border-radius:20rpx;background:#FFF}
+.map-upload-heading{display:flex;align-items:center;justify-content:space-between;gap:16rpx;margin-bottom:20rpx;font-size:23px;font-weight:650}
+.pond-maps-page .map-upload-image{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16rpx;width:100%;min-height:126px;padding:24rpx;border:2rpx dashed #80AB93;background:#F0F7F2;color:#195E42;font-size:20px;line-height:1.5}
+.map-upload-preview{display:block;width:100%;height:240rpx}
+.map-upload-hint{font-size:16px;color:#627C72;line-height:1.6;margin:14rpx 0}
+.map-field-label{font-size:18px;font-weight:600;line-height:1.6;margin:24rpx 0 10rpx;color:#284B3E}
+.pond-maps-page .map-form-choice{display:flex;align-items:center;justify-content:space-between;gap:18rpx;width:100%;min-height:58px;margin:0;padding:14px 16px;background:#F5F8F5;border:1rpx solid #C7DCD0;text-align:left;font-size:20px;line-height:1.5;color:#284B3E}
+.pond-maps-page .map-title-input{box-sizing:border-box;width:100%;height:60px;padding:12px 16px;border:1rpx solid #C7DCD0;border-radius:12rpx;background:#F5F8F5;font-size:20px;line-height:1.5;color:#153F35}
+.pond-maps-page .map-save-upload,.pond-maps-page .map-analyze{margin:26rpx 0 0;min-height:58px;font-size:20px}
+.map-command-message{padding:20rpx 24rpx;margin:20rpx 0;border-radius:12rpx;background:#FCF2D9;color:#79571D;font-size:17px;line-height:1.6}
+.pond-maps-page .map-confirm-command{margin:20rpx 0;min-height:56px;background:#E5F0EC;color:#195E42;font-size:20px}
+.map-job-status{padding:22rpx 26rpx;margin:18rpx 0;background:#EAF4EE;border-left:6rpx solid #448E65;border-radius:12rpx}
+.map-job-label{font-size:20px;font-weight:650;line-height:1.5;color:#195E42}
+.map-job-message{font-size:17px;line-height:1.6;margin-top:10rpx;color:#4E6D62}
