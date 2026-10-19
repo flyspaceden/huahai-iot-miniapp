@@ -1,5 +1,7 @@
 const f = require('../../services/farm')
 const { allItems } = require('../../services/pagination')
+const recordTime = require('../../services/record-time')
+const { zoneForStation } = require('../history/display')
 const pendingKey = 'pond-registry-command-v1'
 const text = value => typeof value === 'string' ? value : ''
 const chinese = value => /[\u3400-\u9fff]/.test(text(value)) ? value : ''
@@ -11,14 +13,15 @@ function unitView(row) {
   if (!row || !text(row.unit_id) || !text(row.station_id) || !text(row.group_id) || !Number.isSafeInteger(row.version) || row.version < 1 || !['ACTIVE', 'INACTIVE'].includes(row.status)) throw new Error('塘档案未完整读取，请重试')
   return { ...Object.fromEntries(keys.map(key => [key, row[key]])), areaDisplay: areaText(row), statusDisplay: row.status === 'ACTIVE' ? '使用中' : '已停用' }
 }
-function historyView(row) {
+function historyView(row, zone) {
   const before = row.before_value || {}, after = row.after_value || {}, changes = []
   for (const [key, label] of [['code', '塘号'], ['name', '塘名'], ['status', '状态']]) if (before[key] !== after[key]) {
     const display = value => key === 'status' ? ({ ACTIVE: '使用中', INACTIVE: '已停用' })[value] || '未填写' : text(value) || '未填写'
     changes.push(label + '：' + display(before[key]) + ' → ' + display(after[key]))
   }
   if (before.area_value !== after.area_value || before.area_unit !== after.area_unit) changes.push('面积：' + areaText(before) + ' → ' + areaText(after))
-  return { created_at: text(row.created_at), reason: text(row.reason), changes: changes.join('；') }
+  const raw = text(row.created_at), time = recordTime.inspect(raw, zone)
+  return { created_at: raw, created_at_display: time.date && time.time ? time.date + ' ' + time.time + ' ' + time.zoneLabel : '时间待核对', reason: text(row.reason), changes: changes.join('；') }
 }
 
 Page({
@@ -120,7 +123,11 @@ Page({
       if (row.unit_id !== id || row.unit_type !== 'POND' || row.station_id !== listed.station_id || row.group_id !== listed.group_id) throw new Error('塘档案归属未完整读取，请重试')
       this.setData({ selected: row, creating: false, formOpen: true, formCode: text(row.code), formName: text(row.name), formArea: row.area_value == null ? '' : String(row.area_value), formUnit: text(row.area_unit), formReason: '', formStationId: row.station_id, formStationName: (this.data.stations.find(x => x.station_id === row.station_id) || {}).name || '原所属基地', formGroupId: row.group_id, formGroupName: (this.data.groups.find(x => x.group_id === row.group_id) || {}).name || '原管理组' })
       const history = await allItems({ get: async path => { if (!active()) throw new Error('页面已切换'); const value = await f.api.get(path); if (!active()) throw new Error('页面已切换'); return value } }, '/units/' + encodeURIComponent(id) + '/profile-history?limit=100')
-      if (active()) { this.profileHistory = history.map(historyView); this.historyLimit = 100; this.setData({ history: this.profileHistory.slice(0, 100), historyMore: history.length > 100 }); loaded = true }
+      if (active()) {
+        const bootstrap = f.session.load('bootstrap', {}), stationZone = zoneForStation(row.station_id, (bootstrap.organization || {}).organization_id === scope.organizationId ? bootstrap : {})
+        const zone = !stationZone || stationZone === 'UNKNOWN' ? 'UTC' : stationZone
+        this.profileHistory = history.map(entry => historyView(entry, zone)); this.historyLimit = 100; this.setData({ history: this.profileHistory.slice(0, 100), historyMore: history.length > 100 }); loaded = true
+      }
     } catch (error) { if (active() || f.sessionExpired(error, scope)) { if (error.status === 404) this.setData({ selected: null, formOpen: false, history: [] }); this.fail(error, scope, sequence) } } finally { if (active()) this.setData({ detailLoading: false }, userSelected && loaded ? () => this.scrollToForm(scope, sequence, detail, id) : undefined) }
   },
   moreHistory() { if (this.data.selected && !this.data.detailLoading && !this.hidden && !this.unloaded && this.generation === f.session.snapshot().generation) { this.historyLimit += 100; this.setData({ history: (this.profileHistory || []).slice(0, this.historyLimit), historyMore: (this.profileHistory || []).length > this.historyLimit }) } },

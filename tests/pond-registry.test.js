@@ -265,3 +265,54 @@ test('滚动接口缺失或不可用不影响表单内容、权限或业务状�
     assert.equal(h.p.data.formOpen, true); assert.equal(h.p.data.creating, true); assert.equal(h.p.data.canCreate, true); assert.equal(h.p.data.error, ''); assert(!h.requests.some(row => row.method !== 'GET')); h.unchanged()
   }
 })
+
+async function historyTimeScene(options = {}) {
+  const row = { created_at: options.raw || '2026-10-19T07:14:13.619520+00:00', reason: '实地核对', before_value: { ...unit }, after_value: { ...unit, code: '0036' } }, before = JSON.stringify(row)
+  const h = scene(route => {
+    if (route === '/bootstrap') return { organization: { organization_id: options.company || 'company-a' }, member: { permissions }, business_timezones: options.zones === undefined ? { 'base-a': 'Asia/Shanghai', 'base-b': 'America/New_York' } : options.zones }
+    if (route.endsWith('/profile-history?limit=100')) return { items: [row], has_more: false }
+    return undefined
+  })
+  const clock = require('../miniprogram/services/record-time'), inspect = clock.inspect
+  if (Object.prototype.hasOwnProperty.call(options, 'intl')) clock.inspect = (value, zone) => inspect(value, zone, { intl: options.intl })
+  try {
+    await h.p.reload(); h.p.setData({ stationId: 'base-b', stationName: '另一基地' }); await h.p.openUnit('unit-a')
+  } finally { clock.inspect = inspect }
+  assert.equal(JSON.stringify(row), before); assert.equal(h.p.data.history[0].created_at, row.created_at); assert(h.requests.every(request => request.method === 'GET')); h.unchanged()
+  return h
+}
+const newYorkHost = { DateTimeFormat: class extends Intl.DateTimeFormat { constructor(locale, options = {}) { super(locale, { timeZone: 'America/New_York', ...options }) } } }
+
+test('档案历史按正式塘基地北京时间跨日显示，原ISO及精度不变且无写请求', async () => {
+  const h = await historyTimeScene({ raw: '2026-10-18T23:14:13.619520+00:00' })
+  assert.equal(h.p.data.history[0].created_at_display, '2026-10-19 07:14 北京时间')
+  const markup = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/pondRegistry/index.wxml'), 'utf8')
+  assert.match(markup, /\{\{item.created_at_display\}\}/); assert(!markup.includes('{{item.created_at}}')); assert(!markup.includes('记录本功能启用后的修改'))
+})
+
+test('纽约宿主与其它基地筛选不影响正式塘基地的历史时间', async () => {
+  const h = await historyTimeScene({ intl: newYorkHost })
+  assert.equal(h.p.data.stationId, 'base-b'); assert.equal(h.p.data.selected.station_id, 'base-a'); assert.equal(h.p.data.history[0].created_at_display, '2026-10-19 15:14 北京时间')
+})
+
+test('缺基地时区或bootstrap不属当前公司时明确用UTC，不默用纽约手机时区', async () => {
+  for (const options of [{ zones: {} }, { zones: { 'base-a': 'UNKNOWN' } }, { company: 'company-b' }]) {
+    const h = await historyTimeScene({ ...options, intl: newYorkHost })
+    assert.equal(h.p.data.history[0].created_at_display, '2026-10-19 07:14 协调世界时')
+  }
+})
+
+test('历史时间或已配置时区无效时提示待核对，保留raw而不猜手机时间', async () => {
+  for (const options of [{ raw: 'not-a-time' }, { zones: { 'base-a': 'Invalid/Station' } }]) {
+    const h = await historyTimeScene({ ...options, intl: newYorkHost })
+    assert.equal(h.p.data.history[0].created_at_display, '时间待核对')
+  }
+})
+
+test('Intl缺失或没有formatToParts时历史时间待核对，原始值仍在视图字段', async () => {
+  const noParts = { DateTimeFormat: function () { return { resolvedOptions: () => ({ timeZone: 'America/New_York' }) } } }
+  for (const intl of [null, noParts]) {
+    const h = await historyTimeScene({ intl })
+    assert.equal(h.p.data.history[0].created_at_display, '时间待核对'); assert.equal(h.p.data.history[0].created_at, '2026-10-19T07:14:13.619520+00:00')
+  }
+})
