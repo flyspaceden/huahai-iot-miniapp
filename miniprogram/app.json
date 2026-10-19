@@ -35,7 +35,8 @@
     "pages/sync/index",
     "pages/feed/index",
     "pages/knowledge/index",
-    "pages/pondMaps/index"
+    "pages/pondMaps/index",
+    "pages/pondRegistry/index"
   ],
   "window": {
     "navigationBarTitleText": "华海农业物联网",

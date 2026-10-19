@@ -4,9 +4,10 @@
   <view wx:if="{{error}}" class="error">{{error}}<button bindtap="reload">重新读取塘图</button></view>
   <view wx:if="{{loading}}" class="empty">正在读取基地塘图…</view>
   <block wx:if="{{available}}">
-    <button wx:if="{{canUpload && !uploadOpen}}" class="map-upload-entry primary" bindtap="openUpload" disabled="{{loading || mutationBusy || pendingKind==='analyze'}}">上传基地图</button>
+    <button wx:if="{{canRegistry}}" class="map-registry-entry" bindtap="openRegistry">塘档案</button>
+    <button wx:if="{{canUpload && !uploadOpen}}" class="map-upload-entry primary" bindtap="openUpload" disabled="{{loading || mutationBusy || (pendingKind && pendingKind!=='create')}}">上传基地图</button>
     <view wx:if="{{commandMessage}}" class="map-command-message" aria-live="polite">{{commandMessage}}</view>
-    <button wx:if="{{pendingKind}}" class="map-confirm-command" bindtap="retryCommand" loading="{{mutationBusy}}" disabled="{{loading || mutationBusy || (pendingKind==='create' ? !canUpload : (!canAnalyze || !providerConfigured))}}">继续确认原请求</button>
+    <button wx:if="{{pendingKind}}" class="map-confirm-command" bindtap="retryCommand" loading="{{mutationBusy}}" disabled="{{loading || mutationBusy || !pendingCanRetry}}">继续确认原请求</button>
     <view wx:if="{{uploadOpen && canUpload}}" class="map-upload-card">
       <view class="map-upload-heading"><text>上传基地图</text><button class="ui-inline-action" bindtap="cancelUpload" disabled="{{mutationBusy}}">收起</button></view>
       <button class="map-upload-image" bindtap="chooseUploadImage" loading="{{captureBusy}}" disabled="{{captureBusy || mutationBusy || pendingKind}}"><image wx:if="{{uploadImage}}" class="map-upload-preview" src="{{uploadImage}}" mode="aspectFit"/><text>{{uploadImage?'重新选择原图':'选择一张原图'}}</text></button>
@@ -31,6 +32,20 @@
       <view wx:else class="empty">{{imageFailed?'原图加载失败，请重新读取':'原图暂不可用'}}</view>
       <button class="map-enlarge" bindtap="preview" loading="{{previewLoading}}" disabled="{{previewLoading || detailLoading}}">{{previewLoading?'正在打开原图…':'放大原图'}}</button>
       <view wx:if="{{selectedItem}}" class="map-selection"><view class="selection-heading"><text>{{selectedItem.codeDisplay}}</text><text class="map-state">{{selectedItem.stateDisplay}}</text></view><view wx:if="{{selectedItem.originalCode}}" class="map-original-code">原识别编号 {{selectedItem.originalCode}}</view><view wx:if="{{selectedItem.registeredArea}}">档案面积 {{selectedItem.registeredArea}}</view><view wx:if="{{selectedItem.showOriginalArea}}" class="map-original-code">原识别面积 {{selectedItem.originalArea}}</view><view wx:if="{{!selectedItem.registeredArea && !selectedItem.originalArea}}">面积待核对</view><view wx:if="{{selectedItem.issueDisplay}}" class="map-review">{{selectedItem.issueDisplay}}</view><button wx:if="{{selectedItem.canOpen}}" class="primary" bindtap="openProduction">查看生产详情</button></view>
+      <view wx:if="{{selectedItem}}" class="map-location-note">识别位置待核对</view>
+      <view wx:if="{{selectedItem && ((canResolve && (selectedItem.canCreate || selectedItem.canCorrectArea || selectedItem.canKeep || selectedItem.canIgnore)) || (canCorrectCode && selectedItem.canCorrectCode))}}" class="map-review-form">
+        <view class="map-upload-heading">确认这口塘</view>
+        <view wx:if="{{selectedItem.source_text}}" class="map-evidence">图中原文：{{selectedItem.source_text}}</view>
+        <block wx:if="{{selectedItem.canCreate || selectedItem.canCorrectArea || selectedItem.canCorrectCode}}"><view class="map-field-label">塘号</view><input class="map-title-input" value="{{reviewCode}}" data-field="reviewCode" bindinput="reviewInput" maxlength="64" disabled="{{!selectedItem.reviewCodeEditable || mutationBusy || pendingKind}}" aria-label="确认塘号"/></block>
+        <block wx:if="{{selectedItem.canCreate || selectedItem.canCorrectArea}}"><view class="map-field-label">确认面积</view><input class="map-title-input" value="{{reviewArea}}" data-field="reviewArea" bindinput="reviewInput" type="digit" disabled="{{mutationBusy || pendingKind}}" aria-label="确认面积"/><button class="map-form-choice" bindtap="reviewUnitPicker" disabled="{{mutationBusy || pendingKind}}">{{reviewUnit || '请选择面积单位'}}<view class="map-base-chevron" aria-hidden="true"/></button></block>
+        <block wx:if="{{canResolve && selectedItem.canCreate}}"><view class="map-field-label">所属管理组</view><button class="map-form-choice" bindtap="reviewGroupPicker" disabled="{{mutationBusy || pendingKind}}">{{reviewGroupName || '请选择本基地管理组'}}<view class="map-base-chevron" aria-hidden="true"/></button></block>
+        <view class="map-field-label">核对原因</view><textarea class="map-reason-input" value="{{reviewReason}}" data-field="reviewReason" bindinput="reviewInput" maxlength="2000" disabled="{{mutationBusy || pendingKind}}" placeholder="填写核对依据" aria-label="核对原因"/>
+        <button wx:if="{{canResolve && selectedItem.canCreate}}" class="primary map-review-action" data-decision="CREATE" bindtap="resolveAction" disabled="{{mutationBusy || pendingKind || !reviewReason}}">确认塘号与面积并建档</button>
+        <button wx:if="{{canCorrectCode && selectedItem.canCorrectCode}}" class="primary map-review-action" data-decision="CORRECT_CODE" bindtap="resolveAction" disabled="{{mutationBusy || pendingKind || !reviewReason}}">确认更正塘号</button>
+        <button wx:if="{{canResolve && selectedItem.canCorrectArea}}" class="primary map-review-action" data-decision="CORRECT_AREA" bindtap="resolveAction" disabled="{{mutationBusy || pendingKind || !reviewReason}}">确认更正面积</button>
+        <button wx:if="{{canResolve && selectedItem.canKeep}}" class="map-review-action" data-decision="KEEP_EXISTING" bindtap="resolveAction" disabled="{{mutationBusy || pendingKind || !reviewReason}}">确认保留原塘号与面积</button>
+        <button wx:if="{{canResolve && selectedItem.canIgnore}}" class="map-review-action" data-decision="IGNORE" bindtap="resolveAction" disabled="{{mutationBusy || pendingKind || !reviewReason}}">忽略此项</button>
+      </view>
       <view class="ui-section-head"><view>塘号与面积</view></view>
       <button class="map-pond-row {{selectedItem.item_id===item.item_id?'active':''}}" wx:for="{{filteredItems}}" wx:key="item_id" data-id="{{item.item_id}}" bindtap="chooseItem" aria-label="定位{{item.codeDisplay}}，{{item.areaDisplay}}"><view class="pond-row-main"><text>{{item.codeDisplay}}</text><text>{{item.areaDisplay}}</text></view><view class="pond-row-state">{{item.stateDisplay}}</view></button>
       <view wx:if="{{itemCount && !filteredItems.length}}" class="empty">未找到这个塘号</view>

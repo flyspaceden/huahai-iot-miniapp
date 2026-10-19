@@ -206,13 +206,13 @@ test('生产目录只在严格true能力下显示新入口，导航不改作业�
   bootstrap(h, 'true'); await context.reload(); assert.equal(context.data.pondMapsAvailable, false); context.pondMaps(); assert.equal(h.routes.length, 0)
   bootstrap(h); await context.reload(); assert.equal(context.data.pondMapsAvailable, true); context.setData({ station: { station_id: 'base-a' } }); context.pondMaps(); assert.deepEqual(h.routes, ['/pages/pondMaps/index?station_id=base-a'])
   const root = path.join(__dirname, '../miniprogram'), app = JSON.parse(fs.readFileSync(path.join(root, 'app.json')))
-  assert.equal(app.pages.filter(route => route === 'pages/pondMaps/index').length, 1); assert.equal(app.pages.length, 36)
+  assert.equal(app.pages.filter(route => route === 'pages/pondMaps/index').length, 1); assert.equal(app.pages.length, 37)
   const contextMarkup = fs.readFileSync(path.join(root, 'pages/daily/context/index.wxml'), 'utf8'), markup = fs.readFileSync(path.join(root, 'pages/pondMaps/index.wxml'), 'utf8')
   assert.match(contextMarkup, /wx:if="\{\{pondMapsAvailable\}\}"[^>]*bindtap="pondMaps"/)
   assert.match(markup, /wx:if="\{\{selectedItem.canOpen\}\}"[^>]*bindtap="openProduction"/)
   assert.match(markup, /wx:if="\{\{canUpload && !uploadOpen\}\}"[^>]*bindtap="openUpload"/)
   assert.match(markup, /wx:if="\{\{analysisAllowed\}\}"[^>]*bindtap="startAnalysis"/)
-  assert(!/确认更正|确认新建/.test(markup)); assert(!/reason_codes|error_code/.test(markup)); h.unchanged()
+  assert.match(markup, /canResolve && selectedItem.canCreate/); assert.match(markup, /识别位置待核对/); assert(!/reason_codes|error_code/.test(markup)); h.unchanged()
 })
 
 for (const count of [501, 1000, 1001]) test(count + '项塘图与服务端1000项上限一致，清单不重复传原文', async () => {
@@ -506,4 +506,68 @@ test('完成但零候选优先明确空结果说明，状态信息仅渲染一�
   assert.equal(h.p.data.jobMessage, '未识别到塘号和面积'); assert.equal(h.p.pollScope, null)
   const markup = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/pondMaps/index.wxml'), 'utf8')
   assert.equal([...markup.matchAll(/\{\{jobMessage\}\}/g)].length, 1); h.unchanged()
+})
+
+const reviewOptions = { ...editableOptions, capabilities: { ...editableOptions.capabilities, resolve: true, correct_code: true } }
+function reviewScene(actions, handler) {
+  const row = { ...items[0], code_text: '0034#', normalized_code: '0034', version: 3, state: 'NEEDS_REVIEW', reason_codes: ['USER_CONFIRMATION_REQUIRED'], allowed_actions: actions, matched_unit: { ...items[0].matched_unit, version: 7 } }
+  const h = uploadScene((route, method, body) => {
+    if (handler) { const result = handler(route, method, body, row); if (result !== undefined) return result }
+    if (route === '/pond-maps/map-a') return { map: { ...mapA, default_group_id: 'group-a' }, items: [row], latest_job: { state: 'SUCCEEDED', apply_state: 'REVIEW_REQUIRED' } }
+    if (route === '/pond-map-items/one/resolve') return { item: { ...row, version: 4, state: 'CORRECTED', allowed_actions: [] } }
+    return response(route, method)
+  }, reviewOptions)
+  return { ...h, row }
+}
+const reviewInput = (p, field, value) => p.reviewInput({ currentTarget: { dataset: { field } }, detail: { value } })
+async function selectReview(h) { await h.p.reload(); await h.p.openMap('map-a'); select(h.p, 'one'); reviewInput(h.p, 'reviewReason', '已逐塘对照原图确认') }
+
+for (const decision of ['CREATE', 'CORRECT_AREA', 'CORRECT_CODE', 'KEEP_EXISTING', 'IGNORE']) test('人工' + decision + '仅按allowed_actions发一次命令，候选及既有塘版本按需冻结', async () => {
+  const h = reviewScene([decision]); await selectReview(h)
+  assert.equal(h.p.data.selectedItem.issueDisplay, '请确认塘号和面积'); assert.equal(h.p.data.reviewCode, '0034')
+  if (decision === 'CORRECT_CODE') reviewInput(h.p, 'reviewCode', '0036')
+  await h.p.resolveAction(decision)
+  const requests = h.requests.filter(row => row.path.endsWith('/resolve')); assert.equal(requests.length, 1)
+  const body = requests[0].body
+  assert.equal(body.expected_version, 3); assert.equal(body.reason, '已逐塘对照原图确认'); assert.equal(body.decision, decision)
+  if (['CORRECT_AREA', 'CORRECT_CODE', 'KEEP_EXISTING'].includes(decision)) assert.equal(body.expected_unit_version, 7)
+  else assert.equal(body.expected_unit_version, undefined)
+  if (decision === 'CREATE') { assert.equal(body.code, '0034'); assert.equal(body.area_value, '24'); assert.equal(body.area_unit, '亩'); assert.equal(body.group_id, 'group-a') }
+  if (decision === 'CORRECT_CODE') { assert.equal(body.code, '0036'); assert.equal(body.area_value, undefined) }
+  assert(!h.requests.some(row => row.path.endsWith('/analysis-jobs'))); assert.equal(h.f.selectedUnit().unit_id, 'original-work-unit'); h.unchanged()
+})
+
+test('缺动作/权限/原因/面积/管理组/塘版本不调用resolve，不能从readable自行授权', async () => {
+  const h = reviewScene(['CREATE', 'CORRECT_AREA', 'KEEP_EXISTING', 'IGNORE']); await selectReview(h)
+  reviewInput(h.p, 'reviewReason', ''); await h.p.resolveAction('IGNORE')
+  reviewInput(h.p, 'reviewReason', '人工核对'); reviewInput(h.p, 'reviewArea', ''); await h.p.resolveAction('CREATE')
+  reviewInput(h.p, 'reviewArea', '24'); h.p.setData({ reviewGroupId: 'group-b' }); await h.p.resolveAction('CREATE')
+  h.p.data.selectedItem.matched_unit.version = undefined; await h.p.resolveAction('KEEP_EXISTING')
+  h.p.setData({ canResolve: false }); await h.p.resolveAction('IGNORE')
+  h.p.setData({ canResolve: true }); await h.p.resolveAction('CORRECT_CODE')
+  assert(!h.requests.some(row => row.path.endsWith('/resolve'))); h.unchanged()
+})
+
+test('resolve结果未知与重复点击保留原command和双CAS，手动确认不另造操作', async () => {
+  const late = deferred(); let result
+  const h = reviewScene(['CORRECT_AREA'], (route, method, body, row) => { if (route.endsWith('/resolve')) { result = { item: { ...row, version: 4 } }; return late.promise } })
+  await selectReview(h); const first = h.p.resolveAction('CORRECT_AREA'); await waitFor(() => h.requests.some(row => row.path.endsWith('/resolve')))
+  await h.p.resolveAction('CORRECT_AREA'); late.reject(offline()); await first
+  const body = h.requests.find(row => row.path.endsWith('/resolve')).body
+  assert.equal(h.p.data.pendingKind, 'resolve'); await h.p.reload(); h.respond((route, method) => route.endsWith('/resolve') ? result : route === '/pond-maps/options' ? reviewOptions : response(route, method)); await h.p.retryCommand()
+  assert.deepEqual(h.requests.filter(row => row.path.endsWith('/resolve')).map(row => row.body), [body, body]); assert.equal(h.p.data.pendingKind, ''); h.unchanged()
+})
+
+test('resolve409后只重读，不把新版本套到旧命令自动重发', async () => {
+  const h = reviewScene(['CORRECT_AREA'], route => { if (route.endsWith('/resolve')) throw failure('VERSION_CONFLICT', 409) })
+  await selectReview(h); await h.p.resolveAction('CORRECT_AREA'); await h.p.retryCommand()
+  assert.equal(h.requests.filter(row => row.path.endsWith('/resolve')).length, 1); assert.equal(h.p.data.pendingKind, ''); assert.equal(h.p.data.selectedItem, null); h.unchanged()
+})
+
+for (const stage of ['company', 'permission']) test('人工核对' + stage + '变化隔离旧回包并清核对入口', async () => {
+  const late = deferred(), h = reviewScene(['KEEP_EXISTING'], route => route.endsWith('/resolve') ? late.promise : undefined)
+  await selectReview(h); const first = h.p.resolveAction('KEEP_EXISTING'); await waitFor(() => h.requests.some(row => row.path.endsWith('/resolve')))
+  if (stage === 'company') { h.f.session.select({}, { organization_id: 'company-b', name: '公司B' }); bootstrap(h); await h.p.reload(); const before = JSON.stringify(h.p.data); late.resolve({ item: { ...h.row, version: 4 } }); await first; assert.equal(JSON.stringify(h.p.data), before) }
+  else { late.reject(failure('SCOPE_FORBIDDEN', 403)); await first; assert.equal(h.p.data.canResolve, false); assert.equal(h.p.data.selectedItem, null); assert.equal(h.p.data.imageUrl, '') }
+  h.unchanged()
 })

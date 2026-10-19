@@ -29,3 +29,9 @@
 .map-job-status{padding:22rpx 26rpx;margin:18rpx 0;background:#EAF4EE;border-left:6rpx solid #448E65;border-radius:12rpx}
 .map-job-label{font-size:20px;font-weight:650;line-height:1.5;color:#195E42}
 .map-job-message{font-size:17px;line-height:1.6;margin-top:10rpx;color:#4E6D62}
+.pond-maps-page .map-registry-entry{margin:20rpx 0;min-height:56px;background:#FFF;border:1rpx solid #C7DCD0;color:#195E42;text-align:left;font-size:20px}
+.map-review-form{margin:26rpx 0;padding:28rpx;border:1rpx solid #C7DCD0;border-left:6rpx solid #19764F;border-radius:16rpx;background:#FFF}
+.map-evidence{font-size:17px;color:#627C72;line-height:1.6;word-break:break-word}
+.map-reason-input{box-sizing:border-box;width:100%;height:112px;padding:14px 16px;border:1rpx solid #C7DCD0;border-radius:12rpx;background:#F5F8F5;font-size:19px;line-height:1.6;color:#153F35}
+.pond-maps-page .map-review-action{margin:22rpx 0 0;min-height:58px;font-size:20px}
+.map-location-note{margin:16rpx 0;font-size:17px;color:#79571D;line-height:1.6}
