@@ -391,6 +391,62 @@ test('选图晚回包受公司代际和取消票据隔离，不显示旧公司�
   assert.equal(h.p.data.uploadImage, ''); assert.equal(h.p.data.uploadOpen, false); h.unchanged()
 })
 
+test('原生返回遇onShow重读短窗时清busy，权限确认后沿用同一原图正常保存', async () => {
+  const chosen = deferred(), auth = deferred(), h = uploadScene(); await h.p.reload(); h.p.openUpload(); h.f.files.capture = () => chosen.promise
+  const capture = h.p.chooseUploadImage(); h.p.onHide()
+  h.respond((route, method) => route === '/pond-maps/options' ? auth.promise : response(route, method)); const reload = h.p.onShow()
+  assert.equal(h.p.data.loading, true); assert.equal(h.p.data.canUpload, false)
+  chosen.resolve([h.file]); await capture
+  assert.equal(h.p.data.captureBusy, false); assert.equal(h.p.data.uploadImage, ''); assert.equal(h.p.pendingCapture.file, h.file); assert.equal(h.uploads.length, 0)
+  auth.resolve(editableOptions); await reload
+  assert.equal(h.p.data.canUpload, true); assert.equal(h.p.data.loading, false); assert.equal(h.p.data.uploadImage, h.file.local_path); assert.equal(h.p.uploadFile, h.file); assert.equal(h.p.data.error, '')
+  h.p.setData({ uploadStationId: 'base-a', uploadTitle: '原图' }); h.respond((route, method) => route === '/pond-maps' && method === 'POST' ? mapA : response(route, method)); await h.p.saveUpload()
+  assert.equal(h.uploads.length, 1); assert.equal(h.requests.filter(r => r.path === '/pond-maps' && r.method === 'POST').length, 1); assert(!h.requests.some(r => r.path.endsWith('/analysis-jobs'))); h.unchanged()
+})
+
+test('隐藏时先收到文件也等onShow当前权限，不提前显示或上传', async () => {
+  const chosen = deferred(), h = uploadScene(); await h.p.reload(); h.p.openUpload(); h.f.files.capture = () => chosen.promise
+  const capture = h.p.chooseUploadImage(); h.p.onHide(); chosen.resolve([h.file]); await capture
+  assert.equal(h.p.data.captureBusy, false); assert.equal(h.p.data.uploadImage, ''); assert(h.p.pendingCapture)
+  await h.p.onShow(); assert.equal(h.p.data.uploadImage, h.file.local_path); assert.equal(h.p.pendingCapture, null); assert.equal(h.uploads.length, 0); h.unchanged()
+})
+
+for (const denied of ['capability', '403']) test('选图结算等待刷新后真实失权' + denied + '丢弃候选，不因稍后恢复权限复活', async () => {
+  const chosen = deferred(), auth = deferred(), h = uploadScene(); await h.p.reload(); h.p.openUpload(); h.f.files.capture = () => chosen.promise
+  const capture = h.p.chooseUploadImage(); h.p.onHide(); h.respond((route, method) => route === '/pond-maps/options' ? auth.promise : response(route, method)); const reload = h.p.onShow()
+  chosen.resolve([h.file]); await capture
+  if (denied === '403') auth.reject(failure('SCOPE_FORBIDDEN', 403))
+  else auth.resolve({ ...editableOptions, capabilities: { ...editableOptions.capabilities, upload: false } })
+  await reload; assert.equal(h.p.data.captureBusy, false); assert.equal(h.p.data.uploadImage, ''); assert.equal(h.p.uploadFile, null); assert.equal(h.p.pendingCapture, null)
+  h.respond((route, method) => route === '/pond-maps/options' ? editableOptions : response(route, method)); await h.p.reload(); assert.equal(h.p.data.canUpload, true); assert.equal(h.p.data.uploadImage, ''); assert.equal(h.uploads.length, 0); h.unchanged()
+})
+
+test('刷新权限失败不挂busy，丢弃文件并明确提示重新选择，不授权上传', async () => {
+  const chosen = deferred(), auth = deferred(), h = uploadScene(); await h.p.reload(); h.p.openUpload(); h.f.files.capture = () => chosen.promise
+  const capture = h.p.chooseUploadImage(); h.p.onHide(); h.respond((route, method) => route === '/pond-maps/options' ? auth.promise : response(route, method)); const reload = h.p.onShow()
+  chosen.resolve([h.file]); await capture; auth.reject(offline()); await reload
+  assert.equal(h.p.data.captureBusy, false); assert.equal(h.p.data.canUpload, false); assert.equal(h.p.data.uploadImage, ''); assert.equal(h.p.pendingCapture, null); assert.match(h.p.data.error, /重新选择原图/)
+  await h.p.saveUpload(); assert.equal(h.uploads.length, 0); h.unchanged()
+})
+
+test('旧捕获finally不能清新ticket的busy或覆盖新原图', async () => {
+  const first = deferred(), second = deferred(), h = uploadScene(); await h.p.reload(); h.p.openUpload(); h.f.files.capture = () => first.promise
+  const old = h.p.chooseUploadImage(); h.p.cancelUpload(); h.p.openUpload(); h.f.files.capture = () => second.promise; const current = h.p.chooseUploadImage()
+  first.resolve([h.file]); await old; assert.equal(h.p.data.captureBusy, true); assert.equal(h.p.data.uploadImage, '')
+  const fresh = { ...h.file, local_path: '/private/new-original.png', client_asset_id: 'new-asset-command', complete_command_id: 'new-complete-command' }
+  second.resolve([fresh]); await current; assert.equal(h.p.data.captureBusy, false); assert.equal(h.p.data.uploadImage, fresh.local_path); assert.equal(h.p.uploadFile, fresh); h.unchanged()
+})
+
+test('文件已结算但权限仍在等时切公司，旧刷新不能把候选带到新公司', async () => {
+  const chosen = deferred(), auth = deferred(), h = uploadScene(); let reading = false
+  await h.p.reload(); h.p.openUpload(); h.f.files.capture = () => chosen.promise; const capture = h.p.chooseUploadImage(); h.p.onHide()
+  h.respond((route, method) => { if (route === '/pond-maps/options') { reading = true; return auth.promise } return response(route, method) }); const oldReload = h.p.onShow(); await waitFor(() => reading)
+  chosen.resolve([h.file]); await capture; assert(h.p.pendingCapture)
+  h.f.session.select({}, { organization_id: 'company-b', name: '公司B' }); bootstrap(h); h.respond((route, method) => route === '/pond-maps/options' ? editableOptions : response(route, method)); await h.p.reload()
+  const before = JSON.stringify(h.p.data); auth.resolve(editableOptions); await oldReload
+  assert.equal(JSON.stringify(h.p.data), before); assert.equal(h.p.pendingCapture, null); assert.equal(h.p.data.uploadImage, ''); assert.equal(h.p.data.captureBusy, false); assert.equal(h.uploads.length, 0); h.unchanged()
+})
+
 test('重复保存只执行一次，网络结果未知时原上传标识和建图命令持久保留', async () => {
   const late = deferred(), h = uploadScene((route, method) => route === '/pond-maps' && method === 'POST' ? late.promise : response(route, method))
   await h.p.reload(); await draftUpload(h); const save = h.p.saveUpload(); await waitFor(() => h.requests.some(row => row.path === '/pond-maps'))

@@ -59,9 +59,9 @@ Page({
   onLoad(options) { this.initialStation = text(options.station_id) },
   onShow() { this.hidden = false; return this.reload(false) },
   onHide() { this.hidden = true; this.stopPoll(); this.cancelStationPicker(); this.mutation = null; this.setData({ mutationBusy: false }) },
-  onUnload() { this.onHide(); this.unloaded = true; this.captureTicket = (this.captureTicket || 0) + 1; this.sequence = (this.sequence || 0) + 1; this.detailSequence = (this.detailSequence || 0) + 1; this.mapItems = [] },
+  onUnload() { this.onHide(); this.unloaded = true; this.pendingCapture = null; this.captureTicket = (this.captureTicket || 0) + 1; this.sequence = (this.sequence || 0) + 1; this.detailSequence = (this.detailSequence || 0) + 1; this.mapItems = [] },
   clearReads(error = '', unavailable = false) {
-    this.stopPoll(); this.mutation = null; this.captureTicket = (this.captureTicket || 0) + 1; this.uploadFile = null; this.pendingCommand = null
+    this.stopPoll(); this.mutation = null; this.captureTicket = (this.captureTicket || 0) + 1; this.pendingCapture = null; this.uploadFile = null; this.pendingCommand = null
     this.cancelStationPicker()
     this.sequence = (this.sequence || 0) + 1; this.detailSequence = (this.detailSequence || 0) + 1
     this.mapItems = []
@@ -82,7 +82,7 @@ Page({
     const sequence = this.sequence; this.cursors = new Set(); this.mapItems = []
     if (!f.requireCompany(this)) { this.clearReads(); return }
     const scope = f.session.snapshot(), sameCompany = this.readGeneration === scope.generation, keep = sameCompany ? this.data.selectedMapId : '', stationId = (sameCompany ? this.data.stationId : '') || this.initialStation || ''
-    if (!sameCompany) { this.captureTicket = (this.captureTicket || 0) + 1; this.uploadFile = null; this.setData({ uploadOpen: false, uploadTitle: '', uploadStationId: '', uploadStationName: '', uploadGroupId: '', uploadGroupName: '不指定管理组', uploadImage: '', captureBusy: false, pendingKind: '', commandMessage: '' }) }
+    if (!sameCompany) { this.captureTicket = (this.captureTicket || 0) + 1; this.pendingCapture = null; this.uploadFile = null; this.setData({ uploadOpen: false, uploadTitle: '', uploadStationId: '', uploadStationName: '', uploadGroupId: '', uploadGroupName: '不指定管理组', uploadImage: '', captureBusy: false, pendingKind: '', commandMessage: '' }) }
     this.readGeneration = scope.generation
     this.setData({ available: true, unavailable: false, loading: false, loadingMore: false, detailLoading: false, previewLoading: false, mutationBusy: false, canUpload: false, canAnalyze: false, canResolve: false, canCorrectCode: false, canRegistry: false, canAssignGroup: false, providerConfigured: false, error: '', maps: [], filteredMaps: [], stations: [], groups: [], stationOptions: [{ name: '全部基地', station_id: '' }], stationIndex: 0, stationId: '', currentMap: null, selectedMapId: '', itemCount: 0, filteredItems: [], selectedItem: null, imageUrl: '', boxStyle: '', jobDisplay: '', jobMessage: '', latestJob: null, analysisAllowed: false, hasMore: false, cursor: '' })
     const active = () => sequence === this.sequence && scope.generation === f.session.snapshot().generation
@@ -95,6 +95,11 @@ Page({
       const caps = options.capabilities || {}, groups = Array.isArray(options.groups) ? options.groups.filter(row => row && typeof row.group_id === 'string' && typeof row.station_id === 'string' && typeof row.name === 'string') : []
       this.initialStation = ''
       this.setData({ stations: options.stations, groups, canUpload: caps.upload === true, canAnalyze: caps.analyze === true, canResolve: caps.resolve === true, canCorrectCode: caps.correct_code === true, canRegistry: Boolean(this.data.permissions && this.data.permissions['structure.unit.read'] === true) || caps.create_unit === true, canAssignGroup: caps.create_unit === true, providerConfigured: caps.provider_configured === true, stationOptions, stationIndex: index, stationId: stationOptions[index].station_id, maps: [...new Map(result.items.map(row => [row.map_id, row])).values()], hasMore: result.has_more, cursor: result.has_more ? result.next_cursor : '' })
+      if (caps.upload !== true) {
+        const discarded = Boolean(this.pendingCapture || this.data.captureBusy || (this.uploadFile && !this.pendingCommand))
+        this.captureTicket = (this.captureTicket || 0) + 1; this.pendingCapture = null; this.uploadFile = null
+        this.setData({ captureBusy: false, uploadImage: '', ...(discarded ? { error: '当前上传权限不可用，请重新读取后重新选择原图' } : {}) })
+      }
       this.restoreCommand(scope)
       this.filterMaps()
       if (keep && this.data.filteredMaps.some(row => row.map_id === keep)) await this.openMap(keep, false, resetPoll !== false)
@@ -102,7 +107,7 @@ Page({
       if (!active() && !f.sessionExpired(error, scope)) return
       if (error.status === 404 && sequence === this.sequence) this.clearReads('', true)
       else this.handleError(error, scope, sequence)
-    } finally { if (active()) this.setData({ loading: false }) }
+    } finally { if (active()) { this.setData({ loading: false }); this.acceptCapturedImage() } }
   },
   filterMaps() { this.setData({ filteredMaps: this.data.maps.filter(row => !this.data.stationId || row.station_id === this.data.stationId).map(row => ({ ...row, stationName: (this.data.stations.find(base => base.station_id === row.station_id) || {}).name || '基地', jobDisplay: jobLabel(row.latest_job) })) }) },
   openStationPicker() {
@@ -186,7 +191,7 @@ Page({
   },
   cancelUpload() {
     if (this.data.mutationBusy) return
-    this.captureTicket = (this.captureTicket || 0) + 1; this.cancelStationPicker()
+    this.captureTicket = (this.captureTicket || 0) + 1; this.pendingCapture = null; this.cancelStationPicker()
     this.setData({ uploadOpen: false, uploadImage: '', captureBusy: false })
     if (!this.pendingCommand) { this.uploadFile = null; this.setData({ uploadTitle: '', uploadStationId: '', uploadStationName: '', uploadGroupId: '', uploadGroupName: '不指定管理组' }) }
   },
@@ -200,16 +205,28 @@ Page({
     const options = [{ group_id: '', name: '不指定管理组' }, ...this.data.groups.filter(row => row.station_id === this.data.uploadStationId)]
     this.openPicker('uploadGroup', options, options.findIndex(row => row.group_id === this.data.uploadGroupId), '选择管理组')
   },
+  captureIsCurrent(attempt) { return !this.unloaded && attempt.ticket === this.captureTicket && attempt.generation === f.session.snapshot().generation },
+  acceptCapturedImage() {
+    const attempt = this.pendingCapture
+    if (!attempt) return
+    if (!this.captureIsCurrent(attempt)) { this.pendingCapture = null; return }
+    if (this.hidden || this.data.loading) return
+    this.pendingCapture = null
+    if (!this.data.available || !this.data.canUpload) {
+      this.uploadFile = null; this.setData({ uploadImage: '', error: (this.data.error ? this.data.error + '；' : '') + '请重新读取权限后重新选择原图' }); return
+    }
+    this.uploadFile = attempt.file; this.setData({ uploadImage: attempt.file.local_path })
+  },
   async chooseUploadImage() {
     if (!this.writeAllowed('upload') || !this.data.uploadOpen || this.pendingCommand || this.data.mutationBusy || this.data.captureBusy) return
     const scope = f.session.snapshot(), ticket = (this.captureTicket || 0) + 1; this.captureTicket = ticket
-    const active = () => !this.unloaded && ticket === this.captureTicket && scope.generation === f.session.snapshot().generation && this.data.canUpload
+    const attempt = { ticket, generation: scope.generation }, active = () => this.captureIsCurrent(attempt)
     this.setData({ captureBusy: true, error: '' })
     try {
       const files = await f.files.capture(['camera', 'album'], ['image'], 1)
       if (!active()) return
       if (!Array.isArray(files) || files.length !== 1 || !sameOwner(scope, files[0]) || !Number.isSafeInteger(files[0].size) || files[0].size < 1 || files[0].size > 8 * 1024 * 1024 || !['image/jpeg', 'image/png'].includes(files[0].mime)) throw new Error('请选择一张不超过8MB的JPG或PNG原图')
-      this.uploadFile = files[0]; this.setData({ uploadImage: files[0].local_path })
+      this.pendingCapture = { ...attempt, file: files[0] }; this.acceptCapturedImage()
     } catch (error) {
       if (active() && !/cancel/i.test(text(error.errMsg) + text(error.message))) this.setData({ error: chinese(error.message) || '未能选择原图，请重试' })
     } finally { if (active()) this.setData({ captureBusy: false }) }
