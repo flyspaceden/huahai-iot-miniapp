@@ -8,6 +8,10 @@ reasons.DUPLICATE_IMAGE_LOCATION = '不同塘号的原图位置重复'
 reasons.RESULT_FORMAT_REQUIRES_REVIEW = '识别信息不完整，需核对'
 reasons.PROVIDER_QUALITY_REQUIRES_REVIEW = '识别质量待核对'
 reasons.CROP_LOCATION_INVALID = '原图位置需核对'
+reasons.CROP_COVERAGE_REQUIRES_REVIEW = '部分分区未完整识别'
+reasons.CROP_OWNERSHIP_CONFLICT = '分区边界标签需核对'
+reasons.GLOBAL_UNCERTAINTY_REQUIRES_REVIEW = '整张原图存在识别疑点'
+reasons.REGION_UNCERTAINTY_REQUIRES_REVIEW = '该分区存在识别疑点'
 const issueText = value => Object.prototype.hasOwnProperty.call(reasons, value) ? reasons[value] : (/[\u3400-\u9fff]/.test(text(value)) ? value : '识别信息待核对')
 const validBox = box => Array.isArray(box) && box.length === 4 && box.every(n => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1) && box[0] < box[2] && box[1] < box[3]
 function areaToken(value) {

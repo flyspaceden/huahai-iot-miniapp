@@ -312,7 +312,7 @@ test('原面积文本或单位存疑时，即使解析值相同也保留原文�
 
 test('风险字段隐藏未知英文并保留中文，真实英文图名塘号名称和原文不翻译', async () => {
   const englishMap = { ...mapA, title: 'Green Farm Map' }
-  const row = { ...items[0], code_text: 'A-0034', source_text: 'Original pond A-0034 24mu', matched_unit: { ...items[0].matched_unit, code: 'A-0034', name: 'Green Pond' }, reason_codes: ['DUPLICATE_IMAGE_LOCATION', 'PROVIDER_QUALITY_REQUIRES_REVIEW', 'UNKNOWN_INTERNAL_CODE', 'Many pond labels are small.', '局部文字偏小，请核对'], uncertainties: ['some lower-case risk', 'constructor', '此处单位模糊，请核对'] }
+  const row = { ...items[0], code_text: 'A-0034', source_text: 'Original pond A-0034 24mu', matched_unit: { ...items[0].matched_unit, code: 'A-0034', name: 'Green Pond' }, reason_codes: ['DUPLICATE_IMAGE_LOCATION', 'PROVIDER_QUALITY_REQUIRES_REVIEW', 'CROP_COVERAGE_REQUIRES_REVIEW', 'CROP_OWNERSHIP_CONFLICT', 'GLOBAL_UNCERTAINTY_REQUIRES_REVIEW', 'REGION_UNCERTAINTY_REQUIRES_REVIEW', 'UNKNOWN_INTERNAL_CODE', 'Many pond labels are small.', '局部文字偏小，请核对'], uncertainties: ['some lower-case risk', 'constructor', '此处单位模糊，请核对'] }
   const before = JSON.stringify(row)
   const h = scene((route, method) => route.startsWith('/pond-maps?') ? { items: [englishMap], has_more: false, next_cursor: null } : route === '/pond-maps/map-a' ? { map: englishMap, items: [row], latest_job: null } : response(route, method))
   await h.p.reload(); await h.p.openMap('map-a'); select(h.p, 'one')
@@ -320,7 +320,7 @@ test('风险字段隐藏未知英文并保留中文，真实英文图名塘号�
   assert.equal(h.p.data.selectedItem.codeDisplay, 'A-0034')
   assert.equal(h.p.data.selectedItem.matched_unit.name, 'Green Pond')
   assert.equal(h.p.data.selectedItem.source_text, 'Original pond A-0034 24mu')
-  assert.equal(h.p.data.selectedItem.issueDisplay, '不同塘号的原图位置重复；识别质量待核对；识别信息待核对；局部文字偏小，请核对；此处单位模糊，请核对')
-  assert(!/Many pond labels|PROVIDER_QUALITY_REQUIRES_REVIEW|UNKNOWN_INTERNAL_CODE|some lower-case risk|constructor/.test(h.p.data.selectedItem.issueDisplay))
+  assert.equal(h.p.data.selectedItem.issueDisplay, '不同塘号的原图位置重复；识别质量待核对；部分分区未完整识别；分区边界标签需核对；整张原图存在识别疑点；该分区存在识别疑点；识别信息待核对；局部文字偏小，请核对；此处单位模糊，请核对')
+  assert(!/Many pond labels|PROVIDER_QUALITY_REQUIRES_REVIEW|CROP_COVERAGE_REQUIRES_REVIEW|CROP_OWNERSHIP_CONFLICT|GLOBAL_UNCERTAINTY_REQUIRES_REVIEW|REGION_UNCERTAINTY_REQUIRES_REVIEW|UNKNOWN_INTERNAL_CODE|some lower-case risk|constructor/.test(h.p.data.selectedItem.issueDisplay))
   assert.equal(JSON.stringify(row), before); h.unchanged()
 })
