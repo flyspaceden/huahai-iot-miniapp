@@ -3,6 +3,12 @@
   "projectname": "huahai-iot-miniapp",
   "compileType": "miniprogram",
   "miniprogramRoot": "miniprogram/",
+  "watchOptions": {
+    "ignore": [
+      ".local",
+      ".local/**"
+    ]
+  },
   "setting": {
     "urlCheck": true,
     "es6": true,
