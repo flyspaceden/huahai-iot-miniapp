@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "设备换塘",
+  "usingComponents": {
+    "record-time": "/components/record-time/index"
+  }
+}
