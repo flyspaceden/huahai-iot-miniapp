@@ -5,7 +5,7 @@ const permissions = ['read', 'register', 'deploy', 'transfer', 'correct', 'void'
 const expected = [{ kind: 'GATEWAY', id: 'box-a', version: 2 }]
 const deployment = { station_id: 'base-a', station_name: '青禾基地', unit_id: 'pond-a', unit_name: '原塘', unit_code: '0034', business_timezone: 'Asia/Shanghai' }
 const gateway = { kind: 'GATEWAY', equipment_id: 'box-a', name: '青禾盒子', managed: true, version: 2, expected, current_deployment: deployment, business_timezone: 'Asia/Shanghai', technical_sync: { status: 'WAITING_DEVICE' }, control: { state: 'PAUSED', confirmation_snapshot: { generation: 3, deployment_version: 2, unit_id: 'pond-a', equipment_set_hash: 'a'.repeat(64) } }, allowed_actions: ['REGISTER', 'DEPLOY', 'CONTROL_PAUSE', 'CONTROL_RECONFIRM'] }
-const sensor = { kind: 'SENSOR', equipment_id: 'sensor-a', name: '水质探头', managed: true, expected: [...expected, { kind: 'SENSOR', id: 'sensor-a', version: 4 }], current_deployment: deployment, current_installation: { gateway_id: 'box-a' }, channels: [{ metric_code: 41201 }, { metric_code: 41206 }], allowed_actions: ['TRANSFER'] }
+const sensor = { kind: 'SENSOR', equipment_id: 'sensor-a', name: '水质探头', managed: true, expected: [...expected, { kind: 'SENSOR', id: 'sensor-a', version: 4 }], current_deployment: deployment, current_installation: { gateway_id: 'box-a', resolution_state: 'RESOLVED', channel_instance_ids: ['ci-temperature', 'ci-oxygen'] }, channels: [{ channel_instance_id: 'ci-temperature', gateway_id: 'box-a', channel_key: 'temperature', metric_code: 41201 }, { channel_instance_id: 'ci-oxygen', gateway_id: 'box-a', channel_key: 'oxygen', metric_code: 41206 }], allowed_actions: ['TRANSFER'] }
 const change = { change_id: 'change-a', source_id: 'box-a', change_kind: 'DEPLOY', revision: 1, expected, name: '移动登记', occurred_at: '2026-10-18T23:30:00Z', received_at: '2026-10-19T00:00:00Z', business_timezone: 'Asia/Shanghai', review_status: 'PENDING', reason: '现场换塘', allowed_actions: ['CORRECT', 'VOID', 'REVIEW'] }
 const units = [{ unit_id: 'pond-b', station_id: 'base-b', station_name: '山川基地', code: '0034', name: '同号目标塘', area_value: '18.000', area_unit: '亩' }]
 const gateways = [{ gateway_id: 'box-b', name: '山川盒子', version: 7, config_revision: 8, buses: [{ bus_id: 'rs485-1' }], current_deployment: { ...deployment, station_id: 'base-b', station_name: '山川基地', unit_id: 'pond-b', unit_name: '同号目标塘' } }]
@@ -48,8 +48,8 @@ test('注册入口、原生时间组件和独立权限，保持当前作业及�
 test('capability关闭或无权限不读设备、不发送写操作', async () => {
   for (const h of [scene(null, []), scene(null, permissions, false)]) { await h.p.reload(); await h.p.submit(); assert.equal(h.p.data.available, false); assert.equal(h.requests.length, 1); h.unchanged() }
 })
-test('只读查看可看全部探头输出，无动作权限不显示登记动作', async () => {
-  const h = scene(null, ['collection.read']); await h.p.reload(); await open(h, 'SENSOR'); assert.deepEqual(Array.from(h.p.data.outputs), ['水温', '溶解氧']); assert.equal(h.p.data.actionButtons.length, 0); await start(h, 'TRANSFER'); await h.p.submit(); assert(!h.requests.some(r => r.method === 'POST'))
+test('只读查看本次登记指标，无动作权限不显示登记动作', async () => {
+  const h = scene(null, ['collection.read']); await h.p.reload(); await open(h, 'SENSOR'); assert.deepEqual(Array.from(h.p.data.outputs, row => row.label), ['水温', '溶解氧']); assert.equal(h.p.data.actionButtons.length, 0); await start(h, 'TRANSFER'); await h.p.submit(); assert(!h.requests.some(r => r.method === 'POST'))
 })
 test('整盒同公司跨基地用稳定塘ID、源CAS、实际时间和原因，不提交station或当前作业', async () => {
   const h = scene(); await h.p.reload(); await deploy(h); await h.p.timeChange({ detail: { value: '2026-10-19T08:00:00+08:00' } }); pick(h.p, 'station'); pick(h.p, 'target'); await h.p.submit()
@@ -261,4 +261,29 @@ test('更正后显式重读空待核结果清旧值，不自动查历史/写动�
 
 test('真实API409 CURSOR_INVALID清旧数值/游标，不清业务草稿/队列或另发写入', async () => {
   let count = 0; const h = pendingScene(() => { if (++count > 1) throw failure('CURSOR_INVALID', 409); return { ...pendingPageResult, has_more: true, next_cursor: 'next' } }); await h.p.reload(); await open(h, 'SENSOR'); await start(h, 'TRANSFER'); h.p.input(input('reason', '尚未提交的现场说明')); await h.p.readPending(); await h.p.readPending({ currentTarget: { dataset: { more: true } } }); assert.equal(h.p.data.readingsRows.length, 0); assert.equal(h.p.data.readingsCursor, ''); assert.equal(h.p.data.readingsWindow, null); assert.match(h.p.data.readingsError, /移接登记已变化/); assert.equal(h.p.data.form.reason, '尚未提交的现场说明'); assert.equal(h.p.data.selected.equipment_id, 'sensor-a'); assert(!h.requests.some(row => row.method === 'POST')); h.unchanged()
+})
+
+
+test('换盒四条历史CI只显示当前安装引用的两项，原始历史保留', async () => {
+  const current = { ...sensor, current_installation: { gateway_id: 'box-b', resolution_state: 'RESOLVED', channel_instance_ids: ['ci-target-oxygen', 'ci-target-temperature'] }, channels: [...sensor.channels, { channel_instance_id: 'ci-target-temperature', gateway_id: 'box-b', channel_key: 'temperature', metric_code: 41201, predecessor_id: 'ci-temperature' }, { channel_instance_id: 'ci-target-oxygen', gateway_id: 'box-b', channel_key: 'oxygen', metric_code: 41206, predecessor_id: 'ci-oxygen' }] }
+  const before = JSON.stringify(current), h = scene(route => route === '/collection/equipment/sensors/sensor-a' ? current : undefined)
+  await h.p.reload(); await open(h, 'SENSOR')
+  assert.deepEqual(Array.from(h.p.data.outputs, row => [row.id, row.label]), [['ci-target-oxygen', '溶解氧'], ['ci-target-temperature', '水温']]); assert.equal(h.p.rawSelected.channels.length, 4); assert.equal(JSON.stringify(current), before); h.unchanged(); assert(!h.requests.some(row => row.method === 'POST'))
+  const wxml = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/equipment/index.wxml'), 'utf8'); assert.match(wxml, /本次登记指标/); assert.match(wxml, /wx:for="{{outputs}}" wx:key="id"/)
+})
+test('没有当前安装或来源有冲突不把历史指标冒作当前，盒子也不推断', async () => {
+  const cases = [{ ...sensor, current_installation: null }, { ...sensor, current_installation: { gateway_id: 'box-a', resolution_state: 'RESOLVED' } }, { ...sensor, current_installation: { ...sensor.current_installation, resolution_state: 'UNPROVEN' } }, { ...sensor, discrepancy: { state: 'NEEDS_REVIEW', reason_codes: ['COLLECTION_SOURCE_TIMELINE_CONFLICT'], change_ids: ['change-a'] } }, { ...gateway, channels: sensor.channels }]
+  for (const value of cases) { const h = scene(route => route === '/collection/equipment/' + (value.kind === 'SENSOR' ? 'sensors/sensor-a' : 'gateways/box-a') ? value : undefined); await h.p.reload(); await open(h, value.kind); assert.equal(h.p.data.outputs.length, 0); h.unchanged() }
+})
+test('同一metric的不同真实输出按CI分别显示，不能按名称或metric合并', async () => {
+  const value = { ...sensor, channels: sensor.channels.map((row, index) => ({ ...row, channel_key: index ? 'lower-temperature' : 'upper-temperature', metric_code: 41201 })) }, h = scene(route => route === '/collection/equipment/sensors/sensor-a' ? value : undefined)
+  await h.p.reload(); await open(h, 'SENSOR'); assert.deepEqual(Array.from(h.p.data.outputs, row => [row.id, row.label]), [['ci-temperature', '水温'], ['ci-oxygen', '水温']]); assert.equal(h.p.rawSelected.channels.length, 2)
+})
+test('CONFIG_SAVE后继和新增输出保留历史，不自行取最新替换登记锚点', async () => {
+  const value = { ...sensor, technical_sync: { status: 'WAITING_DEVICE' }, channels: [...sensor.channels, { ...sensor.channels[0], channel_instance_id: 'ci-successor', predecessor_id: 'ci-temperature', creation_basis: 'CONFIG_SAVE', config_revision: 8, metric_name: '配置后继水温' }, { channel_instance_id: 'ci-new-output', gateway_id: 'box-a', channel_key: 'ph', metric_code: 41202, creation_basis: 'CONFIG_SAVE', config_revision: 8 }] }, before = JSON.stringify(value), h = scene(route => route === '/collection/equipment/sensors/sensor-a' ? value : undefined)
+  await h.p.reload(); await open(h, 'SENSOR'); assert.deepEqual(Array.from(h.p.data.outputs, row => row.label), ['水温', '溶解氧']); assert.equal(h.p.rawSelected.channels.length, 4); assert.equal(JSON.stringify(value), before); assert.equal(h.p.data.selected.syncLabel, '等待设备同步')
+})
+test('登记引用不完整、重复或指向别盒时不展示部分猜测的指标摘要', async () => {
+  const cases = [{ ...sensor, channels: sensor.channels.slice(0, 1) }, { ...sensor, channels: sensor.channels.map(row => ({ ...row, gateway_id: 'box-b' })) }, { ...sensor, channels: [...sensor.channels, sensor.channels[0]] }, { ...sensor, current_installation: { ...sensor.current_installation, channel_instance_ids: ['ci-temperature', 'ci-temperature'] } }]
+  for (const value of cases) { const h = scene(route => route === '/collection/equipment/sensors/sensor-a' ? value : undefined); await h.p.reload(); await open(h, 'SENSOR'); assert.equal(h.p.data.outputs.length, 0); h.unchanged() }
 })
