@@ -74,6 +74,28 @@ test('按基地筛图、按塘号搜索，未识别值和非图内坐标不造�
   assert.equal(h.p.data.selectedItem.canOpen, false); h.unchanged()
 })
 
+test('同图详情重建重新申请短期原图地址，旧签名不因保留图片而继续复用', async () => {
+  let signatures = 0
+  const h = scene((route, method) => route === '/media/asset-a/access-url' ? { url: '/api/iot/farm/v1/media/private/view-' + (++signatures) } : response(route, method))
+  await h.p.reload(); await h.p.openMap('map-a')
+  const first = h.p.data.imageUrl
+  h.p.setData({ imageFailed: true })
+  await h.p.openMap('map-a', true)
+  assert.equal(signatures, 2); assert.notEqual(h.p.data.imageUrl, first); assert.match(h.p.data.imageUrl, /view-2$/); assert.equal(h.p.data.imageFailed, false)
+  assert(!h.requests.some(row => row.path.includes('analysis-jobs') || row.path.includes('/resolve'))); h.unchanged()
+})
+
+test('刷新旧图的签名迟到时不能覆盖新图，也不切换当前作业或改变队列', async () => {
+  const late = deferred(); let signatures = 0
+  const h = scene((route, method) => route === '/media/asset-a/access-url' && ++signatures === 2 ? late.promise : response(route, method))
+  await h.p.reload(); await h.p.openMap('map-a')
+  const pending = h.p.openMap('map-a', true); await waitFor(() => signatures === 2)
+  await h.p.openMap('map-b'); const current = h.p.data.imageUrl
+  late.resolve({ url: '/api/iot/farm/v1/media/private/late-old' }); await pending
+  assert.equal(h.p.data.currentMap.map_id, 'map-b'); assert.equal(h.p.data.imageUrl, current); assert(!h.p.data.imageUrl.includes('late-old'))
+  assert.equal(h.f.selectedUnit().unit_id, 'original-work-unit'); h.unchanged()
+})
+
 test('基地选择草稿取消不筛图，确认后才生效；再次打开保留已确认项', async () => {
   const h = scene(); await h.p.reload(); await h.p.openMap('map-a')
   const before = h.requests.length
@@ -206,7 +228,7 @@ test('生产目录只在严格true能力下显示新入口，导航不改作业�
   bootstrap(h, 'true'); await context.reload(); assert.equal(context.data.pondMapsAvailable, false); context.pondMaps(); assert.equal(h.routes.length, 0)
   bootstrap(h); await context.reload(); assert.equal(context.data.pondMapsAvailable, true); context.setData({ station: { station_id: 'base-a' } }); context.pondMaps(); assert.deepEqual(h.routes, ['/pages/pondMaps/index?station_id=base-a'])
   const root = path.join(__dirname, '../miniprogram'), app = JSON.parse(fs.readFileSync(path.join(root, 'app.json')))
-  assert.equal(app.pages.filter(route => route === 'pages/pondMaps/index').length, 1); assert.equal(app.pages.length, 37)
+  assert.equal(app.pages.filter(route => route === 'pages/pondMaps/index').length, 1); assert.equal(app.pages.length, 38)
   const contextMarkup = fs.readFileSync(path.join(root, 'pages/daily/context/index.wxml'), 'utf8'), markup = fs.readFileSync(path.join(root, 'pages/pondMaps/index.wxml'), 'utf8')
   assert.match(contextMarkup, /wx:if="\{\{pondMapsAvailable\}\}"[^>]*bindtap="pondMaps"/)
   assert.match(markup, /wx:if="\{\{selectedItem.canOpen\}\}"[^>]*bindtap="openProduction"/)
@@ -477,7 +499,7 @@ test('保存请求已发后切公司，旧成功或失权都不能更改新公�
   }
 })
 
-test('显式发起识别只建一个命令，轻量GET轮询到终态重读一次详情且不重签图', async () => {
+test('显式识别只建一个命令，轻量GET轮询到终态重读详情并更新短期原图地址', async () => {
   let job = null, details = 0
   const h = uploadScene((route, method) => {
     if (route === '/pond-maps/map-b') { details++; return { map: mapB, items: job && job.state === 'SUCCEEDED' && job.apply_state !== 'PENDING' ? items : [], latest_job: job } }
@@ -494,7 +516,7 @@ test('显式发起识别只建一个命令，轻量GET轮询到终态重读一�
   job = { ...queuedJob, state: 'SUCCEEDED', apply_state: 'PENDING', status_label: '正在整理', status_message: '正在保存识别结果。' }; await h.p.pollJob()
   assert(h.p.pollScope); assert.equal(details, 1); assert.equal(h.p.data.itemCount, 0)
   job = { ...queuedJob, state: 'SUCCEEDED', apply_state: 'REVIEW_REQUIRED', status_label: '识别已完成', status_message: '请核对图中疑点。' }; await h.p.pollJob(); await h.p.pollJob()
-  assert.equal(details, 2); assert.equal(h.p.pollScope, null); assert.equal(h.p.data.itemCount, 3); assert.equal(h.p.data.jobDisplay, '识别已完成'); assert.equal(h.requests.filter(row => row.path.endsWith('/access-url')).length, signCount)
+  assert.equal(details, 2); assert.equal(h.p.pollScope, null); assert.equal(h.p.data.itemCount, 3); assert.equal(h.p.data.jobDisplay, '识别已完成'); assert.equal(h.requests.filter(row => row.path.endsWith('/access-url')).length, signCount + 1)
   assert(h.requests.filter(row => row.path.startsWith('/pond-map-jobs/')).every(row => row.method === 'GET')); h.unchanged()
 })
 

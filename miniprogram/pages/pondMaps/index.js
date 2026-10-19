@@ -410,10 +410,9 @@ Page({
       const job = value.latest_job || value.map.latest_job
       this.mapItems = value.items.map(itemView)
       this.setData({ currentMap: { ...value.map, stationName: listed.stationName }, itemCount: this.mapItems.length, maps: this.data.maps.map(row => row.map_id === id ? { ...row, latest_job: job || null } : row) }); this.showJob(job); this.filterItems(); this.filterMaps()
-      if (!keepImage) {
-        const signed = await f.api.post('/media/' + encodeURIComponent(value.map.asset_id) + '/access-url', { purpose: 'VIEW' })
-        if (active()) this.setData({ imageUrl: privateImage(signed), imageTicket: detail })
-      } else this.setData({ imageTicket: detail })
+      // 详情重建会重新加载图片，旧的短期签名可能已过期。
+      const signed = await f.api.post('/media/' + encodeURIComponent(value.map.asset_id) + '/access-url', { purpose: 'VIEW' })
+      if (active()) this.setData({ imageUrl: privateImage(signed), imageTicket: detail })
       if (active()) this.schedulePoll(job)
     } catch (error) {
       if (error.status === 404 && active()) this.setData({ error: received ? '原图暂不可用，请重新读取' : '这张塘图暂不可用，请重新选择', ...(received ? {} : { currentMap: null, selectedMapId: '' }) })
