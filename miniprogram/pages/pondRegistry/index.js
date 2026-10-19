@@ -32,6 +32,11 @@ Page({
     this.setData({ available: false, loading: false, detailLoading: false, saving: false, canRead: false, canCreate: false, canUpdate: false, createdReceipt: null, stations: [], groups: [], filteredUnits: [], selected: null, history: [], historyMore: false, formOpen: false, formCode: '', formName: '', formArea: '', formUnit: '', formReason: '', formStationId: '', formGroupId: '', formStationName: '', formGroupName: '', pending: false, notice: '', error })
   },
   current(scope, sequence) { return !this.hidden && !this.unloaded && scope.generation === f.session.snapshot().generation && sequence === this.sequence },
+  scrollToForm(scope, sequence, detail, unitId) {
+    if (!this.current(scope, sequence) || detail !== this.detailSequence || !this.data.available || !this.data.formOpen || this.data.loading || this.data.detailLoading || this.data.saving) return
+    if (unitId ? this.data.creating || !this.data.canRead || (this.data.selected || {}).unit_id !== unitId : !this.data.creating || !this.data.canCreate) return
+    if (typeof wx.pageScrollTo === 'function') { try { wx.pageScrollTo({ selector: '#pond-registry-form', duration: 200 }) } catch (_) {} }
+  },
   fail(error, scope, sequence) {
     if (sequence !== this.sequence || (!this.current(scope, sequence) && !f.sessionExpired(error, scope))) return
     if ([401, 403].includes(error.status)) this.clear(chinese(error.message) || '当前塘档案暂不可访问')
@@ -99,12 +104,14 @@ Page({
   newPond() {
     if (!this.data.available || !this.data.canCreate || this.data.saving || this.command || this.hidden || this.unloaded || this.generation !== f.session.snapshot().generation) return
     this.detailSequence = (this.detailSequence || 0) + 1; this.cancelPicker(); this.profileHistory = []; const station = this.data.stations.find(row => row.station_id === this.data.stationId && row.status !== 'INACTIVE')
-    this.setData({ creating: true, formOpen: true, selected: null, createdReceipt: null, history: [], historyMore: false, detailLoading: false, formCode: '', formName: '', formArea: '', formUnit: '', formReason: '', formStationId: station ? station.station_id : '', formStationName: station ? station.name : '', formGroupId: '', formGroupName: '', error: '', notice: '' })
+    const scope = f.session.snapshot(), sequence = this.sequence, detail = this.detailSequence
+    this.setData({ creating: true, formOpen: true, selected: null, createdReceipt: null, history: [], historyMore: false, detailLoading: false, formCode: '', formName: '', formArea: '', formUnit: '', formReason: '', formStationId: station ? station.station_id : '', formStationName: station ? station.name : '', formGroupId: '', formGroupName: '', error: '', notice: '' }, () => this.scrollToForm(scope, sequence, detail, ''))
   },
   async openUnit(event) {
     const id = typeof event === 'string' ? event : event.currentTarget.dataset.id, listed = (this.units || []).find(row => row.unit_id === id)
     if (!listed || !this.data.available || !this.data.canRead || this.data.saving || this.hidden || this.unloaded || this.generation !== f.session.snapshot().generation) return
     const scope = f.session.snapshot(), sequence = this.sequence, detail = (this.detailSequence || 0) + 1; this.detailSequence = detail
+    const userSelected = typeof event !== 'string'; let loaded = false
     const active = () => this.current(scope, sequence) && detail === this.detailSequence
     this.profileHistory = []; this.cancelPicker(); this.setData({ detailLoading: true, selected: null, history: [], historyMore: false, formOpen: false, error: '' })
     try {
@@ -113,8 +120,8 @@ Page({
       if (row.unit_id !== id || row.unit_type !== 'POND' || row.station_id !== listed.station_id || row.group_id !== listed.group_id) throw new Error('塘档案归属未完整读取，请重试')
       this.setData({ selected: row, creating: false, formOpen: true, formCode: text(row.code), formName: text(row.name), formArea: row.area_value == null ? '' : String(row.area_value), formUnit: text(row.area_unit), formReason: '', formStationId: row.station_id, formStationName: (this.data.stations.find(x => x.station_id === row.station_id) || {}).name || '原所属基地', formGroupId: row.group_id, formGroupName: (this.data.groups.find(x => x.group_id === row.group_id) || {}).name || '原管理组' })
       const history = await allItems({ get: async path => { if (!active()) throw new Error('页面已切换'); const value = await f.api.get(path); if (!active()) throw new Error('页面已切换'); return value } }, '/units/' + encodeURIComponent(id) + '/profile-history?limit=100')
-      if (active()) { this.profileHistory = history.map(historyView); this.historyLimit = 100; this.setData({ history: this.profileHistory.slice(0, 100), historyMore: history.length > 100 }) }
-    } catch (error) { if (active() || f.sessionExpired(error, scope)) { if (error.status === 404) this.setData({ selected: null, formOpen: false, history: [] }); this.fail(error, scope, sequence) } } finally { if (active()) this.setData({ detailLoading: false }) }
+      if (active()) { this.profileHistory = history.map(historyView); this.historyLimit = 100; this.setData({ history: this.profileHistory.slice(0, 100), historyMore: history.length > 100 }); loaded = true }
+    } catch (error) { if (active() || f.sessionExpired(error, scope)) { if (error.status === 404) this.setData({ selected: null, formOpen: false, history: [] }); this.fail(error, scope, sequence) } } finally { if (active()) this.setData({ detailLoading: false }, userSelected && loaded ? () => this.scrollToForm(scope, sequence, detail, id) : undefined) }
   },
   moreHistory() { if (this.data.selected && !this.data.detailLoading && !this.hidden && !this.unloaded && this.generation === f.session.snapshot().generation) { this.historyLimit += 100; this.setData({ history: (this.profileHistory || []).slice(0, this.historyLimit), historyMore: (this.profileHistory || []).length > this.historyLimit }) } },
   input(event) { if (this.data.available && !this.data.saving && !this.command && this.generation === f.session.snapshot().generation && (this.data.creating ? this.data.canCreate : this.data.canUpdate)) { const field = event.currentTarget.dataset.field; if (['formCode', 'formName', 'formArea', 'formReason'].includes(field)) this.setData({ [field]: text(event.detail.value).slice(0, field === 'formReason' ? 2000 : field === 'formName' ? 200 : 64) }) } },

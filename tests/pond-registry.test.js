@@ -8,7 +8,7 @@ const unit = { unit_id: 'unit-a', station_id: 'base-a', group_id: 'group-a', uni
 const inactive = { ...unit, unit_id: 'old-unit', code: '0035', name: '旧塘', area_value: null, area_unit: null, status: 'INACTIVE' }
 const evt = (field, value) => ({ currentTarget: { dataset: { field } }, detail: { value } })
 const click = id => ({ currentTarget: { dataset: { id } } })
-function scene(handler, codes = permissions) {
+function scene(handler, codes = permissions, platform = {}) {
   let current = { ...unit }, history = []
   const h = farm((route, method, body) => {
     if (handler) { const r = handler(route, method, body, current); if (r !== undefined) return r }
@@ -29,7 +29,7 @@ function scene(handler, codes = permissions) {
   h.f.queue.add({ path: '/photos', kind: 'photo', payload: { note: 'kept original' }, files: [{ local_path: '/kept/original.png' }] })
   const queue = JSON.stringify([...h.stored.entries()].filter(([key]) => key.includes('queue:')))
   h.f.setUnit = () => assert.fail('塘档案管理不能切换当前作业塘')
-  const p = page('pondRegistry', h.f); p.onLoad({})
+  const p = page('pondRegistry', h.f, platform); p.onLoad({})
   return { ...h, p, unchanged() { assert.equal(h.stored.get(h.f.session.key('unit')).unit_id, 'original-work-unit'); assert.equal(JSON.stringify([...h.stored.entries()].filter(([key]) => key.includes('queue:'))), queue) } }
 }
 const pickerEvent = (p, index) => ({ currentTarget: { dataset: { ticket: p.data.pickerTicket, index } } })
@@ -39,6 +39,11 @@ async function draft(h) {
   h.p.input(evt('formCode', '0007')); h.p.input(evt('formArea', '24.125')); h.p.formUnitPicker(); pick(h.p, 0)
 }
 async function waitFor(check) { for (let i = 0; i < 80 && !check(); i++) await Promise.resolve(); assert(check()) }
+function renderScene(handler, platform = {}) {
+  const callbacks = [], scrolls = [], h = scene(handler, permissions, { pageScrollTo: options => scrolls.push(options), ...platform }), setData = h.p.setData
+  h.p.setData = (values, callback) => { setData(values); if (typeof callback === 'function') callbacks.push(callback) }
+  return { ...h, callbacks, scrolls, render() { callbacks.splice(0).forEach(callback => callback()) } }
+}
 
 test('新路由注册且档案只显示有scope的POND，查询保留前导零及真实名称', async () => {
   const h = scene(); await h.p.reload(); assert.equal(h.p.data.filteredUnits.length, 1); assert.equal(h.p.data.filteredUnits[0].code, '0034')
@@ -210,4 +215,53 @@ test('确认未知原请求也须等详情读取完成，写入期间旧读不�
   delay = true; const read = h.p.openUnit('unit-a'); await h.p.retry(); assert.equal(h.requests.filter(r => r.method === 'PATCH').length, 1)
   delay = false; unknown = false; late.resolve(unit); await read; await h.p.retry()
   assert.equal(h.requests.filter(r => r.method === 'PATCH').length, 2); assert.equal(h.p.data.selected.name, '新塘名'); assert.equal(h.p.data.selected.version, 5); h.unchanged()
+})
+
+test('新增表单setData渲染完成才按固定锚点滚动，不发业务请求', async () => {
+  const h = renderScene(); await h.p.reload(); const before = h.requests.length; h.p.newPond()
+  assert.equal(h.p.data.formOpen, true); assert.equal(h.scrolls.length, 0); assert.equal(h.callbacks.length, 1)
+  h.render(); assert.equal(h.scrolls.length, 1); assert.equal(h.scrolls[0].selector, '#pond-registry-form'); assert.equal(h.scrolls[0].duration, 200); assert.equal(h.requests.length, before)
+  const markup = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/pondRegistry/index.wxml'), 'utf8'); assert.equal((markup.match(/id="pond-registry-form"/g) || []).length, 1); h.unchanged()
+})
+
+test('用户点塘详情成功并渲染后滚动，内部openUnit字符串及reload不滚', async () => {
+  const h = renderScene(); await h.p.reload(); await h.p.openUnit(click('unit-a'))
+  assert.equal(h.p.data.selected.unit_id, 'unit-a'); assert.equal(h.p.data.detailLoading, false); assert.equal(h.scrolls.length, 0); assert.equal(h.callbacks.length, 1)
+  h.render(); assert.equal(h.scrolls.length, 1); h.scrolls.length = 0
+  await h.p.openUnit('old-unit'); await h.p.reload(); h.render(); assert.equal(h.scrolls.length, 0); assert.equal(h.callbacks.length, 0); h.unchanged()
+})
+
+test('保存和未知命令重放后的内部详情重读不自动跳动', async () => {
+  let unknown = true, latest = unit
+  const h = renderScene((route, method, body) => {
+    if (route === '/units/unit-a' && method === 'GET') return latest
+    if (method === 'PATCH') { if (unknown) throw offline(); latest = { ...unit, name: body.name, version: 5 }; return latest }
+    return undefined
+  })
+  await h.p.reload(); await h.p.openUnit('unit-a'); h.p.input(evt('formName', '新塘名')); h.p.input(evt('formReason', '核对')); await h.p.save(); unknown = false; await h.p.retry(); h.render()
+  assert.equal(h.p.data.selected.version, 5); assert.equal(h.scrolls.length, 0); assert.equal(h.callbacks.length, 0); h.unchanged()
+})
+
+for (const leave of ['onHide', 'onUnload', 'clear', 'company', 'cancelForm', 'unavailable', 'permission']) test('延迟渲染回调在' + leave + '后不滚动', async () => {
+  const h = renderScene(); await h.p.reload(); h.p.newPond()
+  if (leave === 'company') h.f.session.select({}, { organization_id: 'company-b', name: '公司B' })
+  else if (leave === 'unavailable') h.p.setData({ available: false })
+  else if (leave === 'permission') h.p.setData({ canCreate: false })
+  else h.p[leave]()
+  h.render(); assert.equal(h.scrolls.length, 0)
+  if (leave !== 'company') h.unchanged()
+})
+
+test('旧详情迟到或失权读取不能安排滚动，新表单使旧详情回调失效', async () => {
+  const late = deferred(), h = renderScene((route, method) => route === '/units/unit-a' && method === 'GET' ? late.promise : undefined)
+  await h.p.reload(); const read = h.p.openUnit(click('unit-a')); h.p.onHide(); late.resolve(unit); await read; h.render(); assert.equal(h.scrolls.length, 0); assert.equal(h.callbacks.length, 0)
+  const denied = renderScene((route, method) => { if (route === '/units/unit-a' && method === 'GET') throw failure('SCOPE_FORBIDDEN', 403) }); await denied.p.reload(); await denied.p.openUnit(click('unit-a')); denied.render(); assert.equal(denied.scrolls.length, 0)
+  const fresh = renderScene(); await fresh.p.reload(); await fresh.p.openUnit(click('unit-a')); fresh.p.newPond(); assert.equal(fresh.callbacks.length, 2); fresh.render(); assert.equal(fresh.scrolls.length, 1); assert.equal(fresh.p.data.creating, true); fresh.unchanged()
+})
+
+test('滚动接口缺失或不可用不影响表单内容、权限或业务状态', async () => {
+  for (const pageScrollTo of [undefined, () => { throw new Error('native bridge unavailable') }]) {
+    const h = renderScene(null, { pageScrollTo }); await h.p.reload(); h.p.newPond(); assert.doesNotThrow(() => h.render())
+    assert.equal(h.p.data.formOpen, true); assert.equal(h.p.data.creating, true); assert.equal(h.p.data.canCreate, true); assert.equal(h.p.data.error, ''); assert(!h.requests.some(row => row.method !== 'GET')); h.unchanged()
+  }
 })

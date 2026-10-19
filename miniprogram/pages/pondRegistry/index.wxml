@@ -15,7 +15,7 @@
     <view wx:if="{{!filteredUnits.length && !loading}}" class="empty">当前范围未找到塘档案</view><button wx:if="{{moreVisible}}" bindtap="more">显示更多塘档案</button>
     </block>
     <view wx:if="{{detailLoading}}" class="empty">正在读取这口塘…</view>
-    <view wx:if="{{formOpen}}" class="registry-form">
+    <view wx:if="{{formOpen}}" id="pond-registry-form" class="registry-form">
       <view class="registry-form-heading"><text>{{creating?'新增塘档案':selected.code || selected.name}}</text><button class="ui-inline-action" bindtap="cancelForm" disabled="{{saving}}">收起</button></view>
       <view wx:if="{{!creating}}" class="registry-current">{{selected.statusDisplay}} · {{selected.areaDisplay}}</view>
       <view class="registry-label">所属基地</view><button wx:if="{{creating}}" class="registry-choice" bindtap="formStationPicker" disabled="{{saving || pending}}"><text>{{formStationName || '请选择基地'}}</text><view class="registry-chevron" aria-hidden="true"/></button><view wx:else class="registry-static">{{formStationName}}</view>
