@@ -13,7 +13,7 @@
     <view wx:if="{{alertCenter.location_context.single_base && alertCenter.location_context.base_name}}" class="alert-base-context">{{alertCenter.location_context.base_name}}</view>
     <view class="pond-alert-heading"><view>塘口预警</view><button data-url="/pages/aiDetection/index?all=1" bindtap="go">查看全部</button></view>
     <view wx:if="{{!alertCenter || alertCenter.state==='LOADING' || alertCenter.state==='IDLE'}}" class="pond-alert-state">正在读取预警…</view>
-    <view wx:elif="{{alertCenter.error}}" class="pond-alert-state alert-failure">{{alertCenter.error}}，不能判断现场是否正常。<button data-url="/pages/aiDetection/index?all=1" bindtap="go">重新读取</button></view>
+    <view wx:elif="{{alertCenter.error}}" class="pond-alert-state alert-failure"><view>{{alertCenter.error}}</view><view>不能判断现场是否正常。</view><button data-url="/pages/aiDetection/index?all=1" bindtap="go">重新读取</button></view>
     <block wx:else>
       <view class="pond-alert-item" wx:for="{{alertCenter.items}}" wx:key="alert_id">
         <button class="pond-alert-open" data-unit="{{item.unit_id}}" data-station="{{item.station_id}}" bindtap="monitor"><view class="pond-alert-location">{{item.locationText}}</view><view class="pond-alert-type"><text>{{item.severityText}}</text>{{item.typeText}}</view><view wx:if="{{item.valueText}}" class="pond-alert-value">{{item.metric_label}} {{item.valueText}}</view><view class="pond-alert-time">{{item.timeText}} 北京时间 {{item.testText}}</view></button>
