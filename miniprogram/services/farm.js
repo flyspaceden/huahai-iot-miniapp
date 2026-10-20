@@ -10,7 +10,7 @@ const labels = require('./labels')
 const {feedLabel, ...displayLabels} = labels
 let config
 try { config = require('../config') } catch (_) { config = require('../config.example') }
-const session = createSession(wx)
+const session = createSession(wx, config.localTest === true ? config.storageNamespace : undefined)
 const api = createApi(wx, () => config, session, () => wx.reLaunch({ url: '/pages/login/index' }))
 const files = createFiles(wx, api, session, () => config)
 const queue = createQueue(wx, session, api, files.upload)
