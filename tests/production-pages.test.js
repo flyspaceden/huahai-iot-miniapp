@@ -4,8 +4,8 @@ const {farm,page,input,pick,offline,failure,deferred}=require('./production-page
 const unitA={unit_id:'pond-a',station_id:'station-a',group_id:'group-a',name:'一号塘'},unitB={...unitA,unit_id:'pond-b',name:'二号塘'}
 const workspace=unit=>({unit,current_cycle:{cycle_id:unit.unit_id+'-cycle',state:'OPEN'},quantity:{count:'25.000',weight_kg:null},source_batches:[],discrepancies:[]})
 
-test('逐页验收清单覆盖全部38个注册路由，不把旧兼容路径当新入口',()=>{
- const app=require('../miniprogram/app.json'),text=fs.readFileSync(path.join(__dirname,'页面验收清单.md'),'utf8'),routes=[...text.matchAll(/`(pages\/[\w/-]+\/index)`/g)].map(match=>match[1]);assert.equal(routes.length,38);assert.equal(new Set(routes).size,38);assert.deepEqual(new Set(routes),new Set(app.pages));assert.match(text,/unitGallery\/day\/index.*公司相册／单元相册的按日入口及日期分组/);assert.equal(app.pages.filter(route=>route==='pages/equipment/index').length,1)
+test('逐页验收清单覆盖全部39个注册路由，不把旧兼容路径当新入口',()=>{
+ const app=require('../miniprogram/app.json'),text=fs.readFileSync(path.join(__dirname,'页面验收清单.md'),'utf8'),routes=[...text.matchAll(/`(pages\/[\w/-]+\/index)`/g)].map(match=>match[1]);assert.equal(routes.length,app.pages.length);assert.equal(new Set(routes).size,app.pages.length);assert.deepEqual(new Set(routes),new Set(app.pages));assert.match(text,/unitGallery\/day\/index.*公司相册／单元相册的按日入口及日期分组/);assert.equal(app.pages.filter(route=>route==='pages/equipment/index').length,1)
 })
 
 test('来源完整编号默认折叠，纯显示开关不改作业与队列，换单元/公司恢复折叠',async()=>{
@@ -62,7 +62,7 @@ test('只读饲料页无动作时不能借投喂按钮进入另一动作，空�
 })
 
 test('仅放养写权不读取历史和领料也可保存真实放养，零写权不排命令',async()=>{
- const species={species_id:'species-a',name:'测试物种'},h=farm((url,method,body)=>method==='POST'?{record_id:body.record_id,revision:1}:url==='/species'?{items:[species]}:(()=>{throw failure('FUNCTION_FORBIDDEN')})()),p=page('daily',h.f);h.permissions(['production.stock','species.read']);h.f.setUnit(unitA);p.onLoad({type:'STOCK'});await p.reload();assert.equal(p.data.error,'');assert.equal(p.data.sourceContext.state,'RESTRICTED');p.species(pick(0));p.input(input('count','5'));await p.submit();assert.equal(h.f.queue.list().length,1);assert.equal(h.f.queue.list()[0].state,'SYNCED');assert.equal(h.f.queue.list()[0].payload.count,'5');assert(!h.requests.some(r=>/workspace|material-|templates|source-intakes/.test(r.path)))
+ const species={species_id:'species-a',name:'测试物种'},h=farm((url,method,body)=>method==='POST'?{record_id:body.record_id,revision:1}:url==='/species-alert-standards'?{version:0,standards:[],species_options:[species],metric_options:[],permissions:{can_manage_standards:false,can_manage_species:false}}:url==='/species'?{items:[species]}:(()=>{throw failure('FUNCTION_FORBIDDEN')})()),p=page('daily',h.f);h.permissions(['production.stock','species.read']);h.f.setUnit(unitA);p.onLoad({type:'STOCK'});await p.reload();assert.equal(p.data.error,'');assert.equal(p.data.sourceContext.state,'RESTRICTED');p.species(pick(0));p.input(input('count','5'));await p.submit();assert.equal(h.f.queue.list().length,1);assert.equal(h.f.queue.list()[0].state,'SYNCED');assert.equal(h.f.queue.list()[0].payload.count,'5');assert(!h.requests.some(r=>/workspace|material-|templates|source-intakes/.test(r.path)))
  h.permissions([]);await p.reload();assert.equal(p.data.types.length,0);await p.submit();assert.equal(h.f.queue.list().length,1)
 })
 

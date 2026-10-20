@@ -16,6 +16,8 @@ function healthText(health) {
   if(health.stale_units>0)facts.push(health.stale_units+'个塘数据未更新')
   if(Number.isInteger(health.unconfigured_units)&&health.unconfigured_units>=0){if(health.unconfigured_units>0)facts.push(health.unconfigured_units+'个塘未配置预警规则')}else facts.push('预警规则覆盖尚未核实')
   if(Number.isInteger(health.unknown_sensor_units)&&health.unknown_sensor_units>=0){if(health.unknown_sensor_units>0)facts.push(health.unknown_sensor_units+'个塘监测尚未核实')}else facts.push('探头接入范围尚未核实')
+  if(Number.isInteger(health.standard_incomplete_units)&&health.standard_incomplete_units>0)facts.push('鱼种标准未齐 '+health.standard_incomplete_units+'塘')
+  if(Number.isInteger(health.standard_conflict_units)&&health.standard_conflict_units>0)facts.push('混养标准冲突 '+health.standard_conflict_units+'塘')
   if(health.rule_count===0&&!(health.unconfigured_units>0))facts.push('尚未设置预警规则')
   return facts.join('；')
 }

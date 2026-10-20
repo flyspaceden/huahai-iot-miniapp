@@ -37,6 +37,7 @@
     "pages/knowledge/index",
     "pages/pondMaps/index",
     "pages/pondRegistry/index",
+    "pages/pondStandards/index",
     "pages/equipment/index"
   ],
   "window": {

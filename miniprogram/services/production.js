@@ -20,6 +20,7 @@ function buildEvent(form, context, commandId) {
     payload.weight_kg = quantity(form.weight_kg, '人工重量', true)
     if (!payload.count && !payload.weight_kg) throw new Error('请填写本次数量或人工重量')
   }
+  if (['STOCK', 'SUPPLEMENT'].includes(form.event_type) && form.alert_standard_id) payload.alert_standard_id = form.alert_standard_id
   if (form.event_type === 'STOCK') {
     if (!form.species_id) throw new Error('请选择物种')
     payload.species_id = form.species_id; payload.batch_id = context.batchId

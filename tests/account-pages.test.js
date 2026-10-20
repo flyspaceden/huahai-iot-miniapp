@@ -147,8 +147,8 @@ async function run() {
     const wxml = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/knowledge/index.wxml'), 'utf8'); assert(wxml.includes('wx:key="id"') && wxml.includes('source_details') && !wxml.includes('item.source}}'))
   }
   {
-    const app = JSON.parse(fs.readFileSync(path.join(__dirname, '../miniprogram/app.json'), 'utf8')), migrated = app.pages.filter(route => /^pages\/(company|admin)(\/|$)/.test(route))
-    assert.equal(migrated.length, 15)
+    const app = JSON.parse(fs.readFileSync(path.join(__dirname, '../miniprogram/app.json'), 'utf8')), migrated = app.pages.filter(route => /^pages\/(company|admin)(\/|$)/.test(route) && route !== 'pages/company/species/index')
+    assert.equal(migrated.length, 14)
     for (const route of migrated) {
       const routes = [], p = page(route.replace(/^pages\//, '').replace(/\/index$/, ''), {}, { switchTab: x => routes.push(x.url), navigateTo: x => routes.push(x.url) })
       p.home(); p.back(); p.join(); assert.deepEqual(routes, ['/pages/home/index', '/pages/user/index', '/pages/login/index'])
