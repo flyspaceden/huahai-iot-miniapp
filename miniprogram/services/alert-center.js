@@ -18,7 +18,6 @@ function healthText(health) {
   if(Number.isInteger(health.unknown_sensor_units)&&health.unknown_sensor_units>=0){if(health.unknown_sensor_units>0)facts.push(health.unknown_sensor_units+'个塘监测尚未核实')}else facts.push('探头接入范围尚未核实')
   if(Number.isInteger(health.standard_incomplete_units)&&health.standard_incomplete_units>0)facts.push('鱼种标准未齐 '+health.standard_incomplete_units+'塘')
   if(Number.isInteger(health.standard_conflict_units)&&health.standard_conflict_units>0)facts.push('混养标准冲突 '+health.standard_conflict_units+'塘')
-  if(health.rule_count===0&&!(health.unconfigured_units>0))facts.push('尚未设置预警规则')
   return facts.join('；')
 }
 function createAlertCenter(platform,session,api,schedule={set:setTimeout,clear:clearTimeout}) {

@@ -16,12 +16,29 @@ test('预警卡先定位基地塘号和类型；未接探头、持续监测中�
  const value=alertView(event());assert.equal(value.locationText,'海湾基地 · 34号塘');assert.equal(value.typeText,'溶氧偏低');assert.equal(value.valueText,'2.4 mg/L');assert.equal(value.timeText,'2026-10-19 10:10')
  assert.equal(alertView(event({pond_code:'34号塘',value:null})).locationText,'海湾基地 · 34号塘');assert.equal(alertView(event({value:null})).valueText,'')
  assert.equal(alertView(event({type_label:'数据中断',value:null})).typeText,'溶氧 · 数据中断');assert.equal(alertView(event({type_label:'数值偏低'})).typeText,'溶氧 · 数值偏低')
- assert.match(healthText({...health,units_without_sensors:1,rule_count:0}),/1个塘未接入探头.*尚未设置预警规则/)
+ assert.match(healthText({...health,units_without_sensors:1,rule_count:0,unconfigured_units:1}),/1个塘未接入探头.*1个塘未配置预警规则/)
  assert.match(healthText({...health,evaluation_state:'STALE',stale_units:2}),/持续监测已中断.*2个塘数据未更新/)
  assert.match(healthText({...health,evaluation_state:'NOT_STARTED'}),/尚未启动/)
  assert.equal(healthText(health),'')
  assert.match(healthText({...health,unconfigured_units:199,unknown_sensor_units:199}),/199个塘未配置预警规则.*199个塘监测尚未核实/)
  assert.match(healthText({...health,unconfigured_units:undefined,unknown_sensor_units:undefined}),/预警规则覆盖尚未核实.*探头接入范围尚未核实/)
+})
+test('已配置规则但尚未评价时保留监测未知和标准未齐，不误报未配置规则',async()=>{
+ const h=setup();h.session.save('alert-sound-enabled',true);h.setRows([])
+ h.setHealth({evaluation_state:'NOT_STARTED',last_evaluated_at:null,monitored_units:0,units_without_sensors:0,unknown_sensor_units:1,unconfigured_units:0,stale_units:0,rule_count:0,standard_incomplete_units:1,standard_conflict_units:0})
+ await h.service.start();const result=h.service.snapshot()
+ assert.equal(result.healthText,'持续监测尚未启动；1个塘监测尚未核实；鱼种标准未齐 1塘')
+ assert.doesNotMatch(result.healthText,/尚未设置预警规则|未配置预警规则|安全/)
+ assert.equal(result.items.length,0);assert.equal(h.counts().plays,0);assert.equal(h.counts().vibrations,0);assert(h.calls.every(row=>row.method==='GET'));h.service.stop()
+})
+test('未配置规则依据授权塘的配置覆盖计数，缺少或非法计数保持未知',()=>{
+ const pending={...health,evaluation_state:'NOT_STARTED',rule_count:0,unknown_sensor_units:1,standard_incomplete_units:1,standard_conflict_units:1}
+ assert.equal(healthText({...pending,unconfigured_units:1}),'持续监测尚未启动；1个塘未配置预警规则；1个塘监测尚未核实；鱼种标准未齐 1塘；混养标准冲突 1塘')
+ for(const unconfigured_units of [undefined,null,-1,'0']){
+  const text=healthText({...pending,unconfigured_units})
+  assert.match(text,/预警规则覆盖尚未核实/);assert.match(text,/监测尚未核实.*鱼种标准未齐 1塘.*混养标准冲突 1塘/)
+  assert.doesNotMatch(text,/尚未设置预警规则|未配置预警规则|安全/)
+ }
 })
 test('默认静音；显式试听后才声音和震动；同事件不重响，等级或提醒版本变化再响',async()=>{
  const h=setup();await h.service.start();assert.equal(h.counts().plays,0);h.service.toggleSound();assert.equal(h.counts().plays,1);assert.equal(h.counts().vibrations,1)
