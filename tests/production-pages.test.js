@@ -136,3 +136,69 @@ test('更正未知结果重按保留原ID；确定版本冲突只能显式核对
  let conflict=true,current=1;const h=farm((url,method,body)=>{if(method==='POST'){if(conflict){current=2;throw Object.assign(new Error('版本冲突'),{reason_code:'VERSION_CONFLICT',status:409})}return{record_id:'r',revision:3}}return url==='/records/r'?{record:{record_id:'r',current_version:current},allowed_actions:['CORRECT'],payload:{event_type:'OBSERVATION',unit_id:'pond-a',cycle_id:'cycle-a',occurred_at:'2026-10-01T00:00:00Z',note:'原记录',extra_values:{}}}:{items:[]}}),p=page('edit',h.f);p.onLoad({id:'r'});await p.reload();p.setData({reason:'更正现场说明',note:'保留的更正草稿'});await p.correct();assert.equal(p.data.pendingNeedsCheck,true);assert.equal(p.data.draft.note,'保留的更正草稿');await p.correct();await p.voidRecord();assert.equal(h.f.queue.list().length,1)
  const frozen=JSON.stringify(h.f.queue.list()[0].payload);await p.reviewRejected();assert.equal(p.data.pendingCommandId,null);assert.equal(p.data.note,'保留的更正草稿');conflict=false;await p.correct();assert.equal(h.f.queue.list().length,2);assert.equal(h.f.queue.list()[1].payload.expected_version,2);assert.equal(JSON.stringify(h.f.queue.list()[0].payload),frozen);assert.equal(h.f.queue.list()[1].state,'SYNCED')
 })
+
+test('空塘观察离线保存后重开仍保留无轮次原命令，联网只补传同一事实',async()=>{
+ let online=true,posted=0
+ const empty={unit:unitA,current_cycle:null,quantity:{count:null,weight_kg:null,source_precision:'UNIT_CYCLE_ONLY'},source_batches:[],source_intakes:[],source_context:{state:'EMPTY'},discrepancies:[]}
+ const h=farm((url,method,body)=>{
+  if(!online)throw offline()
+  if(url.startsWith('/sync/receipts/'))throw failure('RESOURCE_NOT_FOUND',404)
+  if(method==='POST'){posted++;return{record_id:body.record_id,revision:1,effect_status:'POSTED',review_status:'PENDING'}}
+  return url.endsWith('/workspace')?empty:url.includes('/source-intakes')?{source_intakes:[],source_context:{state:'EMPTY'}}:{items:[]}
+ })
+ h.permissions(['production.observation','production.read']);h.f.setUnit(unitA)
+ const p=page('daily',h.f);p.onLoad({type:'OBSERVATION'});await p.reload();p.input(input('note','空塘巡查：设施正常'))
+ online=false;await p.submit();const saved=h.f.queue.list()[0],original=JSON.stringify(saved.payload)
+ assert.equal(saved.state,'RETRYABLE_ERROR');assert.equal(saved.payload.unit_id,unitA.unit_id);assert(!Object.hasOwn(saved.payload,'cycle_id'));assert.equal(h.f.session.load('local-cycle:'+unitA.unit_id,null),null);assert.equal(posted,0)
+ const reopened=page('daily',h.f);reopened.onLoad({type:'OBSERVATION'});await reopened.reload();assert.equal(reopened.data.pendingCommandId,saved.id);assert.equal(reopened.data.form.note,'空塘巡查：设施正常');await reopened.submit();assert.equal(h.f.queue.list().length,1)
+ online=true;await h.f.queue.synchronize();const result=h.f.queue.list()[0]
+ assert.equal(result.id,saved.id);assert.equal(JSON.stringify(result.payload),original);assert.equal(result.state,'SYNCED');assert.equal(posted,1);assert.equal(h.f.session.load('local-cycle:'+unitA.unit_id,null),null)
+ const attempts=h.requests.filter(row=>row.method==='POST'&&row.path==='/production/events');assert.equal(attempts.length,2);assert(attempts.every(row=>row.body.client_command_id===saved.id&&!Object.hasOwn(row.body,'cycle_id')))
+})
+
+test('空塘观察的历史与更正撤销保留null轮次，不借用后来放养的当前轮次',async()=>{
+ const at='2026-10-01T00:00:00Z',recordId='empty-observation',newCycle={cycle_id:'later-stock-cycle',state:'OPEN',unit_id:unitA.unit_id,station_id:unitA.station_id,opened_at:'2026-10-02T00:00:00Z'}
+ let version=1,operation='CREATE',content={event_type:'OBSERVATION',unit_id:unitA.unit_id,cycle_id:null,occurred_at:at,note:'放养前巡查',measurement_basis:'REPORTED',count:null,weight_kg:null,extra_values:{},calculation_corrections:[]}
+ const row=()=>({record_id:recordId,event_type:'OBSERVATION',unit_id:unitA.unit_id,primary_cycle_id:null,station_id:unitA.station_id,occurred_at:at,effect_status:operation==='VOID'?'VOIDED':'POSTED',review_status:'PENDING'})
+ const detail=()=>({record:{record_id:recordId,record_kind:'OBSERVATION',station_id:unitA.station_id,current_version:version},current_revision:{operation,occurred_at:at},payload:content,production_lines:operation==='VOID'?[]:[{line_id:null,unit_id:unitA.unit_id,station_id:unitA.station_id,cycle_id:null,direction:'OBSERVATION',count_value:null,weight_kg:null,measurement_basis:'REPORTED',frozen_group_id:unitA.group_id,group_context_basis:'PERIOD_FROZEN'}],inventory_lines:[],allowed_actions:operation==='VOID'?[]:['CORRECT','VOID'],review_status:'PENDING',source_intakes:[],source_context:{state:'NOT_RECORDED'}})
+ const h=farm((url,method,body)=>{
+  if(method==='POST'){version++;if(url.endsWith('/corrections')){operation='CORRECT';content=structuredClone(body.production)}else if(url.endsWith('/voids'))operation='VOID';return{record_id:recordId,revision:version,effect_status:'POSTED',review_status:'PENDING'}}
+  if(url==='/records/'+recordId)return detail()
+  if(url.endsWith('/revisions'))return{items:[{revision_id:'revision-'+version,revision_no:version,operation,occurred_at:at,reason:version>1?'补充现场核对':''}]}
+  if(url.startsWith('/production/events'))return{items:[row()]}
+  if(url.endsWith('/workspace'))return{...workspace(unitA),current_cycle:newCycle}
+  if(url.endsWith('/cycles'))return{items:[newCycle]}
+  return{items:[]}
+ })
+ h.f.setUnit(unitA);h.f.session.save('bootstrap',{...h.f.session.load('bootstrap',{}),units:[unitA],business_timezones:{[unitA.station_id]:'Asia/Shanghai'}});h.f.session.save('workspace:'+unitA.unit_id,{...workspace(unitA),current_cycle:newCycle})
+ const unit=page('unit',h.f);await unit.reload();assert.equal(unit.data.events[0].primary_cycle_id,null);assert.equal(unit.data.events[0].time_text,'2026-10-01 08:00');assert.equal(unit.data.workspace.current_cycle.cycle_id,newCycle.cycle_id)
+ const history=page('history',h.f);await history.reload();assert.equal(history.data.events[0].primary_cycle_id,null);assert.equal(history.data.events[0].time_text,'2026-10-01 08:00')
+ const edit=page('edit',h.f);edit.onLoad({id:recordId});await edit.reload();assert.equal(edit.data.business.cycle_id,null);assert.equal(edit.data.recordTimeZone,'Asia/Shanghai');assert.equal(edit.data.history[0].time_text,'2026-10-01 08:00')
+ edit.setData({reason:'补充现场核对',note:'放养前巡查，围栏完好'});await edit.correct();const correction=h.requests.find(r=>r.path==='/records/'+recordId+'/corrections')
+ assert.equal(correction.body.expected_version,1);assert.equal(correction.body.production.cycle_id,null);assert.equal(correction.body.production.unit_id,unitA.unit_id);assert.equal(correction.body.production.occurred_at,at);assert.equal(edit.data.business.cycle_id,null)
+ await edit.voidRecord();const reversal=h.requests.find(r=>r.path==='/records/'+recordId+'/voids');assert.equal(reversal.body.expected_version,2);assert.equal(reversal.body.reason,'补充现场核对');assert.equal(edit.data.effectStatus,'VOIDED');assert.equal(edit.data.canCorrect,false);assert.equal(edit.data.canVoid,false);assert.equal(h.f.queue.list().length,2);assert(h.f.queue.list().every(item=>item.state==='SYNCED'));assert.equal(content.cycle_id,null)
+})
+
+test('空塘观察按原模板预览只传原记录的塘，切塘或缺少原塘不补轮次也不猜归属',async()=>{
+ const original={event_type:'OBSERVATION',unit_id:unitA.unit_id,cycle_id:null,occurred_at:'2026-10-01T00:00:00Z',note:'原空塘观察',extra_values:{},template_ref:{template_id:'original-template',version:7}}
+ const h=farm((url,method,body)=>{
+  if(url==='/records/empty-observation')return{record:{record_id:'empty-observation',current_version:1},current_revision:{operation:'CREATE',occurred_at:original.occurred_at},payload:original,allowed_actions:['CORRECT'],production_lines:[],inventory_lines:[]}
+  if(url==='/templates/original-template/versions')return{items:[{template_id:'original-template',version:7,fields:[]}]}
+  if(url==='/templates/original-template/calculate'){if(!body.unit_id)throw failure('DEPENDENCY_NOT_READY',409);return{source_intakes:[],source_context:{state:'EMPTY'},calculation_snapshots:[]}}
+  return{items:[]}
+ })
+ h.f.setUnit(unitB);const edit=page('edit',h.f);edit.onLoad({id:'empty-observation'});await edit.reload();await edit.refreshReference()
+ const request=h.requests.find(row=>row.path==='/templates/original-template/calculate');assert.equal(request.body.unit_id,unitA.unit_id);assert.equal(request.body.version,7);assert(!Object.hasOwn(request.body,'cycle_id'));assert.equal(edit.data.referenceVerified,true);assert.equal(original.cycle_id,null);assert.equal(original.unit_id,unitA.unit_id)
+ edit.setData({business:{...edit.data.business,unit_id:undefined}});await edit.refreshReference();const unknown=h.requests.filter(row=>row.path==='/templates/original-template/calculate').at(-1)
+ assert(!Object.hasOwn(unknown.body,'unit_id'));assert(!Object.hasOwn(unknown.body,'cycle_id'));assert.equal(unknown.body.version,7);assert.equal(edit.data.referenceVerified,false);assert(edit.data.referenceError);assert.equal(h.f.queue.list().length,0)
+})
+
+test('空塘观察重读为另一塘后，原塘迟到的模板参考不覆盖新归属或留下加载状态',async()=>{
+ const held=deferred(),base={event_type:'OBSERVATION',cycle_id:null,occurred_at:'2026-10-01T00:00:00Z',note:'空塘观察',extra_values:{},template_ref:{template_id:'original-template',version:7}}
+ let recordUnit=unitA.unit_id
+ const h=farm(url=>url==='/records/empty-observation'?{record:{record_id:'empty-observation',current_version:1},current_revision:{operation:'CREATE',occurred_at:base.occurred_at},payload:{...base,unit_id:recordUnit},allowed_actions:['CORRECT'],production_lines:[],inventory_lines:[]}:url==='/templates/original-template/versions'?{items:[{template_id:'original-template',version:7,fields:[]}]}:url==='/templates/original-template/calculate'?held.promise:{items:[]})
+ const edit=page('edit',h.f);edit.onLoad({id:'empty-observation'});await edit.reload();const pending=edit.refreshReference();await Promise.resolve();assert.equal(edit.data.referenceLoading,true)
+ recordUnit=unitB.unit_id;await edit.reload();assert.equal(edit.data.business.unit_id,unitB.unit_id);assert.equal(edit.data.referenceLoading,false)
+ held.resolve({source_intakes:[],source_context:{state:'EMPTY'},calculation_snapshots:[{field_key:'reference',scope:'RECORD',label:'原塘迟到参考',calculated_value:'1',corrected_value:null,formula_version:{template_version:7}}]});await pending
+ assert.equal(edit.data.business.unit_id,unitB.unit_id);assert.equal(edit.data.calculationSnapshots.length,0);assert.equal(edit.data.referenceLoading,false);assert.equal(edit.data.referenceVerified,true);assert.equal(h.f.queue.list().length,0)
+})
