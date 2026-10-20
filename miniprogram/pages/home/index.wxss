@@ -1,3 +1,4 @@
+@import '../../styles/pond-alerts.wxss';
 .home-screen{padding-top:18rpx}
 .home-topbar{display:flex;align-items:center;justify-content:space-between;gap:18rpx;margin-bottom:20rpx}
 .home-topbar .company-picker{display:flex;flex:1;align-items:center;gap:12rpx;min-width:0;text-align:left;background:transparent;padding:12rpx 0;margin:0;color:#284B3E;font-size:15px;line-height:1.45;width:auto}

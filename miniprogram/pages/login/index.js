@@ -5,6 +5,7 @@ const visible = (page, scope, epoch) => !page.hidden && (page.actionEpoch || 0) 
 const identityApi = { get: path => f.api.get(path, { company: false }) }
 Page({
   data: { loading: false, listLoading: false, error: '', query: '', note: '', companies: [], applications: [], results: [], searched: false, session: {}, localTest: f.config.localTest === true },
+  onLoad(options){this.alertCompany=options.alert_company||'';this.alertUnit=options.alert_unit||'';this.alertStatus=['ALL','ACTIVE'].includes(options.alert_status)?options.alert_status:'ACTIVE'},
   onShow() { this.hidden = false; return this.reload() },
   onHide() { this.hidden = true; this.actionEpoch = (this.actionEpoch || 0) + 1; this.actionBusy = false; this.setData({ loading: false }); this.sequence = (this.sequence || 0) + 1; this.searchSequence = (this.searchSequence || 0) + 1 },
   onUnload() { this.onHide() },
@@ -87,7 +88,7 @@ Page({
       f.session.select(result, company)
       selectedScope = f.session.snapshot(); const bootstrap = await f.api.get('/bootstrap')
       if (!visible(this, selectedScope, epoch)) return
-      f.session.save('bootstrap', bootstrap); f.route('/pages/home/index')
+      f.session.save('bootstrap', bootstrap); f.route(this.alertCompany===company.organization_id?'/pages/aiDetection/index'+f.query({unit_id:this.alertUnit,organization_id:this.alertCompany,alert_status:this.alertStatus}):'/pages/home/index')
     } catch (error) { if (visible(this, selectedScope || scope, epoch)) f.error(this, error) }
     finally { if (epoch === (this.actionEpoch || 0)) { this.actionBusy = false; if (!this.hidden) this.setData({ loading: false, session: f.session.snapshot() }) } }
   },

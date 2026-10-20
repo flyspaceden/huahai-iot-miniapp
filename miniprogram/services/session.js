@@ -1,8 +1,10 @@
 function createSession(platform) {
   let current = platform.getStorageSync('farm:session:v1') || { userId: '', organizationId: '', token: '', user: null }
   let generation = 0
-  function persist() { platform.setStorageSync('farm:session:v1', current); generation++ }
+  const listeners=new Set()
+  function persist() { platform.setStorageSync('farm:session:v1', current); generation++; for(const listener of listeners){try{listener()}catch(_){}} }
   return {
+    subscribe(listener) { listeners.add(listener); return ()=>listeners.delete(listener) },
     snapshot: () => ({ ...current, generation }),
     login(result) {
       const user = result.user || {}

@@ -48,7 +48,7 @@ test('天气失败清旧值不挡概览与拍照；无天气权限不发天气�
 
 test('天气位于正式预警和汇总之后，显示不依赖概览请求成功',()=>{
  const source=fs.readFileSync(path.join(__dirname,'../miniprogram/pages/home/index.wxml'),'utf8'),weather=source.indexOf('class="base-weather"'),before=source.slice(0,weather)
- assert(before.includes('class="overview-stats"'));assert(before.includes('overview-alert'))
+ assert(before.includes('class="overview-stats"'));assert(before.includes('pond-alert-panel'))
  assert.equal((before.match(/<block(?:\s[^>]*)?>/g)||[]).length,(before.match(/<\/block>/g)||[]).length)
 })
 
