@@ -1,8 +1,18 @@
 const { uuid } = require('./queue')
 const { sha256 } = require('./sha256')
 function createFiles(platform, api, session, getConfig) {
+  function saveFailure(error) {
+    const message = [error && error.errMsg, error && error.message].filter(value => typeof value === 'string').join('\n')
+    const full = /\bENOSPC\b|\bno\s+space(?:\s+left|\s+on\s+(?:the\s+)?device|$)|\b(?:quota|storage\s+limit|maximum\s+size\s+of\s+(?:the\s+)?file\s+storage(?:\s+limit)?)\s+(?:(?:is|has\s+been)\s+)?(?:exceeded|reached|full)\b|\b(?:exceeded|reached)\s+(?:the\s+)?(?:quota|storage\s+limit|maximum\s+size\s+of\s+(?:the\s+)?file\s+storage(?:\s+limit)?)\b/i.test(message)
+    const failure = Object.assign(new Error(full ? '本机空间不足，文件尚未保存，请清理空间后重试' : '文件尚未保存在本机，请重试'), { reason_code: full ? 'LOCAL_STORAGE_FULL' : 'LOCAL_FILE_SAVE_FAILED' })
+    Object.defineProperty(failure, 'platform_message', { value: message })
+    return failure
+  }
   function save(path, name, size, mime, frozen = session.snapshot()) {
-    return new Promise((resolve, reject) => platform.getFileSystemManager().saveFile({ tempFilePath: path, success: r => { if (session.snapshot().generation !== frozen.generation) { reject(Object.assign(new Error('账号或公司已切换，文件未归入新公司'), { reason_code: 'CONTEXT_CHANGED' })); return } resolve({ owner_user_id: frozen.userId, owner_organization_id: frozen.organizationId, local_path: r.savedFilePath, name: name || '现场照片.jpg', size, mime: mime || 'image/jpeg', client_asset_id: uuid(), complete_command_id: uuid() }) }, fail: () => reject(new Error('本机空间不足，文件尚未保存，请清理空间后重试')) }))
+    return new Promise((resolve, reject) => {
+      const fail = error => reject(saveFailure(error))
+      try { platform.getFileSystemManager().saveFile({ tempFilePath: path, success: r => { if (session.snapshot().generation !== frozen.generation) { reject(Object.assign(new Error('账号或公司已切换，文件未归入新公司'), { reason_code: 'CONTEXT_CHANGED' })); return } if (!r || typeof r.savedFilePath !== 'string' || !r.savedFilePath.trim()) { fail(r); return } resolve({ owner_user_id: frozen.userId, owner_organization_id: frozen.organizationId, local_path: r.savedFilePath, name: name || '现场照片.jpg', size, mime: mime || 'image/jpeg', client_asset_id: uuid(), complete_command_id: uuid() }) }, fail }) } catch (error) { fail(error) }
+    })
   }
   async function capture(sourceType = ['camera', 'album'], mediaType = ['image'], count = 9) {
     const s = session.snapshot()
