@@ -23,11 +23,87 @@ function pondScene(handler, can = true) {
 
 test('阈值十进制比较保持精度，指标展示明确上下限和单位', () => { assert.equal(s.compare('999999999999999999.000000000001', '999999999999999999.000000000002'), -1); assert.equal(s.compare('-1.2', '-1.1'), -1); assert.equal(s.decimal('5.000', '值'), '5'); assert.equal(s.rangeText({ lower: '5', upper: null, unit: 'mg/L' }), '不低于 5 mg/L'); assert.throws(() => s.decimal('1e3', '值')); assert.throws(() => s.standardPayload([{ ...standards[0], limits: [{ metric_code: 41206, lower: '6', upper: '5' }] }], species)) })
 test('公司标准页面可以实际写入，提交集合CAS不泄露展示字段且保留其他阶段', async () => { const h = companyScene(); await h.p.reload(); h.p.edit(click('carp-young')); h.p.limit(input('lower', '6', 0)); h.p.input(input('reason', '依据养殖安全要求')); await h.p.save(); const body = h.requests.find(x => x.method === 'PUT').body; assert.equal(body.expected_version, 4); assert.equal(body.standards.length, 3); assert.equal(body.standards.find(x => x.standard_id === 'carp-young').limits[0].lower, '6'); assert(!('species_name' in body.standards[0])); assert(!('version' in body.standards[0])); assert.equal(h.p.data.pending, false); assert.match(h.p.data.notice, /已应用/); assert.equal(h.f.queue.list().length, 0) })
+test('公司标准保存确认后立即刷新修改历史，不继续显示保存前版本', async () => {
+  let saved = false
+  const h = companyScene((route, method) => {
+    if (method === 'PUT') saved = true
+    if (route.endsWith('/history')) return { items: [{ version: saved ? 5 : 4, changed_at: '2026-10-20T01:00:00Z', reason: saved ? '本次设置依据' : '原设置依据' }] }
+  })
+  await h.p.reload(); assert.equal(h.p.data.history[0].version, 4)
+  h.p.edit(click('carp-young')); h.p.limit(input('lower', '6', 0)); h.p.input(input('reason', '本次设置依据')); await h.p.save()
+  assert.equal(h.p.data.history[0].version, 5); assert.equal(h.p.data.history[0].reason, '本次设置依据')
+  assert.equal(h.p.data.pending, false); assert.equal(h.p.command, null); assert.equal(h.p.data.formOpen, false)
+  assert.equal(h.requests.filter(x => x.method === 'PUT').length, 1); assert.equal(h.requests.filter(x => x.path.endsWith('/history')).length, 2)
+})
+test('保存已确认而历史读取失败时清除旧历史，不把已保存标准变成未知命令', async () => {
+  let saved = false
+  const h = companyScene((route, method) => { if (method === 'PUT') saved = true; if (saved && route.endsWith('/history')) throw offline() })
+  await h.p.reload(); h.p.edit(click('carp-young')); h.p.limit(input('lower', '6', 0)); h.p.input(input('reason', '核对后保存')); await h.p.save(); await h.p.retry()
+  assert.equal(h.p.data.standards.find(x => x.standard_id === 'carp-young').limits[0].lower, '6'); assert.equal(h.p.data.history.length, 0)
+  assert.equal(h.p.data.pending, false); assert.equal(h.p.command, null); assert.equal(h.f.session.load('species-standards-command:v1', null), null)
+  assert.match(h.p.data.error, /已保存.*历史读取失败/); assert.match(h.p.data.notice, /已保存/); assert.equal(h.requests.filter(x => x.method === 'PUT').length, 1)
+})
+test('保存后的历史读取遇到撤权仍清空标准和写入口，不重新提交已确认命令', async () => {
+  let saved = false
+  const h = companyScene((route, method) => { if (method === 'PUT') saved = true; if (saved && route.endsWith('/history')) throw failure('FUNCTION_FORBIDDEN', 403) })
+  await h.p.reload(); h.p.edit(click('carp-young')); h.p.input(input('reason', '核对后保存')); await h.p.save(); await h.p.retry()
+  assert.equal(h.p.data.available, false); assert.equal(h.p.data.canManage, false); assert.equal(h.p.data.standards.length, 0); assert.equal(h.p.data.history.length, 0)
+  assert.equal(h.p.command, null); assert.equal(h.f.session.load('species-standards-command:v1', null), null); assert.equal(h.requests.filter(x => x.method === 'PUT').length, 1)
+})
+for (const change of ['hide', 'company']) test('保存后迟到的公司历史不覆盖' + (change === 'hide' ? '已离开的页面' : '新公司'), async () => {
+  let saved = false; const late = deferred()
+  const h = companyScene((route, method) => { if (method === 'PUT') saved = true; if (saved && route.endsWith('/history')) return late.promise })
+  await h.p.reload(); h.p.edit(click('carp-young')); h.p.input(input('reason', '核对后保存')); const write = h.p.save()
+  await settle(() => h.requests.filter(x => x.path.endsWith('/history')).length === 2)
+  if (change === 'hide') h.p.onHide(); else { h.f.session.select({}, { organization_id: 'company-b' }); h.p.setData({ history: [{ version: 99, reason: '新公司' }] }) }
+  const snapshot = JSON.stringify(h.p.data); late.resolve({ items: [{ version: 5, reason: '旧公司迟到历史' }] }); await write
+  assert.equal(JSON.stringify(h.p.data), snapshot); assert.equal(h.requests.filter(x => x.method === 'PUT').length, 1)
+})
 test('公司新阶段可选鱼种与指标并检查重名、空边界和原因', async () => { const h = companyScene(); await h.p.reload(); h.p.newStandard(); h.p.species(pick(0)); h.p.input(input('formStage', '亲鱼')); h.p.addMetric(pick(0)); h.p.limit(input('lower', '7', 0)); await h.p.save(); assert(!h.requests.some(x => x.method === 'PUT')); h.p.input(input('reason', '专家确认')); await h.p.save(); assert.equal(h.requests.filter(x => x.method === 'PUT').length, 1); assert.equal(h.requests.find(x => x.method === 'PUT').body.standards.length, 4) })
 test('只有查看权限不能编辑或伪造重试，公司与塘权限分开', async () => { const h = companyScene(route => { if (route.endsWith('/history')) throw failure('FUNCTION_FORBIDDEN', 403) }, false); await h.p.reload(); h.p.newStandard(); h.p.edit(click('carp-young')); await h.p.save(); assert.equal(h.p.data.formOpen, false); assert(!h.requests.some(x => x.method !== 'GET')); const pond = pondScene(route => { if (route.endsWith('/history')) throw failure('FUNCTION_FORBIDDEN', 403) }, false); pond.permissions(['iot.alerts.read']); await pond.p.reload(); pond.p.stage({ ...pick(2), currentTarget: { dataset: { index: 0 } } }); await pond.p.save(); assert.equal(pond.p.data.entries[0].standard_id, 'carp-young'); assert(!pond.requests.some(x => x.method !== 'GET')) })
 test('公司保存未知结果重启仍只重放同一命令，不能盲目新增版本', async () => { let unknown = true; const h = companyScene((route, method) => { if (method === 'PUT' && unknown) throw offline() }); await h.p.reload(); h.p.edit(click('carp-young')); h.p.input(input('reason', '核对标准')); await h.p.save(); const first = h.requests.find(x => x.method === 'PUT').body; assert.equal(h.p.data.pending, true); h.p.newStandard(); assert.equal(h.p.data.selectedId, 'carp-young'); await h.p.reload(); unknown = false; await h.p.retry(); assert.deepEqual(h.requests.filter(x => x.method === 'PUT').map(x => x.body), [first, first]); assert.equal(h.p.data.pending, false) })
 test('公司版本冲突不自动改CAS重试，保留现场输入并提示重读', async () => { const h = companyScene((route, method) => { if (method === 'PUT') throw failure('VERSION_CONFLICT', 409) }); await h.p.reload(); h.p.edit(click('carp-young')); h.p.input(input('reason', '核对')); await h.p.save(); await h.p.retry(); assert.equal(h.requests.filter(x => x.method === 'PUT').length, 1); assert.equal(h.p.data.formStage, '鱼苗'); assert.equal(h.p.data.pending, false); assert.match(h.p.data.notice, /未覆盖新版/) })
 test('塘来源阶段按每个来源独立切换，不更改另一来源或生产身份', async () => { const h = pondScene(); await h.p.reload(); h.p.stage({ ...pick(2), currentTarget: { dataset: { index: 0 } } }); h.p.input(input('reason', '第一批长成成鱼')); await h.p.save(); const body = h.requests.find(x => x.path.endsWith('/species-alerts') && x.method === 'PUT').body; assert.equal(body.entries[0].standard_id, 'carp-adult'); assert.equal(body.entries[1].standard_id, 'carp-young'); assert.deepEqual(Object.keys(body.entries[0]).sort(), ['active', 'entry_id', 'species_id', 'standard_id']); assert.equal(h.p.data.pending, false); assert.equal(h.p.data.entries[0].stage_name, '成鱼') })
+test('本塘来源阶段保存确认后刷新修改历史及复核状态', async () => {
+  let saved = false
+  const h = pondScene((route, method) => {
+    if (method === 'PUT' && route.endsWith('/species-alerts')) saved = true
+    if (route.endsWith('/history')) return { items: [{ version: saved ? 3 : 2, changed_at: '2026-10-20T01:00:00Z', reason: saved ? '来源已长成成鱼' : '原鱼苗', review_state: saved ? 'EXEMPT' : 'PENDING' }] }
+  })
+  await h.p.reload(); assert.equal(h.p.data.history[0].version, 2)
+  h.p.stage({ ...pick(2), currentTarget: { dataset: { index: 0 } } }); h.p.input(input('reason', '来源已长成成鱼')); await h.p.save()
+  assert.equal(h.p.data.history[0].version, 3); assert.equal(h.p.data.history[0].reason, '来源已长成成鱼'); assert.equal(h.p.data.history[0].review, '免复核')
+  assert.equal(h.p.data.pending, false); assert.equal(h.p.command, null); assert.equal(h.requests.filter(x => x.method === 'PUT').length, 1)
+  assert.equal(h.requests.filter(x => x.path.endsWith('/history')).length, 2); assert.equal(h.requests.filter(x => x.path.endsWith('/alert-rules')).length, 2)
+})
+test('本塘阶段已保存但历史失败不重写或保留旧历史，预警参数仍独立刷新', async () => {
+  let saved = false
+  const h = pondScene((route, method) => {
+    if (method === 'PUT' && route.endsWith('/species-alerts')) saved = true
+    if (route.endsWith('/history')) { if (saved) throw offline(); return { items: [{ version: 2, reason: '旧阶段' }] } }
+    if (saved && route.endsWith('/alert-rules')) return { ...ruleResult(), rules: [{ ...rule, lower: '7' }] }
+  })
+  await h.p.reload(); h.p.stage({ ...pick(2), currentTarget: { dataset: { index: 0 } } }); h.p.input(input('reason', '核对阶段')); await h.p.save(); await h.p.retry()
+  assert.equal(h.p.data.entries[0].stage_name, '成鱼'); assert.equal(h.p.data.history.length, 0); assert.match(h.p.data.error, /已保存.*历史读取失败/)
+  assert.equal(h.p.data.executionRows[0].lower, '7'); assert.equal(h.p.data.rulesReady, true); assert.equal(h.p.data.pending, false); assert.equal(h.p.command, null)
+  assert.equal(h.f.session.load('pond-species-command:v1:pond-a', null), null); assert.equal(h.requests.filter(x => x.method === 'PUT').length, 1)
+})
+for (const status of [401, 403]) test('本塘阶段保存后历史' + status + '清空标准和规则，不重提已确认请求', async () => {
+  let saved = false
+  const h = pondScene((route, method) => { if (method === 'PUT' && route.endsWith('/species-alerts')) saved = true; if (saved && route.endsWith('/history')) throw failure('AUTH_OR_SCOPE_FORBIDDEN', status) })
+  await h.p.reload(); h.p.input(input('reason', '核对阶段')); await h.p.save(); await h.p.retry()
+  assert.equal(h.p.data.available, false); assert.equal(h.p.data.canManage, false); assert.equal(h.p.data.entries.length, 0); assert.equal(h.p.data.history.length, 0); assert.equal(h.p.data.rulesReady, false)
+  assert.equal(h.p.command, null); assert.equal(h.requests.filter(x => x.method === 'PUT').length, 1); assert.equal(h.requests.filter(x => x.path.endsWith('/alert-rules')).length, 1)
+})
+for (const change of ['hide', 'company']) test('本塘保存后迟到历史不覆盖' + (change === 'hide' ? '已离开页面' : '新公司') + '或继续读旧塘规则', async () => {
+  let saved = false; const late = deferred()
+  const h = pondScene((route, method) => { if (method === 'PUT' && route.endsWith('/species-alerts')) saved = true; if (saved && route.endsWith('/history')) return late.promise })
+  await h.p.reload(); h.p.input(input('reason', '核对阶段')); const write = h.p.save()
+  await settle(() => h.requests.filter(x => x.path.endsWith('/history')).length === 2)
+  if (change === 'hide') h.p.onHide(); else { h.f.session.select({}, { organization_id: 'company-b' }); h.p.setData({ history: [{ version: 99, reason: '新公司' }] }) }
+  const snapshot = JSON.stringify(h.p.data); late.resolve({ items: [{ version: 3, reason: '旧塘迟到历史' }] }); await write
+  assert.equal(JSON.stringify(h.p.data), snapshot); assert.equal(h.requests.filter(x => x.method === 'PUT').length, 1); assert.equal(h.requests.filter(x => x.path.endsWith('/alert-rules')).length, 1)
+})
 test('塘手动增加无标准鱼种仍可保存，移除用active=false而非删除来源', async () => { const h = pondScene(); await h.p.reload(); h.p.activeEntry({ currentTarget: { dataset: { index: 0 } }, detail: { value: false } }); h.p.manual(); h.p.manualSpecies(pick(1)); h.p.addManual(); h.p.input(input('reason', '确认原来源已无，补充混养鱼种')); await h.p.save(); const body = h.requests.find(x => x.method === 'PUT').body; assert.equal(body.entries.find(x => x.entry_id === 'entry-a').active, false); const added = body.entries.find(x => !x.entry_id.startsWith('entry-')); assert.equal(added.species_id, 'perch'); assert.equal(added.standard_id, null); assert.equal(body.entries.length, 3) })
 test('缺失标准与混养范围冲突均显示，继续读取已有保护边界不显示安全', async () => { const h = pondScene((route, method) => route.endsWith('/species-alerts') && method === 'GET' ? { ...protection(), missing: [{ code: 'MISSING_STAGE', message: '鲈鱼阶段未选' }], conflicts: [{ code: 'NO_OVERLAP', message: '溶氧范围无交集' }], effective_ranges: [{ metric_code: 41206, lower: '7', upper: '6', state: 'CONFLICT', lower_basis: [], upper_basis: [] }] } : undefined); await h.p.reload(); assert.equal(h.p.data.ranges[0].stateText, '混养标准冲突'); assert.equal(h.p.data.missing[0].message, '鲈鱼阶段未选'); assert.equal(h.p.data.ranges[0].lower, '7'); const xml = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/pondStandards/index.wxml'), 'utf8'); assert(xml.includes('标准未齐')); assert(!xml.includes('安全正常')) })
 test('单塘编辑只使用base_rules，不把合成6误写进原5参数，调宽被拦截', async () => { const h = pondScene(); await h.p.reload(); assert.equal(h.p.data.ruleRows[0].lower, '5'); h.p.ruleInput(input('lower', '4', 0)); await h.p.saveRules(); assert.equal(h.requests.filter(x => x.method === 'PUT').length, 0); assert.match(h.p.data.rulesError, /只能调严/); h.p.ruleInput(input('lower', '6', 0)); await h.p.saveRules(); const body = h.requests.find(x => x.method === 'PUT').body; assert.equal(body.rules[0].lower, '6'); assert.equal(body.rules[0].severity, 'CRITICAL'); assert.equal(body.rules[0].sustain_seconds, 0); assert.equal(body.notification_policy.repeat_seconds, 60); assert.equal(h.p.data.rulesPending, false) })
