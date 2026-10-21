@@ -76,4 +76,4 @@
 <view class="card-heading"><image src="/assets/ui/camera.png" mode="aspectFit" aria-hidden="true"/>
 <view>现场附件</view></view><button class="attachment-action" bindtap="attach">拍照／添加附件</button>
 <view class="muted">已添加 {{files.length}} 个附件 · 必填 {{requiredAttachments}} 个</view></view><button class="primary submit-action" bindtap="submit" loading="{{saving}}" disabled="{{saving || loading || !types.length}}">{{saving?'正在保存':'保存作业（可离线）'}}</button></block>
-<view class="safe-note page-footnote">员工提交即生效，待负责人复核。</view></view>
+</view>
