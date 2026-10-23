@@ -1,0 +1,21 @@
+<view class="screen rule-page">
+  <view class="ui-page-head"><view class="ui-page-title">设置气象来源</view></view>
+  <view wx:if="{{loading}}" class="empty">正在读取…</view>
+  <view wx:if="{{error}}" class="error">{{error}}<button wx:if="{{!pending && !conflict}}" bindtap="reload">重新读取</button></view>
+  <view wx:if="{{notice}}" class="warning">{{notice}}</view>
+  <large-selector range="{{stations}}" range-key="name" value="{{stationIndex}}" title="选择气象基地" bindchange="station" disabled="{{loading || saving || pending}}"><view class="rc-choice">{{stationIndex>=0?stations[stationIndex].name:'选择基地'}}</view></large-selector>
+  <view wx:if="{{!loading && !error && !stations.length}}" class="empty">暂无可配置基地</view>
+  <view wx:if="{{sources && !loading}}" class="rc-section">
+    <view class="rc-meta">来源版本 {{sources.version}}</view>
+    <view class="rc-label">预报来源</view>
+    <large-selector range="{{providers}}" range-key="name" value="{{providerIndex}}" title="选择预报来源" bindchange="provider" disabled="{{saving || pending}}"><view class="rc-choice">{{providerIndex>=0?providers[providerIndex].name:'选择来源'}}</view></large-selector>
+    <view class="rc-label">本基地气象测点</view>
+    <checkbox-group bindchange="points"><label wx:for="{{points}}" wx:key="point_id" class="rc-option"><checkbox value="{{item.point_id}}" checked="{{item.checked}}" disabled="{{saving || pending}}"/>{{item.name}}</label></checkbox-group>
+    <view wx:if="{{!points.length}}" class="rc-meta">暂无可选气象测点</view>
+    <view class="rc-label">变更原因</view><textarea value="{{reason}}" bindinput="input" disabled="{{saving || pending}}"/>
+    <view wx:for="{{sources.issues}}" wx:key="index" class="warning">{{item.message}}</view>
+    <button wx:if="{{!pending && !conflict}}" class="primary" bindtap="save" disabled="{{saving}}" loading="{{saving}}">保存气象来源</button>
+    <button wx:if="{{conflict}}" bindtap="readCurrent" disabled="{{saving}}">读取当前版本后继续</button>
+  </view>
+  <button wx:if="{{pending}}" class="primary" bindtap="retry" disabled="{{saving || !sources}}" loading="{{saving}}">继续确认原请求</button>
+</view>

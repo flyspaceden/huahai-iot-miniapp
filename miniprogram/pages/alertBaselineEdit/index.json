@@ -1,1 +1,6 @@
-{"navigationBarTitleText":"基线依据与版本","usingComponents":{}}
+{
+  "navigationBarTitleText": "基线依据与版本",
+  "usingComponents": {
+    "large-selector": "/components/large-selector/index"
+  }
+}

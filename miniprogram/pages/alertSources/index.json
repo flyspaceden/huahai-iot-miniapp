@@ -1,1 +1,6 @@
-{"navigationBarTitleText":"基线与气象","usingComponents":{}}
+{
+  "navigationBarTitleText": "基线与气象",
+  "usingComponents": {
+    "large-selector": "/components/large-selector/index"
+  }
+}

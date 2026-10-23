@@ -122,4 +122,4 @@ CG真实边界裁切及焦点守卫通过、rawclick后退可用，Cua语义滚�
 
 主任务已恢复A并完成[最终只读核验](../huahai-iot-platform-farm-20261015/.local/farm-dev/wechat-live-postflight.json)：COMPLETE/READ ONLY/rollback，最终成员v5为APPROVED/FARMER/ACTIVE/SCOPED，仅A当前有效、production.observation显式DENY、photos.read无覆盖沿FARMER基线；这不是原生已点验照片或拒绝写入。原UI记录/照片/职责关注指标逐项未变，新合成死亡v2/模板1/尾数5/参考6/人工0/VERIFIED/存量95也保持。新增[设备移动方案](../huahai-iot-platform-farm-20261015/docs/FARM_DEVICE_RELOCATION_DESIGN_20261018.md)的九条仅为已确认并独审的设计，efd261c本地提交，尚无业务/SQL/设备实现。真机及现场提供方另验，未上线或修改原系统。
 
-本轮新候选的48路由与规则中心分页面、固定基线版本、24小时预报状态及测试证据见[本地实现与验证](docs/预警规则中心本地实现与验证-20261022.md)。当前仅本地源码、纯测试和静态原生编译通过；独立只读审查通过，页面／真机验收待完成，未上传或部署。
+本轮规则中心从“我的→预警设置”进入，按独立权限提供规则四步表单、基线与24小时气象；普通选择改用公共大字弹层，第49条注册路由 `alertWeatherEdit` 可显式保存气象来源。必要配置读取支持基线read／edit／confirm、气象read／configure各自入口；只有气象配置权时只读授权基地与来源元数据，不请求实况／预报。最新43项定向与90JS／61JSON／49路由／57WXML／62WXSS静态检查通过，独审无剩余High／Medium；此前434例未重跑。新NONE政策48项为HTTP合同与只读DB检查，旧peer停用v4／owner基线v4仅保留为旧政策下的指定原生历史；大字弹层和气象编辑新页尚未完成原生交互验收，未调用天气／模型、上传或上线。准确分层、工具边界与回执见[本地实现与验证](docs/预警规则中心本地实现与验证-20261022.md)。

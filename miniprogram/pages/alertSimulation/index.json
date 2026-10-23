@@ -1,1 +1,6 @@
-{"navigationBarTitleText":"方案试算","usingComponents":{}}
+{
+  "navigationBarTitleText": "方案试算",
+  "usingComponents": {
+    "large-selector": "/components/large-selector/index"
+  }
+}

@@ -1,0 +1,4 @@
+{
+  "navigationBarTitleText": "设置气象来源",
+  "usingComponents": { "large-selector": "/components/large-selector/index" }
+}
