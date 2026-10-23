@@ -136,3 +136,13 @@ test('新报告后确认累计清单优先：空清单不把可用配置冒充�
   assert.equal(view.units[0].lateBaseline,used.length>0)
  }
 })
+
+test('先显示实际测点位置依据，中文状态与水面深度不被长版本目录挤出',()=>{
+ const body={mode:'AS_WAS',unit_ids:['old']},profile={state:'RESOLVED',layer:'底层',depth_m:'0.5',profile_version:2,actual_at:'2026-10-19T00:00:00Z'}
+ const view=v.report(result(body,{units:[{unit_id:'old',result:{truth:'UNKNOWN',evidence:[{point_profile:profile}],history_context:{sources:Array.from({length:70},()=>({stage_name:'旧阶段'}))}}}]}),units).units[0]
+ assert(view.resultRows.some(row=>row.label==='水层'&&row.value==='底层'))
+ assert(view.resultRows.some(row=>row.label==='水面下深度（米）'&&row.value==='0.5'))
+ assert(view.resultRows.some(row=>row.value==='已核实'))
+ assert(view.resultRows.some(row=>row.label==='位置实际时间'&&!row.value.includes('T00:00')))
+ assert(view.displayTruncated)
+})

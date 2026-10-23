@@ -52,7 +52,8 @@
     "pages/alertImports/index",
     "pages/alertImportDetail/index",
     "pages/alertImportCandidate/index",
-    "pages/sourceStages/index"
+    "pages/sourceStages/index",
+    "pages/alertPoints/index"
   ],
   "window": {
     "navigationBarTitleText": "华海农业物联网",
