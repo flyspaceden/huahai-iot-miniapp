@@ -8,9 +8,9 @@ Page(createRulePage(f,{
  onLoad(options){this.unitId=options.unit_id||''},
  load:async function(scope,sequence){
   if(!s.canRead(f))throw Error('暂无来源阶段读取权限')
-  const bootstrap=f.session.load('bootstrap',{}),directory=f.session.load('directory',{}),units=[]
-  for(const row of [...(bootstrap.units||[]),...(directory.units||[])])if((!row.unit_type||row.unit_type==='POND')&&!units.some(item=>item.unit_id===row.unit_id))units.push({...row,label:(row.base_name||'基地待核对')+' '+(row.name||'塘口待核对')})
+  const units=s.unitOptions(await api.options());if(!this.current(scope,sequence))return
   const unit=units.find(row=>row.unit_id===this.unitId);this.setData({units,unitId:this.unitId,unitName:unit?unit.label:this.unitId?'当前塘口':'',unitIndex:units.findIndex(row=>row.unit_id===this.unitId)})
+  if(this.unitId&&!unit){this.unitId='';this.setData({unitId:'',unitName:''});throw Error('该塘口不在当前授权目录，请重新选择')}
   if(!this.unitId)return
   const value=s.read(await api.read(this.unitId),this.unitId);if(!this.current(scope,sequence))return
   this.value=value;this.sourceRows=value.sources
@@ -21,7 +21,7 @@ Page(createRulePage(f,{
  },
  methods:{
   currentEditor(){return !this.hidden&&this.loadedGeneration===f.session.snapshot().generation&&!this.data.loading&&!this.data.saving&&!this.data.pending&&!!this.data.value&&this.data.value.canManage&&!!f.permissions()['iot.alerts.species_configure']},
-  unit(e){if(this.hidden||this.loadedGeneration!==f.session.snapshot().generation||this.data.loading||this.data.saving||this.data.pending)return;const row=this.data.units[Number(e.detail.value)];if(!row)return;this.unitId=row.unit_id;this.value=null;this.sourceRows=[];return this.reload()},
+  unit(e){if(this.hidden||this.loadedGeneration!==f.session.snapshot().generation||this.data.loading||this.data.saving||this.data.pending||this.data.form)return;const row=this.data.units[Number(e.detail.value)];if(!row)return;this.unitId=row.unit_id;this.value=null;this.sourceRows=[];return this.reload()},
   showForm(form,reason=''){const sourceIndex=this.sourceRows.findIndex(row=>row.entry_id===form.entryId),source=this.sourceRows[sourceIndex];if(!source)throw Error('来源已变化，请重新读取');const formSourceText='来源'+(sourceIndex+1)+' · '+(source.species_name||'品种待核对')+' · '+(source.source_label||'养殖来源')+(source.arrival_at?' · '+s.display(source.arrival_at,this.value.business_timezone):'');const options=[{standard_id:null,stage_name:'阶段待确定'},...this.value.standard_options.filter(row=>row.species_id===form.speciesId)];if(form.standardId&&!options.some(row=>row.standard_id===form.standardId))options.unshift({standard_id:form.standardId,stage_name:'原阶段（当前目录待核对）',unavailable:true});this.setData({form,formSourceText,selectedId:form.entryId,stageOptions:options,stageIndex:options.findIndex(row=>row.standard_id===form.standardId),precisionIndex:precisions.findIndex(row=>row.code===form.precision),timezoneMismatch:form.precision==='DATE_ONLY'&&form.timezoneVersion!==this.value.timezone_version,reason});this.changeOffset=0;this.showChanges()},
   create(e){if(!this.currentEditor()||this.data.conflict)return;const source=this.sourceRows.find(row=>row.entry_id===e.currentTarget.dataset.id);if(!source)return;this.setData({error:'',notice:''});this.showForm({entryId:source.entry_id,speciesId:source.species_id,operation:'CREATE',standardId:source.standard_id||null,active:source.active===true,precision:'',actualDate:'',effectiveAt:'',timezoneVersion:this.value.timezone_version})},
   records(e){if(!this.data.value||!s.canRead(f)||this.hidden||this.loadedGeneration!==f.session.snapshot().generation||this.data.loading||this.data.saving)return;const source=this.sourceRows.find(row=>row.entry_id===e.currentTarget.dataset.id);if(!source)return;this.setData({selectedId:source.entry_id});this.changeOffset=0;this.showChanges()},
