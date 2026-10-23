@@ -4,7 +4,7 @@
     <button class="sync-entry" data-url="/pages/sync/index" bindtap="go"><image src="/assets/ui/sync.png" aria-hidden="true"/><text>待同步 {{pending}}</text></button>
   </view>
   <view class="overview-heading"><view class="overview-title">生产概况</view><view class="overview-range">{{overview.scope_label || '当前授权范围'}}<text wx:if="{{overview.business_date}}"> · {{overview.business_date}} 北京时间</text></view></view>
-  <view class="scope-tabs"><button class="{{scopeMode==='COMPANY'?'chosen':''}}" data-scope="COMPANY" bindtap="scope">公司总览</button><button class="{{scopeMode==='RESPONSIBLE'?'chosen':''}}" data-scope="RESPONSIBLE" bindtap="scope">我负责的塘</button><button class="{{scopeMode==='FOLLOWING'?'chosen':''}}" data-scope="FOLLOWING" bindtap="scope">我关注的塘</button></view>
+  <view class="scope-tabs"><button class="{{scopeMode==='COMPANY'?'chosen':''}}" data-scope="COMPANY" bindtap="scope">{{overview.coverage.company_wide?'公司总览':'授权范围'}}</button><button class="{{scopeMode==='RESPONSIBLE'?'chosen':''}}" data-scope="RESPONSIBLE" bindtap="scope">我负责的塘</button><button class="{{scopeMode==='FOLLOWING'?'chosen':''}}" data-scope="FOLLOWING" bindtap="scope">我关注的塘</button></view>
   <view wx:if="{{scopeMode==='FOLLOWING'}}" class="follow-toolbar"><button class="ui-inline-action" bindtap="editFollows">选择关注的塘</button></view>
   <view wx:if="{{followOpen}}" class="follow-editor"><view class="ui-section-head">选择关注的塘</view><view wx:if="{{followError}}" class="error">{{followError}}<button wx:if="{{!followPending}}" bindtap="editFollows" disabled="{{followLoading}}">重新读取</button></view><view wx:if="{{followLoading}}" class="empty">正在读取…</view><checkbox-group wx:else bindchange="follows"><label class="follow-option" wx:for="{{followUnits}}" wx:key="unit_id"><checkbox value="{{item.unit_id}}" checked="{{item.checked}}" disabled="{{followPending || followLoading}}" color="#19764F"/><text>{{item.name}}</text></label></checkbox-group><view wx:if="{{!followUnits.length && !followLoading && !followError}}" class="empty">暂无可关注的单元</view><view class="actions"><button bindtap="cancelFollows" disabled="{{followLoading || followPending}}">取消</button><button class="primary" bindtap="saveFollows" loading="{{followLoading}}" disabled="{{followLoading || (!!followError && !followPending)}}">{{followPending?'重试原操作':'保存关注'}}</button></view></view>
 
@@ -16,13 +16,13 @@
     <view wx:elif="{{alertCenter.error}}" class="pond-alert-state alert-failure"><view>{{alertCenter.error}}</view><view>不能判断现场是否正常。</view><button data-url="/pages/aiDetection/index?all=1" bindtap="go">重新读取</button></view>
     <block wx:else>
       <view class="pond-alert-item" wx:for="{{alertCenter.items}}" wx:key="alert_id">
-        <button class="pond-alert-open" data-unit="{{item.unit_id}}" data-station="{{item.station_id}}" bindtap="monitor"><view class="pond-alert-location">{{item.locationText}}</view><view class="pond-alert-type"><text>{{item.severityText}}</text>{{item.typeText}}</view><view wx:if="{{item.valueText}}" class="pond-alert-value">{{item.metric_label}} {{item.valueText}}</view><view class="pond-alert-time">{{item.timeText}} 北京时间 {{item.testText}}</view></button>
-        <button wx:if="{{!item.muted}}" class="pond-alert-mute" data-id="{{item.alert_id}}" bindtap="muteAlert" loading="{{alertMuting===item.alert_id}}" disabled="{{!!alertMuting}}">停止本次提醒</button><view wx:else class="pond-alert-time">已停止向我提醒，异常仍在</view>
+        <button class="pond-alert-open" data-unit="{{item.unit_id}}" data-station="{{item.station_id}}" bindtap="monitor"><view class="pond-alert-location">{{item.locationText}}</view><view class="pond-alert-type"><text>{{item.severityText}}</text>{{item.typeText}}</view><view wx:if="{{item.valueText}}" class="pond-alert-value">{{item.metric_label}} {{item.valueText}}</view><view class="pond-alert-time">{{item.timeCaption}} {{item.timeText}} 北京时间 {{item.testText}}</view></button>
+        <button data-url="/pages/alertExplanation/index?id={{item.alert_id}}" bindtap="go">查看原因</button><button wx:if="{{!item.muted}}" class="pond-alert-mute" data-id="{{item.alert_id}}" bindtap="muteAlert" loading="{{alertMuting===item.alert_id}}" disabled="{{!!alertMuting}}">停止本次提醒</button><view wx:else class="pond-alert-time">已停止向我提醒，异常仍在</view>
       </view>
       <view wx:if="{{!alertCenter.items.length}}" class="pond-alert-state">授权塘口暂无进行中预警</view>
       <view wx:if="{{alertCenter.healthText}}" class="pond-alert-health">{{alertCenter.healthText}}</view>
     </block>
-    <view class="pond-alert-tools"><button bindtap="alertSound">{{alertCenter.soundEnabled?'关闭前台声音':'开启声音并试听'}}</button><button bindtap="subscribeAlerts">接收一次微信通知</button></view>
+    <view class="pond-alert-tools"><button data-url="/pages/alertResources/index?view=reminders" bindtap="go">提醒设置</button></view>
     <view wx:if="{{alertNotice || alertCenter.soundError}}" class="pond-alert-health">{{alertNotice || alertCenter.soundError}}</view>
   </view>
 

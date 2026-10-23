@@ -38,7 +38,16 @@
     "pages/pondMaps/index",
     "pages/pondRegistry/index",
     "pages/pondStandards/index",
-    "pages/equipment/index"
+    "pages/equipment/index",
+    "pages/alertResources/index",
+    "pages/alertSettings/index",
+    "pages/alertRules/index",
+    "pages/alertRuleEdit/index",
+    "pages/alertPlan/index",
+    "pages/alertExplanation/index",
+    "pages/alertSimulation/index",
+    "pages/alertSources/index",
+    "pages/alertBaselineEdit/index"
   ],
   "window": {
     "navigationBarTitleText": "华海农业物联网",

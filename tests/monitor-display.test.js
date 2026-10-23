@@ -33,7 +33,7 @@ function shanghai(view, expected = '2026-10-17 12:27') {
 }
 
 test('首页目标探头优先且不丢其它探头，精确趋势与上海时间不改变原始时间/作业塘', async () => {
-  const h = setup(), p = page('aiDetection', h.f)
+  const h = setup(), p = page('alertResources', h.f)
   p.onLoad({ unit_id: unit.unit_id, gateway_id: 'gw-1', channel_id: 'do1' })
   await p.reload()
   assert.deepEqual(Array.from(p.data.channels, row => row.key), ['gw-1:do1', 'gw-2:do2'])
@@ -59,7 +59,7 @@ test('首页目标探头优先且不丢其它探头，精确趋势与上海时�
 })
 
 test('无初始目标保留服务顺序，手动切换趋势只改所选标题且不重新排序', async () => {
-  const h = setup(), p = page('aiDetection', h.f)
+  const h = setup(), p = page('alertResources', h.f)
   p.onLoad({ unit_id: unit.unit_id }); await p.reload()
   assert.deepEqual(Array.from(p.data.channels, row => row.key), ['gw-2:do2', 'gw-1:do1'])
   assert.equal(p.data.selectedChannel, '')
@@ -72,47 +72,36 @@ test('无初始目标保留服务顺序，手动切换趋势只改所选标题�
   assert.deepEqual(Array.from(p.data.channels, row => row.key), ['gw-2:do2', 'gw-1:do1'])
 })
 
-test('当前和分页预警/建议及水质保存/来源/事件时间均显示目标基地时间，原值保留', async () => {
-  const h = setup(), p = page('aiDetection', h.f)
-  p.onLoad({ unit_id: unit.unit_id }); await p.reload()
-  shanghai(p.data.alerts[0].triggeredTime)
-  shanghai(p.data.advice[0].validUntilTime)
-  for (const name of ['savedTime', 'sourceTime']) shanghai(p.data.waterMonitor[name])
-  for (const name of ['triggeredTime', 'resolvedTime', 'observedTime']) shanghai(p.data.waterMonitor.items[0][name])
-  assert.equal(p.data.waterMonitor.saved_at, sampled)
-  assert.equal(p.data.waterMonitor.source_time, sampled)
-  assert.equal(p.data.waterMonitor.items[0].evidence.observed_at, sampled)
-  await p.loadHistory({ currentTarget: { dataset: { kind: 'alerts' } } })
-  await p.loadHistory({ currentTarget: { dataset: { kind: 'advice' } } })
-  assert.equal(p.data.alerts.length, 2); assert.equal(p.data.advice.length, 2)
-  shanghai(p.data.alerts[1].triggeredTime, '2026-10-17 13:27')
-  shanghai(p.data.advice[1].validUntilTime, '2026-10-17 13:27')
-  assert.equal(p.data.alerts[0].triggered_at, sampled)
-  assert.equal(p.data.alerts[1].triggered_at, later)
-  assert.equal(p.data.advice[1].valid_until, later)
-  const wxml = fs.readFileSync(require.resolve('../miniprogram/pages/aiDetection/index.wxml'), 'utf8')
-  for (const binding of ['item.triggeredTime.time_text', 'item.validUntilTime.time_text', 'item.observedTime.time_text', 'waterMonitor.savedTime.time_text', 'waterMonitor.sourceTime.time_text', 'item.resolvedTime.time_text', 'selectedChannelLabel']) assert(wxml.includes(binding), binding + ' must actually be displayed')
-  for (const raw of ['{{item.triggered_at', '{{item.valid_until', '{{item.observed_at', '{{waterMonitor.saved_at', '来源时间 {{waterMonitor.source_time', '解除 {{item.resolved_at', '来源采样 {{item.evidence.observed_at', '{{item.time}}']) assert(!wxml.includes(raw), raw + ' must not remain the visible time')
+test('分开的预警/建议及参考页仍保留目标基地时间、分页和原值', async () => {
+  const h=setup(), pages={}
+  for(const view of ['records','advice','reference']){const current=page('alertResources',h.f);current.onLoad({unit_id:unit.unit_id,view});await current.reload();pages[view]=current}
+  const p=pages.records,a=pages.advice,w=pages.reference
+  shanghai(p.data.alerts[0].triggeredTime);shanghai(a.data.advice[0].validUntilTime)
+  for(const name of ['savedTime','sourceTime'])shanghai(w.data.waterMonitor[name])
+  for(const name of ['triggeredTime','resolvedTime','observedTime'])shanghai(w.data.waterMonitor.items[0][name])
+  assert.equal(w.data.waterMonitor.saved_at,sampled);assert.equal(w.data.waterMonitor.source_time,sampled);assert.equal(w.data.waterMonitor.items[0].evidence.observed_at,sampled)
+  await p.loadHistory({currentTarget:{dataset:{kind:'alerts'}}});await a.loadHistory({currentTarget:{dataset:{kind:'advice'}}})
+  assert.equal(p.data.alerts.length,2);assert.equal(a.data.advice.length,2);shanghai(p.data.alerts[1].triggeredTime,'2026-10-17 13:27');shanghai(a.data.advice[1].validUntilTime,'2026-10-17 13:27')
+  assert.equal(p.data.alerts[0].triggered_at,sampled);assert.equal(p.data.alerts[1].triggered_at,later);assert.equal(a.data.advice[1].valid_until,later)
+  const wxml=fs.readFileSync(require.resolve('../miniprogram/pages/alertResources/index.wxml'),'utf8')
+  for(const binding of ['item.triggeredTime.time_text','item.validUntilTime.time_text','item.observedTime.time_text','waterMonitor.savedTime.time_text','waterMonitor.sourceTime.time_text','item.resolvedTime.time_text','selectedChannelLabel'])assert(wxml.includes(binding),binding+' must actually be displayed')
+  for(const raw of ['{{item.triggered_at','{{item.valid_until','{{item.observed_at','{{waterMonitor.saved_at','来源时间 {{waterMonitor.source_time','解除 {{item.resolved_at','来源采样 {{item.evidence.observed_at','{{item.time}}'])assert(!wxml.includes(raw),raw+' must not remain visible')
 })
 
-test('基地入口按显式基地转换，不冒用作业塘或请求其传感器', async () => {
-  const h = setup(), p = page('aiDetection', h.f)
-  p.onLoad({ station_id: unit.station_id }); await p.reload()
-  assert.equal(p.data.stationOnly, true)
-  shanghai(p.data.alerts[0].triggeredTime)
-  shanghai(p.data.waterMonitor.savedTime)
-  assert(h.requests.every(row => row.path.startsWith('/stations/monitor-base/') || row.path.startsWith('/alert-center?station_id=monitor-base&')))
-  assert(h.requests.some(row => row.path.startsWith('/alert-center?station_id=monitor-base&')))
-  assert(!h.requests.some(row => row.path.includes('/iot/')))
-  assert.equal(h.f.selectedUnit().unit_id, workUnit.unit_id)
+test('基地独立记录与参考入口按显式基地转换，不冒用作业塘',async()=>{
+ const h=setup()
+ for(const view of ['records','reference']){const p=page('alertResources',h.f);p.onLoad({station_id:unit.station_id,view});await p.reload();assert.equal(p.data.stationOnly,true);if(view==='records')shanghai(p.data.alerts[0].triggeredTime);else shanghai(p.data.waterMonitor.savedTime)}
+ assert(h.requests.every(row=>row.path.startsWith('/stations/monitor-base/')));assert(!h.requests.some(row=>row.path.includes('/iot/')));assert.equal(h.f.selectedUnit().unit_id,workUnit.unit_id)
 })
 
 test('缺失基地时区、非法或缺失时间保原值和未知提示，不回退手机纽约时间', async () => {
   for (const options of [{ zones: {} }, { time: '2026-02-30T04:27:00+00:00' }, { time: null }]) {
-    const h = setup(options), p = page('aiDetection', h.f)
+    const h = setup(options), p = page('alertResources', h.f)
     p.onLoad({ unit_id: unit.unit_id, gateway_id: 'gw-1', channel_id: 'do1' }); await p.reload()
     const raw = Object.hasOwn(options, 'time') ? options.time : sampled
-    for (const view of [p.data.channels[0].observedTime, p.data.points[0].observedTime, p.data.alerts[0].triggeredTime, p.data.advice[0].validUntilTime, p.data.waterMonitor.savedTime]) {
+    const views=[p.data.channels[0].observedTime,p.data.points[0].observedTime]
+    for(const task of ['records','advice','reference']){const other=page('alertResources',h.f);other.onLoad({unit_id:unit.unit_id,view:task});await other.reload();views.push(task==='records'?other.data.alerts[0].triggeredTime:task==='advice'?other.data.advice[0].validUntilTime:other.data.waterMonitor.savedTime)}
+    for (const view of views) {
       assert.equal(view.time_text, raw || '')
       assert.equal(view.time_basis, raw ? '原始时间 · 时区或时间无法转换' : '')
       assert(!view.time_basis.includes('手机时间'))
@@ -124,8 +113,8 @@ test('缺失基地时区、非法或缺失时间保原值和未知提示，不�
 
 test('当前401在整页/分页/趋势三条真实API路径清旧监测数据，但保留本机原命令', async () => {
   for (const path of ['reload', 'history', 'trend']) {
-    const h = setup(), p = page('aiDetection', h.f)
-    p.onLoad({ unit_id: unit.unit_id }); await p.reload(); await p.trend(mark())
+    const h = setup(), p = page('alertResources', h.f)
+    p.onLoad({ unit_id: unit.unit_id,view:path==='history'?'records':'monitor' }); await p.reload(); await p.trend(mark())
     const command = h.f.queue.add({ path: '/production/events', payload: { event_type: 'OBSERVATION', unit_id: unit.unit_id, occurred_at: sampled } })
     const queueKey = h.f.session.key('queue:v1'), originalQueue = structuredClone(h.stored.get(queueKey))
     const generation = h.f.session.snapshot().generation
@@ -151,7 +140,7 @@ test('当前401在整页/分页/趋势三条真实API路径清旧监测数据，
 
 test('旧公司/重新登录/新一轮请求/隐藏后的迟到401不得清空更新后的页面', async () => {
   for (const change of ['company', 'login', 'reload', 'trend', 'hidden']) {
-    const h = setup(), p = page('aiDetection', h.f), held = deferred()
+    const h = setup(), p = page('alertResources', h.f), held = deferred()
     p.onLoad({ unit_id: unit.unit_id }); await p.reload()
     const bootstrap = h.f.session.load('bootstrap', {})
     h.respond(() => held.promise)

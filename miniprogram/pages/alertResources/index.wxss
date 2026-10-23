@@ -1,0 +1,2 @@
+@import "../aiDetection/index.wxss";
+@import "../../styles/rule-center.wxss";

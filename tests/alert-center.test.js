@@ -89,7 +89,7 @@ test('微信客户端接受仍须匹配服务端保存回执，空回执/不一�
  }
 })
 test('AI正式中心按目标塘查询，接口失败不冒充空列表，与旧联调数据分开',async()=>{
- const h=farm(url=>url.startsWith('/alert-center?')?{items:[event()],health}:{items:[]}),p=page('aiDetection',h.f);h.permissions(['iot.alerts.read']);p.onLoad({unit_id:'pond-34'});await p.reload();assert.equal(p.data.center.items[0].locationText,'海湾基地 · 34号塘');assert(h.requests.some(row=>row.path==='/alert-center?unit_id=pond-34&status=ACTIVE'));assert.equal(p.data.waterMonitor.state,undefined)
+ const h=farm(url=>url.startsWith('/alert-center?')?{items:[event()],health}:{items:[]}),p=page('aiDetection',h.f);h.permissions(['iot.alerts.read']);p.onLoad({unit_id:'pond-34'});await p.reload();assert.equal(p.data.center.items[0].locationText,'海湾基地 · 34号塘');assert(h.requests.some(row=>row.path==='/alert-center?unit_id=pond-34&status=ACTIVE'));assert.equal(p.data.waterMonitor,null)
  h.respond(url=>{if(url.startsWith('/alert-center?'))throw Object.assign(new Error('资源不存在'),{status:404});return{items:[]}});await p.loadCenter();assert.equal(p.data.center,null);assert.match(p.data.centerError,/尚未配置/)
 })
 test('当前中心401或403清旧页面；旧公司/离页迟到结果不复活目标塘',async()=>{
@@ -120,7 +120,7 @@ test('真实AI页面订阅收到服务ERROR/未配置/IDLE清旧中心，迟到�
 test('遥测或建议单独查看权限从首页公司中心入口仍能看当前塘，无选塘时引导选择而非空页',async()=>{
  for(const permission of ['iot.telemetry.read','iot.advice.read']){
   const h=farm(url=>url.endsWith('/iot/snapshot')?{items:[{gateway_id:'g',channel_id:'do',value:'4.5'}]}:url.endsWith('/advice')?{items:[{advice_id:'a',content:'现场建议'}]}:{items:[]});h.permissions([permission]);h.f.setUnit({unit_id:'pond-34',name:'34号塘'});const p=page('aiDetection',h.f);p.onLoad({all:'1'});await p.reload();assert.equal(p.data.centerOnly,false);assert.equal(p.data.unit.unit_id,'pond-34');assert(!h.requests.some(row=>row.path.startsWith('/alert-center')))
-  if(permission==='iot.telemetry.read')assert.equal(p.data.channels[0].value,'4.5');else assert.equal(p.data.advice[0].content,'现场建议')
+  const target=new URL(h.routes.at(-1),'https://page.invalid');assert.equal(target.pathname,'/pages/alertResources/index');const resource=page('alertResources',h.f);resource.onLoad(Object.fromEntries(target.searchParams));await resource.reload();if(permission==='iot.telemetry.read')assert.equal(resource.data.channels[0].value,'4.5');else assert.equal(resource.data.advice[0].content,'现场建议')
   h.f.setUnit(null);const empty=page('aiDetection',h.f);empty.onLoad({all:'1'});await empty.reload();assert.equal(empty.data.unit,null);assert.equal(h.routes.at(-1),'/pages/daily/context/index')
  }
 })

@@ -121,3 +121,5 @@ CG真实边界裁切及焦点守卫通过、rawclick后退可用，Cua语义滚�
 源码与测试分两次独审无High/Medium；[完整JS测试](.local/page-audit/unit404-full-tests.log)、[追加WXML后46例](.local/page-audit/unit404-empty-state-tests.log)及[check](.local/page-audit/unit404-empty-state-check.log)通过。尝试普通编译时AX在Home而截图仍是旧Unit，当前无法确认20db是否已在工具实际加载，新空态/返回按钮原生未验，已请用户手动编译；不使用错名截图当导航证明。照片访问和单功能UI拒绝也未关闭。
 
 主任务已恢复A并完成[最终只读核验](../huahai-iot-platform-farm-20261015/.local/farm-dev/wechat-live-postflight.json)：COMPLETE/READ ONLY/rollback，最终成员v5为APPROVED/FARMER/ACTIVE/SCOPED，仅A当前有效、production.observation显式DENY、photos.read无覆盖沿FARMER基线；这不是原生已点验照片或拒绝写入。原UI记录/照片/职责关注指标逐项未变，新合成死亡v2/模板1/尾数5/参考6/人工0/VERIFIED/存量95也保持。新增[设备移动方案](../huahai-iot-platform-farm-20261015/docs/FARM_DEVICE_RELOCATION_DESIGN_20261018.md)的九条仅为已确认并独审的设计，efd261c本地提交，尚无业务/SQL/设备实现。真机及现场提供方另验，未上线或修改原系统。
+
+本轮新候选的48路由与规则中心分页面、固定基线版本、24小时预报状态及测试证据见[本地实现与验证](docs/预警规则中心本地实现与验证-20261022.md)。当前仅本地源码、纯测试和静态原生编译通过；独立只读审查通过，页面／真机验收待完成，未上传或部署。

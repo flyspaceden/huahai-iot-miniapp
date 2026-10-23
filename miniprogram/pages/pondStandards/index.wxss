@@ -1,1 +1,3 @@
 @import "./shared.wxss";
+
+@import "../../styles/rule-center.wxss";

@@ -38,7 +38,12 @@ for (const file of files) {
   } else if (file.endsWith('.json')) {
     JSON.parse(fs.readFileSync(file)); json++
   } else if (file.endsWith('.wxml') && active.has(file.replace(/\.wxml$/, ''))) {
-    const source = fs.readFileSync(file, 'utf8'), code = fs.readFileSync(file.replace(/\.wxml$/, '.js'), 'utf8')
+    const source = fs.readFileSync(file, 'utf8'), script = file.replace(/\.wxml$/, '.js')
+    let code = fs.readFileSync(script, 'utf8')
+    for (const match of code.matchAll(/require\(['"](\.\.?\/[^'"]+)['"]\)/g)) {
+      const dependency = path.resolve(path.dirname(script), match[1] + '.js')
+      if (fs.existsSync(dependency)) code += '\n' + fs.readFileSync(dependency, 'utf8')
+    }
     for (const match of source.matchAll(/(?:bind|catch)(?:tap|input|change|columnchange|cancel|confirm|blur|focus)="([A-Za-z]\w*)"/g)) {
       assert(new RegExp('(?:async\\s+)?' + match[1] + '\\s*(?:\\(|:\\s*(?:async\\s+)?function\\s*\\()').test(code), file + ' missing handler ' + match[1])
     }

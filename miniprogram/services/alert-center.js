@@ -3,8 +3,8 @@ const { time } = require('./overview')
 const POLL_MS = 15000
 function alertView(row) {
   const code=String(row.pond_code||'').trim(),pond=code ? (/塘$/.test(code)?code:code+'号塘') : row.pond_name||'塘口待核对'
-  const label=row.type_label||'预警类型待核对',typeText=row.metric_label&&!label.includes(row.metric_label)?row.metric_label+' · '+label:label
-  return {...row,locationText:row.show_base_name===false?pond:(row.base_name||'基地待核对')+' · '+pond,typeText,severityText:({CRITICAL:'紧急',HIGH:'严重',WARNING:'预警',MEDIUM:'预警',LOW:'提示'})[row.severity]||'预警',statusText:['ACTIVE','OPEN'].includes(row.status)?'进行中':['RESOLVED','RECOVERED'].includes(row.status)?'已恢复':row.status==='RETIRED'?'规则已变更':'已结束',valueText:row.value===null||row.value===undefined?'':String(row.value)+(row.unit?' '+row.unit:''),timeText:time(row.observed_at||row.triggered_at),testText:row.test_only||row.source_type==='TEST_GENERATOR'?'演练数据':''}
+  const isForecast=row.alert_type==='FORECAST'||row.source_type==='WEATHER_FORECAST',label=row.type_label||'预警类型待核对',typeText=row.metric_label&&!label.includes(row.metric_label)?row.metric_label+' · '+label:label
+  return {...row,isForecast,timeCaption:isForecast?'预报发布':'采样',locationText:row.show_base_name===false?pond:(row.base_name||'基地待核对')+' · '+pond,typeText:(isForecast?'预测风险 · ':'')+typeText,severityText:({CRITICAL:'紧急',HIGH:'严重',WARNING:'预警',MEDIUM:'预警',LOW:'提示'})[row.severity]||'预警',statusText:['ACTIVE','OPEN'].includes(row.status)?'进行中':['RESOLVED','RECOVERED'].includes(row.status)?'已恢复':row.status==='RETIRED'?'规则已变更':'已结束',valueText:row.value===null||row.value===undefined?'':String(row.value)+(row.unit?' '+row.unit:''),timeText:time(row.observed_at||row.triggered_at),testText:row.test_only||row.source_type==='TEST_GENERATOR'?'演练数据':''}
 }
 function healthText(health) {
   if(!health)return '监测状态未知'

@@ -4,7 +4,7 @@ const {farm,page,input,pick,offline,failure,deferred}=require('./production-page
 const unitA={unit_id:'pond-a',station_id:'station-a',group_id:'group-a',name:'一号塘'},unitB={...unitA,unit_id:'pond-b',name:'二号塘'}
 const workspace=unit=>({unit,current_cycle:{cycle_id:unit.unit_id+'-cycle',state:'OPEN'},quantity:{count:'25.000',weight_kg:null},source_batches:[],discrepancies:[]})
 
-test('逐页验收清单覆盖全部39个注册路由，不把旧兼容路径当新入口',()=>{
+test('逐页验收清单覆盖全部注册路由，不把旧兼容路径当新入口',()=>{
  const app=require('../miniprogram/app.json'),text=fs.readFileSync(path.join(__dirname,'页面验收清单.md'),'utf8'),routes=[...text.matchAll(/`(pages\/[\w/-]+\/index)`/g)].map(match=>match[1]);assert.equal(routes.length,app.pages.length);assert.equal(new Set(routes).size,app.pages.length);assert.deepEqual(new Set(routes),new Set(app.pages));assert.match(text,/unitGallery\/day\/index.*公司相册／单元相册的按日入口及日期分组/);assert.equal(app.pages.filter(route=>route==='pages/equipment/index').length,1)
 })
 
