@@ -27,14 +27,15 @@ function createFiles(platform, api, session, getConfig) {
   async function upload(file, kind) {
     const scope = session.snapshot()
     function active() { if (session.snapshot().generation !== scope.generation) throw Object.assign(new Error('公司已切换'), { reason_code: 'CONTEXT_CHANGED' }) }
-    const pondMap = kind === 'pond_map'
-    if (pondMap && (!scope.userId || !scope.organizationId || file.owner_user_id !== scope.userId || file.owner_organization_id !== scope.organizationId)) throw Object.assign(new Error('请在原账号和原公司上传这张基地图'), { reason_code: 'CONTEXT_CHANGED' })
+    const pondMap = kind === 'pond_map', ruleImport = kind === 'alert_rule_import'
+    if ((pondMap || ruleImport) && (!scope.userId || !scope.organizationId || file.owner_user_id !== scope.userId || file.owner_organization_id !== scope.organizationId)) throw Object.assign(new Error(ruleImport ? '请在原账号和原公司上传这份预警资料' : '请在原账号和原公司上传这张基地图'), { reason_code: 'CONTEXT_CHANGED' })
     if (pondMap && (!Number.isSafeInteger(file.size) || file.size <= 0 || file.size > 8 * 1024 * 1024 || !['image/jpeg', 'image/png'].includes(file.mime))) throw new Error('基地图仅支持8MB以内的JPEG或PNG图片')
+    if (ruleImport && (!Number.isSafeInteger(file.size) || file.size <= 0 || file.size > 20_000_000 || file.mime !== 'application/pdf')) throw new Error('预警资料仅支持20MB以内的PDF')
     const data = await new Promise((resolve, reject) => platform.getFileSystemManager().readFile({ filePath: file.local_path, success: r => resolve(r.data), fail: () => reject(new Error('本地原文件不可用，请核对本机资料')) }))
     active()
-    if (pondMap && (!data || data.byteLength !== file.size)) throw new Error('本机基地图大小已变化，请重新选择原图')
+    if ((pondMap || ruleImport) && (!data || data.byteLength !== file.size)) throw new Error(ruleImport ? '本机PDF大小已变化，请重新选择原文件' : '本机基地图大小已变化，请重新选择原图')
     const digest = sha256(data)
-    const ticket = await api.post('/media/upload-tickets', { client_asset_id: file.client_asset_id, purpose: pondMap ? 'POND_MAP' : kind === 'photo' ? 'PHOTO' : kind === 'counting' ? 'ATTACHMENT' : 'DOCUMENT', content_type: file.mime, byte_size: file.size, sha256: digest })
+    const ticket = await api.post('/media/upload-tickets', { client_asset_id: file.client_asset_id, purpose: ruleImport ? 'ALERT_RULE_IMPORT' : pondMap ? 'POND_MAP' : kind === 'photo' ? 'PHOTO' : kind === 'counting' ? 'ATTACHMENT' : 'DOCUMENT', content_type: file.mime, byte_size: file.size, sha256: digest })
     active()
     const uploadUrl = ticket.upload_url && ticket.upload_url.startsWith('/') ? getConfig().apiBaseUrl.match(/^https?:\/\/[^/]+/)[0] + ticket.upload_url : ticket.upload_url
     if (!uploadUrl) throw new Error('上传服务未返回私有文件凭证')
