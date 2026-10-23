@@ -23,5 +23,23 @@ test('普通selector回调保持detail.value索引，页面原data-path/data-fie
 test('新页全部普通picker使用公共sheet，date/time保持原生，注册与数据属性保留',()=>{
  const names=['alertResources','alertSettings','alertRules','alertRuleEdit','alertPlan','alertExplanation','alertSimulation','alertSources','alertBaselineEdit','alertWeatherEdit'];let ordinary=0,dateTime=0
  for(const name of names){const folder=path.resolve(__dirname,'../miniprogram/pages',name),wxml=fs.readFileSync(path.join(folder,'index.wxml'),'utf8'),config=JSON.parse(fs.readFileSync(path.join(folder,'index.json')));for(const tag of wxml.match(/<picker\b[^>]*>/g)||[]){assert(/mode="(?:date|time)"/.test(tag),name+' leaked native ordinary selector');dateTime++}if(wxml.includes('<large-selector')){assert.equal(config.usingComponents['large-selector'],'/components/large-selector/index');ordinary+=(wxml.match(/<large-selector\b/g)||[]).length}}
- assert.equal(ordinary,13);assert.equal(dateTime,8);const editor=fs.readFileSync(path.resolve(__dirname,'../miniprogram/pages/alertRuleEdit/index.wxml'),'utf8');assert(editor.includes('data-path="{{item.path}}"'));assert(editor.includes('data-field="metric_code"'));assert(editor.includes('value="{{item.metricIndex}}"'))
+ assert.equal(ordinary,18);assert.equal(dateTime,8);const editor=fs.readFileSync(path.resolve(__dirname,'../miniprogram/pages/alertRuleEdit/index.wxml'),'utf8');assert(editor.includes('data-path="{{item.path}}"'));assert(editor.includes('data-field="metric_code"'));assert(editor.includes('value="{{item.metricIndex}}"'))
+})
+
+
+test('新增测点和来源阶段页复用公共选择器，日期时间保留独立控件',()=>{
+ for(const [name,count] of [['alertPoints',2],['sourceStages',3]]){
+  const folder=path.resolve(__dirname,'../miniprogram/pages',name),wxml=fs.readFileSync(path.join(folder,'index.wxml'),'utf8'),config=JSON.parse(fs.readFileSync(path.join(folder,'index.json')))
+  assert.equal(config.usingComponents['large-selector'],'/components/large-selector/index')
+  assert.equal((wxml.match(/<large-selector\b/g)||[]).length,count)
+  for(const tag of wxml.match(/<picker\b[^>]*>/g)||[])assert(/mode="(?:date|time)"/.test(tag),name+' leaked native ordinary selector')
+ }
+ const points=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../miniprogram/pages/alertPoints/index.json'),'utf8'));assert.equal(points.usingComponents['record-time'],'/components/record-time/index')
+})
+test('组件禁用外观通过条件class，原生禁用和语义保持且无不支持的属性选择器',()=>{
+ const root=path.resolve(__dirname,'../miniprogram/components/large-selector'),wxml=fs.readFileSync(path.join(root,'index.wxml'),'utf8'),css=fs.readFileSync(path.join(root,'index.wxss'),'utf8')
+ assert(!/[^{}]*\[[^\]]+\][^{}]*\{/.test(css),'component attribute selectors are unsupported')
+ assert(wxml.includes("disabled?'selector-trigger-disabled':''"));assert(css.includes('.selector-trigger-disabled{opacity:.5}'))
+ assert(wxml.includes("item.unavailable?'selector-option-unavailable':''"));assert(css.includes('.selector-option-unavailable{color:#627C72;opacity:.7}'))
+ assert(wxml.includes('disabled="{{disabled}}"'));assert(wxml.includes('disabled="{{item.unavailable}}"'));assert(wxml.includes('aria-expanded="{{visible}}"'));assert(wxml.includes('aria-checked="{{currentIndex===index}}"'))
 })
