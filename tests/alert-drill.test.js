@@ -52,3 +52,9 @@ test('演练身份与入口拒绝非本地/空run/缺scope权限，伪造tap也�
  for(const granted of [[],['iot.alerts.read'],['iot.alert_simulations.read']]){const h=setup();h.f.config.alertDrillRunId=run;h.permissions(granted);const p=page('aiDetection',h.f);p.onLoad({all:'1'});p.openRuleDrill();assert.equal(h.routes.length,0)}
  const h=setup();h.f.config.alertDrillRunId=run;const p=page('aiDetection',h.f);p.onLoad({all:'1'});p.onHide();p.openRuleDrill();assert.equal(h.routes.length,0)
 })
+
+
+test('演练状态色只由已校验的活动状态派生，恢复保持原状态且不标红',()=>{
+ for(const [status,severity,isRisk,text] of [['ACTIVE','WARNING',true,'预警'],['ACTIVE','CRITICAL',true,'紧急'],['RECOVERED','CRITICAL',false,'已恢复'],['RETIRED','CRITICAL',false,'已结束']]){const value=dto();Object.assign(value.items[0],{status,severity,isRisk:!isRisk,class:'external-class'});const item=service.view(value,'company-a',run).items[0];assert.equal(item.isRisk,isRisk);assert.equal(item.statusText,text);assert(!Object.hasOwn(item,'class'))}
+ const wxml=fs.readFileSync(require.resolve('../miniprogram/pages/aiDetection/index.wxml'),'utf8'),drill=wxml.split('<block wx:else>')[0];assert(drill.includes('class="rc-state {{item.isRisk?\'risk\':\'\'}}"'));assert(!drill.includes('item.class'))
+})
