@@ -1,10 +1,11 @@
 const f = require('../../services/farm')
 const { allItems } = require('../../services/pagination')
+const { configuredRun } = require('../../services/alert-drill')
 const same = scope => { const now = f.session.snapshot(); return now.userId === scope.userId && now.organizationId === scope.organizationId && now.generation === scope.generation }
 const visible = (page, scope, epoch) => !page.hidden && (page.actionEpoch || 0) === epoch && same(scope)
 const identityApi = { get: path => f.api.get(path, { company: false }) }
 Page({
-  data: { loading: false, listLoading: false, error: '', query: '', note: '', companies: [], applications: [], results: [], searched: false, session: {}, localTest: f.config.localTest === true },
+  data: { loading: false, listLoading: false, error: '', query: '', note: '', companies: [], applications: [], results: [], searched: false, session: {}, localTest: f.config.localTest === true, localRuleDrill: !!configuredRun(f.config) },
   onLoad(options){this.alertCompany=options.alert_company||'';this.alertUnit=options.alert_unit||'';this.alertStatus=['ALL','ACTIVE'].includes(options.alert_status)?options.alert_status:'ACTIVE'},
   onShow() { this.hidden = false; return this.reload() },
   onHide() { this.hidden = true; this.actionEpoch = (this.actionEpoch || 0) + 1; this.actionBusy = false; this.setData({ loading: false }); this.sequence = (this.sequence || 0) + 1; this.searchSequence = (this.searchSequence || 0) + 1 },
@@ -29,6 +30,7 @@ Page({
       let result
       if (e.currentTarget.dataset.profile) {
         if (!f.config.localTest) throw new Error('本地测试入口未启用')
+        if (e.currentTarget.dataset.profile === 'drill_owner' && !configuredRun(f.config)) throw new Error('本地演练入口未启用')
         result = await f.api.post('/auth/local-session', { profile: e.currentTarget.dataset.profile }, { company: false })
       } else {
         const code = await new Promise((resolve, reject) => wx.login({ success: value => value.code ? resolve(value.code) : reject(new Error('微信未返回临时凭据')), fail: reject }))
