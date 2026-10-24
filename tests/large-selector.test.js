@@ -39,7 +39,7 @@ test('新增测点和来源阶段页复用公共选择器，日期时间保留�
 test('组件禁用外观通过条件class，原生禁用和语义保持且无不支持的属性选择器',()=>{
  const root=path.resolve(__dirname,'../miniprogram/components/large-selector'),wxml=fs.readFileSync(path.join(root,'index.wxml'),'utf8'),css=fs.readFileSync(path.join(root,'index.wxss'),'utf8')
  assert(!/[^{}]*\[[^\]]+\][^{}]*\{/.test(css),'component attribute selectors are unsupported')
- assert(wxml.includes("disabled?'selector-trigger-disabled':''"));assert(css.includes('.selector-trigger-disabled{opacity:.5}'))
- assert(wxml.includes("item.unavailable?'selector-option-unavailable':''"));assert(css.includes('.selector-option-unavailable{color:#627C72;opacity:.7}'))
+ assert(wxml.includes("disabled?'selector-trigger-disabled':''"));assert(css.includes('.selector-trigger.selector-trigger-disabled{opacity:1;color:#526C62!important}'))
+ assert(wxml.includes("item.unavailable?'selector-option-unavailable':''"));assert(css.includes('.selector-option.selector-option-unavailable{color:#526C62;opacity:1;background:#F6F9F7}'))
  assert(wxml.includes('disabled="{{disabled}}"'));assert(wxml.includes('disabled="{{item.unavailable}}"'));assert(wxml.includes('aria-expanded="{{visible}}"'));assert(wxml.includes('aria-checked="{{currentIndex===index}}"'))
 })
