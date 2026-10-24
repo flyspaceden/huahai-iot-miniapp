@@ -129,3 +129,15 @@ test('停用规则空生效时间只说当前未启用，不改状态或历史�
 test('空条件组只显示待填写，仍可保存草稿且严格生效检查拒绝空组',()=>{
  const value={...definition(),condition:{op:'all',conditions:[]}};assert.equal(s.conditionRows(value.condition)[0].title,'判断条件待填写');assert.throws(()=>s.definitionPayload(value),/条件组至少需要一个条件/)
 })
+
+test('已有空条件草稿可补首个判断，保留空阈值和时长，保存不自动启用',async()=>{
+ const value={...definition(),condition:null,sustain_seconds:'',recovery_seconds:'',stale_after_seconds:''},writes=[],h=setup((path,method,body)=>{if(path==='/alert-rules/rule-a'&&method==='GET')return row(value);if(path==='/alert-rules/rule-a'&&method==='PUT'){writes.push(body);return row(body.definition,{version:2})}return{items:[]}}),p=page('alertRuleEdit',h.f);p.onLoad({id:'rule-a'});await p.reload();assert.equal(p.data.nodes.length,0);p.next();assert.equal(p.data.step,1)
+ const wxml=fs.readFileSync(require.resolve('../miniprogram/pages/alertRuleEdit/index.wxml'),'utf8');assert.match(wxml,/<button wx:if="\{\{!nodes.length && access.can_edit\}\}" bindtap="addFirst" disabled="\{\{saving \|\| pending\}\}">添加判断条件<\/button>/)
+ p.addFirst();assert.equal(p.data.nodes.length,1);assert.deepEqual(JSON.parse(JSON.stringify(p.data.definition.condition)),{op:'compare',source:'WATER',metric_code:'',statistic:'',comparison:'',value:''});for(const field of ['sustain_seconds','recovery_seconds','stale_after_seconds'])assert.equal(p.data.definition[field],'');p.setData({reason:'补充空草稿判断'});await p.save(mark());assert.equal(writes.length,1);assert.deepEqual(JSON.parse(JSON.stringify(writes[0].definition.condition)),{op:'compare',source:'WATER'});assert.equal(writes[0].expected_version,1);assert(!h.requests.some(row=>/check|activate/.test(row.path)));assert(!p.data.pending)
+ await p.save(mark({activate:'1'}));assert.equal(writes.length,1);assert(p.data.error)
+})
+test('补首个判断遵循编辑权限、pending、saving、离页和当前身份锁，不覆盖已有条件',async()=>{
+ const h=setup(),p=page('alertRuleEdit',h.f);p.onLoad({});await p.reload();const blank=()=>p.showDefinition({...definition(),condition:null})
+ for(const gate of ['readonly','pending','saving','hidden','generation']){blank();p.setData({access:{can_edit:true},pending:false,saving:false});p.hidden=false;p.loadedGeneration=h.f.session.snapshot().generation;if(gate==='readonly')p.setData({access:{can_edit:false}});if(gate==='pending')p.setData({pending:true});if(gate==='saving')p.setData({saving:true});if(gate==='hidden')p.hidden=true;if(gate==='generation')p.loadedGeneration--;p.addFirst();assert.equal(p.data.definition.condition,null)}
+ p.hidden=false;p.loadedGeneration=h.f.session.snapshot().generation;p.setData({access:{can_edit:true},pending:false,saving:false});p.showDefinition(definition());const original=JSON.stringify(p.data.definition.condition);p.addFirst();assert.equal(JSON.stringify(p.data.definition.condition),original);assert(h.requests.every(row=>row.method==='GET'))
+})
