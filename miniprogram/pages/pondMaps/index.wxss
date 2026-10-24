@@ -5,11 +5,11 @@
 .station-picker-mask{position:fixed;inset:0;z-index:50;background:rgba(13,35,26,.48)}
 .station-picker-panel{position:fixed;left:0;right:0;bottom:0;z-index:51;overflow:hidden;border-radius:24rpx 24rpx 0 0;background:#FFF;padding-bottom:calc(12px + env(safe-area-inset-bottom));box-shadow:0 -8px 32px rgba(13,35,26,.1)}
 .station-picker-header{display:grid;grid-template-columns:76px 1fr 76px;align-items:center;gap:8px;padding:10px 14px;border-bottom:1rpx solid #DDEAE3}
-.pond-maps-page button.station-picker-action{width:auto;min-height:52px;margin:0;padding:12px 4px;border-radius:8px;background:transparent;color:#627C72;font-size:20px;line-height:1.4}
+.pond-maps-page button.station-picker-action{width:auto;min-height:52px;margin:0;padding:12px 4px;border-radius:8px;background:transparent;color:#627C72;font-size:22px;line-height:1.4}
 .pond-maps-page button.station-picker-confirm{color:#19764F;font-weight:650}
-.station-picker-title{font-size:21px;font-weight:650;line-height:1.4;text-align:center}
+.station-picker-title{font-size:24px;font-weight:650;line-height:1.4;text-align:center}
 .station-picker-options{max-height:55vh;overscroll-behavior:contain}
-.pond-maps-page button.station-picker-option{display:flex;align-items:center;gap:20px;width:100%;min-height:76px;margin:0;padding:20px 28px;border-radius:0;border-bottom:1rpx solid #E6EEE8;background:#FFF;color:#284B3E;text-align:left;font-size:20px;font-weight:500;line-height:1.6}
+.pond-maps-page button.station-picker-option{display:flex;align-items:center;gap:20px;width:100%;min-height:76px;margin:0;padding:20px 28px;border-radius:0;border-bottom:1rpx solid #E6EEE8;background:#FFF;color:#284B3E;text-align:left;font-size:22px;font-weight:500;line-height:1.6;white-space:normal}
 .pond-maps-page button.station-picker-selected{background:#EAF4EE;color:#195E42;font-weight:650}
 .station-option-name{flex:1;min-width:0;word-break:break-word}
 .station-option-check{width:11px;height:20px;margin:0 5px 6px;flex-shrink:0;border-right:3px solid #19764F;border-bottom:3px solid #19764F;transform:rotate(45deg)}

@@ -1,4 +1,4 @@
 {
   "component": true,
-  "usingComponents": {}
+  "usingComponents": { "large-wheel-picker": "/components/large-wheel-picker/index", "time-only-picker": "/components/time-only-picker/index" }
 }

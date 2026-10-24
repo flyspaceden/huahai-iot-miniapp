@@ -22,7 +22,7 @@ test('普通selector回调保持detail.value索引，页面原data-path/data-fie
 
 test('新页普通选择器和日期时分分别注册，原数据属性保留',()=>{
  const names=['alertResources','alertSettings','alertRules','alertRuleEdit','alertPlan','alertExplanation','alertSimulation','alertSources','alertBaselineEdit','alertWeatherEdit'];let ordinary=0,timeCount=0,dateCount=0
- for(const name of names){const folder=path.resolve(__dirname,'../miniprogram/pages',name),wxml=fs.readFileSync(path.join(folder,'index.wxml'),'utf8'),config=JSON.parse(fs.readFileSync(path.join(folder,'index.json')));for(const tag of wxml.match(/<picker\b[^>]*>/g)||[]){assert(/mode="time"/.test(tag),name+' leaked native ordinary or date selector');timeCount++}if(wxml.includes('<large-selector')){assert.equal(config.usingComponents['large-selector'],'/components/large-selector/index');ordinary+=(wxml.match(/<large-selector\b/g)||[]).length}if(wxml.includes('<date-only-picker')){assert.equal(config.usingComponents['date-only-picker'],'/components/date-only-picker/index');dateCount+=(wxml.match(/<date-only-picker\b/g)||[]).length}}
+ for(const name of names){const folder=path.resolve(__dirname,'../miniprogram/pages',name),wxml=fs.readFileSync(path.join(folder,'index.wxml'),'utf8'),config=JSON.parse(fs.readFileSync(path.join(folder,'index.json')));assert(!/<picker\b/.test(wxml),name+' leaked native small-text selector');for(const tag of wxml.match(/<time-only-picker\b[^>]*>/g)||[]){assert.equal(config.usingComponents['time-only-picker'],'/components/time-only-picker/index');assert(tag.includes('time-zone="Asia/Shanghai"'));timeCount++}if(wxml.includes('<large-selector')){assert.equal(config.usingComponents['large-selector'],'/components/large-selector/index');ordinary+=(wxml.match(/<large-selector\b/g)||[]).length}if(wxml.includes('<date-only-picker')){assert.equal(config.usingComponents['date-only-picker'],'/components/date-only-picker/index');dateCount+=(wxml.match(/<date-only-picker\b/g)||[]).length}}
  assert.equal(ordinary,18);assert.equal(timeCount,4);assert.equal(dateCount,4);assert.equal(timeCount+dateCount,8);const editor=fs.readFileSync(path.resolve(__dirname,'../miniprogram/pages/alertRuleEdit/index.wxml'),'utf8');assert(editor.includes('data-path="{{item.path}}"'));assert(editor.includes('data-field="metric_code"'));assert(editor.includes('value="{{item.metricIndex}}"'))
 })
 
@@ -32,7 +32,7 @@ test('新增测点和来源阶段页复用公共选择器，日期时间保留�
   const folder=path.resolve(__dirname,'../miniprogram/pages',name),wxml=fs.readFileSync(path.join(folder,'index.wxml'),'utf8'),config=JSON.parse(fs.readFileSync(path.join(folder,'index.json')))
   assert.equal(config.usingComponents['large-selector'],'/components/large-selector/index')
   assert.equal((wxml.match(/<large-selector\b/g)||[]).length,count)
-  for(const tag of wxml.match(/<picker\b[^>]*>/g)||[])assert(/mode="time"/.test(tag),name+' leaked native ordinary or date selector')
+  assert(!/<picker\b/.test(wxml),name+' leaked native small-text selector')
  }
  const points=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../miniprogram/pages/alertPoints/index.json'),'utf8'));assert.equal(points.usingComponents['record-time'],'/components/record-time/index');const stage=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../miniprogram/pages/sourceStages/index.json'),'utf8'));assert.equal(stage.usingComponents['date-only-picker'],'/components/date-only-picker/index')
 })

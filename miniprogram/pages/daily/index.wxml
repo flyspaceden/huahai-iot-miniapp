@@ -20,34 +20,34 @@
 <block wx:if="{{!pendingCommandId}}">
 <view class="form-group work-card">
 <view class="card-heading"><image src="/assets/ui/calendar.png" mode="aspectFit" aria-hidden="true"/>
-<view>作业信息</view></view><label class="label">本次做了什么</label><picker range="{{types}}" range-key="name" bindchange="type">
-<view class="picker">{{eventNames[form.event_type]}}</view></picker><record-time value="{{form.occurred_at}}" time-zone="{{recordTimeZone}}" station-name="{{recordTimeStationName}}" disabled="{{saving || loading || pendingCommandId!==null}}" bindchange="recordTimeChange"/><label class="label">数量依据</label><picker range="{{bases}}" range-key="name" bindchange="basis">
-<view class="picker">{{form.measurement_basis==='ESTIMATED'?'估算':form.measurement_basis==='MEASURED'?'实测':'现场报数'}}</view></picker></view>
+<view>作业信息</view></view><label class="label">本次做了什么</label><large-selector range="{{types}}" range-key="name" bindchange="type" value="{{typeIndex}}" title="选择作业类型">
+<view class="picker">{{eventNames[form.event_type]}}</view></large-selector><record-time value="{{form.occurred_at}}" time-zone="{{recordTimeZone}}" station-name="{{recordTimeStationName}}" disabled="{{saving || loading || pendingCommandId!==null}}" bindchange="recordTimeChange"/><label class="label">数量依据</label><large-selector range="{{bases}}" range-key="name" bindchange="basis" value="{{form.measurement_basis==='REPORTED'?0:form.measurement_basis==='ESTIMATED'?1:form.measurement_basis==='MEASURED'?2:-1}}" title="选择数量依据">
+<view class="picker">{{form.measurement_basis==='ESTIMATED'?'估算':form.measurement_basis==='MEASURED'?'实测':'现场报数'}}</view></large-selector></view>
 <view class="form-group work-card" wx:if="{{form.event_type==='STOCK' || form.event_type==='SUPPLEMENT'}}">
 <view class="card-heading"><image src="/assets/ui/leaf.png" mode="aspectFit" aria-hidden="true"/>
-<view>来源资料</view></view><label class="label" wx:if="{{form.event_type==='STOCK'}}">物种</label><picker wx:if="{{form.event_type==='STOCK'}}" range="{{species}}" range-key="name" bindchange="species">
-<view class="picker">{{form.species_name || '请选择物种'}}</view></picker><label class="label" wx:if="{{form.event_type==='SUPPLEMENT'}}">对应原批次</label><picker wx:if="{{form.event_type==='SUPPLEMENT'}}" range="{{batches}}" range-key="batch_code" bindchange="batch">
-<view class="picker">{{form.batch_name || '请选择原批次'}}</view></picker><view wx:if="{{unit.unit_type==='POND'}}" class="standard-stage-field"><label class="label">本次来源的生长阶段</label><picker range="{{alertStageOptions}}" range-key="stage_name" value="{{alertStageIndex}}" bindchange="alertStage" disabled="{{saving || loading || alertStageLoading}}"><view class="picker">{{form.alert_stage_name || (alertStageOptions.length?'选择阶段':'阶段待补充')}}</view></picker><button wx:if="{{form.alert_standard_id}}" class="secondary-action" bindtap="clearAlertStage" disabled="{{saving || loading}}">阶段待补充，先记录实际作业</button><view wx:if="{{alertStageError}}" class="warning">{{alertStageError}}</view><view wx:if="{{!form.alert_standard_id && !alertStageError}}" class="safe-note">未选阶段时，保护标准会标为未齐。</view></view><label class="label">本次来源</label><input value="{{form.supplier_name}}" data-field="supplier_name" bindinput="input" placeholder="苗种供应来源"/><label class="label">来源／检疫参考</label><input value="{{form.source_reference}}" data-field="source_reference" bindinput="input" placeholder="单号、日期或资料说明"/></view>
+<view>来源资料</view></view><label class="label" wx:if="{{form.event_type==='STOCK'}}">物种</label><large-selector wx:if="{{form.event_type==='STOCK'}}" range="{{species}}" range-key="name" bindchange="species" value="{{speciesIndex}}" title="选择物种">
+<view class="picker">{{form.species_name || '请选择物种'}}</view></large-selector><label class="label" wx:if="{{form.event_type==='SUPPLEMENT'}}">对应原批次</label><large-selector wx:if="{{form.event_type==='SUPPLEMENT'}}" range="{{batches}}" range-key="batch_code" bindchange="batch" value="{{batchIndex}}" title="选择原批次">
+<view class="picker">{{form.batch_name || '请选择原批次'}}</view></large-selector><view wx:if="{{unit.unit_type==='POND'}}" class="standard-stage-field"><label class="label">本次来源的生长阶段</label><large-selector range="{{alertStageOptions}}" range-key="stage_name" value="{{form.alert_standard_id && alertStageOptions[alertStageIndex] && alertStageOptions[alertStageIndex].standard_id===form.alert_standard_id?alertStageIndex:-1}}" bindchange="alertStage" disabled="{{saving || loading || alertStageLoading}}" title="选择生长阶段"><view class="picker">{{form.alert_stage_name || (alertStageOptions.length?'选择阶段':'阶段待补充')}}</view></large-selector><button wx:if="{{form.alert_standard_id}}" class="secondary-action" bindtap="clearAlertStage" disabled="{{saving || loading}}">阶段待补充，先记录实际作业</button><view wx:if="{{alertStageError}}" class="warning">{{alertStageError}}</view><view wx:if="{{!form.alert_standard_id && !alertStageError}}" class="safe-note">未选阶段时，保护标准会标为未齐。</view></view><label class="label">本次来源</label><input value="{{form.supplier_name}}" data-field="supplier_name" bindinput="input" placeholder="苗种供应来源"/><label class="label">来源／检疫参考</label><input value="{{form.source_reference}}" data-field="source_reference" bindinput="input" placeholder="单号、日期或资料说明"/></view>
 <view class="form-group work-card quantity-card" wx:if="{{form.event_type==='STOCK' || form.event_type==='SUPPLEMENT' || form.event_type==='HARVEST' || form.event_type==='MORTALITY' || form.event_type==='TRANSFER'}}">
 <view class="card-heading"><image src="/assets/ui/record.png" mode="aspectFit" aria-hidden="true"/>
 <view>记录实际数量</view></view><label class="label">{{form.event_type==='TRANSFER'?'实际转出数量':'本次数量'}}</label><input type="digit" value="{{form.count}}" data-field="count" bindinput="input" placeholder="尾／只／株，按物种单位"/><label wx:if="{{form.event_type!=='TRANSFER'}}" class="label">人工重量（公斤，选填）</label><input wx:if="{{form.event_type!=='TRANSFER'}}" type="digit" value="{{form.weight_kg}}" data-field="weight_kg" bindinput="input" placeholder="填写实际重量"/></view>
 <view class="form-group work-card" wx:if="{{form.event_type==='TRANSFER'}}">
 <view class="subtitle">实际转入各塘</view>
-<view class="safe-note">仅限同基地；转入已有养殖的塘将混养。</view><picker range="{{units}}" range-key="name" bindchange="target">
-<view class="picker">＋ 添加一个目标单元</view></picker>
+<view class="safe-note">仅限同基地；转入已有养殖的塘将混养。</view><large-selector range="{{units}}" range-key="name" bindchange="target" title="选择转入单元">
+<view class="picker">＋ 添加一个目标单元</view></large-selector>
 <view wx:for="{{form.destinations}}" wx:key="index" class="item">
 <view>{{item.name}}</view><input type="digit" value="{{item.count}}" data-index="{{index}}" bindinput="targetQuantity" placeholder="实际转入数量"/><button class="remove-action" data-index="{{index}}" bindtap="removeTarget">移除此目标</button></view></view>
 <view class="form-group work-card" wx:if="{{form.event_type==='FEED'}}">
 <view class="subtitle">实际投喂</view>
-<view class="safe-note">按整塘记录，选择原领料和批号。</view><picker range="{{issues}}" range-key="label" bindchange="feed">
-<view class="picker">＋ 选择原领用来源</view></picker>
+<view class="safe-note">按整塘记录，选择原领料和批号。</view><large-selector range="{{issues}}" range-key="label" bindchange="feed" title="选择领料来源">
+<view class="picker">＋ 选择原领用来源</view></large-selector>
 <view wx:for="{{form.feeds}}" wx:key="index" class="item">
 <view>{{item.name}}</view><input type="digit" value="{{item.quantity_kg}}" data-index="{{index}}" bindinput="feedQuantity" placeholder="本次实际投喂公斤"/><button class="remove-action" data-index="{{index}}" bindtap="removeFeed">移除此行</button></view></view>
 <view class="warning" wx:if="{{form.event_type==='CLOSE_CYCLE'}}">请确认本轮已结束，并在备注填写结束依据。</view>
 <view class="form-group work-card">
 <view class="card-heading"><image src="/assets/ui/folder.png" mode="aspectFit" aria-hidden="true"/>
-<view>补充资料</view></view><label class="label">现场说明</label><textarea value="{{form.note}}" data-field="note" bindinput="input" placeholder="现场情况、估算或结束依据"/><label wx:if="{{templates.length}}" class="label">物种作业模板</label><picker wx:if="{{templates.length}}" range="{{templates}}" range-key="name" bindchange="template">
-<view class="picker">{{selectedTemplate.name}} · 版本 {{selectedTemplate.version}}</view></picker>
+<view>补充资料</view></view><label class="label">现场说明</label><textarea value="{{form.note}}" data-field="note" bindinput="input" placeholder="现场情况、估算或结束依据"/><label wx:if="{{templates.length}}" class="label">物种作业模板</label><large-selector wx:if="{{templates.length}}" range="{{templates}}" range-key="name" bindchange="template" value="{{templateIndex}}" title="选择作业模板">
+<view class="picker">{{selectedTemplate.name}} · 版本 {{selectedTemplate.version}}</view></large-selector>
 <view wx:for="{{dynamicFields}}" wx:key="key"><view wx:if="{{item.sectionHeading}}" class="ui-section-head">{{item.sectionHeading}}</view><label class="label">{{item.label}} {{item.unit || ''}} {{item.required?'（必填）':''}}</label><switch wx:if="{{item.value_type==='BOOLEAN'}}" checked="{{form.extra_values[item.key]}}" data-key="{{item.key}}" bindchange="extra"/><input wx:else value="{{form.extra_values[item.key]}}" data-key="{{item.key}}" bindinput="extra" placeholder="{{item.value_type==='DATE'?'年-月-日':'按当前模板填写'}}"/></view></view>
 <view class="form-group reference-card">
 <view class="card-heading"><image src="/assets/ui/sensor.png" mode="aspectFit" aria-hidden="true"/>

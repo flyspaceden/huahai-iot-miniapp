@@ -16,7 +16,7 @@ test('三个页面五处纯日期使用年月日组件，保留原字段、时�
   for(const field of fields){const tag=tags.find(item=>item.includes('data-field="'+field+'"'));assert(tag);assert(tag.includes('bindchange="input"'));assert(tag.includes('time-zone="'+zone+'"'));assert(tag.includes('pending'));assert(tag.includes('saving'));assert(tag.includes('disabled='));count++}
  }
  assert.equal(count,5)
- const wxml=fs.readFileSync(path.join(root,'components/date-only-picker/index.wxml'),'utf8');assert(wxml.includes('mode="multiSelector"'));assert(!wxml.includes('mode="date"'));assert(wxml.includes('bindcancel="cancel"'))
+ const wxml=fs.readFileSync(path.join(root,'components/date-only-picker/index.wxml'),'utf8');assert(wxml.includes('<large-wheel-picker'));assert(!/<picker\b/.test(wxml));assert(wxml.includes('bindopen="open"'));assert(wxml.includes('bindcancel="cancel"'));assert.equal(require('../miniprogram/components/date-only-picker/index.json').usingComponents['large-wheel-picker'],'/components/large-wheel-picker/index')
 })
 test('共用日历只按年月日与索引转换，闰月及完整年份校验不依赖当地时区',()=>{
  const cal=require('../miniprogram/services/calendar-date');assert.equal(cal.years.length,9999);assert.equal(cal.monthDays(2024,2),29);assert.equal(cal.monthDays(1900,2),28);assert.equal(cal.monthDays(2000,2),29);assert.equal(cal.checkedDate([2025,9,21]),'2026-10-22');assert.equal(cal.checkedDate([0,0,0]),'0001-01-01');assert.equal(cal.checkedDate([9998,11,30]),'9999-12-31')

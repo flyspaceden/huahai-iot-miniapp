@@ -172,12 +172,12 @@ function component(properties = {}, helper = clock) {
 }
 const wxml = fs.readFileSync(path.join(componentPath, 'index.wxml'), 'utf8')
 assert(!wxml.includes('mode="date"'), 'native date mode parses YYYY-MM-DD through the phone timezone')
-assert(/<picker[^>]*mode="multiSelector"[^>]*range="{{dateRange}}"[^>]*value="{{dateIndexes}}"[^>]*bindtap="dateOpen"[^>]*bindcolumnchange="dateColumnChange"[^>]*bindchange="dateChange"[^>]*bindcancel="dateCancel"/.test(wxml))
-assert(/<picker[^>]*mode="time"[^>]*value="{{time}}"[^>]*bindchange="timeChange"/.test(wxml))
-for (const tag of wxml.matchAll(/<(button|picker|input)\b([^>]*)>/g)) {
+assert(/<large-wheel-picker[^>]*range="{{dateRange}}"[^>]*value="{{dateIndexes}}"[^>]*bindopen="dateOpen"[^>]*bindcolumnchange="dateColumnChange"[^>]*bindchange="dateChange"[^>]*bindcancel="dateCancel"/.test(wxml))
+assert(/<time-only-picker[^>]*value="{{time}}"[^>]*bindchange="timeChange"/.test(wxml))
+for (const tag of wxml.matchAll(/<(button|large-wheel-picker|time-only-picker|input)\b([^>]*)>/g)) {
   assert(tag[2].includes('disabled="{{disabled}}"'), tag[1] + ' must follow disabled')
   assert(tag[2].includes("disabled ? 'time-disabled' : ''"), tag[1] + ' must show its disabled class')
-  if (tag[1] === 'picker') {
+  if (['large-wheel-picker','time-only-picker'].includes(tag[1])) {
     assert(tag[2].includes('aria-role="button"'), 'date/time picker must expose an accessible action')
     assert(tag[2].includes('aria-disabled="{{disabled}}"'), 'accessible action must follow disabled')
     assert(/aria-label="[^"\n]*\{\{(?:date|time)\}\}[^"\n]*\{\{zoneLabel\}\}/.test(tag[2]), 'picker name must include its displayed value and timezone')

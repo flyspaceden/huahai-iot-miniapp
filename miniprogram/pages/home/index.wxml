@@ -46,7 +46,7 @@
     </view>
   </block>
   <view wx:if="{{weatherReadable}}" class="base-weather">
-    <view class="base-weather-head"><view class="base-weather-title">基地天气</view><picker wx:if="{{weatherStations.length}}" range="{{weatherStations}}" range-key="name" value="{{weatherStationIndex}}" bindchange="weatherBase"><view class="base-weather-picker" aria-role="button" aria-label="选择天气基地，当前{{weatherStationId?weatherStations[weatherStationIndex].name:'尚未选择'}}">{{weatherStationId?weatherStations[weatherStationIndex].name:'选择基地'}} ⌄</view></picker></view>
+    <view class="base-weather-head"><view class="base-weather-title">基地天气</view><large-selector wx:if="{{weatherStations.length}}" range="{{weatherStations}}" range-key="name" value="{{weatherStationId?weatherStationIndex:-1}}" bindchange="weatherBase" title="选择天气基地"><view class="base-weather-picker" aria-role="button" aria-label="选择天气基地，当前{{weatherStationId?weatherStations[weatherStationIndex].name:'尚未选择'}}">{{weatherStationId?weatherStations[weatherStationIndex].name:'选择基地'}} ⌄</view></large-selector></view>
     <view wx:if="{{weatherLoading}}" class="base-weather-state">正在读取天气…</view>
     <view wx:elif="{{weatherError}}" class="base-weather-state">{{weatherError}}<button class="ui-inline-action" bindtap="readWeather">重新读取天气</button></view>
     <view wx:elif="{{weather.currentView}}" class="base-weather-current"><view class="base-weather-condition">{{weather.currentView.conditionText}}</view><view class="base-weather-facts"><text>温度 {{weather.currentView.temperatureText}}</text><text>湿度 {{weather.currentView.humidityText}}</text></view><view class="base-weather-updated">{{weather.currentView.sourceText}} · 更新 {{weather.currentView.updatedText}}</view></view>
