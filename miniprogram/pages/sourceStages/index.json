@@ -1,1 +1,7 @@
-{"navigationBarTitleText":"实际阶段变化","usingComponents":{"large-selector":"/components/large-selector/index"}}
+{
+  "navigationBarTitleText": "实际阶段变化",
+  "usingComponents": {
+    "large-selector": "/components/large-selector/index",
+    "date-only-picker": "/components/date-only-picker/index"
+  }
+}

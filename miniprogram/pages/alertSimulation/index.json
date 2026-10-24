@@ -1,6 +1,7 @@
 {
   "navigationBarTitleText": "方案试算",
   "usingComponents": {
-    "large-selector": "/components/large-selector/index"
+    "large-selector": "/components/large-selector/index",
+    "date-only-picker": "/components/date-only-picker/index"
   }
 }

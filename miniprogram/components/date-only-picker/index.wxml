@@ -1,0 +1,1 @@
+<picker mode="multiSelector" range="{{dateRange}}" value="{{dateIndexes}}" disabled="{{disabled || !canPick}}" aria-role="button" aria-label="选择日期，当前{{value || '未选择'}}" aria-disabled="{{disabled || !canPick}}" bindtap="open" bindcolumnchange="columnChange" bindchange="confirm" bindcancel="cancel"><slot/></picker><view wx:if="{{error}}" class="date-error">{{error}}</view>

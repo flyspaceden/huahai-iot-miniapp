@@ -47,7 +47,7 @@ const componentPath = path.join(__dirname, '../miniprogram/components/record-tim
 function component(properties = {}, helper = clock) {
   let definition
   class FixedDate extends Date { constructor(...args) { super(...(args.length ? args : ['2026-10-20T04:05:06.789Z'])) } }
-  vm.runInNewContext(fs.readFileSync(path.join(componentPath, 'index.js'), 'utf8'), { Component: value => { definition = value }, require: () => helper, Date: FixedDate })
+  vm.runInNewContext(fs.readFileSync(path.join(componentPath, 'index.js'), 'utf8'), { Component: value => { definition = value }, require: name => name.endsWith('/record-time') ? helper : require(path.resolve(componentPath, name)), Date: FixedDate })
   const instance = { properties: { value: raw, timeZone: 'Asia/Shanghai', stationName: '一号基地', disabled: false, ...properties }, data: structuredClone(definition.data), events: [], updates: [],
     setData(values) {
       assert(!Object.prototype.hasOwnProperty.call(values, 'value'), 'value observer must never write its own property and loop')
