@@ -7,11 +7,17 @@ const timeSourceNames={DEVICE:'设备拍摄时间',USER_REPORTED:'本人补充',
 const coordinateNames={GCJ02:'腾讯／高德地图坐标',WGS84:'GPS原始坐标'}
 const draftFields=['note','reason','category','categoryIndex','captureAtDraft','latitudeDraft','longitudeDraft','accuracyDraft','coordinateSystemDraft','coordinateSystemIndex','timeDirty','positionDirty','assignmentUnit','assignmentCycle','assignmentUnitIndex','assignmentCycleIndex','cycles','showMetadata']
 const hasNumber=value=>value!==null&&value!==undefined&&value!==''&&Number.isFinite(Number(value))
+const isCorrectionConflict=(row,id)=>row&&row.path==='/photos/'+id+'/corrections'&&row.state==='NEEDS_ATTENTION'&&row.reason_code==='VERSION_CONFLICT'
+function commandDraft(row,photo,units){
+ const body=row.payload,has=key=>Object.prototype.hasOwnProperty.call(body,key),text=value=>value==null?'':String(value)
+ const unit=body.unit_id?(units.find(item=>item.unit_id===body.unit_id)||{unit_id:body.unit_id,name:'原更正选择的塘'}):null,cycle=body.cycle_id?{cycle_id:body.cycle_id}:null
+ return {photoId:photo.photo_id,local:false,version:body.expected_version,assignmentVersion:body.expected_assignment_version??photo.assignment_version,commandId:row.id,values:{note:body.note??photo.note??'',reason:body.reason||'',category:body.category_code||photo.category_code,captureAtDraft:has('capture_at')?text(body.capture_at):photo.capture_at||'',timeDirty:has('capture_at'),latitudeDraft:text(has('latitude')?body.latitude:photo.latitude),longitudeDraft:text(has('longitude')?body.longitude:photo.longitude),accuracyDraft:text(has('accuracy_m')?body.accuracy_m:photo.accuracy_m),coordinateSystemDraft:has('coordinate_system')?body.coordinate_system||'':photo.coordinate_system||'',positionDirty:has('latitude'),showMetadata:has('capture_at')||has('latitude'),assignmentUnit:unit,assignmentCycle:cycle,assignmentUnitIndex:Math.max(0,units.findIndex(item=>unit&&item.unit_id===unit.unit_id)),assignmentCycleIndex:0,cycles:cycle?[cycle]:[]}}
+}
 function locationLabel(photo){return hasNumber(photo.latitude)&&hasNumber(photo.longitude)?'纬度 '+photo.latitude+' · 经度 '+photo.longitude:'未知（照片未提供完整定位）'}
 function accuracyLabel(value){return hasNumber(value)?String(value)+' 米':'未知'}
 function historyDisplay(rows,original,categoryNames){return contentVersions(rows,original).map(row=>({...row,changes:row.changes.map(change=>({...change,value:change.field==='category_code'?(categoryNames[row.category_code]||'未知类别'):change.field==='time_basis'?(timeSourceNames[row.time_basis]||'未知'):change.field==='location_override'?locationLabel(row.location_override||{})+' · 坐标来源 '+(coordinateNames[(row.location_override||{}).coordinate_system]||'未知')+' · 精度 '+accuracyLabel((row.location_override||{}).accuracy_m):change.value}))}))}
 Page({
- data:{photo:{},history:[],contentHistory:[],captureDateHistory:[],photoDateView:{},note:'',reason:'',url:'',error:'',loading:false,busy:false,local:false,canCorrect:false,canVoid:false,units:[],cycles:[],assignmentUnit:null,assignmentCycle:null,assignmentUnitIndex:0,assignmentCycleIndex:0,category:'NORMAL',categoryIndex:0,coordinateSystemIndex:0,showMetadata:false,timeDirty:false,positionDirty:false,captureAtDraft:'',latitudeDraft:'',longitudeDraft:'',accuracyDraft:'',coordinateSystemDraft:'',positionLabel:'未知（照片未提供完整定位）',accuracyLabel:'未知',timeSourceLabel:'未知',showDetails:false,editing:false,showHistory:false,dirty:false,draftVersion:null,draftAssignmentVersion:null,draftConflict:false,pendingCommandId:null,pendingState:'',coordinateSystems:[{code:'GCJ02',name:'腾讯／高德地图坐标'},{code:'WGS84',name:'GPS原始坐标'}]},
+ data:{photo:{},history:[],contentHistory:[],captureDateHistory:[],photoDateView:{},note:'',reason:'',url:'',error:'',loading:false,busy:false,local:false,canCorrect:false,canVoid:false,units:[],cycles:[],assignmentUnit:null,assignmentCycle:null,assignmentUnitIndex:0,assignmentCycleIndex:0,category:'NORMAL',categoryIndex:0,coordinateSystemIndex:0,showMetadata:false,timeDirty:false,positionDirty:false,captureAtDraft:'',latitudeDraft:'',longitudeDraft:'',accuracyDraft:'',coordinateSystemDraft:'',positionLabel:'未知（照片未提供完整定位）',accuracyLabel:'未知',timeSourceLabel:'未知',showDetails:false,editing:false,showHistory:false,dirty:false,draftVersion:null,draftAssignmentVersion:null,draftConflict:false,pendingCommandId:null,pendingState:'',pendingConflict:false,pendingVersion:null,coordinateSystems:[{code:'GCJ02',name:'腾讯／高德地图坐标'},{code:'WGS84',name:'GPS原始坐标'}]},
  onLoad(o){this.id=o.id||''},onShow(){return this.reload()},onUnload(){this.sequence=(this.sequence||0)+1;this.assignmentSequence=(this.assignmentSequence||0)+1},
  draftContext(){const scope=f.session.snapshot();return [scope.userId,scope.organizationId,this.id].join(':')},
  rememberDraft(){
@@ -27,6 +33,7 @@ Page({
  cancelEdit(){if(!this.data.busy&&!this.data.pendingCommandId&&!this.data.dirty)this.setData({editing:false})},
  toggleHistory(){if(this.data.local||this.data.photo.photo_id)this.setData({showHistory:!this.data.showHistory})},
  sync(){f.route('/pages/sync/index')},
+ pendingCommand(){const reviewed=f.session.load('photo-reviewed-conflicts:'+this.id,[]);return f.queue.list().slice().reverse().find(row=>['/photos/'+this.id+'/corrections','/photos/'+this.id+'/voids'].includes(row.path)&&row.state!=='SYNCED'&&!(isCorrectionConflict(row,this.id)&&Array.isArray(reviewed)&&reviewed.includes(row.id)))},
  async reload(){
   if(!f.requireCompany(this))return
   const context=this.draftContext()
@@ -35,14 +42,16 @@ Page({
   const scope=f.session.snapshot(),generation=scope.generation,sequence=(this.sequence||0)+1;this.sequence=sequence;this.assignmentSequence=(this.assignmentSequence||0)+1
   if(this.mutationGeneration!==generation){this.mutationGeneration=generation;this.setData({busy:false})}
   const active=()=>sequence===this.sequence&&generation===f.session.snapshot().generation&&context===this.photoContext
-  const pending=f.queue.list().slice().reverse().find(row=>['/photos/'+this.id+'/corrections','/photos/'+this.id+'/voids'].includes(row.path)&&row.state!=='SYNCED')
+  const pending=this.pendingCommand()
   this.pendingMutation=pending?pending.id:null;this.pendingScope=pending?scope:null
-  this.setData({loading:true,error:'',url:'',photo:{},history:[],contentHistory:[],captureDateHistory:[],photoDateView:{},canCorrect:false,canVoid:false,local:false,showDetails:false,pendingCommandId:pending?pending.id:null,pendingState:pending?f.queue.states[pending.state]:''})
+  this.setData({loading:true,error:'',url:'',photo:{},history:[],contentHistory:[],captureDateHistory:[],photoDateView:{},canCorrect:false,canVoid:false,local:false,showDetails:false,pendingCommandId:pending?pending.id:null,pendingState:pending?f.queue.states[pending.state]:'',pendingConflict:!!isCorrectionConflict(pending,this.id),pendingVersion:pending?pending.payload.expected_version:null})
   try{
    if(!this.id)throw new Error('缺少照片编号，请从图库重新打开')
-   const saved=inMemoryDraft||f.session.load('draft:photo-detail:'+this.id,null)
-   const draft=saved&&saved.photoId===this.id&&saved.values&&typeof saved.values==='object'?saved:null
-   const retained=draft?Object.fromEntries(draftFields.filter(key=>Object.prototype.hasOwnProperty.call(draft.values,key)).map(key=>[key,draft.values[key]])):{}
+   const stored=f.session.load('draft:photo-detail:'+this.id,null),completed=stored&&stored.commandId&&f.queue.list().some(row=>row.id===stored.commandId&&row.state==='SYNCED')
+   if(completed)this.clearDraft()
+   const saved=completed?null:inMemoryDraft||stored
+   let draft=saved&&saved.photoId===this.id&&saved.values&&typeof saved.values==='object'?saved:null
+   let retained=draft?Object.fromEntries(draftFields.filter(key=>Object.prototype.hasOwnProperty.call(draft.values,key)).map(key=>[key,draft.values[key]])):{}
    if(this.id.startsWith('local:')){
     const item=f.queue.list().find(row=>row.id===this.id.slice(6));if(!item)throw new Error('当前账号公司没有该本机照片')
     if(item.state==='SYNCED'&&item.result&&item.result.photo_id){
@@ -53,9 +62,11 @@ Page({
     return
    }
    const [photo,history,content,dates]=await Promise.all([f.api.get('/photos/'+this.id),allItems(f.api,'/photos/'+this.id+'/assignment-history'),allItems(f.api,'/photos/'+this.id+'/content-history'),allItems(f.api,'/photos/'+this.id+'/capture-date-history')]);if(!active())return
-   const keep=draft&&!pending
+   if(pending&&!draft){draft=commandDraft(pending,photo,f.session.load('directory',{units:[]}).units);retained=draft.values;retained.categoryIndex=Math.max(0,(this.data.photoCategories||[]).findIndex(row=>row.code===retained.category));retained.coordinateSystemIndex=Math.max(0,this.data.coordinateSystems.findIndex(row=>row.code===retained.coordinateSystemDraft))}
+   const keep=!!draft
    this.setData({local:false,photo,photoDateView:photoView(photo),captureDateHistory:dates,canCorrect:(photo.allowed_actions||[]).includes('CORRECT'),canVoid:(photo.allowed_actions||[]).includes('VOID'),history,contentHistory:historyDisplay(content,photo.original_capture_metadata,this.data.photoCategoryNames||{}),positionLabel:locationLabel(photo),accuracyLabel:accuracyLabel(photo.accuracy_m),timeSourceLabel:timeSourceNames[photo.time_source]||'未知',note:photo.note||'',reason:'',category:photo.category_code,categoryIndex:Math.max(0,(this.data.photoCategories||[]).findIndex(row=>row.code===photo.category_code)),coordinateSystemIndex:Math.max(0,this.data.coordinateSystems.findIndex(row=>row.code===photo.coordinate_system)),captureAtDraft:photo.capture_at||'',latitudeDraft:photo.latitude==null?'':String(photo.latitude),longitudeDraft:photo.longitude==null?'':String(photo.longitude),accuracyDraft:photo.accuracy_m==null?'':String(photo.accuracy_m),coordinateSystemDraft:photo.coordinate_system||'',timeDirty:false,positionDirty:false,units:f.session.load('directory',{units:[]}).units,assignmentUnit:null,assignmentCycle:null,cycles:[],...(keep?retained:{}),dirty:!!keep,editing:!!keep,draftVersion:keep?draft.version:null,draftAssignmentVersion:keep?draft.assignmentVersion:null,draftConflict:!!keep&&(draft.version!==photo.current_version||retained.assignmentUnit&&(draft.assignmentVersion!==photo.assignment_version||!this.data.permissions['photos.rearchive']))})
    if(photo.asset_id&&photo.effect_status!=='VOIDED'&&photo.assignment_state!=='RETRACTED'){const signed=await f.api.post('/media/'+photo.asset_id+'/access-url',{purpose:'VIEW'});if(active())this.setData({url:f.mediaUrl(signed.url)})}
+   if(active())return true
   }catch(e){this.photoError(e,generation,sequence)}finally{if(active())this.setData({loading:false})}
  },
  photoError(e,generation,sequence){const current=f.session.snapshot();if(sequence!==this.sequence||(current.generation!==generation&&!(e.status===401&&current.generation===generation+1&&!current.userId&&!current.organizationId&&!current.token)))return;if(e.status===401||e.status===403)this.setData({loading:false,loadingMore:false,local:false,localItem:null,photo:{},url:'',history:[],contentHistory:[],captureDateHistory:[],photoDateView:{},note:'',reason:'',canCorrect:false,canVoid:false,units:[],cycles:[],assignmentUnit:null,assignmentCycle:null,assignmentUnitIndex:0,assignmentCycleIndex:0,category:'NORMAL',categoryIndex:0,coordinateSystemIndex:0,showMetadata:false,timeDirty:false,positionDirty:false,captureAtDraft:'',latitudeDraft:'',longitudeDraft:'',accuracyDraft:'',coordinateSystemDraft:'',positionLabel:'未知（照片未提供完整定位）',accuracyLabel:'未知',timeSourceLabel:'未知',showDetails:false,permissions:{}});f.error(this,e)},
@@ -79,7 +90,47 @@ Page({
    await new Promise((resolve,reject)=>wx.previewImage({urls:[path],success:resolve,fail:()=>reject(new Error('原图无法打开，请重试'))}))
   }catch(e){if(url===this.data.url)this.photoError(e,scope.generation,sequence)}finally{if(this.previewPending===attempt)this.previewPending=null}
  },
- async mutate(path,payload){const frozen=f.session.snapshot();if(this.pendingMutation){const existing=f.queue.list().find(x=>x.id===this.pendingMutation);if(existing&&existing.state!=='SYNCED')throw new Error('原命令已保存在本机，请到同步页用原命令重试或核对');if(existing){this.pendingMutation=null;this.setData({pendingCommandId:null,pendingState:''});await this.reload();return}}const command=f.queue.add({path,payload,frozen});this.pendingMutation=command.id;this.pendingScope=frozen;this.clearDraft();this.setData({pendingCommandId:command.id,pendingState:f.queue.states[command.state]});await f.queue.synchronize();if(frozen.generation!==f.session.snapshot().generation)return;const item=f.queue.list().find(x=>x.id===command.id);if(!item||item.state!=='SYNCED'){this.setData({pendingState:item?f.queue.states[item.state]:'待核对'});throw new Error(item&&item.error||'原命令已保存在本机，请到同步页核对')};this.pendingMutation=null;this.setData({pendingCommandId:null,pendingState:''});await this.reload()},
+ async reviewConflict(){
+  if(this.data.busy||this.data.loading||this.photoContext!==this.draftContext()||!this.data.pendingConflict||!this.data.photo.photo_id)return
+  const scope=f.session.snapshot(),id=this.id,context=this.draftContext(),pending=this.pendingCommand(),version=this.data.photo.current_version,assignmentVersion=this.data.photo.assignment_version,sequence=(this.sequence||0)+1
+  if(!isCorrectionConflict(pending,id)||pending.id!==this.data.pendingCommandId)return
+  const active=()=>scope.generation===f.session.snapshot().generation&&context===this.draftContext()&&id===this.id&&sequence===this.sequence
+  this.setData({busy:true,error:''})
+  try{
+   if(await this.reload()!==true||!active())return
+   const current=this.pendingCommand(),photo=this.data.photo
+   if(!isCorrectionConflict(current,id)||current.id!==pending.id)return
+   if(photo.current_version!==version||photo.assignment_version!==assignmentVersion)throw new Error('照片又有更新，请重新核对上方最新信息。')
+   if(!this.data.canCorrect)throw new Error('当前照片仅可查看，不能继续更正')
+   f.requireAction('photos.correct')
+   if(this.data.assignmentUnit)f.requireAction('photos.rearchive')
+   if(!Number.isSafeInteger(photo.current_version)||photo.current_version<1||this.data.assignmentUnit&&!Number.isSafeInteger(photo.assignment_version))throw new Error('最新照片版本不完整，请重新读取')
+   const draft={photoId:id,local:false,version:photo.current_version,assignmentVersion:photo.assignment_version,values:Object.fromEntries(draftFields.map(key=>[key,this.data[key]]))}
+   // 先保存新草稿，最后确认旧失败；任何存储失败都不解除原命令锁。
+   f.session.save('draft:photo-detail:'+id,draft)
+   const reviewed=f.session.load('photo-reviewed-conflicts:'+id,[])
+   f.session.save('photo-reviewed-conflicts:'+id,[...new Set([...(Array.isArray(reviewed)?reviewed:[]),pending.id])])
+   this.pendingMutation=null;this.pendingScope=null
+   this.setData({pendingCommandId:null,pendingState:'',pendingConflict:false,pendingVersion:null,dirty:true,draftVersion:photo.current_version,draftAssignmentVersion:photo.assignment_version,draftConflict:false,editing:true})
+  }catch(e){if(active())f.error(this,e)}finally{if(scope.generation===f.session.snapshot().generation&&context===this.draftContext())this.setData({busy:false})}
+ },
+ async mutate(path,payload){
+  const frozen=f.session.snapshot()
+  if(this.pendingMutation){const existing=f.queue.list().find(x=>x.id===this.pendingMutation);if(existing&&existing.state!=='SYNCED')throw new Error('原命令已保存在本机，请到同步页用原命令重试或核对');if(existing){this.pendingMutation=null;this.setData({pendingCommandId:null,pendingState:'',pendingConflict:false});await this.reload();return}}
+  const commandId=f.uuid(),draft={photoId:this.id,local:false,version:payload.expected_version,assignmentVersion:this.data.draftAssignmentVersion??this.data.photo.assignment_version,commandId,values:Object.fromEntries(draftFields.map(key=>[key,this.data[key]]))}
+  f.session.save('draft:photo-detail:'+this.id,draft)
+  this.setData({dirty:true,draftVersion:draft.version,draftAssignmentVersion:draft.assignmentVersion})
+  const command=f.queue.add({path,payload,frozen,commandId});this.pendingMutation=command.id;this.pendingScope=frozen
+  this.setData({pendingCommandId:command.id,pendingState:f.queue.states[command.state],pendingConflict:false,pendingVersion:payload.expected_version})
+  await f.queue.synchronize();if(frozen.generation!==f.session.snapshot().generation)return
+  const item=f.queue.list().find(x=>x.id===command.id)
+  if(!item||item.state!=='SYNCED'){
+   this.setData({pendingState:item?f.queue.states[item.state]:'待核对',pendingConflict:!!isCorrectionConflict(item,this.id)})
+   if(isCorrectionConflict(item,this.id)){await this.reload();return}
+   throw new Error(item&&item.error||'原命令已保存在本机，请到同步页核对')
+  }
+  this.clearDraft();this.pendingMutation=null;this.setData({pendingCommandId:null,pendingState:'',pendingConflict:false,pendingVersion:null});await this.reload()
+ },
  async correct(){if(this.data.busy||this.data.loading)return;if(this.data.draftConflict||this.photoContext!==this.draftContext()){this.setData({error:'原照片资料已有变化，请先放弃未保存修改并重新读取。'});return}const generation=f.session.snapshot().generation;this.setData({busy:true,error:''});try{if(this.mutationGeneration!==generation)throw new Error('账号或公司已切换，请重新加载照片');if(!this.data.canCorrect)throw new Error('当前照片仅可查看，不能更正');if(!this.data.local&&!this.data.reason.trim())throw new Error('更正须填写原因');if(this.data.local){const item=f.queue.list().find(x=>x.id===this.id.slice(6));if(!item)throw new Error('当前公司没有这条本机照片');if(item.attempted || (item.state!=='LOCAL_ONLY'&&item.state!=='RETRYABLE_ERROR'))throw new Error('原命令已尝试提交，不能改写；请先同步核对原回执，登记后使用版本更正');f.queue.update(item.id,{payload:{...item.payload,note:this.data.note,category_code:this.data.category}});this.clearDraft();await this.reload();return}f.requireAction('photos.correct');if(this.data.assignmentUnit){f.requireAction('photos.rearchive');if(!this.data.assignmentCycle)throw new Error('请选择真实拍摄时的轮次，或重新加载以保留当前归属')}await this.mutate('/photos/'+this.id+'/corrections',{expected_version:this.data.dirty?this.data.draftVersion:this.data.photo.current_version,reason:this.data.reason,note:this.data.note,category_code:this.data.category,...metadataCorrection(this.data),...(this.data.assignmentUnit?{expected_assignment_version:this.data.dirty?this.data.draftAssignmentVersion:this.data.photo.assignment_version,unit_id:this.data.assignmentUnit.unit_id,cycle_id:this.data.assignmentCycle.cycle_id}:{})})}catch(e){if(generation===f.session.snapshot().generation)f.error(this,e)}finally{if(generation===f.session.snapshot().generation)this.setData({busy:false})}},
  async voidPhoto(){if(this.data.busy||this.data.loading)return;if(this.data.draftConflict||this.photoContext!==this.draftContext()){this.setData({error:'原照片资料已有变化，请先放弃未保存修改并重新读取。'});return}const generation=f.session.snapshot().generation;this.setData({busy:true,error:''});try{if(this.mutationGeneration!==generation)throw new Error('账号或公司已切换，请重新加载照片');if(this.data.local)throw new Error('本机原件保留；联网登记后可按版本撤销。');if(!this.data.canVoid)throw new Error('当前照片仅可查看，不能撤销');if(!this.data.reason.trim())throw new Error('撤销须填写原因');f.requireAction('photos.void');await this.mutate('/photos/'+this.id+'/voids',{expected_version:this.data.dirty?this.data.draftVersion:this.data.photo.current_version,reason:this.data.reason})}catch(e){if(generation===f.session.snapshot().generation)f.error(this,e)}finally{if(generation===f.session.snapshot().generation)this.setData({busy:false})}}
 })
