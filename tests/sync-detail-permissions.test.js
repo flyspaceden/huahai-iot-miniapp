@@ -1,4 +1,4 @@
-const test=require('node:test'),assert=require('node:assert/strict')
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs')
 const {farm,page,ALL}=require('./production-page-harness')
 const click=id=>({currentTarget:{dataset:{id}}})
 const full=[...ALL,'photos.read','photos.submit','photos.correct','photos.void']
@@ -93,4 +93,29 @@ test('投喂同步卡逐行显示原实际数量，零保留、缺项待核对�
  ];for(const row of cases)row.item=add(h,'/production/events',{payload:row.payload,result:{record_id:'saved-record'}})
  const original=JSON.stringify(h.f.queue.list()),p=page('sync',h.f);p.reload();for(const row of cases)assert.equal(p.data.items.find(item=>item.id===row.item.id).quantityLabel,row.label)
  assert.equal(JSON.stringify(h.f.queue.list()),original);assert.equal(h.requests.length,0);assert.equal(h.routes.length,0)
+})
+
+test('分料按固定path显示中文动作和逐行原量，feed与sync只归纳齐全一致的records状态',()=>{
+ let identity=0;const posted=review_status=>({record_id:'allocation-record-'+(++identity),revision:1,effect_status:'POSTED',review_status}),h=farm();h.permissions(['allocations.create'])
+ const cases=[
+  {lines:[{quantity_kg:'12'},{quantity_kg:'8'}],records:[posted('PENDING'),posted('PENDING')],quantity:'实际分料 明细1：12 公斤；明细2：8 公斤',effect:'已生效',review:'待事后复核'},
+  {lines:[{quantity_kg:'2'}],records:[posted('EXEMPT')],quantity:'实际分料 2 公斤',effect:'已生效',review:'免复核'},
+  {lines:[{quantity_kg:0}],records:[posted('VERIFIED')],quantity:'实际分料 0 公斤',effect:'已生效',review:'已复核'},
+  {lines:[{quantity_kg:'0'},{}],records:[posted('PENDING'),posted('PENDING')],quantity:'实际分料 明细1：0 公斤；明细2：数量待核对',effect:'已生效',review:'待事后复核'},
+  {lines:[null],records:[posted('PENDING')],quantity:'实际分料 数量待核对',effect:'已生效',review:'待事后复核'},
+  {lines:[{quantity_kg:'12'},{quantity_kg:'8'}],records:[posted('PENDING'),posted('EXEMPT')],effect:'已生效',review:'复核状态待核实'},
+  {lines:[{},{}],records:[posted('PENDING'),{record_id:'without-effect',revision:1,review_status:'PENDING'}],effect:'生效状态待核实',review:'待事后复核'},
+  {lines:[{}],records:[{}],effect:'生效状态待核实',review:'复核状态待核实'},
+  {lines:[{},{}],records:[posted('PENDING')],effect:'生效状态待核实',review:'复核状态待核实'},
+  {lines:[],records:[],quantity:'实际分料量待核对',effect:'生效状态待核实',review:'复核状态待核实'},
+  {lines:[{}],records:null,effect:'生效状态待核实',review:'复核状态待核实'}
+ ]
+ for(const change of [{record_id:undefined},{record_id:null},{record_id:''},{record_id:' '},{record_id:7},{revision:undefined},{revision:0},{revision:-1},{revision:1.5},{revision:'1'},{revision:Number.MAX_SAFE_INTEGER+1}])cases.push({lines:[{quantity_kg:'1'}],records:[{...posted('PENDING'),...change}],effect:'生效状态待核实',review:'复核状态待核实'})
+ for(const status of ['__proto__','constructor','toString'])cases.push({lines:[{quantity_kg:'1'}],records:[posted(status)],effect:'已生效',review:'复核状态待核实'})
+ for(const row of cases)row.item=add(h,'/material-allocations',{payload:{allocations:row.lines,issue_quantity_kg:'20',source_quantity_kg:'20',occurred_at:'2026-10-25T18:43:23.557000+00:00'},result:{records:row.records,review_status:'VERIFIED'}})
+ const before=JSON.stringify(h.f.queue.list()),sync=page('sync',h.f),feed=page('feed',h.f);sync.reload()
+ for(const row of cases){const view=sync.data.items.find(item=>item.id===row.item.id),summary=view.allocationView;assert.equal(summary.name,'分给各塘');assert.equal(summary.effectText,row.effect);assert.equal(summary.reviewText,row.review);if(row.quantity)assert.equal(view.quantityLabel,row.quantity);assert.equal(view.detailLabel,'');feed.showPending(row.item);assert.equal(feed.data.pendingOperationName,'分给各塘');assert.equal(feed.data.pendingQuantityText,view.quantityLabel);assert.equal(feed.data.success,'已记录，'+row.effect+'，'+row.review);sync.openDetail(click(row.item.id))}
+ const wrong=add(h,'/material-allocations?other=1',{payload:{allocations:[{quantity_kg:'999'}]},result:{records:[posted('PENDING')]}});sync.reload();assert.equal(sync.data.items.find(item=>item.id===wrong.id).allocationView,null)
+ assert.equal(JSON.stringify(h.f.queue.list().filter(item=>item.id!==wrong.id)),before);assert.equal(h.requests.length,0);assert.equal(h.routes.length,0)
+ const xml=fs.readFileSync(require.resolve('../miniprogram/pages/feed/index.wxml'),'utf8'),css=fs.readFileSync(require.resolve('../miniprogram/pages/feed/index.wxss'),'utf8');assert.match(xml,/class="picker source-picker">\{\{selectedSource.label/);assert.match(css,/\.feed-page \.picker\.source-picker\{word-break:normal;overflow-wrap:break-word\}/)
 })

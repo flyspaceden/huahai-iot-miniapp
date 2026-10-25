@@ -3,6 +3,7 @@ function bindingsForIssue(issue,linePath,revisionPath){return issue&&issue.sourc
 function bindingsForAllocation(allocation,linePath,revisionPath){return allocation&&allocation.allocation_ref?[{kind:'ALLOCATION',...allocation.allocation_ref,line_path:linePath,revision_path:revisionPath}]:[]}
 function feedBindings(feeds){return feeds.flatMap((line,index)=>bindingsForIssue(line,'feeds.'+index+'.issue_line_id','feeds.'+index+'.source_binding_revision_id').concat(bindingsForAllocation(line,'feeds.'+index+'.allocation_id','feeds.'+index+'.allocation_revision_id')))}
 const {allItems}=require('./pagination')
+const {createOperationOptions,readOperationOptions}=require('./inventory-options')
 const present=value=>typeof value==='string'&&value.trim()!==''
 function validProductionTimeZone(value){
  if(value===null)return true
@@ -50,6 +51,6 @@ function createFeedSources(session,queue){
  function saveProduction(unitId,items,read,blocked=false){const current=session.snapshot();if(!read||read.generation!==current.generation||read.userId!==current.userId||read.organizationId!==current.organizationId)throw Object.assign(Error('公司已切换，投喂来源已丢弃'),{reason_code:'CONTEXT_CHANGED'});const key='production-feed-sources:v1:'+unitId,saved=session.load(key,null);if(saved&&saved.sequence>read.sequence)return;session.save(key,{unit_id:unitId,items:items.map(productionSource),sequence:read.sequence,reconciled_commands:read.command_ids,blocked,cached_at:new Date().toISOString()})}
  function productionBlocked(unitId){return (session.load('production-feed-sources:v1:'+unitId,{})||{}).blocked===true}
  function productionForUnit(unitId){const saved=session.load('production-feed-sources:v1:'+unitId,null);if(saved&&saved.blocked)return[];const rows=saved&&saved.unit_id===unitId?saved.items.map(row=>({...row})):[],reconciled=saved&&saved.reconciled_commands||[];for(const row of forUnit(unitId)){const ref=row.allocation_ref||row.source_ref;if(!ref||reconciled.includes(ref.command_id))continue;const kind=row.allocation_ref||row.allocation_id?'ALLOCATION':'ISSUE',id=kind==='ALLOCATION'?row.allocation_id:row.issue_line_id;if(id&&rows.some(item=>item.source_kind===kind&&item.source_id===id))continue;rows.push({...row,source_kind:kind,source_id:id||ref.command_id+':'+ref.position})}return rows}
- return {save,directory,forUnit,beginRead,saveProduction,productionForUnit,productionBlocked}
+ return {save,directory,forUnit,beginRead,saveProduction,productionForUnit,productionBlocked,...createOperationOptions(session,queue,beginRead)}
 }
-module.exports={createFeedSources,allItems,readProductionSources,readProductionUnits,bindingsForIssue,bindingsForAllocation,feedBindings}
+module.exports={createFeedSources,allItems,readProductionSources,readProductionUnits,readOperationOptions,bindingsForIssue,bindingsForAllocation,feedBindings}

@@ -8,7 +8,7 @@ const cases={
   type:['types','name'],basis:['bases','name'],species:['species','name',null,{'wx:if':"{{form.event_type==='STOCK'}}"}],batch:['batches','label',null,{'wx:if':"{{form.event_type==='SUPPLEMENT'}}",disabled:'{{saving || loading || batchLoading || batchRestricted}}'}],cycle:['cycles','label','cycleIndex',{'wx:if':"{{form.event_type==='SUPPLEMENT'}}",disabled:'{{saving || loading}}'}],
   alertStage:['alertStageOptions','stage_name','alertStageIndex',{disabled:'{{saving || loading || alertStageLoading}}'}],target:['units','name'],feed:['issues','label',null,{'wx:if':'{{issues.length}}',disabled:'{{saving || loading || feedSourcesRestricted}}'}],template:['templates','name',null,{'wx:if':'{{templates.length}}'}]
  },
- feed:{mode:['modes','name'],from:['warehouses','name'],to:['warehouses','name'],group:['groups','name'],recipient:['units','name'],issue:['issues','label'],allocation:['allocations','label'],target:['units','name'],lot:['lots','label']},
+ feed:{mode:['modes','name'],from:['narrowOptions?fromWarehouses:warehouses','name',null,{disabled:'{{loading || saving}}'}],to:['narrowOptions?toWarehouses:warehouses','name',null,{disabled:'{{loading || saving}}'}],group:['groups',"{{narrowOptions?'label':'name'}}",null,{disabled:'{{loading || saving}}'}],recipient:['units',"{{narrowOptions?'label':'name'}}",null,{disabled:'{{loading || saving}}'}],issue:['issues','label',null,{disabled:'{{loading || saving}}'}],allocation:['allocations','label',null,{'wx:if':'{{!narrowOptions}}',disabled:'{{loading || saving}}'}],target:['units',"{{narrowOptions?'label':'name'}}",null,{disabled:'{{loading || saving}}'}],lot:['lots','label',null,{disabled:'{{loading || saving}}'}],operationSource:['operationSources','label','sourceIndex',{disabled:'{{loading || saving || !operationReady}}'}]},
  pondStandards:{
   entrySpecies:['speciesOptions','name','item.speciesIndex',{'wx:if':"{{canManage && item.origin==='MANUAL'}}",'data-index':'{{index}}',disabled:'{{loading || saving || pending || rulesPending}}'}],
   stage:['item.stageOptions','stage_name','item.stageIndex',{'data-index':'{{index}}',disabled:'{{!canManage || loading || saving || pending || rulesPending}}'}],
@@ -46,11 +46,15 @@ for(const [route,expected] of Object.entries(cases))test(route+' 大字号选择
  }
 })
 
-test('全部38处普通选择均覆盖，页面未遗留原生普通selector',()=>{
- assert.equal(Object.values(cases).reduce((count,entries)=>count+Object.keys(entries).length,0),38)
+test('全部39处普通选择均覆盖，页面未遗留原生普通selector',()=>{
+ assert.equal(Object.values(cases).reduce((count,entries)=>count+Object.keys(entries).length,0),39)
  const visit=folder=>{for(const entry of fs.readdirSync(folder,{withFileTypes:true})){const file=path.join(folder,entry.name);if(entry.isDirectory())visit(file);else if(entry.name.endsWith('.wxml'))for(const tag of fs.readFileSync(file,'utf8').match(/<picker\b(?:"[^"]*"|[^">])*>/g)||[]){assert.match(attributes(tag).mode||'',/^(date|time|multiSelector)$/,'遗留普通selector '+path.relative(root,file))}}}
  visit(path.join(root,'pages'))
  const config=JSON.parse(fs.readFileSync(path.join(root,'app.json'),'utf8'));assert(!config.usingComponents||!config.usingComponents['large-selector'],'选择框仅由实际使用页局部注册')
+})
+
+test('窄RETURN只读原仓且只选择一次原来源，旧分料选择器仍受原分支保护',()=>{
+ const html=fs.readFileSync(path.join(root,'pages/feed/index.wxml'),'utf8');assert.match(html,/<view wx:if="\{\{narrowOptions && mode==='RETURN'\}\}"[^>]*>[\s\S]*?<large-selector wx:else range="\{\{narrowOptions\?toWarehouses:warehouses\}\}"/);assert.match(html,/<block wx:if="\{\{narrowOptions\}\}">[\s\S]*?bindchange="operationSource"[\s\S]*?<block wx:else><label/)
 })
 
 function selector(properties){

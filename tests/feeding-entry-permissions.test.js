@@ -72,9 +72,9 @@ test('库存索引缺失仍识别原待处理行，不把已同步历史或生�
  p.onHide();await p.reload();assert.equal(h.routes.at(-1),'/pages/daily/index?type=FEED');assert.equal(h.f.queue.list().length,2);assert.equal(h.requests.length,0)
 })
 
-test('普通库存读写角色仍读取原五项目录，原草稿和待同步状态不被纯投喂分支接管',async()=>{
+test('有库存读权的单读及混合读写角色仍读取原五项目录，原草稿和待同步状态不被纯投喂分支接管',async()=>{
  for(const code of inventoryPermissions){
-  const h=farm(()=>({items:[],has_more:false}));h.permissions(['production.feed',code]);h.f.setUnit(unit)
+  const h=farm(()=>({items:[],has_more:false}));h.permissions(['production.feed',code,'inventory.read']);h.f.setUnit(unit)
   const q=h.f.queue.add({path:'/inventory/documents',payload:{document_type:'ISSUE',lines:[]}});h.f.session.save('inventory-command',q.id)
   const p=page('feed',h.f);p.setData({note:'未保存的库存说明',from:{warehouse_id:'warehouse-a'},return_kg:'3'});await p.reload()
   assert.deepEqual(h.requests.map(row=>row.path),inventoryPaths);assert.equal(h.routes.length,0);assert.equal(p.data.pendingCommandId,q.id);assert.equal(p.data.note,'未保存的库存说明');assert.equal(p.data.from.warehouse_id,'warehouse-a');assert.equal(p.data.return_kg,'3')
