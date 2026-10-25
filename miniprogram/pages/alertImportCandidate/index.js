@@ -39,8 +39,9 @@ Page(createRulePage(f,{
  wrap(){if(!this.editable()||!this.data.definition.condition)return;this.showDefinition({...this.data.definition,condition:{op:'all',alignment_seconds:'',conditions:[this.data.definition.condition]}});this.setData({check:null})},
  add(e){if(!this.editable())return;const path=e.currentTarget.dataset.path||'condition',node=this.nodeAt(path);if(!['all','any'].includes(node.op))return;if((node.conditions||[]).length>=16||this.data.nodes.length>=32){this.setData({error:'条件数量已达支持范围'});return}const group=e.currentTarget.dataset.group==='1';if(node.conditions===undefined)node.conditions=[];node.conditions.push(group?{op:'all',alignment_seconds:'',conditions:[]}:{op:'compare',source:'',metric_code:'',statistic:'',comparison:'',value:''});this.showDefinition(this.data.definition);this.setData({check:null})},
  remove(e){if(!this.editable())return;const path=e.currentTarget.dataset.path;if(path==='condition')return;const match=/^(.*)\.conditions\.(\d+)$/.exec(path);if(!match)return;this.nodeAt(match[1]).conditions.splice(Number(match[2]),1);this.showDefinition(this.data.definition);this.setData({check:null})},
- step(e){if(this.data.saving)return;const value=Number(e.currentTarget.dataset.step);if(Number.isInteger(value)&&value>=0&&value<=3)this.setData({step:value})},
- next(){if(this.data.step<3)this.setData({step:this.data.step+1})},back(){if(this.data.step>0)this.setData({step:this.data.step-1})},
+ step(e){this.changeStep(Number(e.currentTarget.dataset.step))},
+ next(){this.changeStep(this.data.step+1)},back(){this.changeStep(this.data.step-1)},
+ changeStep(value){if(this.hidden||this.data.saving||this.loadedGeneration!==f.session.snapshot().generation||!Number.isInteger(value)||value<0||value>3)return;const scope=f.session.snapshot(),sequence=this.sequence;this.setData({step:value},()=>{if(this.current(scope,sequence)&&typeof wx.pageScrollTo==='function')wx.pageScrollTo({scrollTop:0,duration:150})})},
  async save(e){
   if(!this.editable())return
   try{const after=e&&e.currentTarget.dataset.after;if(after&&!['skip','draft'].includes(after))return;const reason=this.data.reason.trim(),unresolved=this.data.unresolved.split('\n').map(value=>value.trim()).filter(Boolean),definition=i.draft(this.data.definition)

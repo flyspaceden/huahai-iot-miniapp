@@ -128,7 +128,7 @@ test('六个添加类选项不传受控value，多次添加仍没有虚假的当
  const h=farm(),p=page('daily',h.f);p.setData({units:[{unit_id:'a',name:'甲塘'},{unit_id:'b',name:'乙塘'}]});p.target({detail:{value:1}});assert.equal(p.data.form.destinations[0].unit_id,'b');assertCurrent('daily','target',p.data,p.data.units,'name',-1);assert.equal(h.f.queue.list().length,0)
 })
 test('本机分料没有服务端ID时按原命令行定位，同步后仍对应回执中的同一行',()=>{
- const h=farm(),p=page('feed',h.f),issue={line_id:'issue',recipient_group_id:'g',lot_id:'lot'},command=h.f.queue.add({path:'/material-allocations',payload:{issue_line_id:'issue',allocations:[{unit_id:'a',quantity_kg:'1'},{unit_id:'b',quantity_kg:'2'}]}})
+ const h=farm(),p=page('feed',h.f),issue={line_id:'issue',revision_id:'issue-revision',recipient_group_id:'g',lot_id:'lot'},command=h.f.queue.add({path:'/material-allocations',payload:{issue_line_id:'issue',source_binding_revision_id:'issue-revision',allocations:[{unit_id:'a',quantity_kg:'1'},{unit_id:'b',quantity_kg:'2'}]}})
  h.f.feedSources.save({issues:[issue],allocations:[]});p.showSources(true);p.allocation({detail:{value:0}});assert.equal(p.data.allocation.allocation_ref.position,0);assertCurrent('feed','allocation',p.data,p.data.allocations,'label',0);p.allocation({detail:{value:1}});assert.equal(p.data.allocation.allocation_id,undefined);assert.equal(p.data.allocation.allocation_ref.position,1);const original=JSON.stringify(h.f.queue.list()[0].payload)
  assertCurrent('feed','allocation',p.data,p.data.allocations,'label',1)
  h.f.feedSources.save({allocations:[{allocation_id:'older',source_issue_line_id:'issue'}]});p.showSources(true);assertCurrent('feed','allocation',p.data,p.data.allocations,'label',2)

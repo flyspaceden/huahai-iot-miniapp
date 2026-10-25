@@ -94,5 +94,13 @@ function replaceTime(value, time, requestedZone, options) {
   if (time === timeText(parts)) return parsed.raw
   return resolve({ ...parts, hour: +match[1], minute: +match[2] }, parsed, ctx.formatter)
 }
+function replaceDateTime(value, date, time, requestedZone, options) {
+  const parsed = parse(value), ctx = context(requestedZone, options), parts = wall(parsed.instant, ctx.formatter)
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(date)), hour = /^(\d{2}):(\d{2})$/.exec(String(time))
+  if (!day || !validDay(+day[1], +day[2], +day[3])) throw invalid('TIME_DATE_INVALID', '请选择正确的发生日期。')
+  if (!hour || +hour[1] > 23 || +hour[2] > 59) throw invalid('TIME_CLOCK_INVALID', '请选择正确的小时和分钟。')
+  if (date === dateText(parts) && time === timeText(parts)) return parsed.raw
+  return resolve({ ...parts, year: +day[1], month: +day[2], day: +day[3], hour: +hour[1], minute: +hour[2] }, parsed, ctx.formatter)
+}
 function advanced(value) { return parse(value).raw }
-module.exports = { inspect, replaceDate, replaceTime, advanced }
+module.exports = { inspect, replaceDate, replaceTime, replaceDateTime, advanced }

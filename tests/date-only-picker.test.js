@@ -8,14 +8,14 @@ function component(properties={}){
  const c={properties:{value:'2026-10-22',timeZone:'Asia/Shanghai',disabled:false,...properties},data:structuredClone(definition.data),events:[],updates:[],setData(update){this.updates.push(update);for(const [key,value]of Object.entries(update)){const column=/^dateRange\[(\d+)\]$/.exec(key);if(column)this.data.dateRange[+column[1]]=value;else this.data[key]=value}},triggerEvent(name,detail){this.events.push({name,...detail})}}
  Object.assign(c,definition.methods);definition.lifetimes.attached.call(c);return{c,definition,change(props){Object.assign(c.properties,props);definition.observers['value,timeZone,disabled'].call(c)}}
 }
-test('三个页面五处纯日期使用年月日组件，保留原字段、时区和权限禁用绑定',()=>{
+test('三个页面六处纯日期使用年月日组件，保留原字段、时区和权限禁用绑定',()=>{
  let count=0
- for(const [name,fields,zone]of [['alertBaselineEdit',['startDate','endDate'],'Asia/Shanghai'],['alertSimulation',['startDate','endDate'],'Asia/Shanghai'],['sourceStages',['actualDate'],'{{value.timezone}}']]){
+ for(const [name,fields,zone]of [['alertBaselineEdit',['startDate','endDate'],'Asia/Shanghai'],['alertSimulation',['startDate','endDate'],'Asia/Shanghai'],['sourceStages',['actualDate','instantDate'],'{{value.timezone}}']]){
   const wxml=fs.readFileSync(path.join(root,'pages',name,'index.wxml'),'utf8'),config=JSON.parse(fs.readFileSync(path.join(root,'pages',name,'index.json'),'utf8'));assert(!wxml.includes('mode="date"'),name+' must not send YYYY-MM-DD to native date parsing');assert.equal(config.usingComponents['date-only-picker'],'/components/date-only-picker/index')
   const tags=wxml.match(/<date-only-picker\b[^>]*>/g)||[];assert.equal(tags.length,fields.length)
-  for(const field of fields){const tag=tags.find(item=>item.includes('data-field="'+field+'"'));assert(tag);assert(tag.includes('bindchange="input"'));assert(tag.includes('time-zone="'+zone+'"'));assert(tag.includes('pending'));assert(tag.includes('saving'));assert(tag.includes('disabled='));count++}
+  for(const field of fields){const tag=tags.find(item=>item.includes('data-field="'+field+'"'));assert(tag);assert(tag.includes('bindchange="'+(field==='instantDate'?'instantTime':'input')+'"'));assert(tag.includes('time-zone="'+zone+'"'));assert(tag.includes('pending'));assert(tag.includes('saving'));assert(tag.includes('disabled='));count++}
  }
- assert.equal(count,5)
+ assert.equal(count,6)
  const wxml=fs.readFileSync(path.join(root,'components/date-only-picker/index.wxml'),'utf8');assert(wxml.includes('<large-wheel-picker'));assert(!/<picker\b/.test(wxml));assert(wxml.includes('bindopen="open"'));assert(wxml.includes('bindcancel="cancel"'));assert.equal(require('../miniprogram/components/date-only-picker/index.json').usingComponents['large-wheel-picker'],'/components/large-wheel-picker/index')
 })
 test('共用日历只按年月日与索引转换，闰月及完整年份校验不依赖当地时区',()=>{

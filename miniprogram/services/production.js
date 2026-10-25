@@ -44,7 +44,7 @@ function buildEvent(form, context, commandId) {
     if (!form.feeds.length) throw new Error('请选择饲料批号及原领用来源')
     payload.feeds = form.feeds.map(line => ({ issue_line_id: line.issue_line_id, source_binding_revision_id: line.source_binding_revision_id, ...(line.allocation_id ? { allocation_id: line.allocation_id, allocation_revision_id: line.allocation_revision_id } : {}), lot_id: line.lot_id, quantity_kg: quantity(line.quantity_kg, '实际投喂公斤') }))
   }
-  if (form.event_type !== 'STOCK' && !context.cycleId && form.event_type !== 'OBSERVATION') throw new Error('当前没有可用塘期；请先记录本期新放养或选择历史轮次')
+  if (form.event_type !== 'STOCK' && !context.cycleId && !['OBSERVATION', 'FEED'].includes(form.event_type)) throw new Error('当前没有可用塘期；请先记录本期新放养或选择历史轮次')
   return payload
 }
 module.exports = { TYPES, quantity, buildEvent }

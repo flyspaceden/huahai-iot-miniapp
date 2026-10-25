@@ -12,7 +12,7 @@ function validSource(value, id) {
   return value
 }
 Page(createRulePage(f, {
-  data: { stations: [], stationId: '', stationIndex: -1, sources: null, providers, providerIndex: -1, provider: null, points: [], pointIds: [], reason: '', pending: false, conflict: false },
+  data: { stations: [], stationId: '', stationIndex: -1, sources: null, providers, providerIndex: -1, provider: null, points: [], pointIds: [], reason: '', pending: false, conflict: false, dirty: false },
   onLoad(options) { this.sourceStation = options.station_id || '' },
   load: async function(scope, sequence) {
     if (!f.permissions()['iot.weather.configure']) throw Error('暂无气象来源配置权限')
@@ -37,10 +37,11 @@ Page(createRulePage(f, {
   },
   methods: {
     editable() { return !this.hidden && !this.data.loading && !this.data.saving && !this.data.pending && this.loadedGeneration === f.session.snapshot().generation && !!f.permissions()['iot.weather.configure'] },
-    station(e) { if (!this.editable()) return; const row = this.data.stations[Number(e.detail.value)]; if (!row) return; this.sourceStation = row.station_id; return this.reload() },
-    provider(e) { if (!this.editable()) return; const row = providers[Number(e.detail.value)]; if (!row) return; this.setData({ provider: row.code, providerIndex: Number(e.detail.value) }) },
-    points(e) { if (!this.editable()) return; const pointIds = e.detail.value; if (!Array.isArray(pointIds) || pointIds.some(id => !this.data.points.some(row => row.point_id === id && (!row.unavailable || row.checked)))) return; this.setData({ pointIds, points: pointsFor(this.data.sources, pointIds) }) },
-    input(e) { if (this.editable()) this.setData({ reason: e.detail.value }) },
+    station(e) { if (!this.editable() || this.data.dirty) return; const row = this.data.stations[Number(e.detail.value)]; if (!row) return; this.sourceStation = row.station_id; return this.reload() },
+    provider(e) { if (!this.editable()) return; const row = providers[Number(e.detail.value)]; if (!row) return; this.setData({ provider: row.code, providerIndex: Number(e.detail.value), dirty: true }) },
+    points(e) { if (!this.editable()) return; const pointIds = e.detail.value; if (!Array.isArray(pointIds) || pointIds.some(id => !this.data.points.some(row => row.point_id === id && (!row.unavailable || row.checked)))) return; this.setData({ pointIds, points: pointsFor(this.data.sources, pointIds), dirty: true }) },
+    input(e) { if (this.editable()) this.setData({ reason: e.detail.value, dirty: true }) },
+    cancelChanges() { if (!this.editable() || !this.data.sources) return; const provider = this.data.sources.forecast.provider || null, pointIds = this.data.sources.observed.point_ids || []; this.setData({ provider, providerIndex: providers.findIndex(row => row.code === provider), pointIds, points: pointsFor(this.data.sources, pointIds), reason: '', dirty: false, error: '', notice: '未保存的修改已取消' }) },
     async save() {
       if (!this.editable() || this.data.conflict || !this.data.sources) return
       try {
