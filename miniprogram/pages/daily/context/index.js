@@ -4,7 +4,7 @@ const {readProductionUnits}=require('../../../services/feed-sources')
 const {unitTypeNames}=require('../../../services/labels')
 const {unitView,overviewUnits,isForbidden}=require('../../../services/overview')
 Page({
- data:{feedingDirectory:false,overviewAvailable:true,overviewUnits:[],overviewError:'',overviewLoading:false,session:{},unitTypeNames,stations:[],groups:[],units:[],station:null,group:null,search:'',error:'',loading:false,choosing:false,offline:false,pondMapsAvailable:false},
+ data:{feedingDirectory:false,supplementDirectory:false,overviewAvailable:true,overviewUnits:[],overviewError:'',overviewLoading:false,session:{},unitTypeNames,stations:[],groups:[],units:[],station:null,group:null,search:'',error:'',loading:false,choosing:false,offline:false,pondMapsAvailable:false},
  onShow(){f.tab(this,1);return this.reload()},
  deny(error){const current=f.session.snapshot(),known=this.pondMapsScope,pondMapsAvailable=Boolean(error.status!==401&&current.userId&&current.organizationId&&known&&known.generation===current.generation&&known.userId===current.userId&&known.organizationId===current.organizationId);if(!pondMapsAvailable)this.pondMapsScope=null;this.sequence=(this.sequence||0)+1;this.setData({overviewUnits:[],summaryUnits:[],stations:[],groups:[],units:[],allUnits:[],allGroups:[],station:null,group:null,permissions:{},loading:false,overviewLoading:false,choosing:false,error:error.message,pondMapsAvailable})},
  expired(error,scope,sequence){if(sequence!==this.sequence||error.status!==401||!f.sessionExpired(error,scope))return false;this.deny(error);this.setData({session:{}});return true},
@@ -15,18 +15,18 @@ Page({
   this.pondMapsScope=offered?{generation:scope.generation,userId:scope.userId,organizationId:scope.organizationId}:null;this.setData({pondMapsAvailable:offered})
   if(this.chooseGeneration!==undefined&&this.chooseGeneration!==scope.generation)this.setData({choosing:false})
   const active=()=>sequence===this.sequence&&scope.generation===f.session.snapshot().generation
-  const permissions=f.permissions(),feedingDirectory=!permissions['structure.unit.read']&&!!permissions['production.feed'],overviewAvailable=!feedingDirectory||['production.read','iot.telemetry.read','iot.alerts.read','photos.read'].some(code=>permissions[code]);this.setData({feedingDirectory,overviewAvailable,loading:true,error:'',offline:false,choosing:false,overviewUnits:[],summaryUnits:[],overviewError:'',overviewLoading:overviewAvailable});if(overviewAvailable)this.loadOverview(sequence,scope)
+  const permissions=f.permissions(),feedingDirectory=!permissions['structure.unit.read']&&!!permissions['production.feed'],supplementDirectory=!permissions['structure.unit.read']&&!feedingDirectory&&!!permissions['production.supplement'],directoryKey=feedingDirectory?'production-feed-units:v1':supplementDirectory?'production-supplement-units:v1':'directory',overviewAvailable=!(feedingDirectory||supplementDirectory)||['production.read','iot.telemetry.read','iot.alerts.read','photos.read'].some(code=>permissions[code]);this.setData({feedingDirectory,supplementDirectory,overviewAvailable,loading:true,error:'',offline:false,choosing:false,overviewUnits:[],summaryUnits:[],overviewError:'',overviewLoading:overviewAvailable});if(overviewAvailable)this.loadOverview(sequence,scope)
   try{
-   if(feedingDirectory){const units=await readProductionUnits(f.api);if(!active()||!f.permissions()['production.feed'])return;f.session.save('production-feed-units:v1',{units});this.showFeedDirectory(units);return}
+   if(feedingDirectory||supplementDirectory){const units=await readProductionUnits(f.api,supplementDirectory?'supplement':'feed');if(!active()||!f.permissions()[supplementDirectory?'production.supplement':'production.feed'])return;f.session.save(directoryKey,{units});this.showFeedDirectory(units);return}
    const [stations,groups,units]=await Promise.all([['/stations','structure.station.read'],['/groups','structure.group.read'],['/units','structure.unit.read']].map(([path,code])=>permissions[code]?allItems(f.api,path):[]))
    if(!active())return
    f.session.save('directory',{stations,groups,units});this.showDirectory({stations,groups,units})
   }catch(e){
    if(this.expired(e,scope,sequence))return
    if(!active())return
-   if(isForbidden(e)){if(feedingDirectory)f.session.save('production-feed-units:v1',null);this.deny(e);return}
-   const cached=e.reason_code==='NETWORK_ERROR'&&f.session.load(feedingDirectory?'production-feed-units:v1':'directory',null)
-   if(cached){if(feedingDirectory)this.showFeedDirectory(cached.units||[]);else this.showDirectory(cached);this.setData({offline:true,error:'当前离线，显示本账号、本公司已缓存的生产范围。'})}
+   if(isForbidden(e)||supplementDirectory&&e.reason_code==='CURSOR_INVALID'){if(feedingDirectory||supplementDirectory)f.session.save(directoryKey,null);this.deny(e);return}
+   const cached=e.reason_code==='NETWORK_ERROR'&&f.session.load(directoryKey,null)
+   if(cached){if(feedingDirectory||supplementDirectory)this.showFeedDirectory(cached.units||[]);else this.showDirectory(cached);this.setData({offline:true,error:'当前离线，显示本账号、本公司已缓存的生产范围。'})}
    else{this.setData({stations:[],allGroups:[],allUnits:[],groups:[],units:[],station:null,group:null});f.error(this,e)}
   }finally{if(active())this.setData({loading:false})}
  },
@@ -55,7 +55,7 @@ Page({
    if(f.permissions()['production.read']){try{const workspace=await f.api.get('/units/'+unit.unit_id+'/workspace');if(!active())return;f.session.save('workspace:'+unit.unit_id,workspace)}catch(error){if(error.reason_code!=='NETWORK_ERROR')throw error}}
    if(!active())return
    const station=this.data.stations.find(x=>x.station_id===unit.station_id),group=(this.data.allGroups||[]).find(x=>x.group_id===unit.group_id)
-   f.setUnit({...unit,path:[scope.company&&scope.company.name,station&&station.name,group&&group.name,unit.name].filter(Boolean).join(' / ')});f.route(this.data.feedingDirectory?'/pages/daily/index?type=FEED':'/pages/unit/index')
+   f.setUnit({...unit,path:[scope.company&&scope.company.name,station&&station.name,group&&group.name,unit.name].filter(Boolean).join(' / ')});f.route(this.data.feedingDirectory?'/pages/daily/index?type=FEED':this.data.supplementDirectory?'/pages/daily/index?type=SUPPLEMENT':'/pages/unit/index')
   }catch(error){if(this.expired(error,scope,sequence))return;if(active()){if(isForbidden(error)){this.deny(error);return}f.error(this,error)}}finally{if(active())this.setData({choosing:false})}
  },
  reset(){this.setData({station:null,group:null});this.filter()}

@@ -4,7 +4,7 @@ const root=path.resolve(__dirname,'../miniprogram')
 const cases={
  home:{weatherBase:['weatherStations','name','weatherStationIndex',{'wx:if':'{{weatherStations.length}}'}]},
  daily:{
-  type:['types','name'],basis:['bases','name'],species:['species','name',null,{'wx:if':"{{form.event_type==='STOCK'}}"}],batch:['batches','batch_code',null,{'wx:if':"{{form.event_type==='SUPPLEMENT'}}"}],
+  type:['types','name'],basis:['bases','name'],species:['species','name',null,{'wx:if':"{{form.event_type==='STOCK'}}"}],batch:['batches','label',null,{'wx:if':"{{form.event_type==='SUPPLEMENT'}}",disabled:'{{saving || loading || batchLoading || batchRestricted}}'}],cycle:['cycles','label','cycleIndex',{'wx:if':"{{form.event_type==='SUPPLEMENT'}}",disabled:'{{saving || loading}}'}],
   alertStage:['alertStageOptions','stage_name','alertStageIndex',{disabled:'{{saving || loading || alertStageLoading}}'}],target:['units','name'],feed:['issues','label'],template:['templates','name',null,{'wx:if':'{{templates.length}}'}]
  },
  feed:{mode:['modes','name'],from:['warehouses','name'],to:['warehouses','name'],group:['groups','name'],recipient:['units','name'],issue:['issues','label'],allocation:['allocations','label'],target:['units','name'],lot:['lots','label']},
@@ -45,8 +45,8 @@ for(const [route,expected] of Object.entries(cases))test(route+' 大字号选择
  }
 })
 
-test('全部35处普通选择均覆盖，页面未遗留原生普通selector',()=>{
- assert.equal(Object.values(cases).reduce((count,entries)=>count+Object.keys(entries).length,0),35)
+test('全部36处普通选择均覆盖，页面未遗留原生普通selector',()=>{
+ assert.equal(Object.values(cases).reduce((count,entries)=>count+Object.keys(entries).length,0),36)
  const visit=folder=>{for(const entry of fs.readdirSync(folder,{withFileTypes:true})){const file=path.join(folder,entry.name);if(entry.isDirectory())visit(file);else if(entry.name.endsWith('.wxml'))for(const tag of fs.readFileSync(file,'utf8').match(/<picker\b(?:"[^"]*"|[^">])*>/g)||[]){assert.match(attributes(tag).mode||'',/^(date|time|multiSelector)$/,'遗留普通selector '+path.relative(root,file))}}}
  visit(path.join(root,'pages'))
  const config=JSON.parse(fs.readFileSync(path.join(root,'app.json'),'utf8'));assert(!config.usingComponents||!config.usingComponents['large-selector'],'选择框仅由实际使用页局部注册')

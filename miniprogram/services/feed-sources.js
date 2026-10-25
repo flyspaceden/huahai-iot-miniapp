@@ -18,9 +18,10 @@ async function readProductionSources(api,unitId){
  const seen=new Set()
  return allItems({get:async path=>{const value=await api.get(path);if(!value||value.unit_id!==unitId||!Array.isArray(value.items)||typeof value.has_more!=='boolean')throw Error('投喂来源与当前塘口不匹配，请重新读取。');return {...value,items:value.items.map(row=>{const source=productionSource(row),key=source.source_kind+':'+source.source_id;if(seen.has(key))throw Error('投喂来源重复，请重新读取。');seen.add(key);return source})}}},'/production/feed-sources?unit_id='+encodeURIComponent(unitId)+'&limit=200')
 }
-async function readProductionUnits(api){
- const seen=new Set()
- return allItems({get:async path=>{const value=await api.get(path);if(!value||!Array.isArray(value.items)||typeof value.has_more!=='boolean')throw Error('投喂塘口目录不完整，请重新读取。');return {...value,items:value.items.map(row=>{if(!row||!['unit_id','name','station_id','station_name','group_id','group_name','unit_type','status'].every(key=>present(row[key]))||!['POND','COOP','FIELD','OTHER'].includes(row.unit_type)||!['ACTIVE','INACTIVE'].includes(row.status)||!validProductionTimeZone(row.business_timezone)||seen.has(row.unit_id))throw Error('投喂塘口目录不完整，请重新读取。');seen.add(row.unit_id);return Object.fromEntries(['unit_id','name','station_id','station_name','group_id','group_name','unit_type','status','business_timezone'].map(key=>[key,row[key]]))})}}},'/production/feed-unit-options?limit=200')
+async function readProductionUnits(api,operation='feed'){
+ if(!['feed','supplement'].includes(operation))throw Error('作业目录类型无效')
+ const label=operation==='supplement'?'补苗':'投喂',seen=new Set()
+ return allItems({get:async path=>{const value=await api.get(path);if(!value||!Array.isArray(value.items)||typeof value.has_more!=='boolean')throw Error(label+'塘口目录不完整，请重新读取。');return {...value,items:value.items.map(row=>{if(!row||!['unit_id','name','station_id','station_name','group_id','group_name','unit_type','status'].every(key=>present(row[key]))||!['POND','COOP','FIELD','OTHER'].includes(row.unit_type)||!['ACTIVE','INACTIVE'].includes(row.status)||!validProductionTimeZone(row.business_timezone)||seen.has(row.unit_id))throw Error(label+'塘口目录不完整，请重新读取。');seen.add(row.unit_id);return Object.fromEntries(['unit_id','name','station_id','station_name','group_id','group_name','unit_type','status','business_timezone'].map(key=>[key,row[key]]))})}}},'/production/'+operation+'-unit-options?limit=200')
 }
 function createFeedSources(session,queue){
  function beginRead(){const sequence=session.nextSequence('feed-read-sequence:v1');return {...session.snapshot(),sequence,command_ids:queue.list().filter(x=>x.state==='SYNCED').map(x=>x.id)}}

@@ -1,7 +1,7 @@
 <view class="screen context-page">
   <view class="ui-page-head context-head">
     <view class="head-symbol"><image src="/assets/ui/pond-white.png" mode="aspectFit" aria-hidden="true"/></view>
-    <view class="head-copy"><view class="ui-page-title">{{feedingDirectory?'选择投喂塘口':'塘与生产单元'}}</view><view class="ui-page-desc">{{session.company.name}}</view></view>
+    <view class="head-copy"><view class="ui-page-title">{{feedingDirectory?'选择投喂塘口':supplementDirectory?'选择补苗塘口':'塘与生产单元'}}</view><view class="ui-page-desc">{{session.company.name}}</view></view>
   </view>
   <button wx:if="{{pondMapsAvailable}}" class="context-map-entry" bindtap="pondMaps"><image src="/assets/ui/pond.png" aria-hidden="true"/><view><view>基地塘图</view><text>按图找塘</text></view><text aria-hidden="true">›</text></button>
   <view class="context-path"><image src="/assets/ui/company.png" mode="aspectFit" aria-hidden="true"/><text>{{station.name || '全部基地'}} / {{group.name || '全部管理组'}}</text></view>
@@ -21,7 +21,7 @@
   <view wx:if="{{choosing}}" class="safe-note">正在打开生产单元…</view>
   <view class="unit-entry" wx:for="{{units}}" wx:key="unit_id" data-id="{{item.unit_id}}" bindtap="choose" aria-role="button" aria-label="选择{{item.name}}作为当前作业单元">
     <view class="unit-mark"><image src="{{item.unit_type==='FIELD'?'/assets/ui/leaf.png':item.unit_type==='COOP'?'/assets/ui/company.png':item.unit_type==='POND'?'/assets/ui/pond.png':'/assets/ui/folder.png'}}" mode="aspectFit" aria-hidden="true"/></view>
-    <view class="unit-copy"><view class="unit-name">{{item.name}}</view><view class="unit-meta">{{unitTypeNames[item.unit_type] || '其他单元'}}<text wx:if="{{item.species_name}}"> / {{item.species_name}}</text></view><view class="unit-meta" wx:if="{{feedingDirectory}}">{{item.station_name}} / {{item.group_name}}</view><view class="unit-code" wx:if="{{item.code}}">编号 {{item.code}}</view></view>
+    <view class="unit-copy"><view class="unit-name">{{item.name}}</view><view class="unit-meta">{{unitTypeNames[item.unit_type] || '其他单元'}}<text wx:if="{{item.species_name}}"> / {{item.species_name}}</text></view><view class="unit-meta" wx:if="{{feedingDirectory || supplementDirectory}}">{{item.station_name}} / {{item.group_name}}</view><view class="unit-code" wx:if="{{item.code}}">编号 {{item.code}}</view></view>
     <text class="unit-arrow" aria-hidden="true">›</text>
   </view>
   <view wx:if="{{!units.length && !loading && !error}}" class="empty context-empty"><image src="/assets/ui/leaf.png" mode="aspectFit" aria-hidden="true"/><view>暂无符合条件的生产单元</view><text>请调整筛选，或联系公司负责人分配权限。</text></view>
