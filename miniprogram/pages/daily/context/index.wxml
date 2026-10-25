@@ -1,28 +1,19 @@
 <view class="screen context-page">
-  <view class="ui-page-head context-head">
-    <view class="head-symbol"><image src="/assets/ui/pond-white.png" mode="aspectFit" aria-hidden="true"/></view>
-    <view class="head-copy"><view class="ui-page-title">{{feedingDirectory?'选择投喂塘口':supplementDirectory?'选择补苗塘口':'塘与生产单元'}}</view><view class="ui-page-desc">{{session.company.name}}</view></view>
-  </view>
-  <button wx:if="{{pondMapsAvailable}}" class="context-map-entry" bindtap="pondMaps"><image src="/assets/ui/pond.png" aria-hidden="true"/><view><view>基地塘图</view><text>按图找塘</text></view><text aria-hidden="true">›</text></button>
-  <view class="context-path"><image src="/assets/ui/company.png" mode="aspectFit" aria-hidden="true"/><text>{{station.name || '全部基地'}} / {{group.name || '全部管理组'}}</text></view>
+  <view class="context-topline"><view class="context-company">{{session.company.name}}</view><button wx:if="{{pondMapsAvailable}}" class="context-map-entry" bindtap="pondMaps"><image src="/assets/ui/pond.png" aria-hidden="true"/><text>基地塘图</text><text aria-hidden="true">›</text></button></view>
+  <view wx:if="{{feedingDirectory || supplementDirectory}}" class="context-purpose">{{feedingDirectory?'选择投喂塘口':'选择补苗塘口'}}</view>
   <view wx:if="{{error}}" class="error">{{error}}<button size="mini" bindtap="reload">重试加载</button></view>
   <view class="context-search"><image src="/assets/ui/search.png" mode="aspectFit" aria-hidden="true"/><input placeholder="搜索单元名称或编号" value="{{search}}" bindinput="input"/></view>
-  <view class="filter-block">
-    <view class="filter-title">先选基地</view>
-    <view class="tabs"><view class="pill {{!station.station_id?'active':''}}" bindtap="reset">全部</view><view class="pill {{station.station_id===item.station_id?'active':''}}" wx:for="{{stations}}" wx:key="station_id" data-id="{{item.station_id}}" bindtap="station">{{item.name}}</view></view>
-    <view class="filter-title">再选管理组</view>
-    <view class="tabs"><view class="pill {{group.group_id===item.group_id?'active':''}}" wx:for="{{groups}}" wx:key="group_id" data-id="{{item.group_id}}" bindtap="group">{{item.name}}</view></view>
-  </view>
+  <view class="context-filters"><large-selector range="{{stationChoices}}" range-key="name" value="{{stationIndex}}" title="选择基地" bindchange="stationChoice" disabled="{{choosing}}"><view class="context-filter"><text>{{stationChoices[stationIndex].name}}</text><text aria-hidden="true">⌄</text></view></large-selector><large-selector range="{{groupChoices}}" range-key="name" value="{{groupIndex}}" title="选择管理组" bindchange="groupChoice" disabled="{{choosing}}"><view class="context-filter"><text>{{groupChoices[groupIndex].name}}</text><text aria-hidden="true">⌄</text></view></large-selector></view>
   <block wx:if="{{overviewAvailable}}">
   <view wx:if="{{overviewLoading}}" class="empty">正在读取关键数据…</view><view wx:if="{{overviewError}}" class="error">关键数据读取失败：{{overviewError}}<button bindtap="retryOverview">重试读取</button></view>
-  <unit-summary wx:for="{{summaryUnits}}" wx:key="unit_id" unit="{{item}}" bind:openunit="openUnit" bind:monitor="monitor" bind:photos="unitPhotos"/>
+  <view wx:for="{{summaryUnits}}" wx:key="unit_id" class="context-summary"><unit-summary unit="{{item}}" bind:openunit="openUnit" bind:monitor="monitor" bind:photos="unitPhotos"/><button wx:if="{{item.canChoose}}" class="context-choose" data-id="{{item.unit_id}}" bindtap="choose" disabled="{{choosing}}" aria-label="选择{{item.name}}作为当前作业单元">选为当前作业</button></view>
   </block>
   <view wx:if="{{loading}}" class="empty">正在读取生产单元…</view>
   <view wx:if="{{choosing}}" class="safe-note">正在打开生产单元…</view>
-  <view class="unit-entry" wx:for="{{units}}" wx:key="unit_id" data-id="{{item.unit_id}}" bindtap="choose" aria-role="button" aria-label="选择{{item.name}}作为当前作业单元">
+  <view class="unit-entry" wx:for="{{plainUnits}}" wx:key="unit_id" data-id="{{item.unit_id}}" bindtap="choose" aria-role="button" aria-label="选择{{item.name}}作为当前作业单元">
     <view class="unit-mark"><image src="{{item.unit_type==='FIELD'?'/assets/ui/leaf.png':item.unit_type==='COOP'?'/assets/ui/company.png':item.unit_type==='POND'?'/assets/ui/pond.png':'/assets/ui/folder.png'}}" mode="aspectFit" aria-hidden="true"/></view>
-    <view class="unit-copy"><view class="unit-name">{{item.name}}</view><view class="unit-meta">{{unitTypeNames[item.unit_type] || '其他单元'}}<text wx:if="{{item.species_name}}"> / {{item.species_name}}</text></view><view class="unit-meta" wx:if="{{feedingDirectory || supplementDirectory}}">{{item.station_name}} / {{item.group_name}}</view><view class="unit-code" wx:if="{{item.code}}">编号 {{item.code}}</view></view>
+    <view class="unit-copy"><view class="unit-name">{{item.name}}</view><view class="unit-meta">{{unitTypeNames[item.unit_type] || '其他单元'}}<text wx:if="{{item.species_name}}"> / {{item.species_name}}</text></view><view class="unit-meta" wx:if="{{item.locationLabel}}">{{item.locationLabel}}</view><view class="unit-code" wx:if="{{item.code}}">编号 {{item.code}}</view></view>
     <text class="unit-arrow" aria-hidden="true">›</text>
   </view>
-  <view wx:if="{{!units.length && !loading && !error}}" class="empty context-empty"><image src="/assets/ui/leaf.png" mode="aspectFit" aria-hidden="true"/><view>暂无符合条件的生产单元</view><text>请调整筛选，或联系公司负责人分配权限。</text></view>
+  <view wx:if="{{!plainUnits.length && !summaryUnits.length && !loading && !overviewLoading && !error}}" class="empty context-empty"><image src="/assets/ui/leaf.png" mode="aspectFit" aria-hidden="true"/><view>暂无符合条件的生产单元</view><text>请调整筛选，或联系公司负责人分配权限。</text></view>
 </view>

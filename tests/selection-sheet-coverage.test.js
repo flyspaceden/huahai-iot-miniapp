@@ -2,6 +2,7 @@ const assert=require('node:assert/strict'),test=require('node:test'),fs=require(
 const {farm,page,offline}=require('./production-page-harness')
 const root=path.resolve(__dirname,'../miniprogram')
 const cases={
+ 'daily/context':{stationChoice:['stationChoices','name','stationIndex',{disabled:'{{choosing}}'}],groupChoice:['groupChoices','name','groupIndex',{disabled:'{{choosing}}'}]},
  home:{weatherBase:['weatherStations','name','weatherStationIndex',{'wx:if':'{{weatherStations.length}}'}]},
  daily:{
   type:['types','name'],basis:['bases','name'],species:['species','name',null,{'wx:if':"{{form.event_type==='STOCK'}}"}],batch:['batches','label',null,{'wx:if':"{{form.event_type==='SUPPLEMENT'}}",disabled:'{{saving || loading || batchLoading || batchRestricted}}'}],cycle:['cycles','label','cycleIndex',{'wx:if':"{{form.event_type==='SUPPLEMENT'}}",disabled:'{{saving || loading}}'}],
@@ -16,8 +17,8 @@ const cases={
  },
  gallery:{category:['categories','name','categoryIndex'],photoUnit:['unitOptions','name','unitIndex']},
  'gallery/detail':{
-  photoCategory:['photoCategories','name','categoryIndex',{'wx:if':'{{canCorrect}}',disabled:'{{busy || loading}}'}],assignmentUnit:['units','name','assignmentUnitIndex',{disabled:'{{busy || loading}}'}],
-  assignmentCycle:['cycles','opened_at','assignmentCycleIndex',{'wx:if':'{{assignmentUnit}}',disabled:'{{busy || loading}}'}],coordinateSystem:['coordinateSystems','name','coordinateSystemIndex',{disabled:'{{busy || loading}}'}]
+  photoCategory:['photoCategories','name','categoryIndex',{'wx:if':'{{canCorrect}}',disabled:'{{busy || loading || pendingCommandId || draftConflict}}'}],assignmentUnit:['units','name','assignmentUnitIndex',{disabled:'{{busy || loading || pendingCommandId || draftConflict}}'}],
+  assignmentCycle:['cycles','opened_at','assignmentCycleIndex',{'wx:if':'{{assignmentUnit}}',disabled:'{{busy || loading || pendingCommandId || draftConflict}}'}],coordinateSystem:['coordinateSystems','name','coordinateSystemIndex',{disabled:'{{busy || loading || pendingCommandId || draftConflict}}'}]
  },
  'unitGallery/day':{dateFilter:['dateOptions','name','dateIndex'],photoUnit:['unitOptions','name','unitIndex']},
  'company/species':{species:['speciesOptions','name',null,{disabled:'{{!!selectedId || saving || pending}}'}],addMetric:['metricOptions','label',null,{disabled:'{{saving || pending}}'}]}
@@ -45,8 +46,8 @@ for(const [route,expected] of Object.entries(cases))test(route+' 大字号选择
  }
 })
 
-test('全部36处普通选择均覆盖，页面未遗留原生普通selector',()=>{
- assert.equal(Object.values(cases).reduce((count,entries)=>count+Object.keys(entries).length,0),36)
+test('全部38处普通选择均覆盖，页面未遗留原生普通selector',()=>{
+ assert.equal(Object.values(cases).reduce((count,entries)=>count+Object.keys(entries).length,0),38)
  const visit=folder=>{for(const entry of fs.readdirSync(folder,{withFileTypes:true})){const file=path.join(folder,entry.name);if(entry.isDirectory())visit(file);else if(entry.name.endsWith('.wxml'))for(const tag of fs.readFileSync(file,'utf8').match(/<picker\b(?:"[^"]*"|[^">])*>/g)||[]){assert.match(attributes(tag).mode||'',/^(date|time|multiSelector)$/,'遗留普通selector '+path.relative(root,file))}}}
  visit(path.join(root,'pages'))
  const config=JSON.parse(fs.readFileSync(path.join(root,'app.json'),'utf8'));assert(!config.usingComponents||!config.usingComponents['large-selector'],'选择框仅由实际使用页局部注册')

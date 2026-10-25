@@ -7,9 +7,19 @@ const recordActions = ['stock', 'supplement', 'transfer', 'harvest', 'mortality'
 const same = scope => { const now = f.session.snapshot(); return now.userId === scope.userId && now.organizationId === scope.organizationId && now.generation === scope.generation }
 const validFollows=result=>result&&Number.isSafeInteger(result.version)&&result.version>=0&&Array.isArray(result.unit_ids)&&result.unit_ids.every(id=>typeof id==='string'&&id.trim())&&new Set(result.unit_ids).size===result.unit_ids.length
 const sameIds=(a,b)=>a.length===b.length&&a.every(id=>b.includes(id))
+function alertSummary(value){
+  const health=value.health||{},facts=[],known=count=>Number.isSafeInteger(count)&&count>=0
+  if(health.evaluation_state!=='RUNNING')facts.push({key:'evaluation',label:'持续监测',value:health.evaluation_state==='NOT_STARTED'?'未启动':health.evaluation_state==='STALE'?'已中断':'待核实'})
+  for(const [key,label,required] of [['units_without_sensors','未接探头',true],['stale_units','数据未更新',true],['unconfigured_units','未设预警',true],['unknown_sensor_units','监测待核实',true],['standard_incomplete_units','标准未齐',false],['standard_conflict_units','标准冲突',false]]){
+    if(known(health[key])&&health[key]>0)facts.push({key,label,value:health[key]+'塘'})
+    else if(required&&!known(health[key]))facts.push({key,label,value:'待核实'})
+  }
+  if(value.healthText&&!facts.length)facts.push({key:'other',label:'监测状态',value:'待核对'})
+  return {...value,items:value.items.slice(0,3),healthUnready:facts.length>0,healthTitle:value.state!=='AVAILABLE'?'塘口预警':health.evaluation_state!=='RUNNING'?'监测未就绪':facts.length?'部分监测待核对':'暂无进行中预警',healthFacts:facts.slice(0,2),healthAllFacts:facts}
+}
 Page({
-  data: { alertCenter:null,alertNotice:'',alertMuting:'',weatherReadable:false,weatherStations:[],weatherStationId:'',weatherStationIndex:0,weather:null,weatherLoading:false,weatherError:'',overview:null,overviewError:'',overviewLoading:false,overviewMore:false,scopeMode:'COMPANY',followOpen:false,followUnits:[],followDraft:[],followVersion:0,followLoading:false,followError:'',followPending:false, session: {}, unit: null, events: [], pending: 0, error: '', loading: false, recordsReadable: false, canRecord: false },
-  onShow() { this.hidden = false; this.alertContext=f.session.snapshot();this.setData({followOpen:false,followLoading:false}); if(f.alerts)this.alertUnsubscribe=f.alerts.subscribe(value=>{if(this.hidden)return;if(f.session.snapshot().generation!==this.alertContext.generation||value.errorStatus===401||value.errorStatus===403){this.deny(new Error(value.error||'登录或公司已切换，请重新读取'));this.setData({alertCenter:null});return}this.setData({alertCenter:{...value,items:value.items.slice(0,3)}})}); f.tab(this, 0); return this.reload() },
+  data: { alertCenter:null,alertHealthOpen:false,overviewIssuesOpen:false,alertNotice:'',alertMuting:'',weatherReadable:false,weatherStations:[],weatherStationId:'',weatherStationIndex:0,weather:null,weatherLoading:false,weatherError:'',overview:null,overviewError:'',overviewLoading:false,overviewMore:false,scopeMode:'COMPANY',followOpen:false,followUnits:[],followDraft:[],followVersion:0,followLoading:false,followError:'',followPending:false, session: {}, unit: null, events: [], pending: 0, error: '', loading: false, recordsReadable: false, canRecord: false },
+  onShow() { this.hidden = false; this.alertContext=f.session.snapshot();this.setData({followOpen:false,followLoading:false}); if(f.alerts)this.alertUnsubscribe=f.alerts.subscribe(value=>{if(this.hidden)return;if(f.session.snapshot().generation!==this.alertContext.generation||value.errorStatus===401||value.errorStatus===403){this.deny(new Error(value.error||'登录或公司已切换，请重新读取'));this.setData({alertCenter:null});return}this.setData({alertCenter:alertSummary(value)})}); f.tab(this, 0); return this.reload() },
   onHide() { this.hidden = true; if(this.alertUnsubscribe){this.alertUnsubscribe();this.alertUnsubscribe=null} this.sequence = (this.sequence || 0) + 1 },
   onUnload() { this.onHide() },
   async reload() {
@@ -19,7 +29,7 @@ Page({
     const scope = f.session.snapshot(), unit = f.selectedUnit(), cachedPermissions = f.permissions()
     const active = () => !this.hidden && sequence === this.sequence && same(scope) && (f.selectedUnit() || {}).unit_id === (unit || {}).unit_id
     const remembered=f.session.load('overview-scope','COMPANY'),scopeMode=['COMPANY','RESPONSIBLE','FOLLOWING'].includes(remembered)?remembered:'COMPANY'
-    this.setData({weatherReadable:false,weatherStations:[],weatherStationId:'',weather:null,weatherLoading:false,weatherError:'',scopeMode,overview:null,overviewError:'',overviewLoading:true,overviewMore:false})
+    this.setData({weatherReadable:false,weatherStations:[],weatherStationId:'',weather:null,weatherLoading:false,weatherError:'',scopeMode,overview:null,overviewError:'',overviewLoading:true,overviewMore:false,alertHealthOpen:false,overviewIssuesOpen:false})
     this.setData({ unit, workspace: null, events: [], pending: f.queue.list().filter(x => x.state !== 'SYNCED').length, error: '', loading: true, recordsReadable: false, canRecord: recordActions.some(action => cachedPermissions['production.' + action]) })
     try {
       const boot = await f.api.get('/bootstrap')
@@ -85,6 +95,8 @@ Page({
     finally{if(active())this.setData({weatherLoading:false})}
   },
   retryOverview(){return this.loadOverview()},
+  toggleAlertHealth(){this.setData({alertHealthOpen:!this.data.alertHealthOpen})},
+  toggleOverviewIssues(){this.setData({overviewIssuesOpen:!this.data.overviewIssuesOpen})},
   scope(e){const value=e.currentTarget.dataset.scope;if(!['COMPANY','RESPONSIBLE','FOLLOWING'].includes(value)||value===this.data.scopeMode)return;f.session.save('overview-scope',value);this.setData({scopeMode:value,followOpen:false});return this.reload()},
   more(){if(this.data.overviewMore||!this.data.overview||!this.data.overview.units.has_more)return;return this.loadOverview(this.sequence,f.session.snapshot(),this.data.overview.units.next_cursor)},
   deny(error){this.setData({weatherReadable:false,weatherStations:[],weatherStationId:'',weather:null,weatherError:'',weatherLoading:false});this.sequence=(this.sequence||0)+1;this.overviewSequence=(this.overviewSequence||0)+1;this.setData({overview:null,overviewLoading:false,overviewMore:false,workspace:null,events:[],unit:null,bootstrap:null,permissions:{},recordsReadable:false,canRecord:false,followOpen:false,followUnits:[],followLoading:false,loading:false,error:error.message})},

@@ -45,29 +45,33 @@
 <label class="label">现场说明</label><textarea value="{{form.note}}" data-field="note" bindinput="input" placeholder="现场情况、估算或结束依据"/><label wx:if="{{templates.length}}" class="label">物种作业模板</label><large-selector wx:if="{{templates.length}}" range="{{templates}}" range-key="name" bindchange="template" value="{{templateIndex}}" title="选择作业模板">
 <view class="picker">{{selectedTemplate.name}} · 版本 {{selectedTemplate.version}}</view></large-selector>
 <view wx:for="{{dynamicFields}}" wx:key="key"><view wx:if="{{item.sectionHeading}}" class="ui-section-head">{{item.sectionHeading}}</view><label class="label">{{item.label}} {{item.unit || ''}} {{item.required?'（必填）':''}}</label><switch wx:if="{{item.value_type==='BOOLEAN'}}" checked="{{form.extra_values[item.key]}}" data-key="{{item.key}}" bindchange="extra"/><input wx:else value="{{form.extra_values[item.key]}}" data-key="{{item.key}}" bindinput="extra" placeholder="{{item.value_type==='DATE'?'年-月-日':'按当前模板填写'}}"/></view></view>
-<view wx:if="{{permissions['production.read'] || form.calculation_corrections.length}}" class="form-group reference-card">
-<view class="card-heading"><image src="/assets/ui/sensor.png" mode="aspectFit" aria-hidden="true"/>
-<view>日龄与参考值</view></view>
-<view class="reference-badge">仅供参考，不计入账目</view><button size="mini" class="detail-action" bindtap="toggleReferenceDetails">{{showReferenceDetails?'收起完整来源编号':'查看完整来源编号'}}</button>
-<view class="small muted" wx:if="{{sourceContext.business_date}}">日期 {{sourceContext.business_date}} · {{sourceContext.business_timezone}}</view><button class="secondary-action reference-action" bindtap="refreshReference" loading="{{referenceLoading}}">刷新参考值</button>
+<view wx:if="{{(permissions['production.read'] || form.calculation_corrections.length) && (sourceIntakes.length || computedFields.length || calculationSnapshots.length || form.calculation_corrections.length || referenceLoading || referenceError || !referenceVerified || sourceContext.state==='UNKNOWN' || sourceContext.state==='PARTIAL_UNKNOWN')}}" class="form-group reference-card">
+<button class="reference-toggle" bindtap="toggleReferenceDetails" aria-expanded="{{showReferenceDetails}}" aria-controls="reference-details"><text>参考计算与校正</text><text class="reference-toggle-state">{{showReferenceDetails?'收起':'展开'}}</text></button>
+<view class="reference-badge">仅供参考，不计入账目</view>
+<view wx:if="{{sourceIntakes.length}}" class="reference-state">来源 {{sourceIntakes.length}} 条</view>
+<view wx:if="{{referenceLoading}}" class="reference-state">正在计算参考值…</view>
 <view wx:if="{{referenceError}}" class="warning">{{referenceError}}</view>
-<view wx:if="{{!referenceVerified}}" class="small muted">参考值待核验</view>
+<view wx:if="{{!referenceVerified && !referenceLoading}}" class="reference-state">参考值待核验</view>
 <view wx:if="{{sourceContext.state==='UNKNOWN' || sourceContext.state==='PARTIAL_UNKNOWN'}}" class="warning">来源不明的部分暂不计算。</view>
+<view wx:for="{{calculationSnapshots}}" wx:for-index="calculationIndex" wx:key="displayId" class="reference-summary">
+<view class="reference-summary-row"><text>{{item.label}}</text><text class="reference-summary-value">{{item.calculated_value===null || item.calculated_value===undefined?'未计算':item.calculated_value}} {{item.unit || ''}}</text></view>
+<view wx:if="{{item.corrected_value!==null && item.corrected_value!==undefined}}" class="reference-summary-row"><text>人工校正</text><text class="reference-summary-value">{{item.corrected_value}} {{item.unit || ''}}</text></view>
+<view wx:if="{{item.errorText}}" class="warning">{{item.errorText}}</view></view>
+<view wx:if="{{form.calculation_corrections.length}}" class="reference-state">已填 {{form.calculation_corrections.length}} 项校正{{referenceVerified?'':'，待核验'}}</view>
+<view id="reference-details" class="reference-details" hidden="{{!showReferenceDetails}}">
+<view class="reference-state" wx:if="{{sourceContext.business_date}}">日期 {{sourceContext.business_date}} · {{sourceContext.business_timezone}}</view><button class="secondary-action reference-action" bindtap="refreshReference" loading="{{referenceLoading}}">刷新参考值</button>
 <view class="panel" wx:for="{{sourceIntakes}}" wx:key="intake_id">
-<view>{{item.intake_kind==='SUPPLEMENT'?'本次补苗来源':'放养／进栏来源'}}</view><view wx:if="{{showReferenceDetails}}" class="technical-detail">来源编号 {{item.intake_id || '本次新来源'}}</view>
+<view>{{item.intake_kind==='SUPPLEMENT'?'本次补苗来源':'放养／进栏来源'}}</view><view class="technical-detail">来源编号 {{item.intake_id || '本次新来源'}}</view>
 <view>来源日期 {{item.arrival_business_date || '未知'}} · 第 {{item.age_days || '未知'}} 天</view></view>
 <view class="panel" wx:for="{{calculationSnapshots}}" wx:for-index="calculationIndex" wx:key="displayId">
-<view class="subtitle">{{item.label}} {{item.unit || ''}}</view>
-<view class="small muted">{{item.sourceLabel}}</view>
-<view>计算值 {{item.calculated_value===null?'未计算':item.calculated_value}}</view>
-<view wx:if="{{item.corrected_value!==null}}">人工校正 {{item.corrected_value}}</view>
-<view wx:if="{{item.errorText}}" class="warning">{{item.errorText}}</view>
+<view class="reference-field-name">{{item.label}} {{item.unit || ''}}</view><view class="reference-state">{{item.sourceLabel}}</view>
 <block wx:if="{{item.canCorrect}}"><label class="label">人工校正参考值（选填）</label><input value="{{item.correctedDraft}}" data-index="{{calculationIndex}}" data-field="corrected_value" bindinput="referenceCorrection" placeholder="填写参考校正值"/><label class="label">校正原因</label><input value="{{item.correctionReasonDraft}}" data-index="{{calculationIndex}}" data-field="reason" bindinput="referenceCorrection" placeholder="填写校正值时必填"/><button size="mini" class="remove-action" data-index="{{calculationIndex}}" bindtap="clearReferenceCorrection">清除本项校正草稿</button></block>
-<view class="small muted">模板版本 {{item.formula_version.template_version}}</view></view>
+<view class="reference-state">模板版本 {{item.formula_version.template_version}}</view></view>
 <view class="panel" wx:if="{{!calculationSnapshots.length && form.calculation_corrections.length}}">
-<view class="subtitle">参考校正草稿 · 待联网核验</view>
+<view class="reference-field-name">参考校正草稿 · 待联网核验</view>
 <view class="item" wx:for="{{form.calculation_corrections}}" wx:key="index">
-<view>参考校正 {{index+1}}</view><view wx:if="{{showReferenceDetails}}" class="technical-detail">{{item.field_key}} / {{item.intake_id || '本次记录／新来源'}}</view><label class="label">校正参考值</label><input value="{{item.corrected_value}}" data-index="{{index}}" data-field="corrected_value" bindinput="draftReferenceCorrection"/><label class="label">校正原因</label><input value="{{item.reason}}" data-index="{{index}}" data-field="reason" bindinput="draftReferenceCorrection"/><button size="mini" class="remove-action" data-index="{{index}}" bindtap="clearDraftReference">清除本项校正草稿</button></view></view></view>
+<view>参考校正 {{index+1}}</view><view class="technical-detail">{{item.field_key}} / {{item.intake_id || '本次记录／新来源'}}</view><label class="label">校正参考值</label><input value="{{item.corrected_value}}" data-index="{{index}}" data-field="corrected_value" bindinput="draftReferenceCorrection"/><label class="label">校正原因</label><input value="{{item.reason}}" data-index="{{index}}" data-field="reason" bindinput="draftReferenceCorrection"/><button size="mini" class="remove-action" data-index="{{index}}" bindtap="clearDraftReference">清除本项校正草稿</button></view></view></view></view>
+<button wx:elif="{{permissions['production.read']}}" class="reference-empty" bindtap="refreshReference">刷新来源与参考</button>
 <view class="form-group attachment-card">
 <button class="attachment-action" bindtap="attach">拍照／添加附件</button>
 <view class="muted">已添加 {{files.length}} 个附件 · 必填 {{requiredAttachments}} 个</view></view><button class="primary submit-action" bindtap="submit" loading="{{saving}}" disabled="{{saving || loading || !types.length}}">{{saving?'正在保存':'保存作业（可离线）'}}</button></block>
