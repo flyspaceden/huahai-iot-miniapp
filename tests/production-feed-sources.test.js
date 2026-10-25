@@ -71,3 +71,50 @@ test('切到B后A旧404只禁用A缓存，不改B画面，离线回A不能复活
   h.respond(() => { throw offline() }); h.f.setUnit(unit); await h.p.reload(); assert.equal(h.p.data.issues.length, 0); assert.equal(h.p.data.feedSourcesRestricted, true)
   h.respond(() => response('pond-a')); await h.p.reload(); const late = deferred(), started = deferred(); h.respond(() => { started.resolve(); return late.promise }); const before = h.p.reload(); await started.promise; h.respond(() => response('pond-a', [source('new-a')])); await h.p.reload(); late.reject(failure('RESOURCE_NOT_FOUND', 404)); await before; assert.equal(h.f.feedSources.productionBlocked('pond-a'), false); assert.equal(h.p.data.issues[0].source_id, 'new-a')
 })
+
+test('来源签名分页失效立即禁用本塘缓存，离线重开不复活，原输入和原命令UUID/body不变',async()=>{
+ const h=scene();await h.p.reload();h.p.feed(pick(0));h.p.feedQuantity(input('','5',0));h.p.onHide()
+ const originalCommand=h.f.queue.add({path:'/production/events',payload:{event_type:'FEED',unit_id:'another-pond',note:'另一笔已保存的现场事实',feeds:[]}}),queue=JSON.stringify(h.f.queue.list()),form=JSON.stringify(h.p.data.form),commandId=h.p.commandId
+ h.respond(path=>path.includes('cursor=changed')?Promise.reject(failure('CURSOR_INVALID',409)):{...response('pond-a'),has_more:true,next_cursor:'changed'})
+ await h.p.reload();assert.equal(h.p.data.issues.length,0);assert.equal(h.p.data.feedSourcesRestricted,true);assert.equal(h.f.feedSources.productionBlocked('pond-a'),true);assert.equal(h.f.feedSources.productionForUnit('pond-a').length,0);assert.equal(JSON.stringify(h.p.data.form),form);await h.p.submit();assert.equal(JSON.stringify(h.f.queue.list()),queue);assert.equal(h.p.commandId,commandId)
+ h.respond(()=>{throw offline()});const reopened=page('daily',h.f);reopened.onLoad({type:'FEED'});await reopened.reload();assert.equal(reopened.data.issues.length,0);assert.equal(reopened.data.feedSourcesRestricted,true);assert.equal(JSON.stringify(reopened.data.form),form);assert.equal(reopened.commandId,commandId);await reopened.submit();assert.equal(JSON.stringify(h.f.queue.list()),queue)
+ h.respond(()=>response('pond-a',[source('fresh')]));await reopened.reload();assert.equal(reopened.data.feedSourcesRestricted,false);assert.equal(h.f.feedSources.productionBlocked('pond-a'),false);assert.equal(reopened.data.issues[0].source_id,'fresh');assert.equal(reopened.data.form.feeds[0].source_binding_revision_id,'issue-original-version');assert.equal(JSON.stringify(h.f.queue.list()),queue);assert.equal(h.f.queue.list()[0].id,originalCommand.id)
+})
+
+test('另一个页面已确认来源失效后，旧画面也不能凭原可写状态新增投喂',async()=>{
+ const h=scene();await h.p.reload();h.p.feed(pick(0));h.p.feedQuantity(input('','5',0));const id=h.p.commandId,form=JSON.stringify(h.p.data.form)
+ h.respond(()=>{throw failure('CURSOR_INVALID',409)});const current=page('daily',h.f);current.onLoad({type:'FEED'});await current.reload();assert.equal(current.data.feedSourcesRestricted,true);assert.equal(h.p.data.feedSourcesRestricted,false)
+ await h.p.submit();assert.equal(h.f.queue.list().length,0);assert.equal(h.p.commandId,id);assert.equal(JSON.stringify(h.p.data.form),form);assert.match(h.p.data.error,/来源权限已变化/)
+})
+
+test('旧Page迟到成功不能解除新Page的来源失效；只有之后重新读完目录才恢复',async()=>{
+ const h=scene();await h.p.reload();h.p.feed(pick(0));h.p.feedQuantity(input('','5',0));const held=deferred(),started=deferred();h.respond(()=>{started.resolve();return held.promise});const old=h.p.reload();await started.promise
+ h.respond(()=>{throw failure('CURSOR_INVALID',409)});const newer=page('daily',h.f);newer.onLoad({type:'FEED'});await newer.reload();assert.equal(h.f.feedSources.productionBlocked('pond-a'),true)
+ held.resolve(response('pond-a'));await old;assert.equal(h.p.data.issues.length,0);assert.equal(h.p.data.feedSourcesRestricted,true);assert.equal(h.f.feedSources.productionBlocked('pond-a'),true);await h.p.submit();assert.equal(h.f.queue.list().length,0)
+ h.respond(()=>response('pond-a',[source('current')]));await newer.reload();assert.equal(newer.data.feedSourcesRestricted,false);assert.equal(newer.data.issues[0].source_id,'current')
+})
+
+test('迟到游标失效只封原塘，不改新塘；新成功之后更旧游标失效不覆盖缓存',async()=>{
+ const h=scene();await h.p.reload();const held=deferred(),started=deferred();h.respond(path=>path.includes('unit_id=pond-a')?(started.resolve(),held.promise):response('pond-b',[source('b')]));const old=h.p.reload();await started.promise
+ h.f.setUnit({...unit,unit_id:'pond-b'});await h.p.reload();const visible=JSON.stringify(h.p.data);held.reject(failure('CURSOR_INVALID',409));await old
+ assert.equal(JSON.stringify(h.p.data),visible);assert.equal(h.f.feedSources.productionBlocked('pond-a'),true);assert.equal(h.f.feedSources.productionBlocked('pond-b'),false)
+ h.f.setUnit(unit);h.respond(()=>response('pond-a'));await h.p.reload();const late=deferred(),lateStarted=deferred();h.respond(()=>{lateStarted.resolve();return late.promise});const earlier=h.p.reload();await lateStarted.promise
+ h.respond(()=>response('pond-a',[source('latest')]));await h.p.reload();late.reject(failure('CURSOR_INVALID',409));await earlier;assert.equal(h.f.feedSources.productionBlocked('pond-a'),false);assert.equal(h.p.data.feedSourcesRestricted,false);assert.equal(h.p.data.issues[0].source_id,'latest')
+})
+
+test('纯投喂空目录在页面显示重读入口，单一动作不再弹无意义选择器，仍不读取库存',async()=>{
+ const h=scene(()=>response('pond-a',[]));await h.p.reload();assert.equal(h.p.data.types.length,1);assert.equal(h.p.data.types[0].code,'FEED');assert.equal(h.p.data.issues.length,0);assert.equal(h.p.data.feedSourceError,'');assert.equal(h.p.data.feedSourcesRestricted,false)
+ h.p.feed(pick(0));await h.p.submit();assert.equal(h.f.queue.list().length,0);assert.match(h.p.data.error,/请选择饲料批号/);assert.ok(h.requests.every(row=>row.method==='GET'&&row.path.startsWith('/production/feed-sources?')))
+ const xml=require('node:fs').readFileSync(require.resolve('../miniprogram/pages/daily/index.wxml'),'utf8')
+ assert.match(xml,/<block wx:if="\{\{types.length>1 \|\| \(types.length===1 && typeIndex<0\)\}\}">[\s\S]*?bindchange="type"/);assert.match(xml,/wx:elif="\{\{types.length===1\}\}"[^>]*>\{\{eventNames\[form.event_type\]\}\}/)
+ assert.match(xml,/wx:if="\{\{!loading && !feedSourceError && !feedSourcesRestricted && !issues.length\}\}"[^>]*>本塘暂无可用领料／分料来源<button bindtap="reload"/)
+ assert.match(xml,/<large-selector wx:if="\{\{issues.length\}\}"[^>]*bindchange="feed"[^>]*disabled="\{\{saving \|\| loading \|\| feedSourcesRestricted\}\}"/)
+})
+
+test('旧草稿类型已失权时保留明确选择退路，不因只剩一个授权作业就自动替换原草稿',async()=>{
+ const h=scene();await h.p.reload();h.p.feed(pick(0));h.p.feedQuantity(input('','5',0));h.p.onHide();const commandId=h.p.commandId
+ h.permissions(['production.supplement']);h.respond(path=>path.startsWith('/production/supplement-options?')?{unit_id:'pond-a',cycles:[],items:[],has_more:false}:{items:[]})
+ const reopened=page('daily',h.f);reopened.onLoad({type:'SUPPLEMENT'});await reopened.reload();assert.equal(reopened.data.types.length,1);assert.equal(reopened.data.types[0].code,'SUPPLEMENT');assert.equal(reopened.data.form.event_type,'FEED');assert.equal(reopened.data.typeIndex,-1);assert.equal(reopened.data.form.feeds[0].quantity_kg,'5');assert.equal(reopened.commandId,commandId)
+ const xml=require('node:fs').readFileSync(require.resolve('../miniprogram/pages/daily/index.wxml'),'utf8'),condition=xml.match(/<block wx:if="\{\{(types.length>1[^}]+)\}\}">/)[1],needsSelection=Function('types','typeIndex','return '+condition)
+ assert.equal(needsSelection(reopened.data.types,reopened.data.typeIndex),true);await reopened.type(pick(0));assert.equal(reopened.data.form.event_type,'SUPPLEMENT');assert.equal(reopened.data.typeIndex,0);assert.equal(needsSelection(reopened.data.types,reopened.data.typeIndex),false);assert.equal(h.f.queue.list().length,0)
+})

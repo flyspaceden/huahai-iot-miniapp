@@ -61,6 +61,18 @@ test('签名分页中授权快照失效后清除必要目录，离线不复活�
 })
 
 
+test('纯补苗窄目录轮次沿用本塘基地时区，未知时区保留原ISO且不向其他基地套用',async()=>{
+ const opened='2026-10-24T00:00:00.123456+00:00',cycle={...current,opened_at:opened},value={...options([resident]),cycles:[cycle]},original=JSON.stringify(value)
+ const h=farm(url=>url===optionsPath()?value:{items:[]});h.permissions(['production.supplement']);h.f.setUnit({...a,business_timezone:'Asia/Shanghai',station_name:'甲基地'});const p=page('daily',h.f);p.onLoad({type:'SUPPLEMENT'});await p.reload()
+ assert.equal(p.data.recordTimeZone,'Asia/Shanghai');assert.equal(p.data.cycles[0].label,'2026-10-24 08:00 · 进行中');assert.equal(p.data.cycleName,p.data.cycles[0].label);assert.equal(p.data.cycles[0].opened_at,opened);assert.equal(JSON.stringify(value),original);assert.equal(h.f.session.load('bootstrap',{}).business_timezones,undefined);assert.ok(h.requests.every(row=>!row.path.endsWith('/workspace')&&!['/stations','/units','/groups'].includes(row.path)))
+ p.setData({unit:{...a},recordTimeZone:'Asia/Shanghai'});p.updateCycleChoices({cycles:[cycle]});assert.equal(p.data.cycles[0].label,'2026-10-24 08:00 · 进行中','本塘已读的recordTimeZone可作局部显示上下文')
+ for(const zone of [null,undefined]){
+  const unknown=farm(url=>url===optionsPath()?value:{items:[]});unknown.permissions(['production.supplement']);unknown.f.setUnit({...a,business_timezone:zone});const q=page('daily',unknown.f);q.onLoad({type:'SUPPLEMENT'});await q.reload();assert.equal(q.data.recordTimeZone,'UNKNOWN');assert.equal(q.data.cycles[0].label,opened+' · 进行中');assert.equal(q.data.cycles[0].opened_at,opened)
+ }
+ const boot={...h.f.session.load('bootstrap',{}),business_timezones:{'base-b':'America/New_York'}};h.f.session.save('bootstrap',boot);p.setData({unit:{...a,business_timezone:'Asia/Shanghai'}});p.updateCycleChoices({cycles:[{...cycle,station_id:'base-b'}]})
+ assert.equal(p.data.cycles[0].label,'2026-10-23 20:00 · 进行中');assert.deepEqual(h.f.session.load('bootstrap',{}).business_timezones,{'base-b':'America/New_York'});assert.equal(h.f.queue.list().length,0)
+})
+
 test('同账号同塘两个Page实例的旧成功不能覆盖新页面的目录失效标记',async()=>{
  const held=deferred();let hold=false,started=false;const{h,p}=setup((url,method,body)=>url===optionsPath()&&hold?(started=true,held.promise):url===optionsPath()?options([resident]):plain(url,method,body));await p.reload();hold=true;const old=p.loadSupplementBatches();for(let i=0;i<30&&!started;i++)await Promise.resolve();assert.equal(started,true);h.respond((url,method,body)=>url===optionsPath()?Promise.reject(failure('RESOURCE_NOT_FOUND',404)):plain(url,method,body));const newer=page('daily',h.f);newer.onLoad({type:'SUPPLEMENT'});await newer.reload();assert.equal(newer.data.batchRestricted,true);held.resolve(options([resident]));await old;assert.equal(h.f.session.load('supplement-options:pond-a:blocked',false),true);h.respond(()=>{throw offline()});await newer.reload();assert.equal(newer.data.batches.length,0);assert.equal(newer.data.batchRestricted,true)
 })

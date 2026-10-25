@@ -5,6 +5,7 @@ const {zoneForStation}=require('../history/display')
 const {INVENTORY_PERMISSIONS}=require('../../services/permissions')
 const {bindingsForIssue,bindingsForAllocation,allItems}=require('../../services/feed-sources')
 const MODES=[{code:'ISSUE',name:'领料'},{code:'ALLOCATE',name:'分给各塘'},{code:'RETURN',name:'退料'},{code:'PURCHASE',name:'采购入库'},{code:'TRANSFER',name:'仓库调拨'}]
+const onlyFeeding=permissions=>permissions['production.feed']&&!permissions['inventory.read']&&!Object.values(INVENTORY_PERMISSIONS).some(code=>permissions[code])
 function summaryViews(rows,boot,directory,sources,previous){
  const units=new Map([...(directory.units||[]),...(boot.units||[])].map(x=>[x.unit_id,x])),groups=new Map([...(directory.groups||[]),...(boot.groups||[])].map(x=>[x.group_id,x])),open=new Set(previous.filter(x=>x.details_open).map(x=>x.issue_line_id))
  const labels={...boot,feed_lots:[...(sources.lots||[]),...(boot.feed_lots||[])]}
@@ -12,7 +13,7 @@ function summaryViews(rows,boot,directory,sources,previous){
 }
 Page({
  data:{modeIndex:-1,fromIndex:-1,toIndex:-1,groupIndex:-1,recipientIndex:-1,issueIndex:-1,allocationIndex:-1,mode:'ISSUE',warehouses:[],lots:[],issues:[],allocations:[],summary:[],units:[],groups:[],from:null,to:null,recipient_unit:null,recipient_group:null,lines:[],targets:[],issue:null,allocation:null,return_kg:'',occurred_at:new Date().toISOString(),recordTimeZone:'',recordTimeStationName:'',note:'',error:'',success:'',offline:false,loading:false,saving:false,pendingCommandId:null,pendingState:'',pendingQueueState:'',pendingOperationName:'',pendingQuantityText:'',modes:MODES},
- onShow(){this.reload()},
+ onShow(){return this.reload()},onHide(){this.feedingNavigation=null},
  expired(error,scope,sequence){if(sequence!==this.sequence||error.status!==401||!f.sessionExpired(error,scope))return false;this.sequence++;this.setData({session:{},permissions:{},warehouses:[],lots:[],issues:[],allocations:[],summary:[],units:[],groups:[],modes:[],loading:false,saving:false,recordTimeStationName:'',error:error.message});return true},
  showSources(offline){const boot=f.session.load('bootstrap',{}),d=f.session.load('directory',{units:[],groups:[]}),sources=f.feedSources.directory(),labels={...boot,feed_lots:[...sources.lots,...(boot.feed_lots||[])]},label=x=>({...x,label:f.labels.feedLabel(x,labels)+(x.pending?' · 本机待同步':'')});this.setData({warehouses:sources.warehouses,lots:sources.lots.map(label),issues:sources.issues.map(label),allocations:sources.allocations.map(label),summary:summaryViews(sources.summary,boot,d,sources,this.data.summary),units:Array.isArray(boot.units)?boot.units:d.units||[],groups:Array.isArray(boot.groups)?boot.groups:d.groups||[],offline});this.updateRecordTimeContext()},
  toggleSummary(e){const id=e.currentTarget.dataset.id;this.setData({summary:this.data.summary.map(x=>x.issue_line_id===id?{...x,details_open:!x.details_open}:x)})},
@@ -20,6 +21,7 @@ Page({
   if(!f.requireCompany(this))return
   const scope=f.session.snapshot(),sequence=(this.sequence||0)+1;this.sequence=sequence
   if(this.submitGeneration!==undefined&&this.submitGeneration!==scope.generation)this.setData({saving:false})
+  if(onlyFeeding(f.permissions())){this.setData({modes:[],warehouses:[],lots:[],issues:[],allocations:[],summary:[],loading:false,error:''});this.forwardFeeding(scope);return}
   const pendingId=f.session.load('inventory-command',null),pending=pendingId&&f.queue.list().find(x=>x.id===pendingId);if(pending)this.showPending(pending);else this.setData({pendingCommandId:null,pendingState:'',pendingQueueState:'',pendingOperationName:'',pendingQuantityText:''})
   const active=()=>sequence===this.sequence&&scope.generation===f.session.snapshot().generation
   const modes=MODES.filter(x=>f.permissions()[INVENTORY_PERMISSIONS[x.code]]);this.setData({modes});if(!modes.some(x=>x.code===this.data.mode)&&modes.length)this.setData({mode:modes[0].code});this.syncSelectionIndexes();this.setData({loading:true,error:''});const sourceRead=f.feedSources.beginRead()
@@ -62,5 +64,15 @@ Page({
  else if(d.mode==='RETURN'){if(!d.issue||!d.to)throw new Error('请明确原领料来源和退回仓库');payload={...base,document_type:'RETURN',lines:[{line_id:f.uuid(),lot_id:d.issue.lot_id,quantity_kg:quantity(d.return_kg,'退料公斤'),to_warehouse_id:d.to.warehouse_id,return_issue_line_id:d.issue.line_id,return_issue_revision_id:d.issue.revision_id,...(d.allocation?{return_allocation_id:d.allocation.allocation_id,return_allocation_revision_id:d.allocation.revision_id}:{})}]};sourceBindings=bindingsForIssue(d.issue,'lines.0.return_issue_line_id','lines.0.return_issue_revision_id').concat(bindingsForAllocation(d.allocation,'lines.0.return_allocation_id','lines.0.return_allocation_revision_id'))}
  else {if(!d.lines.length)throw new Error('至少添加一个饲料批号');if(d.mode!=='PURCHASE'&&!d.from)throw new Error('请选择来源仓库');if(d.mode!=='ISSUE'&&!d.to)throw new Error('请选择目标仓库');if(d.mode==='ISSUE'&&!d.recipient_unit&&!d.recipient_group)throw new Error('请选择领到管理组还是直接领到塘');payload={...base,document_type:d.mode,lines:d.lines.map(x=>({line_id:x.line_id||f.uuid(),lot_id:x.lot_id,quantity_kg:quantity(x.quantity_kg,'本次公斤'),...(d.mode==='PURCHASE'||d.mode==='TRANSFER'?{to_warehouse_id:d.to.warehouse_id}:{}),...(d.mode==='ISSUE'||d.mode==='TRANSFER'?{from_warehouse_id:d.from.warehouse_id}:{}),...(d.mode==='ISSUE'?(d.recipient_unit?{recipient_unit_id:d.recipient_unit.unit_id}:{recipient_group_id:d.recipient_group.group_id}):{})}))}}
  const item=f.queue.add({path,payload,sourceBindings});f.session.save('inventory-command',item.id);this.showPending(item);await f.queue.synchronize();if(!active())return;const r=f.queue.list().find(x=>x.id===item.id);this.showPending(r);this.setData({lines:[],targets:[],return_kg:''});await this.reload()
- }catch(e){if(active())f.error(this,e)}finally{if(active())this.setData({saving:false})}},async nextRecord(){if(this.data.saving)return;f.session.save('inventory-command',null);this.setData({pendingCommandId:null,pendingState:'',pendingQueueState:'',pendingOperationName:'',pendingQuantityText:'',from:null,to:null,recipient_unit:null,recipient_group:null,issue:null,allocation:null,lines:[],targets:[],return_kg:'',note:'',occurred_at:new Date().toISOString(),error:'',success:''});await this.reload()},feed(){try{f.requireAction('production.feed');f.route('/pages/daily/index?type=FEED')}catch(e){f.error(this,e)}},sync(){f.route('/pages/sync/index')}
+ }catch(e){if(active())f.error(this,e)}finally{if(active())this.setData({saving:false})}},async nextRecord(){if(this.data.saving)return;f.session.save('inventory-command',null);this.setData({pendingCommandId:null,pendingState:'',pendingQueueState:'',pendingOperationName:'',pendingQuantityText:'',from:null,to:null,recipient_unit:null,recipient_group:null,issue:null,allocation:null,lines:[],targets:[],return_kg:'',note:'',occurred_at:new Date().toISOString(),error:'',success:''});await this.reload()},
+ forwardFeeding(scope=f.session.snapshot()){
+  const current=f.session.snapshot();if(current.generation!==scope.generation||current.userId!==scope.userId||current.organizationId!==scope.organizationId)return
+  const inventory=row=>['/inventory/documents','/material-allocations'].includes(row.path)&&row.state!=='SYNCED',rows=f.queue.list(),previous=f.session.load('inventory-command',null),pending=rows.find(row=>row.id===previous&&inventory(row))||rows.slice().reverse().find(inventory)
+  const url=pending?'/pages/sync/index':f.selectedUnit()?'/pages/daily/index?type=FEED':'/pages/daily/context/index',key=[scope.userId,scope.organizationId,scope.generation,url].join(':')
+  if(this.feedingNavigation===key)return
+  this.feedingNavigation=key;if(pending)this.showPending(pending)
+  if(url==='/pages/daily/context/index'||typeof wx.redirectTo!=='function')f.route(url)
+  else wx.redirectTo({url,fail:()=>{if(f.session.snapshot().generation===scope.generation){this.feedingNavigation=null;f.error(this,new Error('入口未打开，请重试'))}}})
+ },
+ feed(){try{f.requireAction('production.feed');if(onlyFeeding(f.permissions()))this.forwardFeeding();else f.route('/pages/daily/index?type=FEED')}catch(e){f.error(this,e)}},sync(){f.route('/pages/sync/index')}
 })

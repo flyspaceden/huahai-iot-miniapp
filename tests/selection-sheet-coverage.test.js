@@ -6,7 +6,7 @@ const cases={
  home:{weatherBase:['weatherStations','name','weatherStationIndex',{'wx:if':'{{weatherStations.length}}'}]},
  daily:{
   type:['types','name'],basis:['bases','name'],species:['species','name',null,{'wx:if':"{{form.event_type==='STOCK'}}"}],batch:['batches','label',null,{'wx:if':"{{form.event_type==='SUPPLEMENT'}}",disabled:'{{saving || loading || batchLoading || batchRestricted}}'}],cycle:['cycles','label','cycleIndex',{'wx:if':"{{form.event_type==='SUPPLEMENT'}}",disabled:'{{saving || loading}}'}],
-  alertStage:['alertStageOptions','stage_name','alertStageIndex',{disabled:'{{saving || loading || alertStageLoading}}'}],target:['units','name'],feed:['issues','label'],template:['templates','name',null,{'wx:if':'{{templates.length}}'}]
+  alertStage:['alertStageOptions','stage_name','alertStageIndex',{disabled:'{{saving || loading || alertStageLoading}}'}],target:['units','name'],feed:['issues','label',null,{'wx:if':'{{issues.length}}',disabled:'{{saving || loading || feedSourcesRestricted}}'}],template:['templates','name',null,{'wx:if':'{{templates.length}}'}]
  },
  feed:{mode:['modes','name'],from:['warehouses','name'],to:['warehouses','name'],group:['groups','name'],recipient:['units','name'],issue:['issues','label'],allocation:['allocations','label'],target:['units','name'],lot:['lots','label']},
  pondStandards:{

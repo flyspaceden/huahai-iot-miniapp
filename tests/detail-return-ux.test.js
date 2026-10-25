@@ -64,7 +64,7 @@ test('照片未知更正重开沿用原命令，不因草稿恢复改写原时�
  const h=photoScene(),p=await h.open();p.beginEdit();p.input(input('note','更正的照片备注'));p.input(input('reason','核实'));h.respond((path,method)=>{if(method==='POST')throw offline();return path==='/photos/photo-a'?{photo_id:'photo-a',current_version:1,assignment_version:3,category_code:'NORMAL',capture_at:rawTime,latitude:0,longitude:113.1256789,allowed_actions:['CORRECT']}:{items:[]}});await p.correct();const q=h.f.queue.list()[0],body=JSON.stringify(q.payload);assert.equal(q.payload.capture_at,undefined);assert.equal(q.payload.latitude,undefined);const saved=h.f.session.load('draft:photo-detail:photo-a',null);assert.equal(saved.commandId,q.id);assert.equal(saved.values.note,'更正的照片备注');assert.equal(saved.values.timeDirty,false);assert.equal(saved.values.positionDirty,false);const reopened=await h.open();assert.equal(reopened.data.pendingCommandId,q.id);assert.equal(reopened.data.note,'更正的照片备注');assert.equal(reopened.data.photo.note,undefined);await reopened.correct();assert.equal(h.f.queue.list().length,1);assert.equal(JSON.stringify(h.f.queue.list()[0].payload),body)
 })
 test('同步详情仅由已确认回执或固定原路径生成，点击不改队列',async()=>{
- const h=farm(),rows=[
+ const h=farm();h.permissions([...ALL,'photos.read']);const rows=[
   {path:'/photos',kind:'photo',state:'SYNCED',result:{photo_id:'saved-photo'},files:[],expected:'/pages/gallery/detail/index?id=saved-photo'},
   {path:'/production/events',state:'SYNCED',result:{record_id:'saved-record'},expected:'/pages/edit/index?id=saved-record'},
   {path:'/inventory/documents',state:'SYNCED',result:{record_id:'inventory-record'},expected:'/pages/edit/index?id=inventory-record'},

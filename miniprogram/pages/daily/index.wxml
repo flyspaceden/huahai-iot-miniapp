@@ -19,8 +19,8 @@
 <view class="receipt-actions"><button class="secondary-action" bindtap="sync">查看这一笔的同步结果</button><button class="primary" bindtap="nextRecord" disabled="{{saving}}">再记一笔</button></view></view>
 <block wx:if="{{!pendingCommandId}}">
 <view class="form-group work-card">
-<label class="label">本次做了什么</label><large-selector range="{{types}}" range-key="name" bindchange="type" value="{{typeIndex}}" title="选择作业类型">
-<view class="picker">{{eventNames[form.event_type]}}</view></large-selector><record-time value="{{form.occurred_at}}" time-zone="{{recordTimeZone}}" station-name="{{recordTimeStationName}}" disabled="{{saving || loading || pendingCommandId!==null}}" bindchange="recordTimeChange"/><label class="label">数量依据</label><large-selector range="{{bases}}" range-key="name" bindchange="basis" value="{{form.measurement_basis==='REPORTED'?0:form.measurement_basis==='ESTIMATED'?1:form.measurement_basis==='MEASURED'?2:-1}}" title="选择数量依据">
+<block wx:if="{{types.length>1 || (types.length===1 && typeIndex<0)}}"><label class="label">本次做了什么</label><large-selector range="{{types}}" range-key="name" bindchange="type" value="{{typeIndex}}" title="选择作业类型">
+<view class="picker">{{eventNames[form.event_type]}}</view></large-selector></block><view wx:elif="{{types.length===1}}" class="label">{{eventNames[form.event_type]}}</view><record-time value="{{form.occurred_at}}" time-zone="{{recordTimeZone}}" station-name="{{recordTimeStationName}}" disabled="{{saving || loading || pendingCommandId!==null}}" bindchange="recordTimeChange"/><label class="label">数量依据</label><large-selector range="{{bases}}" range-key="name" bindchange="basis" value="{{form.measurement_basis==='REPORTED'?0:form.measurement_basis==='ESTIMATED'?1:form.measurement_basis==='MEASURED'?2:-1}}" title="选择数量依据">
 <view class="picker">{{form.measurement_basis==='ESTIMATED'?'估算':form.measurement_basis==='MEASURED'?'实测':'现场报数'}}</view></large-selector></view>
 <view class="form-group work-card" wx:if="{{form.event_type==='STOCK' || form.event_type==='SUPPLEMENT'}}">
 <label class="label" wx:if="{{form.event_type==='STOCK'}}">物种</label><large-selector wx:if="{{form.event_type==='STOCK'}}" range="{{species}}" range-key="name" bindchange="species" value="{{speciesIndex}}" title="选择物种">
@@ -36,7 +36,7 @@
 <view>{{item.name}}</view><input type="digit" value="{{item.count}}" data-index="{{index}}" bindinput="targetQuantity" placeholder="实际转入数量"/><button class="remove-action" data-index="{{index}}" bindtap="removeTarget">移除此目标</button></view></view>
 <view class="form-group work-card" wx:if="{{form.event_type==='FEED'}}">
 <view class="subtitle">实际投喂</view><view wx:if="{{feedSourceError}}" class="warning">{{feedSourceError}}<button bindtap="reload" disabled="{{saving || loading}}">重新读取来源</button></view>
-<view class="safe-note">按整塘记录，选择原领料和批号。</view><large-selector range="{{issues}}" range-key="label" bindchange="feed" title="选择领料来源">
+<view wx:if="{{!loading && !feedSourceError && !feedSourcesRestricted && !issues.length}}" class="safe-note">本塘暂无可用领料／分料来源<button bindtap="reload" disabled="{{saving}}">重新读取来源</button></view><large-selector wx:if="{{issues.length}}" range="{{issues}}" range-key="label" bindchange="feed" disabled="{{saving || loading || feedSourcesRestricted}}" title="选择领料来源">
 <view class="picker">＋ 选择原领用来源</view></large-selector>
 <view wx:for="{{form.feeds}}" wx:key="index" class="item">
 <view>{{item.name}}</view><input type="digit" value="{{item.quantity_kg}}" data-index="{{index}}" bindinput="feedQuantity" placeholder="本次实际投喂公斤"/><button class="remove-action" data-index="{{index}}" bindtap="removeFeed">移除此行</button></view></view>
