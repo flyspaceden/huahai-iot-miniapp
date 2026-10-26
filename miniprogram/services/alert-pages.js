@@ -1,10 +1,9 @@
-const {displayError}=require('./labels')
+const {displayError,telemetrySourceNames:sourceNames,qualityNames,calibrationNames}=require('./labels')
 const {readUnit,isForbidden}=require('./overview')
 const {timeView}=require('../pages/history/display')
 const {alertView,healthText}=require('./alert-center')
 const drillService=require('./alert-drill')
 const metricNames={41201:'水温',41202:'酸碱度（pH）',41203:'浊度',41204:'电导率',41206:'溶解氧',41207:'氨氮',41208:'亚硝酸盐',41209:'蓝绿藻浓度'}
-const sourceNames={DEVICE:'现场设备',TEST_GENERATOR:'演练数据',MANUAL:'人工登记'},qualityNames={GOOD:'采集质量良好',SUSPECT:'数据待复核',BAD:'采集异常',MISSING:'缺测',UNKNOWN:'采集质量未知'},calibrationNames={VERIFIED:'标定已核验',UNVERIFIED:'标定待核验',EXPIRED:'标定已过期',UNKNOWN:'标定状态未知'}
 function createAlertPage(f, resourcePage=false){ return {
  data:{localRuleDrill:!!drillService.configuredRun(f.config),drillRequested:false,drill:null,drillLoading:false,drillError:'',resourcePage,view:resourcePage?'monitor':'alerts',localAlertDemo:!!(f.config&&f.config.localTest),demoMode:false,center:null,centerError:'',centerLoading:false,centerStatus:'ACTIVE',soundEnabled:false,soundError:'',alertNotice:'',alertMuting:'',otherCompany:false,centerOnly:false,unit:null,channels:[],alerts:[],advice:[],points:[],snapshot:{},waterMonitor:null,waterMonitorError:'',error:'',trendError:'',loading:false,selectedChannel:'',selectedChannelLabel:'',alertsCursor:null,alertsHasMore:false,alertsLoadingMore:false,adviceCursor:null,adviceHasMore:false,adviceLoadingMore:false},
  onLoad(options={}){this.drillRunId=!resourcePage&&drillService.localEnabled(f.config)&&typeof options.drill_run_id==='string'?options.drill_run_id.toLowerCase():'';this.drillRequested=!!this.drillRunId;this.setData({drillRequested:this.drillRequested});if(resourcePage)this.setData({view:['monitor','records','reference','advice','reminders'].includes(options.view)?options.view:'monitor'});this.readUnitId=options.unit_id||'';this.stationId=this.readUnitId?'':options.station_id||'';this.targetCompany=options.organization_id||'';this.companyCenter=options.all==='1'||options.demo==='1';this.demoRequested=options.demo==='1';this.setData({demoMode:this.demoRequested&&this.data.localAlertDemo,centerStatus:['ALL','ACTIVE'].includes(options.alert_status)?options.alert_status:'ACTIVE'});this.initialGateway=options.gateway_id||'';this.initialChannel=options.channel_id||''},
@@ -53,9 +52,9 @@ function createAlertPage(f, resourcePage=false){ return {
    const target=this.initialGateway&&this.initialChannel&&channels.find(x=>x.gateway_id===this.initialGateway&&x.channel_id===this.initialChannel)
    if(target)channels=[target,...channels.filter(x=>x!==target)]
    this.setData({snapshot:r[0].value,channels})
-  }else if(r[0].status==='rejected')errors.push('读数：'+r[0].reason.message)
-  if(r[1].status==='fulfilled'&&r[1].value)this.setData({alerts:f.items(r[1].value).map(x=>({...x,triggeredTime:display(x.triggered_at)})),alertsCursor:r[1].value.next_cursor,alertsHasMore:r[1].value.has_more===true});else if(r[1].status==='rejected')errors.push('预警读取失败：'+r[1].reason.message)
-  if(r[2].status==='fulfilled'&&r[2].value)this.setData({advice:f.items(r[2].value).map(x=>({...x,validUntilTime:display(x.valid_until)})),adviceCursor:r[2].value.next_cursor,adviceHasMore:r[2].value.has_more===true});else if(r[2].status==='rejected')errors.push('建议：'+r[2].reason.message)
+  }else if(r[0].status==='rejected')errors.push('读数：'+displayError(r[0].reason))
+  if(r[1].status==='fulfilled'&&r[1].value)this.setData({alerts:f.items(r[1].value).map(x=>({...x,triggeredTime:display(x.triggered_at)})),alertsCursor:r[1].value.next_cursor,alertsHasMore:r[1].value.has_more===true});else if(r[1].status==='rejected')errors.push('预警读取失败：'+displayError(r[1].reason))
+  if(r[2].status==='fulfilled'&&r[2].value)this.setData({advice:f.items(r[2].value).map(x=>({...x,validUntilTime:display(x.valid_until)})),adviceCursor:r[2].value.next_cursor,adviceHasMore:r[2].value.has_more===true});else if(r[2].status==='rejected')errors.push('建议：'+displayError(r[2].reason))
   if(r[3].status==='fulfilled'&&r[3].value){const water=r[3].value;this.setData({waterMonitor:{...water,savedTime:display(water.saved_at),sourceTime:display(water.source_time),items:f.items(water).map(x=>({...x,triggeredTime:display(x.triggered_at),resolvedTime:display(x.resolved_at),observedTime:display(x.evidence&&x.evidence.observed_at)}))}})}else if(r[3].status==='rejected')this.setData({waterMonitorError:'已保存联调状态读取失败：'+displayError(r[3].reason)+'。不能视为没有预警。'})
   this.setData({loading:false,error:errors.join('；')})
   await centerTask
