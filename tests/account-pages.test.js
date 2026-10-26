@@ -31,6 +31,9 @@ function setup(codes = ['production.read']) {
   return { f, wx, calls, routes, notices, stored, change: values => { current = { ...current, ...values, generation: current.generation + 1 } }, unit: value => { selected = value }, current: () => current }
 }
 async function run() {
+  for (const route of ['company/structure','admin/tenant/units']) {
+    const env=setup([]),p=page(route,env.f,env.wx);p.pondRegistry();assert.deepEqual(env.routes,['/pages/pondRegistry/index']);assert.equal(env.calls.length,0,'兼容入口不读取或授予塘权限');const markup=fs.readFileSync(path.join(__dirname,'../miniprogram/pages',route,'index.wxml'),'utf8');assert.match(markup,/<button[^>]*bindtap="pondRegistry"[^>]*>[\s\S]*?<text>塘档案<\/text>/);assert(markup.includes('bindtap="home"'));assert(markup.includes('bindtap="back"'));assert(markup.includes('bindtap="join"'));assert(!p.data.description.includes('基地塘图→塘档案'))
+  }
   {
     const env = setup(['production.harvest', 'photos.submit']), p = page('home', env.f, env.wx)
     await p.onShow()
@@ -153,7 +156,7 @@ async function run() {
       const routes = [], p = page(route.replace(/^pages\//, '').replace(/\/index$/, ''), {}, { switchTab: x => routes.push(x.url), navigateTo: x => routes.push(x.url) })
       p.home(); p.back(); p.join(); assert.deepEqual(routes, ['/pages/home/index', '/pages/user/index', '/pages/login/index'])
       assert(p.data.title && p.data.description); const wxml = fs.readFileSync(path.join(__dirname, '../miniprogram', route + '.wxml'), 'utf8')
-      assert(wxml.includes('{{title}}') && wxml.includes('{{description}}') && wxml.includes('电脑端物联网后台') && wxml.includes('需相应管理权限。'))
+      assert(wxml.includes('{{title}}') && wxml.includes('{{description}}')); if (['pages/company/structure/index','pages/admin/tenant/units/index'].includes(route)) {assert(p.data.description.includes('电脑端物联网后台'));assert(wxml.includes('bindtap="pondRegistry"'))} else assert(wxml.includes('电脑端物联网后台') && wxml.includes('需相应管理权限。'))
       for (const action of ['home', 'back', 'join']) assert(wxml.includes('bindtap="' + action + '"'), route + ' keeps ' + action + ' navigation')
     }
   }

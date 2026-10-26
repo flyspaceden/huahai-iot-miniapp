@@ -1,3 +1,4 @@
+const {displayError}=require('../../services/labels')
 const f=require('../../services/farm')
 const {quantity}=require('../../services/production')
 const recordTime=require('../../services/record-time')
@@ -19,7 +20,7 @@ function summaryViews(rows,boot,directory,sources,previous){
 Page({
  data:{narrowOptions:false,operationReady:false,operationSources:[],selectedSource:null,sourceIndex:-1,modeIndex:-1,fromIndex:-1,toIndex:-1,groupIndex:-1,recipientIndex:-1,issueIndex:-1,allocationIndex:-1,mode:'ISSUE',warehouses:[],fromWarehouses:[],toWarehouses:[],lots:[],issues:[],allocations:[],summary:[],units:[],groups:[],from:null,to:null,recipient_unit:null,recipient_group:null,lines:[],targets:[],issue:null,allocation:null,return_kg:'',occurred_at:new Date().toISOString(),recordTimeZone:'',recordTimeStationName:'',note:'',error:'',success:'',offline:false,loading:false,saving:false,pendingCommandId:null,pendingState:'',pendingQueueState:'',pendingOperationName:'',pendingQuantityText:'',modes:MODES},
  onShow(){return this.reload()},onHide(){this.feedingNavigation=null},
- expired(error,scope,sequence){if(sequence!==this.sequence||error.status!==401||!f.sessionExpired(error,scope))return false;this.sequence++;this.setData({session:{},permissions:{},warehouses:[],lots:[],issues:[],allocations:[],summary:[],units:[],groups:[],modes:[],loading:false,saving:false,recordTimeStationName:'',error:error.message});return true},
+ expired(error,scope,sequence){if(sequence!==this.sequence||error.status!==401||!f.sessionExpired(error,scope))return false;this.sequence++;this.setData({session:{},permissions:{},warehouses:[],lots:[],issues:[],allocations:[],summary:[],units:[],groups:[],modes:[],loading:false,saving:false,recordTimeStationName:'',error:displayError(error)});return true},
  showSources(offline){const boot=f.session.load('bootstrap',{}),d=f.session.load('directory',{units:[],groups:[]}),sources=f.feedSources.directory(),labels={...boot,feed_lots:[...sources.lots,...(boot.feed_lots||[])]},label=x=>({...x,label:f.labels.feedLabel(x,labels)+(x.pending?' · 本机待同步':'')});this.setData({warehouses:sources.warehouses,lots:sources.lots.map(label),issues:sources.issues.map(label),allocations:sources.allocations.map(label),summary:summaryViews(sources.summary,boot,d,sources,this.data.summary),units:Array.isArray(boot.units)?boot.units:d.units||[],groups:Array.isArray(boot.groups)?boot.groups:d.groups||[],offline});this.updateRecordTimeContext()},
  toggleSummary(e){const id=e.currentTarget.dataset.id;this.setData({summary:this.data.summary.map(x=>x.issue_line_id===id?{...x,details_open:!x.details_open}:x)})},
  showOperationOptions(catalog,offline=false){

@@ -1,7 +1,7 @@
 /* 农业的绿、设备的蓝；大字与触控优先，关键状态始终保留文字。 */
 page{background:#F2F7F5;color:#153F35;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB",sans-serif;font-size:17px;line-height:1.65}
 view,text,input,textarea,button{box-sizing:border-box}
-.screen{padding:28rpx 32rpx calc(160rpx + env(safe-area-inset-bottom));max-width:1080rpx;margin:auto;min-height:100vh}
+.screen{padding:28rpx 32rpx calc(48rpx + env(safe-area-inset-bottom));max-width:1080rpx;margin:auto;min-height:100vh}
 .title,.ui-page-title{font-size:26px;line-height:1.3;font-weight:700;letter-spacing:.2px;margin:12rpx 0 18rpx;color:#153F35}
 .subtitle{font-size:20px;line-height:1.4;font-weight:650;margin-bottom:16rpx}
 .muted,.ui-page-desc{color:#627C72;font-size:14px;line-height:1.7;word-break:break-word}
@@ -72,3 +72,10 @@ textarea{min-height:170rpx;height:190rpx}
 /* 基础库 v2 的按钮默认定宽不适合现场表单；并排及行内动作单独自适应。 */
 .screen button:not([size="mini"]){width:100%;max-width:100%}
 .screen .row button:not([size="mini"]),.screen .actions button:not([size="mini"]),.screen .tabs button:not([size="mini"]),.screen button.ui-inline-action{width:auto}
+
+/* 仅Tab页为固定底栏预留高度；子页保留安全区与末项触控留白。 */
+.screen.tab-screen{padding-bottom:calc(160rpx + env(safe-area-inset-bottom))}
+/* 纯文字动作显式对齐，图标行、多行卡片和slot选择器保留各自布局。 */
+.screen button.ui-action,.page button.ui-action{display:flex;align-items:center;justify-content:center;min-width:0}
+.screen button.ui-action-left,.page button.ui-action-left{justify-content:flex-start;text-align:left}
+.screen button.ui-action[size="mini"],.page button.ui-action[size="mini"]{display:inline-flex}

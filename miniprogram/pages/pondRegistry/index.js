@@ -1,10 +1,11 @@
+const {displayError}=require('../../services/labels')
 const f = require('../../services/farm')
 const { allItems } = require('../../services/pagination')
 const recordTime = require('../../services/record-time')
 const { zoneForStation } = require('../history/display')
 const pendingKey = 'pond-registry-command-v1'
 const text = value => typeof value === 'string' ? value : ''
-const chinese = value => /[\u3400-\u9fff]/.test(text(value)) ? value : ''
+const chinese = value => displayError(text(value),'')
 const owned = (scope, row) => row && row.owner_user_id === scope.userId && row.owner_organization_id === scope.organizationId
 const validArea = (value, unit) => /^\d+(?:\.\d{1,3})?$/.test(value) && Number.isFinite(Number(value)) && Number(value) > 0 && ['亩', '平方米', '公顷'].includes(unit)
 const areaText = row => row.area_value != null && text(row.area_unit) ? String(row.area_value) + ' ' + row.area_unit : '面积未填写'
@@ -43,7 +44,7 @@ Page({
   fail(error, scope, sequence) {
     if (sequence !== this.sequence || (!this.current(scope, sequence) && !f.sessionExpired(error, scope))) return
     if ([401, 403].includes(error.status)) this.clear(chinese(error.message) || '当前塘档案暂不可访问')
-    else this.setData({ error: chinese(error.message) || '读取未完成，请重试' })
+    else this.setData({ error: chinese(displayError(error)) || '读取未完成，请重试' })
   },
   async reload() {
     const sequence = (this.sequence || 0) + 1; this.sequence = sequence; this.detailSequence = (this.detailSequence || 0) + 1; this.mutation = null
@@ -180,7 +181,7 @@ Page({
       if ([401, 403].includes(error.status)) { this.fail(error, scope, sequence); return }
       const known = error.status >= 400 && error.status < 500 && error.retryable !== true
       if (known) { f.session.save(pendingKey, null); this.command = null; this.setData({ pending: false }) }
-      this.setData({ error: chinese(error.message) || '保存结果尚未确认', notice: known ? '请重新读取档案后核对；本次未覆盖新版本。' : '请求结果尚未确认，请继续确认原请求，不要重复新建。' })
+      this.setData({ error: chinese(displayError(error)) || '保存结果尚未确认', notice: known ? '请重新读取档案后核对；本次未覆盖新版本。' : '请求结果尚未确认，请继续确认原请求，不要重复新建。' })
     } finally { if (this.mutation === attempt) { this.mutation = null; if (this.current(scope, sequence)) this.setData({ saving: false }) } }
   }
 })

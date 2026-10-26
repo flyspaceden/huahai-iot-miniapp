@@ -1,25 +1,25 @@
 <view class="screen standards-page">
   <view class="ui-page-head"><view class="ui-page-title">鱼种与阶段标准</view><view class="standards-company">{{session.company.name}}</view></view>
-  <view wx:if="{{error}}" class="error">{{error}}<button bindtap="reload" disabled="{{saving}}">重新读取</button></view><view wx:if="{{notice}}" class="warning">{{notice}}</view>
+  <view wx:if="{{error}}" class="error">{{error}}<button bindtap="reload" disabled="{{saving}}" class="ui-action">重新读取</button></view><view wx:if="{{notice}}" class="warning">{{notice}}</view>
   <view wx:if="{{loading}}" class="empty">正在读取鱼种标准…</view>
-  <button wx:if="{{pending && canManage}}" class="primary" bindtap="retry" loading="{{saving}}" disabled="{{loading || saving}}">继续确认原请求</button>
+  <button wx:if="{{pending && canManage}}" class="ui-action primary" bindtap="retry" loading="{{saving}}" disabled="{{loading || saving}}">继续确认原请求</button>
   <block wx:if="{{available}}">
-    <button wx:if="{{canManageSources && !formOpen}}" class="standard-link" bindtap="sourceStages" disabled="{{loading || saving || pending || formOpen}}">塘内来源与阶段</button>
-    <button wx:if="{{canManage && !formOpen}}" class="primary" bindtap="newStandard" disabled="{{loading || saving || pending}}">添加鱼种阶段标准</button>
+    <button wx:if="{{canManageSources && !formOpen}}" class="ui-action standard-link" bindtap="sourceStages" disabled="{{loading || saving || pending || formOpen}}">塘内来源与阶段</button>
+    <button wx:if="{{canManage && !formOpen}}" class="ui-action primary" bindtap="newStandard" disabled="{{loading || saving || pending}}">添加鱼种阶段标准</button>
     <view wx:if="{{!standards.length && !loading}}" class="empty">尚未设置鱼种标准</view>
     <view wx:for="{{standards}}" wx:if="{{!formOpen}}" wx:key="standard_id" class="standard-card">
       <view class="standard-heading">{{item.species_name}}<text>{{item.stage_name}}</text></view>
       <view class="standard-limit" wx:for="{{item.limits}}" wx:for-item="limit" wx:key="metric_code"><text>{{limit.label}}</text><text>{{limit.rangeText}}</text></view>
-      <button wx:if="{{canManage}}" class="standard-edit" data-id="{{item.standard_id}}" bindtap="edit" disabled="{{loading || saving || pending}}">修改这个阶段</button>
+      <button wx:if="{{canManage}}" class="ui-action standard-edit" data-id="{{item.standard_id}}" bindtap="edit" disabled="{{loading || saving || pending}}">修改这个阶段</button>
     </view>
     <view wx:if="{{formOpen}}" id="species-standard-form" class="standards-form">
 
       <view class="standard-label">鱼种</view><large-selector range="{{speciesOptions}}" range-key="name" bindchange="species" disabled="{{!!selectedId || saving || pending}}" value="{{formSpeciesIndex}}" title="选择鱼种"><view class="standard-choice">{{formSpeciesName || '选择鱼种'}}</view></large-selector>
       <view class="standard-label">生长阶段</view><input value="{{formStage}}" data-field="formStage" bindinput="input" placeholder="如：鱼苗、成鱼" disabled="{{saving || pending}}"/>
       <large-selector range="{{metricOptions}}" range-key="label" bindchange="addMetric" disabled="{{saving || pending}}" title="选择标准指标"><view class="standard-choice standard-add">添加一个指标</view></large-selector>
-      <view wx:for="{{formLimits}}" wx:key="metric_code" class="limit-editor"><view class="standard-label">{{item.label}}<text wx:if="{{item.unit}}">（{{item.unit}}）</text></view><view class="limit-inputs"><view><text>最低要求</text><input value="{{item.lower}}" data-index="{{index}}" data-field="lower" bindinput="limit" placeholder="不限则留空" disabled="{{saving || pending}}"/></view><view><text>最高限值</text><input value="{{item.upper}}" data-index="{{index}}" data-field="upper" bindinput="limit" placeholder="不限则留空" disabled="{{saving || pending}}"/></view></view><button class="standard-remove" data-index="{{index}}" bindtap="removeMetric" disabled="{{saving || pending}}">移除此指标</button></view>
+      <view wx:for="{{formLimits}}" wx:key="metric_code" class="limit-editor"><view class="standard-label">{{item.label}}<text wx:if="{{item.unit}}">（{{item.unit}}）</text></view><view class="limit-inputs"><view><text>最低要求</text><input value="{{item.lower}}" data-index="{{index}}" data-field="lower" bindinput="limit" placeholder="不限则留空" disabled="{{saving || pending}}"/></view><view><text>最高限值</text><input value="{{item.upper}}" data-index="{{index}}" data-field="upper" bindinput="limit" placeholder="不限则留空" disabled="{{saving || pending}}"/></view></view><button class="ui-action ui-action-left standard-remove" data-index="{{index}}" bindtap="removeMetric" disabled="{{saving || pending}}">移除此指标</button></view>
       <view class="standard-label">设置原因</view><textarea value="{{reason}}" data-field="reason" bindinput="input" placeholder="填写本次设置依据" disabled="{{saving || pending}}"/>
-      <button class="primary" bindtap="save" loading="{{saving}}" disabled="{{loading || saving || pending}}">保存并应用公司标准</button><button bindtap="cancel" disabled="{{saving || pending}}">取消修改</button>
+      <button class="ui-action primary" bindtap="save" loading="{{saving}}" disabled="{{loading || saving || pending}}">保存并应用公司标准</button><button bindtap="cancel" disabled="{{saving || pending}}" class="ui-action">取消修改</button>
     </view>
     <view wx:if="{{history.length && !formOpen}}" class="divider"></view><view wx:if="{{!formOpen}}" wx:for="{{history}}" wx:key="version" class="standard-history"><view>版本 {{item.version}} · {{item.reason}}</view><view>{{item.time}}</view></view>
   </block>

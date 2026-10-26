@@ -1,3 +1,4 @@
+const {displayError}=require('../../services/labels')
 const f=require('../../services/farm')
 const {allItems}=require('../../services/pagination')
 const {batchView,timeView,cycleView}=require('../history/display')
@@ -7,7 +8,7 @@ Page({
  onLoad(options){this.readUnitId=options.unit_id||''},
  onShow(){this.hidden=false;return this.reload()},
  onHide(){this.hidden=true;this.sequence=(this.sequence||0)+1},onUnload(){this.onHide()},
- deny(error){this.sequence=(this.sequence||0)+1;this.setData({unit:null,overviewUnit:null,workspace:{},events:[],cycles:[],totals:[],sourceIntakes:[],permissions:{},isCurrentWorkUnit:false,loading:false,overviewLoading:false,overviewError:'',offline:false,productionDenied:false,error:error.message})},
+ deny(error){this.sequence=(this.sequence||0)+1;this.setData({unit:null,overviewUnit:null,workspace:{},events:[],cycles:[],totals:[],sourceIntakes:[],permissions:{},isCurrentWorkUnit:false,loading:false,overviewLoading:false,overviewError:'',offline:false,productionDenied:false,error:displayError(error)})},
  inaccessible(error,unit){if(error.status!==404||error.reason_code!=='RESOURCE_NOT_FOUND')return false;if((f.selectedUnit()||{}).unit_id===unit.unit_id)f.setUnit(null);for(const key of ['workspace:','unit-view:'])f.session.save(key+unit.unit_id,null);f.session.save('unit-unavailable:'+unit.unit_id,true);this.deny(error);return true},
  available(unit){if(f.session.load('unit-unavailable:'+unit.unit_id,false))f.session.save('unit-unavailable:'+unit.unit_id,false);this.setData({unit,permissions:f.permissions(),isCurrentWorkUnit:(f.selectedUnit()||{}).unit_id===unit.unit_id})},
  expired(error,scope,sequence,unitId){if(this.hidden||sequence!==this.sequence||this.activeUnitId!==unitId||error.status!==401||!f.sessionExpired(error,scope))return false;this.deny(error);this.setData({session:{}});return true},
@@ -34,7 +35,7 @@ Page({
    else{this.setData({workspace:{},events:[],cycles:[],totals:[],sourceIntakes:[]});f.error(this,e)}
   }finally{if(active())this.setData({loading:false})}
  },
- async loadOverview(unit,active,scope,sequence){try{const value=overviewView(await f.api.get('/overview'+f.query({scope:'COMPANY',unit_id:unit.unit_id,limit:1})));if(!active())return;const row=value.units.items.find(item=>item.unit_id===unit.unit_id);this.available(row?{...unit,...row}:unit);this.setData({overviewUnit:row||null})}catch(error){if(this.expired(error,scope,sequence,unit.unit_id))return;if(active()){if(isForbidden(error)){this.deny(error);return}if(this.inaccessible(error,unit))return;this.setData({overviewError:error.message})}}finally{if(active())this.setData({overviewLoading:false})}},
+ async loadOverview(unit,active,scope,sequence){try{const value=overviewView(await f.api.get('/overview'+f.query({scope:'COMPANY',unit_id:unit.unit_id,limit:1})));if(!active())return;const row=value.units.items.find(item=>item.unit_id===unit.unit_id);this.available(row?{...unit,...row}:unit);this.setData({overviewUnit:row||null})}catch(error){if(this.expired(error,scope,sequence,unit.unit_id))return;if(active()){if(isForbidden(error)){this.deny(error);return}if(this.inaccessible(error,unit))return;this.setData({overviewError:displayError(error)})}}finally{if(active())this.setData({overviewLoading:false})}},
  monitor(e){const data=e.detail||{};f.route((data.channel_id?'/pages/alertResources/index':'/pages/aiDetection/index')+f.query({view:data.channel_id?'monitor':'',unit_id:this.data.unit.unit_id,gateway_id:data.gateway_id,channel_id:data.channel_id}))},
  unitPhotos(){f.route('/pages/unitGallery/day/index'+f.query({unit_id:this.data.unit.unit_id}))},
  selectWorkUnit(){if(this.data.unit){const {unit_id,station_id,group_id,name,unit_type,code,path}=this.data.unit;f.setUnit({unit_id,station_id,group_id,name,unit_type,code,path});this.setData({isCurrentWorkUnit:true})}},

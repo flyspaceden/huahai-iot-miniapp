@@ -68,7 +68,14 @@ async function changedDocumentInputClearsOldResult(){
   assert.deepEqual(Array.from(receipt.files,x=>x.local_path),['/one.pdf','/two.pdf'],'旧任务资料顺序不被本次编辑改写')
  }
 }
+async function galleryNoteAndLocalVisibility(){
+ const h=farm(),p=page('gallery',h.f),captured=[];h.f.capturePhotos=async value=>captured.push(structuredClone(value));h.queue.push({id:'kept-original',kind:'record',state:'NEEDS_ATTENTION',payload:{original:'不变'}});const original=JSON.stringify(h.queue);await p.reload()
+ assert.equal(p.data.noteExpanded,false);p.toggleNote();p.input({detail:{value:'不能因收起丢失的备注'}});p.category(pick(2));p.toggleNote();assert.equal(p.data.noteExpanded,false);assert.equal(p.data.note,'不能因收起丢失的备注');await p.capture({currentTarget:{dataset:{source:'camera'}}});assert.deepEqual(captured,[{source:'camera',category:'FEED',note:'不能因收起丢失的备注'}]);assert.equal(JSON.stringify(h.queue),original);assert.equal(p.data.note,'不能因收起丢失的备注')
+ const fs=require('node:fs'),path=require('node:path'),markup=fs.readFileSync(path.join(__dirname,'../miniprogram/pages/gallery/index.wxml'),'utf8');const heading=/<view wx:if="\{\{([^}]+)\}\}"><view class="media-local-heading">/.exec(markup);assert(heading);const visible=new Function('local','filter','return Boolean('+heading[1]+')');for(const filter of ['', 'LOCAL']){assert.equal(visible([],filter),false);assert.equal(visible([{id:'one'}],filter),true)}assert.equal(visible([{id:'one'}],'UNASSIGNED'),false);assert.match(markup,/wx:if="\{\{!local\.length\}\}"[^>]*bindtap="sync"/);assert(markup.includes("filter==='LOCAL'?'当前公司没有本机待同步照片。'"));assert(markup.indexOf('bindtap="capture"')<markup.indexOf('bindchange="category"'));assert.match(markup,/wx:if="\{\{noteExpanded\}\}"[^>]*class="gallery-note"/)
+ h.scope.organizationId='company-b';h.scope.generation++;await p.reload();assert.equal(p.data.note,'');assert.equal(p.data.noteExpanded,false);assert.equal(p.data.category,'NORMAL');assert.equal(JSON.stringify(h.queue),original)
+}
 async function run(){
+ await galleryNoteAndLocalVisibility()
  const fixture=farm(),{f,scope,queue}=fixture
  let withdrawn=false,denied=false
  f.api.get=async path=>{if(denied)throw new Error('当前不可访问');if(path.endsWith('history'))return {items:[]};return {photo_id:'photo',asset_id:'asset',current_version:1,note:'原备注',category_code:'NORMAL',allowed_actions:['CORRECT','VOID'],effect_status:withdrawn?'VOIDED':'POSTED'}}

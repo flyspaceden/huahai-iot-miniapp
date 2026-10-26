@@ -1,3 +1,4 @@
+const {displayError}=require('../../services/labels')
 const clock = require('../../services/record-time')
 const { years, months, days, monthDays, pickerPatch, checkedDate } = require('../../services/calendar-date')
 Component({
@@ -47,13 +48,13 @@ Component({
       if (this.properties.disabled || !this.data.canPick) return
       if (!this.dateContextCurrent()) { this.setData(pickerPatch(this.data.date)); return }
       try { this.commit(clock.replaceDate(this.currentValue, checkedDate(e && e.detail && e.detail.value), this.properties.timeZone)) }
-      catch (error) { this.setData({ ...pickerPatch(this.data.date), error: error.message, advancedOpen: true }) }
+      catch (error) { this.setData({ ...pickerPatch(this.data.date), error: displayError(error), advancedOpen: true }) }
       this.datePickerRevision = null
     },
     timeChange(e) {
       if (this.properties.disabled) return
       try { this.commit(clock.replaceTime(this.currentValue, e.detail.value, this.properties.timeZone)) }
-      catch (error) { this.setData({ error: error.message, advancedOpen: true }) }
+      catch (error) { this.setData({ error: displayError(error), advancedOpen: true }) }
     },
     now() { if (!this.properties.disabled) this.commit(new Date().toISOString()) },
     toggleAdvanced() { if (!this.properties.disabled) this.setData({ advancedOpen: !this.data.advancedOpen }) },
@@ -61,7 +62,7 @@ Component({
     applyAdvanced() {
       if (this.properties.disabled) return
       try { this.commit(clock.advanced(this.data.advancedDraft)) }
-      catch (error) { this.setData({ error: error.message }) }
+      catch (error) { this.setData({ error: displayError(error) }) }
     }
   }
 })

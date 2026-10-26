@@ -1,12 +1,12 @@
-<view class="screen context-page">
+<view class="screen tab-screen context-page">
   <view class="context-topline"><view class="context-company">{{session.company.name}}</view><button wx:if="{{pondMapsAvailable}}" class="context-map-entry" bindtap="pondMaps"><image src="/assets/ui/pond.png" aria-hidden="true"/><text>基地塘图</text><text aria-hidden="true">›</text></button></view>
   <view wx:if="{{feedingDirectory || supplementDirectory}}" class="context-purpose">{{feedingDirectory?'选择投喂塘口':'选择补苗塘口'}}</view>
-  <view wx:if="{{error}}" class="error">{{error}}<button size="mini" bindtap="reload">重试加载</button></view>
+  <view wx:if="{{error}}" class="error">{{error}}<button size="mini" bindtap="reload" class="ui-action">重试加载</button></view>
   <view class="context-search"><image src="/assets/ui/search.png" mode="aspectFit" aria-hidden="true"/><input placeholder="搜索单元名称或编号" value="{{search}}" bindinput="input"/></view>
   <view class="context-filters"><large-selector range="{{stationChoices}}" range-key="name" value="{{stationIndex}}" title="选择基地" bindchange="stationChoice" disabled="{{choosing}}"><view class="context-filter"><text>{{stationChoices[stationIndex].name}}</text><text aria-hidden="true">⌄</text></view></large-selector><large-selector range="{{groupChoices}}" range-key="name" value="{{groupIndex}}" title="选择管理组" bindchange="groupChoice" disabled="{{choosing}}"><view class="context-filter"><text>{{groupChoices[groupIndex].name}}</text><text aria-hidden="true">⌄</text></view></large-selector></view>
   <block wx:if="{{overviewAvailable}}">
-  <view wx:if="{{overviewLoading}}" class="empty">正在读取关键数据…</view><view wx:if="{{overviewError}}" class="error">关键数据读取失败：{{overviewError}}<button bindtap="retryOverview">重试读取</button></view>
-  <view wx:for="{{summaryUnits}}" wx:key="unit_id" class="context-summary"><unit-summary unit="{{item}}" bind:openunit="openUnit" bind:monitor="monitor" bind:photos="unitPhotos"/><button wx:if="{{item.canChoose}}" class="context-choose" data-id="{{item.unit_id}}" bindtap="choose" disabled="{{choosing}}" aria-label="选择{{item.name}}作为当前作业单元">选为当前作业</button></view>
+  <view wx:if="{{overviewLoading}}" class="empty">正在读取关键数据…</view><view wx:if="{{overviewError}}" class="error">关键数据读取失败：{{overviewError}}<button bindtap="retryOverview" class="ui-action">重试读取</button></view>
+  <view wx:for="{{summaryUnits}}" wx:key="unit_id" class="context-summary"><unit-summary unit="{{item}}" bind:openunit="openUnit" bind:monitor="monitor" bind:photos="unitPhotos"/><button wx:if="{{item.canChoose}}" class="ui-action context-choose" data-id="{{item.unit_id}}" bindtap="choose" disabled="{{choosing}}" aria-label="选择{{item.name}}作为当前作业单元">选为当前作业</button></view>
   </block>
   <view wx:if="{{loading}}" class="empty">正在读取生产单元…</view>
   <view wx:if="{{choosing}}" class="safe-note">正在打开生产单元…</view>

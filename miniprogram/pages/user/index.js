@@ -1,3 +1,4 @@
+const {displayError}=require('../../services/labels')
 const f = require('../../services/farm')
 const same = scope => { const now = f.session.snapshot(); return now.userId === scope.userId && now.organizationId === scope.organizationId && now.generation === scope.generation }
 Page({
@@ -5,7 +6,7 @@ Page({
   onShow() { this.hidden = false; f.tab(this, 3); return this.reload() },
   onHide() { this.hidden = true; this.sequence = (this.sequence || 0) + 1 },
   onUnload() { this.onHide() },
-  expired(error, scope, sequence) { if (this.hidden || sequence !== this.sequence || error.status !== 401 || !f.sessionExpired(error, scope)) return false; this.sequence++; this.setData({ session: {}, me: {}, permissions: {}, pending: 0, profileReady: false, loading: false, saving: false, error: error.message }); return true },
+  expired(error, scope, sequence) { if (this.hidden || sequence !== this.sequence || error.status !== 401 || !f.sessionExpired(error, scope)) return false; this.sequence++; this.setData({ session: {}, me: {}, permissions: {}, pending: 0, profileReady: false, loading: false, saving: false, error: displayError(error) }); return true },
   async reload() {
     const sequence = this.sequence = (this.sequence || 0) + 1, scope = f.session.snapshot()
     this.setData({ session: scope, error: '', me: {}, nickname: '', pending: 0, loading: !!scope.userId, profileReady: false, saving: false, permissions: scope.organizationId ? f.permissions() : {} })

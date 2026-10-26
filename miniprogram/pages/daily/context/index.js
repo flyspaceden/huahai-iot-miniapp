@@ -1,3 +1,4 @@
+const {displayError}=require('../../../services/labels')
 const f=require('../../../services/farm')
 const {allItems}=require('../../../services/pagination')
 const {readProductionUnits}=require('../../../services/feed-sources')
@@ -6,7 +7,7 @@ const {unitView,overviewUnits,isForbidden}=require('../../../services/overview')
 Page({
  data:{feedingDirectory:false,supplementDirectory:false,overviewAvailable:true,overviewUnits:[],summaryUnits:[],plainUnits:[],allUnits:[],allGroups:[],stationChoices:[{station_id:'',name:'全部基地'}],groupChoices:[{group_id:'',name:'全部管理组'}],stationIndex:0,groupIndex:0,overviewError:'',overviewLoading:false,session:{},unitTypeNames,stations:[],groups:[],units:[],station:null,group:null,search:'',error:'',loading:false,choosing:false,offline:false,pondMapsAvailable:false},
  onShow(){f.tab(this,1);return this.reload()},
- deny(error){const current=f.session.snapshot(),known=this.pondMapsScope,pondMapsAvailable=Boolean(error.status!==401&&current.userId&&current.organizationId&&known&&known.generation===current.generation&&known.userId===current.userId&&known.organizationId===current.organizationId);if(!pondMapsAvailable)this.pondMapsScope=null;this.sequence=(this.sequence||0)+1;this.setData({overviewUnits:[],summaryUnits:[],plainUnits:[],stations:[],groups:[],units:[],allUnits:[],allGroups:[],station:null,group:null,stationChoices:[{station_id:'',name:'全部基地'}],groupChoices:[{group_id:'',name:'全部管理组'}],stationIndex:0,groupIndex:0,permissions:{},loading:false,overviewLoading:false,choosing:false,error:error.message,pondMapsAvailable})},
+ deny(error){const current=f.session.snapshot(),known=this.pondMapsScope,pondMapsAvailable=Boolean(error.status!==401&&current.userId&&current.organizationId&&known&&known.generation===current.generation&&known.userId===current.userId&&known.organizationId===current.organizationId);if(!pondMapsAvailable)this.pondMapsScope=null;this.sequence=(this.sequence||0)+1;this.setData({overviewUnits:[],summaryUnits:[],plainUnits:[],stations:[],groups:[],units:[],allUnits:[],allGroups:[],station:null,group:null,stationChoices:[{station_id:'',name:'全部基地'}],groupChoices:[{group_id:'',name:'全部管理组'}],stationIndex:0,groupIndex:0,permissions:{},loading:false,overviewLoading:false,choosing:false,error:displayError(error),pondMapsAvailable})},
  expired(error,scope,sequence){if(sequence!==this.sequence||error.status!==401||!f.sessionExpired(error,scope))return false;this.deny(error);this.setData({session:{}});return true},
  async reload(){
   if(!f.requireCompany(this)){this.pondMapsScope=null;this.setData({pondMapsAvailable:false});return}
@@ -34,7 +35,7 @@ Page({
  showDirectory(directory){const stations=directory.stations||[],groups=directory.groups||[],station=this.data.station&&stations.find(x=>x.station_id===this.data.station.station_id)||null,group=this.data.group&&groups.find(x=>x.group_id===this.data.group.group_id&&(!station||x.station_id===station.station_id))||null;this.setData({stations,allGroups:groups,allUnits:directory.units||[],station,group});this.filter()},
  async loadOverview(sequence=this.sequence,scope=f.session.snapshot()){
   const active=()=>sequence===this.sequence&&scope.generation===f.session.snapshot().generation
-  this.setData({overviewLoading:true,overviewError:'',overviewUnits:[],summaryUnits:[]});this.filter();try{const rows=await overviewUnits(f);if(!active())return;this.setData({overviewUnits:rows.map(unitView)});this.filter()}catch(error){if(this.expired(error,scope,sequence))return;if(active()){if(isForbidden(error)){this.deny(error);return}this.setData({overviewError:error.message})}}finally{if(active())this.setData({overviewLoading:false})}
+  this.setData({overviewLoading:true,overviewError:'',overviewUnits:[],summaryUnits:[]});this.filter();try{const rows=await overviewUnits(f);if(!active())return;this.setData({overviewUnits:rows.map(unitView)});this.filter()}catch(error){if(this.expired(error,scope,sequence))return;if(active()){if(isForbidden(error)){this.deny(error);return}this.setData({overviewError:displayError(error)})}}finally{if(active())this.setData({overviewLoading:false})}
  },
  retryOverview(){return this.loadOverview()},
  pondMaps(){const current=f.session.snapshot(),known=this.pondMapsScope;if(this.data.pondMapsAvailable&&current.userId&&current.organizationId&&known&&known.generation===current.generation&&known.userId===current.userId&&known.organizationId===current.organizationId)f.route('/pages/pondMaps/index'+(this.data.station?f.query({station_id:this.data.station.station_id}):''))},

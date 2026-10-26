@@ -1,3 +1,4 @@
+const {displayError}=require('../../services/labels')
 const f = require('../../services/farm')
 const { timeView } = require('../history/display')
 const {overviewView,overviewUnits,isForbidden}=require('../../services/overview')
@@ -61,7 +62,7 @@ Page({
     try {const value=overviewView(await f.api.get('/overview'+f.query({scope:mode,limit:20,cursor})));if(!active())return
       if(cursor&&this.data.overview)value.units.items=this.data.overview.units.items.concat(value.units.items.filter(row=>!this.data.overview.units.items.some(old=>old.unit_id===row.unit_id)))
       this.setData({overview:value})
-    }catch(error){if(active()){if(isForbidden(error)){this.deny(error);return}this.setData({overviewError:error.message})}}finally{if(active())this.setData({overviewLoading:false,overviewMore:false})}
+    }catch(error){if(active()){if(isForbidden(error)){this.deny(error);return}this.setData({overviewError:displayError(error)})}}finally{if(active())this.setData({overviewLoading:false,overviewMore:false})}
   },
   weatherExpired(error,sequence,request,scope) {
     const current=f.session.snapshot()
@@ -78,7 +79,7 @@ Page({
       const remembered=f.session.load('weather-base',''),selected=stations.find(station=>station.station_id===remembered)||(stations.length===1?stations[0]:null)
       this.setData({weatherStations:stations,weatherStationId:selected?selected.station_id:'',weatherStationIndex:selected?stations.indexOf(selected):0,weatherLoading:false})
       if(selected)return this.readWeather(sequence,scope)
-    }catch(error){if(this.weatherExpired(error,sequence,request,scope))return;if(active()){if(isForbidden(error)){this.deny(error);return}this.setData({weatherError:error.message,weatherLoading:false})}}
+    }catch(error){if(this.weatherExpired(error,sequence,request,scope))return;if(active()){if(isForbidden(error)){this.deny(error);return}this.setData({weatherError:displayError(error),weatherLoading:false})}}
   },
   weatherBase(e) {
     const station=this.data.weatherStations[Number(e.detail.value)]
@@ -91,7 +92,7 @@ Page({
     const request=this.weatherSequence=(this.weatherSequence||0)+1,active=()=>!this.hidden&&sequence===this.sequence&&request===this.weatherSequence&&same(scope)&&stationId===this.data.weatherStationId
     this.setData({weatherLoading:true,weatherError:'',weather:null})
     try {const value=weatherView(await f.api.get('/stations/'+encodeURIComponent(stationId)+'/weather'));if(!active())return;if(value.station_id!==stationId)throw new Error('天气基地不匹配，请重新读取');this.setData({weather:value})}
-    catch(error){if(this.weatherExpired(error,sequence,request,scope))return;if(active()){if(isForbidden(error)){this.deny(error);return}this.setData({weatherError:error.message})}}
+    catch(error){if(this.weatherExpired(error,sequence,request,scope))return;if(active()){if(isForbidden(error)){this.deny(error);return}this.setData({weatherError:displayError(error)})}}
     finally{if(active())this.setData({weatherLoading:false})}
   },
   retryOverview(){return this.loadOverview()},
@@ -99,7 +100,7 @@ Page({
   toggleOverviewIssues(){this.setData({overviewIssuesOpen:!this.data.overviewIssuesOpen})},
   scope(e){const value=e.currentTarget.dataset.scope;if(!['COMPANY','RESPONSIBLE','FOLLOWING'].includes(value)||value===this.data.scopeMode)return;f.session.save('overview-scope',value);this.setData({scopeMode:value,followOpen:false});return this.reload()},
   more(){if(this.data.overviewMore||!this.data.overview||!this.data.overview.units.has_more)return;return this.loadOverview(this.sequence,f.session.snapshot(),this.data.overview.units.next_cursor)},
-  deny(error){this.setData({weatherReadable:false,weatherStations:[],weatherStationId:'',weather:null,weatherError:'',weatherLoading:false});this.sequence=(this.sequence||0)+1;this.overviewSequence=(this.overviewSequence||0)+1;this.setData({overview:null,overviewLoading:false,overviewMore:false,workspace:null,events:[],unit:null,bootstrap:null,permissions:{},recordsReadable:false,canRecord:false,followOpen:false,followUnits:[],followLoading:false,loading:false,error:error.message})},
+  deny(error){this.setData({weatherReadable:false,weatherStations:[],weatherStationId:'',weather:null,weatherError:'',weatherLoading:false});this.sequence=(this.sequence||0)+1;this.overviewSequence=(this.overviewSequence||0)+1;this.setData({overview:null,overviewLoading:false,overviewMore:false,workspace:null,events:[],unit:null,bootstrap:null,permissions:{},recordsReadable:false,canRecord:false,followOpen:false,followUnits:[],followLoading:false,loading:false,error:displayError(error)})},
   restoreFollows(){
     const pending=f.session.load('follows-pending:v1',null),owner=f.session.snapshot()
     this.followSubmitted=pending&&pending.userId===owner.userId&&pending.organizationId===owner.organizationId?pending:null
@@ -115,7 +116,7 @@ Page({
       const units=await overviewUnits(f)
       if(!same(scope)||this.hidden)return
       const ids=result.unit_ids;this.setData({followVersion:result.version,followDraft:ids,followUnits:units.map(unit=>({unit_id:unit.unit_id,name:unit.name,checked:ids.includes(unit.unit_id)}))})
-    }catch(error){if(same(scope)&&!this.hidden){if(isForbidden(error)){this.deny(error);return}this.setData({followError:error.message,followUnits:[]})}}finally{if(same(scope)&&!this.hidden)this.setData({followLoading:false})}
+    }catch(error){if(same(scope)&&!this.hidden){if(isForbidden(error)){this.deny(error);return}this.setData({followError:displayError(error),followUnits:[]})}}finally{if(same(scope)&&!this.hidden)this.setData({followLoading:false})}
   },
   follows(e){if(!this.data.followPending&&!this.data.followLoading)this.setData({followDraft:e.detail.value})},
   cancelFollows(){if(!this.data.followLoading&&!this.data.followPending)this.setData({followOpen:false,followError:''})},
@@ -134,14 +135,14 @@ Page({
       this.setData({followOpen:false,followPending:false});await this.reload()
     }catch(error){if(same(scope)){
       if(error.status>=400&&error.status<500&&error.status!==408){f.session.save('follows-pending:v1',null);this.followSubmitted=null;if(!this.hidden)this.setData({followPending:false})}
-      if(!this.hidden){if(isForbidden(error)){this.deny(error);return}this.setData({followError:error.message})}
+      if(!this.hidden){if(isForbidden(error)){this.deny(error);return}this.setData({followError:displayError(error)})}
     }}finally{if(same(scope)&&!this.hidden)this.setData({followLoading:false})}
   },
   openUnit(e){const id=e.detail.unit_id;f.route('/pages/unit/index'+f.query({unit_id:id}))},
   monitor(e){const detail=e.detail||{},row=e.currentTarget&&e.currentTarget.dataset||{};f.route((detail.channel_id?'/pages/alertResources/index':'/pages/aiDetection/index')+f.query({view:detail.channel_id?'monitor':'',unit_id:detail.unit_id||row.unit||'',station_id:(detail.unit_id||row.unit)?'':row.station||'',gateway_id:detail.gateway_id,channel_id:detail.channel_id}))},
-  alertSound(){try{f.alerts.toggleSound();this.setData({alertNotice:''})}catch(error){this.setData({alertNotice:error.message})}},
-  async subscribeAlerts(){if(this.subscribingAlerts)return;const scope=f.session.snapshot();this.subscribingAlerts=true;this.setData({alertNotice:''});try{const message=await f.alerts.subscribeMessages(f.uuid());if(same(scope)&&!this.hidden)this.setData({alertNotice:message})}catch(error){if(same(scope)&&!this.hidden)this.setData({alertNotice:error.message})}finally{this.subscribingAlerts=false}},
-  async muteAlert(e){const row=this.data.alertCenter&&this.data.alertCenter.items.find(item=>item.alert_id===e.currentTarget.dataset.id);if(!row||this.data.alertMuting)return;const scope=f.session.snapshot();this.setData({alertMuting:row.alert_id,alertNotice:''});try{await f.alerts.mute(row,f.uuid())}catch(error){if(same(scope)&&!this.hidden)this.setData({alertNotice:error.message})}finally{if(same(scope)&&!this.hidden)this.setData({alertMuting:''})}},
+  alertSound(){try{f.alerts.toggleSound();this.setData({alertNotice:''})}catch(error){this.setData({alertNotice:displayError(error)})}},
+  async subscribeAlerts(){if(this.subscribingAlerts)return;const scope=f.session.snapshot();this.subscribingAlerts=true;this.setData({alertNotice:''});try{const message=await f.alerts.subscribeMessages(f.uuid());if(same(scope)&&!this.hidden)this.setData({alertNotice:message})}catch(error){if(same(scope)&&!this.hidden)this.setData({alertNotice:displayError(error)})}finally{this.subscribingAlerts=false}},
+  async muteAlert(e){const row=this.data.alertCenter&&this.data.alertCenter.items.find(item=>item.alert_id===e.currentTarget.dataset.id);if(!row||this.data.alertMuting)return;const scope=f.session.snapshot();this.setData({alertMuting:row.alert_id,alertNotice:''});try{await f.alerts.mute(row,f.uuid())}catch(error){if(same(scope)&&!this.hidden)this.setData({alertNotice:displayError(error)})}finally{if(same(scope)&&!this.hidden)this.setData({alertMuting:''})}},
   unitPhotos(e){f.route('/pages/unitGallery/day/index'+f.query({unit_id:e.detail.unit_id}))},
   go(e) { f.route(e.currentTarget.dataset.url) },
   async capture() {

@@ -1,3 +1,4 @@
+const {displayError}=require('../../services/labels')
 const f=require('../../services/farm')
 const {allocationReceiptView}=require('../../services/inventory-receipt-view')
 function savedTime(value){const date=new Date(value);if(!Number.isFinite(date.getTime()))return '时间未知';const pad=n=>String(n).padStart(2,'0');return date.getFullYear()+'-'+pad(date.getMonth()+1)+'-'+pad(date.getDate())+' '+pad(date.getHours())+':'+pad(date.getMinutes())+':'+pad(date.getSeconds())}
@@ -24,7 +25,7 @@ function permittedDetailTarget(item){
  const production=!!body.production,inventory=!!body.inventory
  return (production&&!inventory?permissions['production.read']:inventory&&!production?permissions['inventory.read']:permissions['production.read']&&permissions['inventory.read'])?target:null
 }
-function viewItems(){return f.queue.list().slice().reverse().map(item=>{const allocationView=allocationReceiptView(item);return {...item,allocationView,error:['UPLOADING','SUBMITTING'].includes(item.state)?'':item.error,savedTimeLabel:savedTime(item.created_at),quantityLabel:allocationView?allocationView.quantityLabel:quantityLabel(item.payload||{}),detailLabel:(permittedDetailTarget(item)||{}).label||''}})}
+function viewItems(){return f.queue.list().slice().reverse().map(item=>{const allocationView=allocationReceiptView(item);return {...item,allocationView,error:['UPLOADING','SUBMITTING'].includes(item.state)?'':item.error?displayError({message:item.error,reason_code:item.reason_code}):'',savedTimeLabel:savedTime(item.created_at),quantityLabel:allocationView?allocationView.quantityLabel:quantityLabel(item.payload||{}),detailLabel:(permittedDetailTarget(item)||{}).label||''}})}
 Page({data:{items:[],error:'',busy:false,states:f.queue.states,details:{}},
  onShow(){this.onHide();this.hidden=false;this.reload();const scope=f.session.snapshot();if(scope.userId&&scope.organizationId)this.unsubscribeQueue=f.queue.subscribe(()=>{const now=f.session.snapshot();if(!this.hidden&&now.generation===scope.generation&&now.userId===scope.userId&&now.organizationId===scope.organizationId)this.setData({items:viewItems()})})},
  onHide(){this.hidden=true;if(this.unsubscribeQueue)this.unsubscribeQueue();this.unsubscribeQueue=null},

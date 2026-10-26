@@ -1,3 +1,4 @@
+const {displayError}=require('../../services/labels')
 const f = require('../../services/farm')
 
 const states = { AUTO_CREATED: '已建档', CREATED: '已建档', MATCHED: '已匹配', NEEDS_REVIEW: '待核对', CORRECTED: '已更正', KEPT_EXISTING: '保留原档案', IGNORED: '已忽略' }
@@ -5,7 +6,7 @@ const jobs = { QUEUED: '等待识别', RUNNING: '正在识别', SUCCEEDED: '已�
 const reasons = { AREA_CONFLICT: '图中面积与档案不同', STRUCTURE_TYPE_CONFLICT: '塘档案待核对', DEFAULT_GROUP_REQUIRED: '所属管理组待核对', GROUP_REQUIRED: '所属管理组待核对', CREATE_AUTHORITY_REQUIRED: '等待负责人核对', UNIT_CREATE_FORBIDDEN: '等待负责人核对', DUPLICATE_CODE_IN_IMAGE: '图中塘号重复', CODE_DUPLICATE: '图中塘号重复', DUPLICATE_CODE: '图中塘号重复', UNREADABLE_CODE: '塘号待核对', CODE_UNREADABLE: '塘号待核对', UNREADABLE_AREA: '面积待核对', AREA_UNREADABLE: '面积待核对', AREA_REQUIRES_CONFIRMATION: '面积待核对', AREA_TEXT_REQUIRES_REVIEW: '面积待核对', AREA_UNIT_TEXT_MISMATCH: '面积单位待核对', AREA_UNIT_UNREADABLE: '面积单位待核对' }
 const text = value => typeof value === 'string' ? value : ''
 const commandKey = 'pond-map-command-v1'
-const chinese = value => /[\u3400-\u9fff]/.test(text(value)) ? value : ''
+const chinese = value => displayError(text(value),'')
 const jobLabel = job => job && job.state === 'SUCCEEDED' && job.apply_state === 'PENDING' ? '正在整理结果' : job ? chinese(job.status_label) || jobs[job.state] || '等待负责人核对' : '尚未识别'
 function jobMessage(job, count) {
   if (job && job.state === 'SUCCEEDED') {
@@ -71,8 +72,8 @@ Page({
     if (sequence !== this.sequence || (detail !== undefined && detail !== this.detailSequence)) return false
     const current = f.session.snapshot(), expired = f.sessionExpired(error, scope)
     if (current.generation !== scope.generation && !expired) return false
-    if (error.status === 401 || error.status === 403) { this.clearReads(error.message || '当前公司塘图暂不可访问'); if (expired) this.setData({ session: {} }); return true }
-    this.setData({ error: error.message || '读取失败，请重试' }); return true
+    if (error.status === 401 || error.status === 403) { this.clearReads(displayError(error,'当前公司塘图暂不可访问')); if (expired) this.setData({ session: {} }); return true }
+    this.setData({ error: displayError(error,'读取失败，请重试') }); return true
   },
   async reload(resetPoll = true) {
     this.stopPoll(); this.mutation = null
@@ -228,7 +229,7 @@ Page({
       if (!Array.isArray(files) || files.length !== 1 || !sameOwner(scope, files[0]) || !Number.isSafeInteger(files[0].size) || files[0].size < 1 || files[0].size > 8 * 1024 * 1024 || !['image/jpeg', 'image/png'].includes(files[0].mime)) throw new Error('请选择一张不超过8MB的JPG或PNG原图')
       this.pendingCapture = { ...attempt, file: files[0] }; this.acceptCapturedImage()
     } catch (error) {
-      if (active() && !/cancel/i.test(text(error.errMsg) + text(error.message))) this.setData({ error: chinese(error.message) || '未能选择原图，请重试' })
+      if (active() && !/cancel/i.test(text(error.errMsg) + text(error.message))) this.setData({ error: chinese(displayError(error)) || '未能选择原图，请重试' })
     } finally { if (active()) this.setData({ captureBusy: false }) }
   },
   async saveUpload() {
@@ -335,7 +336,7 @@ Page({
       if ([401, 403].includes(error.status)) { this.handleError(error, scope, sequence); return }
       const known = error.status >= 400 && error.status < 500 && error.retryable !== true
       if (known) this.forgetCommand(scope)
-      this.setData({ error: chinese(error.message) || '请求暂未完成，请稍后确认', commandMessage: known ? '本次请求未完成，请核对后操作。' : '请求结果尚未确认，继续确认会使用原命令，不会另发一轮识别。' })
+      this.setData({ error: chinese(displayError(error)) || '请求暂未完成，请稍后确认', commandMessage: known ? '本次请求未完成，请核对后操作。' : '请求结果尚未确认，继续确认会使用原命令，不会另发一轮识别。' })
       if (known && ['analyze', 'resolve'].includes(command.kind) && this.data.selectedMapId === command.map_id) await this.openMap(command.map_id, true)
     } finally { if (this.mutation === attempt) this.mutation = null; if (active() || (scope.generation === f.session.snapshot().generation && !this.mutation && !this.hidden && !this.unloaded)) this.setData({ mutationBusy: false }) }
   },

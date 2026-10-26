@@ -1,13 +1,13 @@
 <view class="screen trace-page">
   <view class="ui-page-head"><view class="head-symbol"><image src="/assets/ui/leaf-white.png" mode="aspectFit" aria-hidden="true"/></view><view class="head-copy"><view class="ui-page-title">批次追溯</view></view></view>
-  <view wx:if="{{error}}" class="error">{{error}}<button size="mini" bindtap="reload">重试加载</button></view>
+  <view wx:if="{{error}}" class="error">{{error}}<button size="mini" bindtap="reload" class="ui-action">重试加载</button></view>
   <view wx:if="{{loading}}" class="empty">正在读取批次来源与去向…</view>
   <view wx:if="{{batch.batch_id}}" class="batch-overview">
     <view class="overview-top"><view><view class="batch-species">{{batch.species_label}}</view><view class="batch-code">批次 {{batch.short_code}}</view></view><text class="status">{{batch.display_status_text}}</text></view>
     <view class="batch-basis"><text class="basis-label">结束／恢复依据</text><view>{{batch.status_reason || '以各养殖去向的作业为依据'}}</view></view>
     <view class="safe-note">{{batch.source_precision==='UNIT_CYCLE_ONLY'?'混养后按整塘统计，来源批次存量无法精确区分。':'来源记录不代表当前精确存量。'}}</view>
-    <button size="mini" class="detail-action" bindtap="toggleCode">{{showFullCode?'收起完整编号与时间':'查看完整编号与时间'}}</button>
-    <view wx:if="{{showFullCode}}" class="technical-detail"><view>{{batch.batch_code || batch.batch_id}}</view><button size="mini" class="detail-action" bindtap="copyCode">复制完整批次编号</button></view>
+    <button size="mini" class="ui-action ui-action-left detail-action" bindtap="toggleCode">{{showFullCode?'收起完整编号与时间':'查看完整编号与时间'}}</button>
+    <view wx:if="{{showFullCode}}" class="technical-detail"><view>{{batch.batch_code || batch.batch_id}}</view><button size="mini" class="ui-action ui-action-left detail-action" bindtap="copyCode">复制完整批次编号</button></view>
   </view>
   <view class="ui-section-head"><view>全部养殖去向</view><image class="section-icon" src="/assets/ui/pond.png" mode="aspectFit" aria-hidden="true"/></view>
   <view wx:for="{{cycles}}" wx:key="cycle_id" class="destination-entry"><view class="destination-title"><view>{{item.unit_name}}</view><text class="status">{{item.state_text}}</text></view><view wx:if="{{item.date_issue_text}}" class="error">{{item.date_issue_text}} · 待负责人核对</view><view class="destination-dates"><view><text class="date-label">开始</text><text>{{item.opened_time_text}}</text></view><view><text class="date-label">结束</text><text>{{item.closed_time_text}}</text></view></view></view>

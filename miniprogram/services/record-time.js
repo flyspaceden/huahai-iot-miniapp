@@ -1,3 +1,4 @@
+const {displayError}=require('./labels')
 const ZONE_NAMES = { 'Asia/Shanghai': '北京时间', 'Asia/Hong_Kong': '香港时间', 'Asia/Taipei': '台北时间', 'America/New_York': '纽约时间', 'America/Los_Angeles': '洛杉矶时间', 'Europe/London': '伦敦时间', 'Australia/Sydney': '悉尼时间', UTC: '协调世界时', 'Etc/UTC': '协调世界时' }
 const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key)
 const pad = (value, length = 2) => String(value).padStart(length, '0')
@@ -61,7 +62,7 @@ function inspect(value, requestedZone, options) {
   try {
     const parsed = parse(value), ctx = context(requestedZone, options), parts = wall(parsed.instant, ctx.formatter)
     return { ...result, date: dateText(parts), time: timeText(parts), display: dateText(parts) + ' ' + timeText(parts) + ':' + pad(parts.second) + parsed.fraction, canPick: true, zone: ctx.zone, zoneLabel: ctx.basis === 'PHONE' ? '手机时间（' + (ZONE_NAMES[ctx.zone] || ctx.zone) + '）' : ZONE_NAMES[ctx.zone] || '基地时间（' + ctx.zone + '）' }
-  } catch (error) { return { ...result, warning: error.message } }
+  } catch (error) { return { ...result, warning: displayError(error) } }
 }
 function resolve(parts, parsed, formatter) {
   const local = utc(parts), offsets = new Set()

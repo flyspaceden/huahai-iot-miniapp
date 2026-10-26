@@ -1,1 +1,1 @@
-Page({data:{"title": "生产单元管理", "description": "塘口、鸡舍、地块等生产单元档案在物联网后台维护；选择单元后即可记录已授权的现场作业。"},home(){wx.switchTab({url:'/pages/home/index'})},back(){wx.switchTab({url:'/pages/user/index'})},join(){wx.navigateTo({url:'/pages/login/index'})}})
+Page({data:{"title": "生产单元管理", "description": "塘档案可在这里查看和维护；鸡舍、地块等在电脑端物联网后台维护。"},pondRegistry(){wx.navigateTo({url:'/pages/pondRegistry/index'})},home(){wx.switchTab({url:'/pages/home/index'})},back(){wx.switchTab({url:'/pages/user/index'})},join(){wx.navigateTo({url:'/pages/login/index'})}})

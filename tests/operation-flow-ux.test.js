@@ -39,7 +39,7 @@ test('生效前显示实际适用塘和时长，字段标签保留，重复条�
 })
 
 test('实际阶段准确时间用日期和时分选择，未选完整不补零点；原始秒与微秒不因渲染丢失', () => {
-  const h = farm(); h.permissions(['iot.alerts.species_configure']); const p = page('sourceStages', h.f); p.onLoad({ unit_id: 'a' }); p.hidden = false; p.loadedGeneration = h.f.session.snapshot().generation; p.sequence = 1
+  const h = farm(); h.permissions(['iot.alerts.species_configure']); const p = page('sourceStages', h.f); p.onLoad({ unit_id: 'a' }); p.hidden = false; p.loadedGeneration = h.f.session.snapshot().generation; p.sequence = 1; p.ordinaryScope = h.f.session.snapshot()
   const source = { entry_id: 'entry', species_id: 'fish', species_name: '鱼', changes: [] }; p.value = { business_timezone: 'Asia/Shanghai', timezone_version: 1, standard_options: [] }; p.sourceRows = [source]; p.setData({ value: { canManage: true }, unitId: 'a' })
   const form = { entryId: 'entry', speciesId: 'fish', operation: 'CREATE', standardId: null, active: true, precision: 'INSTANT', effectiveAt: '', timezoneVersion: 1 }; p.showForm(form)
   p.instantTime(input('instantDate', '2026-10-20')); assert.equal(p.data.form.effectiveAt, ''); p.instantTime(input('instantTime', '09:30')); assert.equal(p.data.form.effectiveAt, '2026-10-20T01:30:00Z'); assert.equal(h.requests.length, 0)

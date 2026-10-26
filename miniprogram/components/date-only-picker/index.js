@@ -1,3 +1,4 @@
+const {displayError}=require('../../services/labels')
 const { years, months, days, monthDays, pickerPatch, checkedDate } = require('../../services/calendar-date')
 const clock = require('../../services/record-time')
 Component({
@@ -20,7 +21,7 @@ Component({
     },
     resetDraft() {
       try { this.setData({ ...pickerPatch(this.seedDate()), canPick: true, error: '' }) }
-      catch (error) { this.setData({ ...pickerPatch(''), canPick: false, error: error.message }) }
+      catch (error) { this.setData({ ...pickerPatch(''), canPick: false, error: displayError(error) }) }
     },
     syncValue() { this.invalidate(); this.currentValue = this.properties.value || ''; this.resetDraft() },
     currentPopup() { return this.visible === true && !this.properties.disabled && this.data.canPick && Number.isInteger(this.openRevision) && this.openRevision === this.revision },

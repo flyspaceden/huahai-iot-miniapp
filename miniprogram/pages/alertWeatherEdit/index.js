@@ -1,3 +1,4 @@
+const {displayError}=require('../../services/labels')
 const f = require('../../services/farm')
 const { createRulePage } = require('../../services/rule-page')
 const { createRuleCenter } = require('../../services/rule-center')
@@ -12,6 +13,17 @@ function validSource(value, id) {
   return value
 }
 Page(createRulePage(f, {
+  ordinaryDraft:{pendingKey(){return commandKey},
+    prefix:'ordinary-form:weather:',resumeKey:'ordinary-last:weather',key(){return 'ordinary-form:weather:'+(this.sourceStation||this.options.station_id||'chooser')},prepare(fields){this.sourceStation=fields.stationId},
+    base(){return {stationId:this.data.stationId,version:this.data.sources?this.data.sources.version:0}},versionText:v=>'来源第'+v.version+'版',
+    commandMatches:(fields,command)=>fields.stationId===command.station_id,
+    capture(){return this.data.sources?{stationId:this.data.stationId,provider:this.data.provider,pointIds:this.data.pointIds,reason:this.data.reason,dirty:this.data.dirty}:null},
+    allowed(fields){return !!f.permissions()['iot.weather.configure']&&!!(this.data.sources&&this.data.sources.permissions.can_configure)&&this.data.stationId===fields.stationId&&this.data.stations.some(row=>row.station_id===fields.stationId)},
+    restore(fields,ack){this.setData({provider:fields.provider,providerIndex:providers.findIndex(row=>row.code===fields.provider),pointIds:fields.pointIds,points:pointsFor(this.data.sources,fields.pointIds),reason:fields.reason,dirty:fields.dirty,...(ack?{conflict:false}:{})})},
+    rebase(fields){if(fields.pointIds.some(id=>!this.data.sources.point_options.some(row=>row.point_id===id)))throw Error('原气象测点已不在当前目录，请取消该选择后重新核对');return fields},
+    watch:['provider','points','input'],commits:['save'],accepts:['readCurrent'],discards:['cancelChanges']
+  },
+
   data: { stations: [], stationId: '', stationIndex: -1, sources: null, providers, providerIndex: -1, provider: null, points: [], pointIds: [], reason: '', pending: false, conflict: false, dirty: false },
   onLoad(options) { this.sourceStation = options.station_id || '' },
   load: async function(scope, sequence) {
@@ -52,7 +64,7 @@ Page(createRulePage(f, {
         if (!reason.trim()) throw Error('请填写变更原因')
         const command = { station_id: stationId, body: { client_command_id: f.uuid(), expected_version: sources.version, provider, observed_point_ids: [...pointIds], reason: reason.trim() } }
         f.session.save(commandKey, command); this.command = command; this.setData({ pending: true }); return this.retry()
-      } catch (error) { this.setData({ error: error.message }) }
+      } catch (error) { this.setData({ error: displayError(error) }) }
     },
     async retry() {
       const scope = f.session.snapshot(), sequence = this.sequence, command = this.command
@@ -62,14 +74,14 @@ Page(createRulePage(f, {
         const value = await api.saveWeatherSources(command.station_id, command.body)
         if (!this.current(scope, sequence)) return
         if (!value || value.station_id !== command.station_id || value.version !== command.body.expected_version + 1) throw Error('保存回执待确认，请继续原请求')
-        f.session.save(commandKey, null); this.command = null; this.sourceStation = command.station_id
+        this.clearOrdinaryDraft(); f.session.save(commandKey, null); this.command = null; this.sourceStation = command.station_id
         await this.reload()
         if (this.current(scope, this.sequence)) this.setData({ notice: '气象来源已保存' })
       } catch (error) {
         if (!this.current(scope, sequence) && !f.sessionExpired(error, scope)) return
         if ([401, 403].includes(error.status)) { this.fail(error, scope, sequence); return }
         if (error.status >= 400 && error.status < 500 && ![408, 429].includes(error.status)) { f.session.save(commandKey, null); this.command = null; this.setData({ pending: false, conflict: error.reason_code === 'VERSION_CONFLICT' }) }
-        this.setData({ error: error.message })
+        this.setData({ error: displayError(error) })
       } finally { if (this.current(scope, sequence)) this.setData({ saving: false }) }
     },
     async readCurrent() {

@@ -1,3 +1,4 @@
+const {displayError}=require('../../services/labels')
 const clock = require('../../services/record-time')
 const pad = value => String(value).padStart(2, '0')
 const hours = Array.from({ length: 24 }, (_, index) => pad(index) + '时')
@@ -25,7 +26,7 @@ Component({
           value = current.time
         }
         this.setData({ timeIndexes: indexes(value), canPick: true, error: '' })
-      } catch (error) { this.setData({ timeIndexes: [0, 0], canPick: false, error: error.message }) }
+      } catch (error) { this.setData({ timeIndexes: [0, 0], canPick: false, error: displayError(error) }) }
     },
     syncValue() { this.invalidate(); this.resetDraft() },
     currentPopup() { return this.visible === true && !this.properties.disabled && this.data.canPick && Number.isInteger(this.openRevision) && this.openRevision === this.revision },

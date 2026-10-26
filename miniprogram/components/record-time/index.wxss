@@ -14,7 +14,7 @@
 .time-warning{font-size:17px;padding:18rpx;background:#FFF5E1;color:#78521B;border-radius:14rpx;margin:14rpx 0;word-break:break-all}
 .time-error{font-size:17px;padding:18rpx;background:#FFF0ED;color:#A63226;border-radius:14rpx;margin:14rpx 0;word-break:break-all}
 .time-actions{display:flex;align-items:center;flex-wrap:wrap;gap:14rpx;margin:12rpx 0 0}
-.time-button{min-height:48px;box-sizing:border-box;width:auto;max-width:100%;height:auto;margin:0;padding:16rpx 22rpx;font-size:17px;line-height:1.5;white-space:normal;background:#fff;color:#19764F;border-radius:14rpx}
+.time-button{display:inline-flex;align-items:center;justify-content:center;min-height:48px;box-sizing:border-box;width:auto;max-width:100%;height:auto;margin:0;padding:16rpx 22rpx;font-size:17px;line-height:1.5;white-space:normal;background:#fff;color:#19764F;border-radius:14rpx}
 .time-button::after{border:1rpx solid #CDDFD5}
 .time-now{min-width:148rpx;background:#EAF4ED}
 .time-toggle{min-width:190rpx;color:#147D92}

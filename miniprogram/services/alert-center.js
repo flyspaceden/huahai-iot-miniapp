@@ -1,3 +1,4 @@
+const {displayError}=require('./labels')
 const { permissionState } = require('./permissions')
 const { time } = require('./overview')
 const POLL_MS = 15000
@@ -61,7 +62,7 @@ function createAlertCenter(platform,session,api,schedule={set:setTimeout,clear:c
       emit({state:'AVAILABLE',items,health:result.health,location_context:result.location_context||null,healthText:healthText(result.health),error:'',errorStatus:0,has_more:result.has_more===true})
     }catch(error){
       if(!foreground||request!==sequence||key!==scopeKey())return
-      stopAudio();if(error.status===403)stop();emit({state:error.status===404?'NOT_CONFIGURED':'ERROR',items:[],health:null,location_context:null,healthText:'',errorStatus:error.status||0,error:error.status===404?'预警中心尚未配置':error.message||'预警读取失败，不能判断现场是否正常',soundEnabled:error.status===403?false:state.soundEnabled,has_more:false})
+      stopAudio();if(error.status===403)stop();emit({state:error.status===404?'NOT_CONFIGURED':'ERROR',items:[],health:null,location_context:null,healthText:'',errorStatus:error.status||0,error:error.status===404?'预警中心尚未配置':displayError(error,'预警读取失败，不能判断现场是否正常'),soundEnabled:error.status===403?false:state.soundEnabled,has_more:false})
     }finally{if(foreground&&request===sequence&&key===scopeKey())timer=schedule.set(()=>{timer=null;refresh()},POLL_MS)}
   }
   function start(){if(!allowed()){reset();return}if(foreground&&context===scopeKey())return;stop();foreground=true;return refresh()}

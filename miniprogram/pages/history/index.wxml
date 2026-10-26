@@ -1,6 +1,6 @@
 <view class="screen history-page">
   <view class="ui-page-head"><view class="head-symbol"><image src="/assets/ui/batch-white.png" mode="aspectFit" aria-hidden="true"/></view><view class="head-copy"><view class="ui-page-title">批次与历史</view></view></view>
-  <view wx:if="{{error}}" class="error">{{error}}<button size="mini" bindtap="reload">重试加载</button></view>
+  <view wx:if="{{error}}" class="error">{{error}}<button size="mini" bindtap="reload" class="ui-action">重试加载</button></view>
   <view class="history-filter tabs"><view class="pill {{status===''?'active':''}}" data-status="" bindtap="filter">全部</view><view class="pill {{status==='ACTIVE'?'active':''}}" data-status="ACTIVE" bindtap="filter">进行中</view><view class="pill {{status==='COMPLETED'?'active':''}}" data-status="COMPLETED" bindtap="filter">已结束</view><view class="pill {{status==='CONFLICT'?'active':''}}" data-status="CONFLICT" bindtap="filter">有冲突</view></view>
   <view wx:if="{{loading}}" class="empty">正在读取批次与逐次记录…</view>
   <view class="ui-section-head"><view>生产批次</view></view>

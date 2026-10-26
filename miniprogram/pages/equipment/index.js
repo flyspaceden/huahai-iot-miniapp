@@ -1,3 +1,4 @@
+const {displayError}=require('../../services/labels')
 const f = require('../../services/farm')
 const recordTime = require('../../services/record-time')
 const root = '/collection', pendingKey = 'collection-command-v1'
@@ -13,7 +14,7 @@ const candidateValid = row => row && technicalRef(row.technical_asset_id) && tec
 const targetCandidates = (target, source) => (target && target.registration_candidates || []).filter(row => candidateValid(row) && (row.physical_asset_id === null || id(source && (source.physical_asset_id || source.equipment_id)) && row.physical_asset_id === (source.physical_asset_id || source.equipment_id)))
 const registerCandidates = source => (source.registration_candidates || []).filter(row => candidateValid(row) && (row.registration_state === 'NEW' && row.physical_asset_id === null || row.registration_state === 'RESTORABLE' && id(row.physical_asset_id) && expectedValid(row.expected)))
 function mergeExpected(expected, extra) { if (extra.length && !expectedValid(extra)) throw new Error('设备版本未确认，请重新读取'); for (const row of extra) { const old = expected.find(item => item.kind === row.kind && item.id === row.id); if (old && old.version !== row.version) throw new Error('设备版本已变化，请重新读取'); if (!old) expected.push({ ...row }) } if (!expectedValid(expected)) throw new Error('设备版本未确认，请重新读取') }
-const message = error => /[\u3400-\u9fff]/.test(error && error.message || '') ? error.message : '操作未完成，请重新读取后核对'
+const message = error => displayError(error,'操作未完成，请重新读取后核对')
 const status = value => labels[typeof value === 'string' ? value : value && (value.status || value.state)] || '状态待核对'
 const zone = row => text(row && row.business_timezone) || text(row && row.current_deployment && row.current_deployment.business_timezone) || 'UNKNOWN'
 function time(value, timeZone) { const view = recordTime.inspect(value, timeZone && timeZone !== 'UNKNOWN' ? timeZone : 'UTC'); return view.canPick ? view.date + ' ' + view.time + ' ' + view.zoneLabel : '时间待核对' }

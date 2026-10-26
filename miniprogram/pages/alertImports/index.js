@@ -1,8 +1,16 @@
+const {displayError}=require('../../services/labels')
 const f=require('../../services/farm')
 const {createRulePage}=require('../../services/rule-page')
 const {createRuleCenter}=require('../../services/rule-center')
 const s=require('../../services/rule-imports'),api=createRuleCenter(f.api),commandKey='rule-import-upload-command:v1'
 Page(createRulePage(f,{
+ ordinaryDraft:{pendingKey(){return commandKey},
+  nativeSelection:true,key(){return 'ordinary-form:import-upload'},base(){return {version:0}},versionText:()=> '本次上传',
+  capture(){return this.data.file||this.data.title?{file:this.data.file,title:this.data.title}:null},
+  allowed(fields){const scope=f.session.snapshot();return s.canEdit(f)&&this.data.access.can_edit===true&&(!fields.file||fields.file.owner_user_id===scope.userId&&fields.file.owner_organization_id===scope.organizationId)},
+  restore(fields){this.setData({file:fields.file,title:fields.title})},watch:['input','choose'],commits:['save']
+ },
+
  data:{imports:[],access:{},hasMore:false,cursor:'',nextCursor:null,file:null,title:'',selecting:false,pending:false},
  load:async function(scope,sequence){
   s.requireRead(f)
@@ -24,7 +32,7 @@ Page(createRulePage(f,{
     this.setData({file:saved,title:file.name})
    }catch(error){if(this.current(scope,sequence)&&!String(error.errMsg||error.message||'').includes('cancel'))this.fail(error,scope,sequence)}finally{if(this.current(scope,sequence))this.setData({selecting:false})}
   },
-  async save(){if(!this.editable())return;try{if(!this.data.file||!this.data.title.trim())throw Error('请选择PDF并填写资料名称');this.command={file:this.data.file,title:this.data.title.trim(),client_command_id:f.uuid(),asset_id:null};f.session.save(commandKey,this.command);this.setData({pending:true});return this.retry()}catch(error){this.setData({error:error.message})}},
+  async save(){if(!this.editable())return;try{if(!this.data.file||!this.data.title.trim())throw Error('请选择PDF并填写资料名称');this.command={file:this.data.file,title:this.data.title.trim(),client_command_id:f.uuid(),asset_id:null};f.session.save(commandKey,this.command);this.setData({pending:true});return this.retry()}catch(error){this.setData({error:displayError(error)})}},
   async retry(){
    const scope=f.session.snapshot(),sequence=this.sequence,command=this.command
    if(!command||this.hidden||this.loadedGeneration!==scope.generation||this.data.saving||!s.canEdit(f)||!this.data.access.can_edit)return
@@ -33,8 +41,8 @@ Page(createRulePage(f,{
     if(!command.asset_id){const result=await f.files.upload(command.file,'alert_rule_import');if(!this.current(scope,sequence))return;if(!result||typeof result.asset_id!=='string')throw Error('上传回执待确认，请继续原请求');command.asset_id=result.asset_id;f.session.save(commandKey,command)}
     const row=s.document(await api.createImport({client_command_id:command.client_command_id,asset_id:command.asset_id,title:command.title}));if(!this.current(scope,sequence))return
     if(row.asset_id!==command.asset_id||row.version!==1)throw Error('资料回执待确认，请继续原请求')
-    f.session.save(commandKey,null);this.command=null;this.setData({pending:false,file:null,title:'',notice:'资料已保存，文字提取由本地任务处理。'});f.route('/pages/alertImportDetail/index'+f.query({id:row.import_id}))
-   }catch(error){if(!this.current(scope,sequence)&&!f.sessionExpired(error,scope))return;if([401,403].includes(error.status)){this.fail(error,scope,sequence);return}if(s.known(error)){f.session.save(commandKey,null);this.command=null;this.setData({pending:false})}this.setData({error:error.message})}finally{if(this.current(scope,sequence))this.setData({saving:false})}
+    this.clearOrdinaryDraft();f.session.save(commandKey,null);this.command=null;this.setData({pending:false,file:null,title:'',notice:'资料已保存，文字提取由本地任务处理。'});f.route('/pages/alertImportDetail/index'+f.query({id:row.import_id}))
+   }catch(error){if(!this.current(scope,sequence)&&!f.sessionExpired(error,scope))return;if([401,403].includes(error.status)){this.fail(error,scope,sequence);return}if(s.known(error)){f.session.save(commandKey,null);this.command=null;this.setData({pending:false})}this.setData({error:displayError(error)})}finally{if(this.current(scope,sequence))this.setData({saving:false})}
   },
   open(e){if(this.hidden||this.loadedGeneration!==f.session.snapshot().generation||!s.canRead(f))return;const row=this.data.imports.find(item=>item.import_id===e.currentTarget.dataset.id);if(row)f.route('/pages/alertImportDetail/index'+f.query({id:row.import_id}))},
   more(){if(this.data.loading||!this.data.nextCursor||this.hidden)return;this.importCursor=this.data.nextCursor;return this.reload()},first(){if(this.data.loading||this.hidden)return;this.importCursor='';return this.reload()}
