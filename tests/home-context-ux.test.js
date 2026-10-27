@@ -11,6 +11,13 @@ async function homeScene(value){
 }
 const alertState=(health,healthText='',items=[])=>({state:'AVAILABLE',health,healthText,items,error:'',errorStatus:0})
 
+test('有公司规则预警时基础预警未配置仍只说明基础覆盖，不改持续监测状态或活动事件',async()=>{
+ const original=alertState({...zeroHealth,evaluation_state:'NOT_STARTED',unconfigured_units:1},'1个塘基础预警未配置',[{alert_id:'company-rule-event',unit_id:'pond-a',status:'ACTIVE',severity:'CRITICAL'}]),before=JSON.stringify(original),h=await homeScene(original)
+ const fact=h.p.data.alertCenter.healthAllFacts.find(row=>row.key==='unconfigured_units')
+ assert.deepEqual(JSON.parse(JSON.stringify(fact)),{key:'unconfigured_units',label:'基础预警未配置',value:'1塘'})
+ assert.equal(h.p.data.alertCenter.healthTitle,'监测未就绪');assert.equal(h.p.data.alertCenter.health.evaluation_state,'NOT_STARTED');assert.equal(h.p.data.alertCenter.items[0].alert_id,'company-rule-event');assert.equal(h.p.data.alertCenter.items[0].status,'ACTIVE');assert.equal(JSON.stringify(original),before);assert(h.requests.every(row=>row.method==='GET'));assert.equal(h.f.queue.list().length,0);h.p.onHide()
+})
+
 test('监测未启动、缺探头及标准未齐以结构字段摘要，长依据可展开且不冒充暂无风险',async()=>{
  const original=alertState({...zeroHealth,evaluation_state:'NOT_STARTED',units_without_sensors:12,standard_incomplete_units:8},'持续监测尚未启动；12个塘未接入探头；鱼种标准未齐 8塘'),before=JSON.stringify(original),h=await homeScene(original)
  assert.equal(h.p.data.alertCenter.healthTitle,'监测未就绪');assert.equal(h.p.data.alertCenter.healthUnready,true)

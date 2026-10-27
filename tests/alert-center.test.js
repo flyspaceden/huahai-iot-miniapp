@@ -16,28 +16,28 @@ test('预警卡先定位基地塘号和类型；未接探头、持续监测中�
  const value=alertView(event());assert.equal(value.locationText,'海湾基地 · 34号塘');assert.equal(value.typeText,'溶氧偏低');assert.equal(value.valueText,'2.4 mg/L');assert.equal(value.timeText,'2026-10-19 10:10')
  assert.equal(alertView(event({pond_code:'34号塘',value:null})).locationText,'海湾基地 · 34号塘');assert.equal(alertView(event({value:null})).valueText,'')
  assert.equal(alertView(event({type_label:'数据中断',value:null})).typeText,'溶氧 · 数据中断');assert.equal(alertView(event({type_label:'数值偏低'})).typeText,'溶氧 · 数值偏低')
- assert.match(healthText({...health,units_without_sensors:1,rule_count:0,unconfigured_units:1}),/1个塘未接入探头.*1个塘未配置预警规则/)
+ assert.match(healthText({...health,units_without_sensors:1,rule_count:0,unconfigured_units:1}),/1个塘未接入探头.*1个塘基础预警未配置/)
  assert.match(healthText({...health,evaluation_state:'STALE',stale_units:2}),/持续监测已中断.*2个塘数据未更新/)
  assert.match(healthText({...health,evaluation_state:'NOT_STARTED'}),/尚未启动/)
  assert.equal(healthText(health),'')
- assert.match(healthText({...health,unconfigured_units:199,unknown_sensor_units:199}),/199个塘未配置预警规则.*199个塘监测尚未核实/)
- assert.match(healthText({...health,unconfigured_units:undefined,unknown_sensor_units:undefined}),/预警规则覆盖尚未核实.*探头接入范围尚未核实/)
+ assert.match(healthText({...health,unconfigured_units:199,unknown_sensor_units:199}),/199个塘基础预警未配置.*199个塘监测尚未核实/)
+ assert.match(healthText({...health,unconfigured_units:undefined,unknown_sensor_units:undefined}),/基础预警配置覆盖尚未核实.*探头接入范围尚未核实/)
 })
 test('已配置规则但尚未评价时保留监测未知和标准未齐，不误报未配置规则',async()=>{
  const h=setup();h.session.save('alert-sound-enabled',true);h.setRows([])
  h.setHealth({evaluation_state:'NOT_STARTED',last_evaluated_at:null,monitored_units:0,units_without_sensors:0,unknown_sensor_units:1,unconfigured_units:0,stale_units:0,rule_count:0,standard_incomplete_units:1,standard_conflict_units:0})
  await h.service.start();const result=h.service.snapshot()
  assert.equal(result.healthText,'持续监测尚未启动；1个塘监测尚未核实；鱼种标准未齐 1塘')
- assert.doesNotMatch(result.healthText,/尚未设置预警规则|未配置预警规则|安全/)
+ assert.doesNotMatch(result.healthText,/尚未设置预警规则|未配置预警规则|基础预警未配置|安全/)
  assert.equal(result.items.length,0);assert.equal(h.counts().plays,0);assert.equal(h.counts().vibrations,0);assert(h.calls.every(row=>row.method==='GET'));h.service.stop()
 })
 test('未配置规则依据授权塘的配置覆盖计数，缺少或非法计数保持未知',()=>{
  const pending={...health,evaluation_state:'NOT_STARTED',rule_count:0,unknown_sensor_units:1,standard_incomplete_units:1,standard_conflict_units:1}
- assert.equal(healthText({...pending,unconfigured_units:1}),'持续监测尚未启动；1个塘未配置预警规则；1个塘监测尚未核实；鱼种标准未齐 1塘；混养标准冲突 1塘')
+ assert.equal(healthText({...pending,unconfigured_units:1}),'持续监测尚未启动；1个塘基础预警未配置；1个塘监测尚未核实；鱼种标准未齐 1塘；混养标准冲突 1塘')
  for(const unconfigured_units of [undefined,null,-1,'0']){
   const text=healthText({...pending,unconfigured_units})
-  assert.match(text,/预警规则覆盖尚未核实/);assert.match(text,/监测尚未核实.*鱼种标准未齐 1塘.*混养标准冲突 1塘/)
-  assert.doesNotMatch(text,/尚未设置预警规则|未配置预警规则|安全/)
+  assert.match(text,/基础预警配置覆盖尚未核实/);assert.match(text,/监测尚未核实.*鱼种标准未齐 1塘.*混养标准冲突 1塘/)
+  assert.doesNotMatch(text,/尚未设置预警规则|未配置预警规则|基础预警未配置|安全/)
  }
 })
 test('默认静音；显式试听后才声音和震动；同事件不重响，等级或提醒版本变化再响',async()=>{
@@ -147,3 +147,50 @@ test('已恢复通知跨公司显式切换后保留ALL并回目标塘历史，�
 test('标准未齐和混养冲突只更新健康提示，不生成事件或播放声音',async()=>{
  const h=setup();h.session.save('alert-sound-enabled',true);h.setRows([]);h.setHealth({...health,standard_incomplete_units:2,standard_conflict_units:1});await h.service.start();assert.equal(h.service.snapshot().items.length,0);assert.equal(h.service.snapshot().healthText,'鱼种标准未齐 2塘；混养标准冲突 1塘');assert.equal(h.counts().plays,0);assert.equal(h.counts().vibrations,0);assert(h.calls.every(row=>row.method==='GET'));h.service.stop()
 })
+
+async function mutePage(route){
+ let rows=[event()],calls=[],listener
+ const value=()=>({state:'AVAILABLE',items:rows,health,healthText:'',error:'',errorStatus:0,has_more:false})
+ const h=farm(url=>url==='/bootstrap'?{member:{permissions:['iot.alerts.read']},units:[]}:url.startsWith('/alert-center')?value():{scope:'COMPANY',coverage:{selected_unit_count:0},modules:{},units:{items:[],has_more:false}})
+ h.permissions(['iot.alerts.read'])
+ h.f.alerts={subscribe(fn){listener=fn;fn(value());return()=>{listener=null}},start(){if(listener)listener(value())},mute(row,id){const held=deferred();calls.push({row,id,...held});return held.promise}}
+ const p=page(route,h.f);if(p.onLoad)p.onLoad({all:'1'});await p.onShow()
+ return{...h,p,calls,rows:next=>{rows=next}}
+}
+const muteClick=id=>({currentTarget:{dataset:{id}}})
+for(const route of ['home','aiDetection']){
+ for(const outcome of ['success','failure'])test(route+'停止提醒在隐藏后'+outcome+'仍结束等待并保留错误，升级事件可再次操作',async()=>{
+  const h=await mutePage(route),pending=h.p.muteAlert(muteClick('alert-34'))
+  assert.equal(h.calls.length,1);assert.ok(h.calls[0].id);assert.equal(h.calls[0].row.notification_generation,1)
+  h.p.onHide();if(outcome==='success')h.calls[0].resolve({muted:true});else h.calls[0].reject(new Error('停止提醒失败，请重新读取'))
+  await pending;assert.equal(h.p.data.alertMuting,'');if(outcome==='failure')assert.match(h.p.data.alertNotice,/停止提醒失败/)
+  h.rows([event({alert_id:'critical-new',severity:'CRITICAL',notification_generation:2})]);await h.p.onShow()
+  if(outcome==='failure')assert.match(h.p.data.alertNotice,/停止提醒失败/)
+  const center=route==='home'?h.p.data.alertCenter:h.p.data.center;assert.equal(center.items[0].status,'ACTIVE');assert.equal(center.items[0].muted,false)
+  const next=h.p.muteAlert(muteClick('critical-new'));assert.equal(h.calls.length,2);h.calls[1].resolve({muted:true});await next;assert.equal(h.p.data.alertMuting,'');assert.equal(h.f.queue.list().length,0);h.p.onHide()
+ })
+ test(route+'隐藏再返回不提前解除仍在途的停止提醒操作',async()=>{
+  const h=await mutePage(route),pending=h.p.muteAlert(muteClick('alert-34'));h.p.onHide();await h.p.onShow()
+  assert.equal(h.p.data.alertMuting,'alert-34');await h.p.muteAlert(muteClick('alert-34'));assert.equal(h.calls.length,1)
+  h.calls[0].resolve({muted:true});await pending;assert.equal(h.p.data.alertMuting,'');h.p.onHide()
+ })
+ for(const outcome of ['success','failure'])test(route+'重选同公司后原停止提醒'+outcome+'真正结束才清等待，不保留旧会话错误',async()=>{
+  const h=await mutePage(route),pending=h.p.muteAlert(muteClick('alert-34'));h.p.onHide();h.f.session.clearCompany();h.f.session.select({}, {organization_id:'company-a'});h.permissions(['iot.alerts.read']);h.rows([event({alert_id:'next-alert'})]);await h.p.onShow()
+  assert.equal(h.p.data.alertMuting,'alert-34');await h.p.muteAlert(muteClick('next-alert'));assert.equal(h.calls.length,1)
+  if(outcome==='success')h.calls[0].resolve({muted:true});else h.calls[0].reject(new Error('旧会话停止失败'))
+  await pending;assert.equal(h.p.data.alertMuting,'');assert.equal(h.p.data.alertNotice,'')
+  const next=h.p.muteAlert(muteClick('next-alert'));assert.equal(h.calls.length,2);h.calls[1].resolve({muted:true});await next;assert.equal(h.p.data.alertMuting,'');h.p.onHide()
+ })
+ for(const outcome of ['success','failure'])test(route+'切公司后旧停止提醒'+outcome+'不清新操作或写旧错误',async()=>{
+  const h=await mutePage(route),old=h.p.muteAlert(muteClick('alert-34'));h.p.onHide();h.f.session.select({}, {organization_id:'company-b'});h.permissions(['iot.alerts.read']);h.rows([event({alert_id:'company-b-alert'})]);await h.p.onShow()
+  const current=h.p.muteAlert(muteClick('company-b-alert'));assert.equal(h.calls.length,2)
+  if(outcome==='success')h.calls[0].resolve({muted:true});else h.calls[0].reject(new Error('旧公司停止失败'))
+  await old;assert.equal(h.p.data.alertMuting,'company-b-alert');assert.equal(h.p.data.alertNotice,'')
+  h.calls[1].resolve({muted:true});await current;assert.equal(h.p.data.alertMuting,'');assert.equal(h.f.queue.list().length,0);h.p.onHide()
+ })
+ for(const outcome of ['success','failure'])test(route+'停止提醒'+outcome+'回包不写已经卸载的页面',async()=>{
+  const h=await mutePage(route),pending=h.p.muteAlert(muteClick('alert-34'));h.p.onUnload();let writes=0;h.p.setData=()=>{writes++}
+  if(outcome==='success')h.calls[0].resolve({muted:true});else h.calls[0].reject(new Error('停止提醒失败'))
+  await pending;assert.equal(writes,0)
+ })
+}

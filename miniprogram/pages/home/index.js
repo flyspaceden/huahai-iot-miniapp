@@ -11,7 +11,7 @@ const sameIds=(a,b)=>a.length===b.length&&a.every(id=>b.includes(id))
 function alertSummary(value){
   const health=value.health||{},facts=[],known=count=>Number.isSafeInteger(count)&&count>=0
   if(health.evaluation_state!=='RUNNING')facts.push({key:'evaluation',label:'持续监测',value:health.evaluation_state==='NOT_STARTED'?'未启动':health.evaluation_state==='STALE'?'已中断':'待核实'})
-  for(const [key,label,required] of [['units_without_sensors','未接探头',true],['stale_units','数据未更新',true],['unconfigured_units','未设预警',true],['unknown_sensor_units','监测待核实',true],['standard_incomplete_units','标准未齐',false],['standard_conflict_units','标准冲突',false]]){
+  for(const [key,label,required] of [['units_without_sensors','未接探头',true],['stale_units','数据未更新',true],['unconfigured_units','基础预警未配置',true],['unknown_sensor_units','监测待核实',true],['standard_incomplete_units','标准未齐',false],['standard_conflict_units','标准冲突',false]]){
     if(known(health[key])&&health[key]>0)facts.push({key,label,value:health[key]+'塘'})
     else if(required&&!known(health[key]))facts.push({key,label,value:'待核实'})
   }
@@ -22,7 +22,7 @@ Page({
   data: { alertCenter:null,alertHealthOpen:false,overviewIssuesOpen:false,alertNotice:'',alertMuting:'',weatherReadable:false,weatherStations:[],weatherStationId:'',weatherStationIndex:0,weather:null,weatherLoading:false,weatherError:'',overview:null,overviewError:'',overviewLoading:false,overviewMore:false,scopeMode:'COMPANY',followOpen:false,followUnits:[],followDraft:[],followVersion:0,followLoading:false,followError:'',followPending:false, session: {}, unit: null, events: [], pending: 0, error: '', loading: false, recordsReadable: false, canRecord: false },
   onShow() { this.hidden = false; this.alertContext=f.session.snapshot();this.setData({followOpen:false,followLoading:false}); if(f.alerts)this.alertUnsubscribe=f.alerts.subscribe(value=>{if(this.hidden)return;if(f.session.snapshot().generation!==this.alertContext.generation||value.errorStatus===401||value.errorStatus===403){this.deny(new Error(value.error||'登录或公司已切换，请重新读取'));this.setData({alertCenter:null});return}this.setData({alertCenter:alertSummary(value)})}); f.tab(this, 0); return this.reload() },
   onHide() { this.hidden = true; if(this.alertUnsubscribe){this.alertUnsubscribe();this.alertUnsubscribe=null} this.sequence = (this.sequence || 0) + 1 },
-  onUnload() { this.onHide() },
+  onUnload() { this.unloaded = true; this.muteAttempt = null; this.onHide() },
   async reload() {
     const sequence = this.sequence = (this.sequence || 0) + 1
     if (!f.requireCompany(this)) return
@@ -142,7 +142,7 @@ Page({
   monitor(e){const detail=e.detail||{},row=e.currentTarget&&e.currentTarget.dataset||{};f.route((detail.channel_id?'/pages/alertResources/index':'/pages/aiDetection/index')+f.query({view:detail.channel_id?'monitor':'',unit_id:detail.unit_id||row.unit||'',station_id:(detail.unit_id||row.unit)?'':row.station||'',gateway_id:detail.gateway_id,channel_id:detail.channel_id}))},
   alertSound(){try{f.alerts.toggleSound();this.setData({alertNotice:''})}catch(error){this.setData({alertNotice:displayError(error)})}},
   async subscribeAlerts(){if(this.subscribingAlerts)return;const scope=f.session.snapshot();this.subscribingAlerts=true;this.setData({alertNotice:''});try{const message=await f.alerts.subscribeMessages(f.uuid());if(same(scope)&&!this.hidden)this.setData({alertNotice:message})}catch(error){if(same(scope)&&!this.hidden)this.setData({alertNotice:displayError(error)})}finally{this.subscribingAlerts=false}},
-  async muteAlert(e){const row=this.data.alertCenter&&this.data.alertCenter.items.find(item=>item.alert_id===e.currentTarget.dataset.id);if(!row||this.data.alertMuting)return;const scope=f.session.snapshot();this.setData({alertMuting:row.alert_id,alertNotice:''});try{await f.alerts.mute(row,f.uuid())}catch(error){if(same(scope)&&!this.hidden)this.setData({alertNotice:displayError(error)})}finally{if(same(scope)&&!this.hidden)this.setData({alertMuting:''})}},
+  async muteAlert(e){const row=this.data.alertCenter&&this.data.alertCenter.items.find(item=>item.alert_id===e.currentTarget.dataset.id);if(!row||this.data.alertMuting)return;const scope=f.session.snapshot(),attempt={};this.muteAttempt=attempt;this.setData({alertMuting:row.alert_id,alertNotice:''});try{await f.alerts.mute(row,f.uuid())}catch(error){if(same(scope)&&!this.unloaded)this.setData({alertNotice:displayError(error)})}finally{if(this.muteAttempt===attempt&&!this.unloaded){this.muteAttempt=null;this.setData({alertMuting:''})}}},
   unitPhotos(e){f.route('/pages/unitGallery/day/index'+f.query({unit_id:e.detail.unit_id}))},
   go(e) { f.route(e.currentTarget.dataset.url) },
   async capture() {

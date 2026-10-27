@@ -168,3 +168,30 @@ test('旧公司/重新登录/新一轮请求/隐藏后的迟到401不得清空�
     if (change === 'company' || change === 'login') assert(h.f.session.snapshot().userId && h.f.session.snapshot().token, change + ': 旧401不可注销新会话')
   }
 })
+
+
+test('旧预警入口明确历史并保留原状态，只读原接口且不影响新中心记录', async () => {
+  const h = setup(), original = { alert_id: 'legacy-open', title: '原低氧记录', status: 'OPEN', actual_scope: 'UNIT', source_type: 'DEVICE', triggered_at: sampled }
+  const before = JSON.stringify(original)
+  h.respond(url => {
+    assert.equal(url, '/units/' + unit.unit_id + '/alerts')
+    return { items: [original], has_more: false }
+  })
+  const p = page('alertResources', h.f)
+  p.onLoad({ unit_id: unit.unit_id, view: 'records' }); await p.reload()
+  assert.equal(p.data.alerts[0].status, 'OPEN')
+  assert.equal(p.data.alerts[0].source_type, 'DEVICE')
+  assert.equal(JSON.stringify(original), before)
+  assert.deepEqual(h.requests.map(row => [row.method, row.path]), [['GET', '/units/' + unit.unit_id + '/alerts']])
+  assert.equal(h.f.queue.list().length, 0)
+  const legacy = fs.readFileSync(require.resolve('../miniprogram/pages/alertResources/index.wxml'), 'utf8')
+  const entry = fs.readFileSync(require.resolve('../miniprogram/pages/aiDetection/index.wxml'), 'utf8')
+  assert.match(entry, /data-view="records"[^>]*>历史预警记录<\/button>/)
+  assert(legacy.includes("view==='records'?'历史预警记录'"))
+  const records = legacy.split('<block wx:if="{{view===\'records\'}}">')[1].split('</block>')[0]
+  assert(records.includes('原状态：{{item.status'))
+  assert(records.includes('暂无历史预警记录'))
+  assert(records.includes('加载更多历史记录'))
+  assert(entry.includes("centerStatus==='ACTIVE'?'暂无进行中预警':'暂无预警记录'"))
+  assert(!entry.includes('原状态：'))
+})
