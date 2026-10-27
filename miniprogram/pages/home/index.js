@@ -20,10 +20,11 @@ function alertSummary(value){
 }
 Page({
   data: { alertCenter:null,alertHealthOpen:false,overviewIssuesOpen:false,alertNotice:'',alertMuting:'',weatherReadable:false,weatherStations:[],weatherStationId:'',weatherStationIndex:0,weather:null,weatherLoading:false,weatherError:'',overview:null,overviewError:'',overviewLoading:false,overviewMore:false,scopeMode:'COMPANY',followOpen:false,followUnits:[],followDraft:[],followVersion:0,followLoading:false,followError:'',followPending:false, session: {}, unit: null, events: [], pending: 0, error: '', loading: false, recordsReadable: false, canRecord: false },
-  onShow() { this.hidden = false; this.alertContext=f.session.snapshot();this.setData({followOpen:false,followLoading:false}); if(f.alerts)this.alertUnsubscribe=f.alerts.subscribe(value=>{if(this.hidden)return;if(f.session.snapshot().generation!==this.alertContext.generation||value.errorStatus===401||value.errorStatus===403){this.deny(new Error(value.error||'登录或公司已切换，请重新读取'));this.setData({alertCenter:null});return}this.setData({alertCenter:alertSummary(value)})}); f.tab(this, 0); return this.reload() },
-  onHide() { this.hidden = true; if(this.alertUnsubscribe){this.alertUnsubscribe();this.alertUnsubscribe=null} this.sequence = (this.sequence || 0) + 1 },
+  onShow() { this.hidden = false; this.overviewReady=false;this.alertContext=f.session.snapshot();this.setData({followOpen:false,followLoading:false}); if(f.alerts)this.alertUnsubscribe=f.alerts.subscribe(value=>{if(this.hidden)return;if(!same(this.alertContext)||value.errorStatus===401||value.errorStatus===403){this.deny(new Error(value.error||'登录或公司已切换，请重新读取'));this.setData({alertCenter:null});return}if(this.alertReadDenied)return;this.setData({alertCenter:alertSummary(value)});return this.syncOverviewAlerts(value)}); f.tab(this, 0); return this.reload() },
+  onHide() { this.hidden = true;this.overviewReady=false;this.overviewRefreshPending=false; if(this.alertUnsubscribe){this.alertUnsubscribe();this.alertUnsubscribe=null} this.sequence = (this.sequence || 0) + 1 },
   onUnload() { this.unloaded = true; this.muteAttempt = null; this.onHide() },
   async reload() {
+    this.overviewReady=false;this.overviewRefreshPending=false;this.overviewRefreshSize=0
     const sequence = this.sequence = (this.sequence || 0) + 1
     if (!f.requireCompany(this)) return
     this.alertContext=f.session.snapshot()
@@ -37,10 +38,13 @@ Page({
       if (!active()) return
       f.session.save('bootstrap', boot)
       const permissions = f.permissionState(boot)
+      this.alertReadDenied=!permissions['iot.alerts.read']
+      if(this.alertReadDenied)this.setData({alertCenter:null})
       this.setData({ bootstrap: boot, permissions, recordsReadable: !!permissions['production.read'], canRecord: recordActions.some(action => permissions['production.' + action]) })
       if(this.alertUnsubscribe&&f.alerts)f.alerts.start()
       this.restoreFollows()
       if(permissions['iot.weather.read'])this.loadWeatherStations(sequence,scope)
+      this.overviewReady=true
       const overviewTask=this.loadOverview(sequence,scope)
       if (unit && permissions['production.read']) {
         const [workspace, result] = await Promise.all([f.api.get('/units/' + unit.unit_id + '/workspace'), f.api.get('/production/events' + f.query({ unit_id: unit.unit_id }))])
@@ -56,13 +60,69 @@ Page({
       this.setData({overviewLoading:false});f.error(this, error)
     } finally { if (active()) this.setData({ loading: false }) }
   },
-  async loadOverview(sequence=this.sequence,scope=f.session.snapshot(),cursor='') {
-    const request=this.overviewSequence=(this.overviewSequence||0)+1,mode=this.data.scopeMode,active=()=>!this.hidden&&sequence===this.sequence&&request===this.overviewSequence&&same(scope)&&mode===this.data.scopeMode
-    if(cursor)this.setData({overviewMore:true});else this.setData({overviewLoading:true,overviewError:'',overview:null})
-    try {const value=overviewView(await f.api.get('/overview'+f.query({scope:mode,limit:20,cursor})));if(!active())return
-      if(cursor&&this.data.overview)value.units.items=this.data.overview.units.items.concat(value.units.items.filter(row=>!this.data.overview.units.items.some(old=>old.unit_id===row.unit_id)))
-      this.setData({overview:value})
-    }catch(error){if(active()){if(isForbidden(error)){this.deny(error);return}this.setData({overviewError:displayError(error)})}}finally{if(active())this.setData({overviewLoading:false,overviewMore:false})}
+  markOverviewAlerts(state,label) {
+    const value=this.data.overview;if(!value)return
+    const mark=alerts=>alerts&&alerts.state!=='FORBIDDEN'?{...alerts,state,total:null,items:[],label}:alerts
+    this.setData({overview:{...value,modules:{...value.modules,alerts:mark(value.modules.alerts)},units:{...value.units,items:value.units.items.map(row=>row.alerts&&row.alerts.state!=='FORBIDDEN'?{...row,alerts:mark(row.alerts),alertsText:label}:row)}}})
+  },
+  syncOverviewAlerts(value) {
+    if(this.overviewReady&&!this.data.permissions['iot.alerts.read'])return
+    if(['ERROR','NOT_CONFIGURED'].includes(value.state)){
+      const failure=value.state+':'+value.errorStatus+':'+value.error
+      if(failure===this.overviewAlertFailure)return
+      this.overviewAlertFailure=failure;this.overviewAlertHealth=null;this.alertOverviewRevision=(this.alertOverviewRevision||0)+1;this.overviewRefreshPending=false
+      this.markOverviewAlerts('ERROR','预警状态待核实');return
+    }
+    // 中心每次HTTP读取都会产生新health对象；声音和本人静音仅复用该快照。
+    if(value.state!=='AVAILABLE'||!value.health||value.health===this.overviewAlertHealth)return
+    this.overviewAlertFailure='';this.overviewAlertHealth=value.health;this.alertOverviewRevision=(this.alertOverviewRevision||0)+1
+    if(!this.overviewReady||this.hidden||!same(this.alertContext)||!this.data.permissions['iot.alerts.read'])return
+    this.overviewRefreshPending=true
+    this.overviewRefreshSize=Math.max(this.overviewRefreshSize||0,(this.data.overview&&this.data.overview.units.items.length)||0,(this.overviewRequest&&this.overviewRequest.target)||0)
+    this.markOverviewAlerts('LOADING','正在更新预警…')
+    return this.refreshOverviewAlerts()
+  },
+  refreshOverviewAlerts() {
+    if(!this.overviewRefreshPending||!this.overviewReady||this.hidden||!same(this.alertContext)||!this.data.permissions['iot.alerts.read'])return
+    return this.loadOverview(this.sequence,f.session.snapshot(),'',true)
+  },
+  loadOverview(sequence=this.sequence,scope=f.session.snapshot(),cursor='',refresh=false) {
+    const mode=this.data.scopeMode,existing=this.overviewRequest
+    if(existing&&existing.sequence===sequence&&existing.mode===mode&&same(existing.scope)){
+      if(cursor){this.overviewRefreshPending=true;this.overviewRefreshSize=Math.max(this.overviewRefreshSize||0,existing.target,((this.data.overview&&this.data.overview.units.items.length)||0)+20);this.setData({overviewMore:true})}
+      return existing.promise
+    }
+    const request=this.overviewSequence=(this.overviewSequence||0)+1,revision=this.alertOverviewRevision||0
+    const target=Math.max(refresh?this.overviewRefreshSize||0:0,(this.data.overview&&this.data.overview.units.items.length)||0)+(cursor?20:0)
+    const task={sequence,scope,mode,target,promise:null};this.overviewRequest=task;this.overviewRefreshPending=false;this.overviewRefreshSize=0
+    const active=()=>!this.hidden&&sequence===this.sequence&&request===this.overviewSequence&&same(scope)&&mode===this.data.scopeMode
+    task.promise=(async()=>{
+      if(cursor)this.setData({overviewMore:true});else this.setData({overviewLoading:true,overviewError:'',...(refresh?{}:{overview:null})})
+      try {
+        const limit=refresh?Math.max(20,Math.min(100,target)):20,seen=new Set(),rows=[];let next=cursor,value
+        do {
+          const result=overviewView(await f.api.get('/overview'+f.query({scope:mode,limit,cursor:next})))
+          if(!active()||revision!==(this.alertOverviewRevision||0))return
+          rows.push(...result.units.items.filter(row=>!rows.some(old=>old.unit_id===row.unit_id)))
+          value={...result,units:{...result.units,items:rows}}
+          if(!refresh||rows.length>=target||!result.units.has_more)break
+          next=result.units.next_cursor
+          if(!next||seen.has(next)||seen.size>=500)throw new Error('塘口分页读取不完整，请重试')
+          seen.add(next)
+        }while(true)
+        if(cursor&&this.data.overview)value.units.items=this.data.overview.units.items.concat(value.units.items.filter(row=>!this.data.overview.units.items.some(old=>old.unit_id===row.unit_id)))
+        this.setData({overview:value})
+        if(this.overviewAlertFailure)this.markOverviewAlerts('ERROR','预警状态待核实')
+      }catch(error){if(active()){if(isForbidden(error)){this.deny(error);return}if(refresh)this.markOverviewAlerts('ERROR','预警状态待核实');this.setData({overviewError:displayError(error)})}}
+      finally{
+        if(this.overviewRequest===task)this.overviewRequest=null
+        if(active()){
+          this.setData({overviewLoading:false,overviewMore:false})
+          if(this.overviewRefreshPending)return this.refreshOverviewAlerts()
+        }
+      }
+    })()
+    return task.promise
   },
   weatherExpired(error,sequence,request,scope) {
     const current=f.session.snapshot()
@@ -100,7 +160,7 @@ Page({
   toggleOverviewIssues(){this.setData({overviewIssuesOpen:!this.data.overviewIssuesOpen})},
   scope(e){const value=e.currentTarget.dataset.scope;if(!['COMPANY','RESPONSIBLE','FOLLOWING'].includes(value)||value===this.data.scopeMode)return;f.session.save('overview-scope',value);this.setData({scopeMode:value,followOpen:false});return this.reload()},
   more(){if(this.data.overviewMore||!this.data.overview||!this.data.overview.units.has_more)return;return this.loadOverview(this.sequence,f.session.snapshot(),this.data.overview.units.next_cursor)},
-  deny(error){this.setData({weatherReadable:false,weatherStations:[],weatherStationId:'',weather:null,weatherError:'',weatherLoading:false});this.sequence=(this.sequence||0)+1;this.overviewSequence=(this.overviewSequence||0)+1;this.setData({overview:null,overviewLoading:false,overviewMore:false,workspace:null,events:[],unit:null,bootstrap:null,permissions:{},recordsReadable:false,canRecord:false,followOpen:false,followUnits:[],followLoading:false,loading:false,error:displayError(error)})},
+  deny(error){this.alertReadDenied=true;if(f.alerts&&typeof f.alerts.stop==='function')f.alerts.stop();this.setData({alertCenter:null});this.overviewReady=false;this.overviewRefreshPending=false;this.setData({weatherReadable:false,weatherStations:[],weatherStationId:'',weather:null,weatherError:'',weatherLoading:false});this.sequence=(this.sequence||0)+1;this.overviewSequence=(this.overviewSequence||0)+1;this.setData({overview:null,overviewLoading:false,overviewMore:false,workspace:null,events:[],unit:null,bootstrap:null,permissions:{},recordsReadable:false,canRecord:false,followOpen:false,followUnits:[],followLoading:false,loading:false,error:displayError(error)})},
   restoreFollows(){
     const pending=f.session.load('follows-pending:v1',null),owner=f.session.snapshot()
     this.followSubmitted=pending&&pending.userId===owner.userId&&pending.organizationId===owner.organizationId?pending:null

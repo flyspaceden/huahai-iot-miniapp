@@ -46,6 +46,127 @@ test('标准冲突与过期数据保留明确摘要，实际预警及本人的�
  h.p.onHide()
 })
 
+const homeFlush=async()=>{for(let index=0;index<40;index++)await Promise.resolve()}
+const homeAlert=(id='event-a',extra={})=>({alert_id:id,unit_id:'pond-a',status:'ACTIVE',severity:'WARNING',notification_generation:1,...extra})
+function homeOverview(total=1,rows=[{unit_id:'pond-a',name:'1号塘',alerts:{state:'AVAILABLE',total}}],extra={}){
+ return{scope:'COMPANY',coverage:{selected_unit_count:rows.length},modules:{alerts:{state:'AVAILABLE',total,items:[homeAlert()]},production:{state:'AVAILABLE',active_cycle_count:7,today_feed_kg:'12'},photos:{state:'AVAILABLE',today_count:8}},units:{items:rows,has_more:false},...extra}
+}
+async function liveHome({permissions=['iot.alerts.read'],overview=homeOverview()}={}){
+ let current=overview,listener,read=async()=>current
+ const boot={member:{permissions},units:[]},h=farm(url=>url==='/bootstrap'?boot:read(url))
+ h.f.session.save('bootstrap',boot)
+ h.f.alerts={subscribe(fn){listener=fn;fn(alertState({...zeroHealth},'',[]));return()=>{listener=null}},start(){},mute:async()=>({})}
+ const p=page('home',h.f);await p.onShow()
+ return{...h,p,emit:value=>listener&&listener(value),reader:fn=>{read=fn},overview:value=>{current=value}}
+}
+
+test('首页中心恢复及升级后读取完整概览，等待时只清旧预警数，不从摘要或has_more推总数',async()=>{
+ const h=await liveHome({overview:homeOverview(223)}),queue=JSON.stringify(h.f.queue.list())
+ assert.equal(h.p.data.overview.units.items[0].alertsText,'223条进行中预警')
+ const held=deferred();h.reader(()=>held.promise)
+ const pending=h.emit({...alertState({...zeroHealth},'',[]),has_more:true});await homeFlush()
+ assert.equal(h.p.data.overview.units.items[0].alerts.total,null);assert.match(h.p.data.overview.units.items[0].alertsText,/更新/)
+ assert.equal(h.p.data.overview.modules.production.today_feed_kg,'12');assert.equal(h.p.data.overview.modules.photos.today_count,8)
+ held.resolve(homeOverview(0));await pending;await homeFlush()
+ assert.equal(h.p.data.overview.units.items[0].alertsText,'暂无进行中预警');assert.equal(h.p.data.overview.modules.alerts.total,0)
+ h.overview(homeOverview(240));h.reader(async()=>homeOverview(240));await h.emit({...alertState({...zeroHealth},'',[homeAlert('new-critical',{severity:'CRITICAL'})]),has_more:true});await homeFlush()
+ assert.equal(h.p.data.overview.modules.alerts.total,240);assert.equal(h.p.data.overview.units.items[0].alertsText,'240条进行中预警')
+ assert.equal(h.requests.filter(row=>row.path.startsWith('/overview?')).length,3);assert(h.requests.every(row=>row.method==='GET'));assert.equal(JSON.stringify(h.f.queue.list()),queue);h.p.onHide()
+})
+
+test('首页概览同步单飞合并轮询，声音和个人静音emit不重复请求，较早概览不能覆盖恢复',async()=>{
+ const h=await liveHome(),first=deferred(),last=deferred();let calls=0,inFlight=0,maxInFlight=0
+ h.reader(async()=>{calls++;inFlight++;maxInFlight=Math.max(maxInFlight,inFlight);try{return await(calls===1?first.promise:last.promise)}finally{inFlight--}})
+ const value=alertState({...zeroHealth},'',[homeAlert()]),pending=h.emit(value);await homeFlush()
+ h.emit({...value,soundEnabled:true});h.emit({...value,items:[{...value.items[0],muted:true}]});await homeFlush();assert.equal(calls,1)
+ h.emit(alertState({...zeroHealth},'',[homeAlert('critical',{severity:'CRITICAL'})]));h.emit(alertState({...zeroHealth},'',[]));await homeFlush();assert.equal(calls,1)
+ first.resolve(homeOverview(99));await homeFlush();assert.equal(calls,2);assert.equal(maxInFlight,1);assert.equal(h.p.data.overview.units.items[0].alerts.total,null)
+ last.resolve(homeOverview(0));await pending;await homeFlush();assert.equal(h.p.data.overview.modules.alerts.total,0);assert.equal(maxInFlight,1);h.p.onHide()
+})
+
+test('首页轮询保留已经展开的塘卡范围和筛选，完整数字独立于塘卡分页',async()=>{
+ const rows=Array.from({length:40},(_,index)=>({unit_id:'pond-'+index,name:(index+1)+'号塘',alerts:{state:'AVAILABLE',total:1}})),h=await liveHome({overview:homeOverview(500,rows.slice(0,20),{units:{items:rows.slice(0,20),has_more:true,next_cursor:'page-2'}})})
+ h.reader(async url=>url.includes('cursor=page-2')?homeOverview(500,rows.slice(20),{units:{items:rows.slice(20),has_more:true,next_cursor:'page-3'}}):homeOverview(500,rows,{units:{items:rows,has_more:true,next_cursor:'page-3'}}))
+ await h.p.more();assert.equal(h.p.data.overview.units.items.length,40)
+ await h.emit(alertState({...zeroHealth},'',[]));await homeFlush()
+ assert.equal(h.p.data.overview.units.items.length,40);assert.equal(h.p.data.overview.modules.alerts.total,500);assert.equal(h.p.data.overview.units.next_cursor,'page-3')
+ const url=new URL(h.requests.filter(row=>row.path.startsWith('/overview?')).at(-1).path,'http://test.invalid');assert.equal(url.searchParams.get('scope'),'COMPANY');assert.equal(url.searchParams.get('limit'),'40');assert.equal(url.searchParams.get('cursor'),null);h.p.onHide()
+})
+
+test('首页正在同步时继续查看单元会合并为下一次读取，不丢点击或并发请求',async()=>{
+ const rows=Array.from({length:60},(_,index)=>({unit_id:'pond-'+index,alerts:{state:'AVAILABLE',total:0}})),h=await liveHome({overview:homeOverview(500,rows.slice(0,40),{units:{items:rows.slice(0,40),has_more:true,next_cursor:'page-3'}})}),held=deferred();let calls=0
+ h.reader(async()=>++calls===1?held.promise:homeOverview(500,rows,{units:{items:rows,has_more:true,next_cursor:'page-4'}}))
+ const pending=h.emit(alertState({...zeroHealth},'',[]));await homeFlush();const more=h.p.more();await homeFlush();assert.equal(calls,1);assert.equal(h.p.data.overviewMore,true)
+ held.resolve(homeOverview(500,rows.slice(0,40),{units:{items:rows.slice(0,40),has_more:true,next_cursor:'page-3'}}));await pending;await more;await homeFlush()
+ assert.equal(calls,2);assert.equal(h.p.data.overview.units.items.length,60);assert.equal(h.p.data.overview.modules.alerts.total,500);assert.equal(h.p.data.overviewMore,false);h.p.onHide()
+})
+
+test('首页初读期间中心轮询会排队读新快照，无预警读权的旧emit不阻断其他概况',async()=>{
+ for(const readable of [true,false]){
+  const permissions=readable?['iot.alerts.read']:['iot.telemetry.read'],boot={member:{permissions},units:[]},held=deferred();let listener,calls=0
+  const h=farm(url=>url==='/bootstrap'?boot:++calls===1?held.promise:homeOverview(0)),p=page('home',h.f)
+  h.f.session.save('bootstrap',boot);h.f.alerts={subscribe(fn){listener=fn;return()=>{listener=null}},start(){}}
+  const loading=p.onShow();await homeFlush();listener(alertState({...zeroHealth},'',[]));await homeFlush();assert.equal(calls,1)
+  held.resolve(homeOverview(99));await loading;await homeFlush();assert.equal(calls,readable?2:1);assert.equal(p.data.overview.modules.alerts.total,readable?0:99);assert.equal(p.data.overview.modules.production.today_feed_kg,'12');p.onHide()
+ }
+})
+
+test('首页轮询概览失败保留其他关键数据但预警未知，403清权限且不再续拉',async()=>{
+ const h=await liveHome(),beforeError=h.requests.length
+ h.emit({state:'ERROR',items:[],health:null,error:'预警服务暂不可用',errorStatus:503});await homeFlush();assert.equal(h.requests.length,beforeError);assert.equal(h.p.data.overview.units.items[0].alerts.total,null);assert.match(h.p.data.overview.units.items[0].alertsText,/核实/)
+ h.reader(async()=>{throw new Error('服务暂不可用')});await h.emit(alertState({...zeroHealth},'',[]));await homeFlush()
+ assert.equal(h.p.data.overview.modules.alerts.total,null);assert.equal(h.p.data.overview.units.items[0].alerts.total,null);assert.match(h.p.data.overview.units.items[0].alertsText,/失败|核实/);assert.equal(h.p.data.overview.modules.production.today_feed_kg,'12');assert.match(h.p.data.overviewError,/不可用/)
+ h.reader(async()=>{throw failure()});await h.emit(alertState({...zeroHealth},'',[]));await homeFlush();assert.equal(h.p.data.overview,null);assert.equal(Object.keys(h.p.data.permissions).length,0)
+ const count=h.requests.length;h.emit(alertState({...zeroHealth},'',[homeAlert()]));await homeFlush();assert.equal(h.requests.length,count);h.p.onHide()
+})
+
+test('首页轮询迟到概览在换公司、切范围或隐藏后不能覆盖，撤去预警读权不追加请求',async()=>{
+ for(const change of ['company','scope','hidden']){
+  const h=await liveHome(),held=deferred();h.reader(()=>held.promise);const pending=h.emit(alertState({...zeroHealth},'',[]));await homeFlush()
+  if(change==='hidden')h.p.onHide()
+  else{
+   if(change==='company')h.f.session.select({}, {organization_id:'company-b',name:'公司B'})
+   h.reader(async()=>homeOverview(0,[],{scope:change==='scope'?'FOLLOWING':'COMPANY'}))
+   if(change==='scope')await h.p.scope({currentTarget:{dataset:{scope:'FOLLOWING'}}});else await h.p.reload()
+  }
+  const before=JSON.stringify(h.p.data);held.resolve(homeOverview(999));await pending;await homeFlush();assert.equal(JSON.stringify(h.p.data),before,change)
+  if(change!=='hidden')h.p.onHide()
+ }
+ const h=await liveHome({permissions:['iot.telemetry.read']}),count=h.requests.length;h.emit(alertState({...zeroHealth},'',[homeAlert()]));await homeFlush();assert.equal(h.requests.length,count);assert.equal(h.p.data.permissions['iot.alerts.read'],undefined);h.p.onHide()
+})
+
+for(const freshBeforeLate of [false,true])test('首页真实中心403失权后立即清顶部，旧200在'+(freshBeforeLate?'重新授权之后':'重新授权之前')+'回来均不能复活旧塘',async()=>{
+ const oldEvent=homeAlert('old-private',{unit_id:'pond-b'}),newEvent=homeAlert('new-authorized'),heldOverview=deferred(),heldCenter=deferred();let fresh=false,holdOverview=false,holdCenter=false,pendingCenter
+ const boot=()=>({member:{permissions:['iot.alerts.read']},units:[{unit_id:fresh?'pond-a':'pond-b'}]})
+ const center=()=>({items:[fresh?newEvent:oldEvent],health:{...zeroHealth},has_more:false})
+ const h=farm(url=>url==='/bootstrap'?boot():url.startsWith('/alert-center?')?holdCenter?heldCenter.promise:center():url.startsWith('/overview?')?holdOverview?heldOverview.promise:homeOverview(1):{items:[]}),p=page('home',h.f)
+ h.f.session.save('bootstrap',boot())
+ try{
+  await p.onShow();await homeFlush();assert.equal(p.data.alertCenter.items[0].alert_id,'old-private');const generation=h.f.session.snapshot().generation,queue=JSON.stringify(h.f.queue.list())
+  holdOverview=true;await h.f.alerts.refresh();await homeFlush();holdCenter=true;pendingCenter=h.f.alerts.refresh();await homeFlush()
+  heldOverview.reject(failure('SCOPE_FORBIDDEN',403));await homeFlush()
+  assert.equal(h.f.session.snapshot().generation,generation);assert.equal(p.data.alertCenter,null);assert.equal(p.data.overview,null);assert.equal(Object.keys(p.data.permissions).length,0)
+  h.f.session.save('bootstrap',boot());h.f.alerts.toggleSound();h.f.alerts.toggleSound();assert.equal(p.data.alertCenter,null);assert.equal(p.alertReadDenied,true)
+  const restore=async()=>{fresh=true;holdOverview=false;holdCenter=false;await p.reload();await homeFlush();assert.equal(p.data.permissions['iot.alerts.read'],true);assert.equal(p.data.alertCenter.items[0].alert_id,'new-authorized')}
+  if(freshBeforeLate)await restore()
+  heldCenter.resolve({items:[oldEvent],health:{...zeroHealth},has_more:false});await pendingCenter;await homeFlush()
+  if(freshBeforeLate)assert.equal(p.data.alertCenter.items[0].alert_id,'new-authorized');else{assert.equal(p.data.alertCenter,null);await restore()}
+  assert.equal(JSON.stringify(h.f.queue.list()),queue);assert(h.requests.every(row=>row.method==='GET'))
+ }finally{heldCenter.resolve({items:[oldEvent],health:{...zeroHealth},has_more:false});if(pendingCenter)await pendingCenter;p.onHide();h.f.alerts.stop()}
+})
+
+test('首页无预警读权的闩锁不拦截退出、同公司重选或换公司失效，原本机队列保留',async()=>{
+ for(const action of ['logout','same-company','other-company']){
+  const boot={member:{permissions:['production.read']},units:[]},h=farm(url=>url==='/bootstrap'?boot:homeOverview(0)),p=page('home',h.f)
+  h.f.session.save('bootstrap',boot);h.f.queue.add({path:'/photos',kind:'photo',payload:{note:'原本机现场记录'},files:[{local_path:'/persistent/original.jpg'}]});const key=h.f.session.key('queue:v1'),before=JSON.stringify(h.stored.get(key))
+  try{
+   await p.onShow();await homeFlush();assert.equal(p.alertReadDenied,true);assert.equal(p.data.overview.modules.production.today_feed_kg,'12')
+   if(action==='logout')h.f.session.logout();else h.f.session.select({}, {organization_id:action==='same-company'?'company-a':'company-b',name:'当前选择公司'})
+   assert.equal(p.data.overview,null,action);assert.equal(p.data.alertCenter,null,action);assert.equal(Object.keys(p.data.permissions).length,0,action);assert.equal(JSON.stringify(h.stored.get(key)),before,action)
+  }finally{p.onHide();h.f.alerts.stop()}
+ }
+})
+
 const a={unit_id:'a',name:'1号塘',station_id:'base-a',station_name:'东基地',group_id:'group-a',group_name:'一组',unit_type:'POND',status:'ACTIVE',business_timezone:'Asia/Shanghai'}
 const b={...a,unit_id:'b',name:'2号塘'},readOnly={...a,unit_id:'c',name:'只读塘'}
 function contextScene(){const h=farm(),p=page('daily/context',h.f);p.setData({stations:[{station_id:'base-a',name:'东基地'},{station_id:'base-b',name:'西基地'}],allGroups:[{group_id:'group-a',station_id:'base-a',name:'一组'},{group_id:'group-b',station_id:'base-b',name:'一组'}],allUnits:[a,b],overviewUnits:[a,readOnly]});p.filter();return{...h,p}}
