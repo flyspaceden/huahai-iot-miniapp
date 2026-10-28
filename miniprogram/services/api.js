@@ -1,8 +1,20 @@
 function serviceMessage(detail, status) {
   if (typeof detail.message === 'string' && /[\u3400-\u9fff]/.test(detail.message)) return detail.message
-  return ({401:'登录已失效，请重新登录',403:'当前账号没有这项权限，请联系公司负责人',404:'资源不存在或当前不可访问',409:'资料已更新或存在冲突，请重新读取后核对',422:'填写内容有误，请核对后重试',429:'操作太频繁，请稍后重试'})[status] || (status >= 500 ? '服务暂不可用，请稍后重试' : '服务请求失败，请稍后重试')
+  return ({401:'登录已失效，请重新登录',403:'当前账号没有这项权限，请联系公司负责人',404:'资源不存在或当前不可访问',409:'资料已更新或存在冲突，请重新读取后核对',410:'本次文件访问已过期，请重新读取',422:'填写内容有误，请核对后重试',429:'操作太频繁，请稍后重试'})[status] || (status >= 500 ? '服务暂不可用，请稍后重试' : '服务请求失败，请稍后重试')
 }
 function createApi(platform, getConfig, session, onAuthExpired = () => {}) {
+  function responseError(response, captured, company, download = false) {
+    const current = session.snapshot()
+    if (current.generation !== captured.generation || current.token !== captured.token || current.userId !== captured.userId || current.organizationId !== captured.organizationId) return Object.assign(new Error('账号或公司已切换，已丢弃旧请求结果'), { reason_code: 'CONTEXT_CHANGED' })
+    const body = response.data || {}, detail = body.error || {}
+    if (response.statusCode === 401 && captured.userId && captured.token) {
+      session.logout()
+      // 登录失效只更换认证指针，原草稿和离线队列继续保留。
+      try { Promise.resolve(onAuthExpired()).catch(() => {}) } catch (_) {}
+    }
+    if (company && response.statusCode === 403 && (!download || detail.reason_code === 'SCOPE_FORBIDDEN') && session.blockAuthorization) session.blockAuthorization()
+    return Object.assign(new Error(serviceMessage(detail, response.statusCode)), { reason_code: detail.reason_code || 'REQUEST_FAILED', status: response.statusCode, trace_id: body.trace_id, detail: detail.details, retryAfter: response.header && response.header['Retry-After'] })
+  }
   function request(path, { method = 'GET', data, company = true } = {}) {
     const cfg = getConfig()
     if (!cfg.apiBaseUrl) return Promise.reject(Object.assign(new Error('尚未配置新物联网服务地址'), { reason_code: 'NOT_CONFIGURED' }))
@@ -20,18 +32,11 @@ function createApi(platform, getConfig, session, onAuthExpired = () => {}) {
         if (session.snapshot().generation !== captured.generation) return reject(Object.assign(new Error('账号或公司已切换，已丢弃旧请求结果'), { reason_code: 'CONTEXT_CHANGED' }))
         const body = response.data || {}
         if (response.statusCode >= 200 && response.statusCode < 300) return resolve(body.data)
-        const detail = body.error || {}
-        if (response.statusCode === 401 && captured.userId && captured.token) {
-          session.logout()
-          // 导航失败也必须返回原401，认证指针已锁住，持久队列不受影响。
-          try { Promise.resolve(onAuthExpired()).catch(() => {}) } catch (_) {}
-        }
-        if (company && response.statusCode === 403 && session.blockAuthorization) session.blockAuthorization()
-        reject(Object.assign(new Error(serviceMessage(detail, response.statusCode)), { reason_code: detail.reason_code || 'REQUEST_FAILED', status: response.statusCode, trace_id: body.trace_id, detail: detail.details, retryAfter: response.header && response.header['Retry-After'] }))
+        reject(responseError(response, captured, company))
       },
       fail(error) { reject(Object.assign(new Error('网络暂时连接不上，请稍后重试。已保存的本机记录会保留。'), { reason_code: 'NETWORK_ERROR', retryable: true, detail: { platform_error: error.errMsg || '' } })) }
     }))
   }
-  return { request, get: (path, opts) => request(path, opts), post: (path, data, opts) => request(path, { ...opts, method: 'POST', data }), patch: (path, data, opts) => request(path, { ...opts, method: 'PATCH', data }) }
+  return { request, get: (path, opts) => request(path, opts), post: (path, data, opts) => request(path, { ...opts, method: 'POST', data }), patch: (path, data, opts) => request(path, { ...opts, method: 'PATCH', data }), downloadError: (response, captured) => responseError(response, captured, true, true) }
 }
 module.exports = { createApi }

@@ -1,6 +1,42 @@
 const { uuid } = require('./queue')
 const { sha256 } = require('./sha256')
 function createFiles(platform, api, session, getConfig) {
+  function context(scope, active) {
+    const current = session.snapshot()
+    if (current.generation !== scope.generation || current.userId !== scope.userId || current.organizationId !== scope.organizationId || current.token !== scope.token || !active()) throw Object.assign(new Error('账号、公司或页面已切换，文件结果已丢弃'), { reason_code: 'CONTEXT_CHANGED' })
+  }
+  async function download(assetId, { purpose = 'VIEW', scope = session.snapshot(), active = () => true } = {}) {
+    context(scope, active)
+    if (!scope.userId || !scope.organizationId || !scope.token || typeof assetId !== 'string' || !assetId) throw Object.assign(new Error('请先登录并选择当前公司后重新打开文件'), { reason_code: 'AUTH_REQUIRED' })
+    const grant = await api.post('/media/' + encodeURIComponent(assetId) + '/access-url', { purpose })
+    context(scope, active)
+    const config = getConfig(), base = String(config.apiBaseUrl || '').replace(/\/$/, '')
+    const origin = /^https?:\/\/[^/]+/.exec(base)
+    const expected = base + '/organizations/' + encodeURIComponent(scope.organizationId) + '/media/' + encodeURIComponent(assetId) + '/download'
+    const safeBase = /^https:\/\//.test(base) || config.localTest === true && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(base + '/')
+    const url = grant && typeof grant.url === 'string' && grant.url.startsWith('/') && origin ? origin[0] + grant.url : grant && grant.url
+    const key = grant && grant.headers && grant.headers['X-Farm-Media-Grant']
+    if (!origin || !safeBase || url !== expected || typeof key !== 'string' || /[\r\n\u2028\u2029]/.test(key) || !/^[0-9a-f]{2,4096}\.[0-9a-f]{64}$/.test(key)) throw Object.assign(new Error('文件访问授权不完整或不属于当前公司，已停止下载'), { reason_code: 'MEDIA_ACCESS_INVALID' })
+    return new Promise((resolve, reject) => {
+      function current() { try { context(scope, active); return true } catch (error) { reject(error); return false } }
+      const options = { url, timeout: 60000, header: { Authorization: `Bearer ${scope.token}`, 'X-Farm-Media-Grant': key }, success: async response => {
+        if (!current()) return
+        if (response.statusCode === 200 && typeof response.tempFilePath === 'string' && response.tempFilePath.trim()) return resolve(response.tempFilePath)
+        let code = ''
+        if (response.tempFilePath) {
+          try {
+            const raw = await new Promise((done, fail) => platform.getFileSystemManager().readFile({ filePath: response.tempFilePath, encoding: 'utf8', success: value => done(value.data), fail }))
+            if (typeof raw === 'string' && raw.length <= 8192) { const body = JSON.parse(raw); if (body && body.error && /^[A-Z][A-Z0-9_]{2,63}$/.test(body.error.reason_code || '')) code = body.error.reason_code }
+          } catch (_) {}
+        }
+        if (!current()) return
+        const messages = { MEDIA_ACCESS_INVALID: '文件访问授权无效，请重新读取', MEDIA_ACCESS_EXPIRED: '文件访问授权已过期，请重新读取', MEDIA_LINK_RETIRED: '文件访问方式已更新，请重新打开' }
+        if (response.statusCode === 200) return reject(new Error('文件下载未完成，请重新读取'))
+        try { reject(api.downloadError({ statusCode: response.statusCode, data: { error: { reason_code: code || 'REQUEST_FAILED', message: messages[code] } } }, scope)) } catch (_) { reject(Object.assign(new Error('登录状态暂时无法保存，请重新打开小程序'), { reason_code: 'AUTH_STATE_UNAVAILABLE', status: response.statusCode })) }
+      }, fail: () => { if (current()) reject(Object.assign(new Error('文件下载失败，请检查网络后重试'), { reason_code: 'NETWORK_ERROR', retryable: true })) } }
+      try { platform.downloadFile(options) } catch (_) { if (current()) reject(new Error('文件下载未启动，请稍后重试')) }
+    })
+  }
   function saveFailure(error) {
     const message = [error && error.errMsg, error && error.message].filter(value => typeof value === 'string').join('\n')
     const full = /\bENOSPC\b|\bno\s+space(?:\s+left|\s+on\s+(?:the\s+)?device|$)|\b(?:quota|storage\s+limit|maximum\s+size\s+of\s+(?:the\s+)?file\s+storage(?:\s+limit)?)\s+(?:(?:is|has\s+been)\s+)?(?:exceeded|reached|full)\b|\b(?:exceeded|reached)\s+(?:the\s+)?(?:quota|storage\s+limit|maximum\s+size\s+of\s+(?:the\s+)?file\s+storage(?:\s+limit)?)\b/i.test(message)
@@ -55,6 +91,6 @@ function createFiles(platform, api, session, getConfig) {
     await api.post(`/media/${assetId}/complete`, { client_command_id: file.complete_command_id, sha256: digest })
     active(); return { asset_id: assetId }
   }
-  return { save, capture, upload }
+  return { save, capture, upload, download }
 }
 module.exports = { createFiles }

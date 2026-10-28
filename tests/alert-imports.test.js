@@ -22,6 +22,24 @@ test('PDF专用上传复用私有票据、SHA、原件归属与固定完成命�
 
 test('PDF类型、20MB上限与实际字节不符在请求票据前拒绝',async()=>{let calls=0;const source=Buffer.from('%PDF-x'),scope={userId:'u',organizationId:'c',generation:1};const files=createFiles({getFileSystemManager:()=>({readFile:o=>o.success({data:source})})},{post:()=>{calls++;throw Error('不应请求票据')}},{snapshot:()=>scope},()=>({}));for(const change of [{mime:'image/png'},{size:20_000_001},{size:0},{size:source.length+1}])await assert.rejects(files.upload({owner_user_id:'u',owner_organization_id:'c',mime:'application/pdf',size:source.length,...change},'alert_rule_import'));assert.equal(calls,0)})
 
+test('资料原件统一鉴权下载后以PDF打开，不写生产队列',async()=>{
+ const h=setup(read),opened=[],calls=[]
+ h.f.files.download=async(asset,options)=>{calls.push({asset,options});assert.equal(options.scope.organizationId,'company-a');assert.equal(options.active(),true);return '/wx-tmp/source.pdf'}
+ const p=page('alertImportDetail',h.f,{openDocument:options=>{opened.push(options);options.success({})}});p.onLoad({id:'import-a'});await p.onShow();await p.original()
+ assert.equal(calls.length,1);assert.equal(calls[0].asset,'asset-a');assert.equal(opened[0].filePath,'/wx-tmp/source.pdf');assert.equal(opened[0].fileType,'pdf');assert.equal(p.data.opening,false);assert(h.requests.every(row=>row.method==='GET'));p.onHide()
+})
+for(const change of ['hide','company'])test('原件下载等待期间'+change+'不打开旧PDF或覆盖新页面',async()=>{
+ const h=setup(read),held=deferred(),opened=[];let calls=0
+ h.f.files.download=async()=>{calls++;return held.promise}
+ const p=page('alertImportDetail',h.f,{openDocument:options=>{opened.push(options);options.success({})}});p.onLoad({id:'import-a'});await p.onShow();const getting=p.original();await p.original();assert.equal(calls,1)
+ if(change==='hide')p.onHide();else h.f.session.select({access_token:'company-b'}, {organization_id:'company-b'})
+ const before=JSON.stringify(p.data);held.resolve('/wx-tmp/old-company.pdf');await getting;assert.equal(opened.length,0);assert.equal(JSON.stringify(p.data),before);p.onHide()
+})
+for(const [status,reason_code] of [[403,'MEDIA_ACCESS_INVALID'],[410,'MEDIA_ACCESS_EXPIRED']])test('原件短期授权失效保留资料和草稿：'+reason_code,async()=>{
+ const h=setup(read);h.f.files.download=async()=>{throw Object.assign(Error('文件访问授权已失效，请重新读取'),{status,reason_code})}
+ const p=page('alertImportDetail',h.f);p.onLoad({id:'import-a'});await p.onShow();await p.original();assert.equal(p.data.document.import_id,'import-a');assert.equal(p.data.opening,false);assert.equal(h.f.session.snapshot().userId,'page-user');assert.match(p.data.error,/重新读取/);p.onHide()
+})
+
 test('上传和创建的未知回执跨隐藏恢复原命令，不重复上传也不走生产离线队列',async()=>{let first=true;const bodies=[],h=setup(edit,(path,method,body)=>{if(path==='/alert-rule-imports'&&method==='POST'){bodies.push(body);if(first){first=false;throw offline()}return meta({state:'QUEUED',version:1})}});let uploads=0;h.f.files.save=async()=>({local_path:'/local/source.pdf',name:'合成.pdf',mime:'application/pdf',size:5,owner_user_id:'page-user',owner_organization_id:'company-a'});h.f.files.upload=async(_file,kind)=>{uploads++;assert.equal(kind,'alert_rule_import');return{asset_id:'asset-a'}};h.f.queue.add=()=>assert.fail('不能写生产离线队列');const p=page('alertImports',h.f,{chooseMessageFile:o=>o.success({tempFiles:[{name:'合成.pdf',path:'/temp/source.pdf',size:5}]})});p.onLoad({});await p.onShow();await p.choose();await p.save();assert.equal(p.data.pending,true);assert.equal(uploads,1);p.onHide();const q=page('alertImports',h.f);q.onLoad({});await q.onShow();assert(q.data.pending);await q.retry();assert.equal(q.data.pending,false);assert.equal(uploads,1);assert.equal(JSON.stringify(bodies[0]),JSON.stringify(bodies[1]));assert.match(h.routes.at(-1),/alertImportDetail/);q.onHide()})
 
 test('原文选段仅发段ID，无客户端hash/page/quote；跨页保留且不自动产生规则',async()=>{const h=setup(edit,(path,method,body)=>path.endsWith('/candidates')&&method==='POST'?row({definition:{},version:1}):undefined),p=page('alertImportDetail',h.f);p.onLoad({id:'import-a'});await p.onShow();p.select({detail:{value:['segment-a']}});await p.page({detail:{value:'1'}});assert.equal(p.data.selectedCount,1);await p.create();const write=h.requests.find(x=>x.method==='POST');assert.deepEqual(Object.keys(write.body).sort(),['client_command_id','segment_ids']);assert.deepEqual(write.body.segment_ids,['segment-a']);assert(!h.requests.some(x=>/activate|alert-rules/.test(x.path)));assert.match(h.routes.at(-1),/alertImportCandidate/);p.onHide()})

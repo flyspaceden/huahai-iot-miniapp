@@ -7,6 +7,7 @@ const { permissionState } = require('./permissions')
 const { createFeedSources } = require('./feed-sources')
 const { createAlertCenter } = require('./alert-center')
 const labels = require('./labels')
+const { groups: photoGroups } = require('./photo-dates')
 const {feedLabel,displayError, ...displayLabels} = labels
 let config
 try { config = require('../config') } catch (_) { config = require('../config.example') }
@@ -28,7 +29,38 @@ function requireCompany(page) { const s = session.snapshot(); const key = s.user
 function selectedUnit() { return session.load('unit', null) }
 function setUnit(unit) { session.save('unit', unit) }
 function tab(page, index) { if (page.getTabBar && page.getTabBar()) page.getTabBar().setData({ selected: index }) }
-async function photoItems(result) { const scope = session.snapshot(); const photos = await Promise.all(items(result).map(async photo => { if (photo.assignment_state === 'RETRACTED') return photo; try { const signed = await api.post('/media/'+photo.asset_id+'/access-url', {purpose:'VIEW'}); return {...photo,thumbnail_url:mediaUrl(signed.url)} } catch (e) { if (e.reason_code === 'CONTEXT_CHANGED' || e.status === 401 || e.status === 403) throw e; return {...photo,preview_error:displayError(e)} } })); if (session.snapshot().generation !== scope.generation) throw Object.assign(new Error('公司已切换，照片列表已丢弃'),{reason_code:'CONTEXT_CHANGED'}); return photos }
+const photoDownloads = []
+let photoDownloadsActive = 0
+function pumpPhotoDownloads() {
+  while (photoDownloadsActive < 4 && photoDownloads.length) {
+    const job = photoDownloads.shift()
+    if (!job.active()) continue
+    photoDownloadsActive++
+    files.download(job.photo.asset_id, { scope: job.scope, active: job.active }).then(path => {
+      if (job.active()) job.update({ photo_id: job.photo.photo_id, thumbnail_url: path, preview_error: '' })
+    }).catch(error => {
+      if ((!job.active() && !sessionExpired(error, job.scope)) || error.reason_code === 'CONTEXT_CHANGED') return
+      if (error.status === 401 || error.status === 403 && error.reason_code !== 'MEDIA_ACCESS_INVALID') job.fail(error)
+      else if (job.active()) job.update({ photo_id: job.photo.photo_id, thumbnail_url: '', preview_error: displayError(error) })
+    }).finally(() => { photoDownloadsActive--; pumpPhotoDownloads() })
+  }
+}
+function photoItems(result, page, scope = session.snapshot(), sequence = page && page.sequence) {
+  const photos = items(result).map(photo => ({ ...photo, thumbnail_url: '', preview_error: '' }))
+  if (page) {
+    const active = () => !page.hidden && page.sequence === sequence && session.snapshot().generation === scope.generation
+    for (const photo of photos) {
+      if (!photo.asset_id || photo.assignment_state === 'RETRACTED' || photo.effect_status === 'VOIDED') continue
+      photoDownloads.push({ photo, scope, active, fail: error => page.photoError(error, scope.generation, sequence), update: patch => {
+        if (!active() || !page.data.photos.some(row => row.photo_id === patch.photo_id)) return
+        const updated = page.data.photos.map(row => row.photo_id === patch.photo_id ? { ...row, ...patch } : row)
+        page.setData({ photos: updated, photoGroups: photoGroups(updated) })
+      } })
+    }
+    pumpPhotoDownloads()
+  }
+  return photos
+}
 function mediaUrl(url) { if (!url) return ''; if (url.startsWith('/')) return config.apiBaseUrl.match(/^https?:\/\/[^/]+/)[0] + url; return url }
 function query(values) { return '?' + Object.keys(values).filter(k => values[k] !== '' && values[k] !== undefined).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(values[k])).join('&') }
 module.exports = { config, session, api, alerts, queue, feedSources, files, uuid, items, error, route, requireCompany, selectedUnit, setUnit, tab, query, mediaUrl, photoItems, capturePhotos, permissions, sessionExpired, requireAction, permissionState, labels, displayLabels,displayError }

@@ -9,6 +9,7 @@ function fixture() {
     api: { post: async (url, body) => { calls.signs++; assert.equal(url, '/media/asset/access-url'); assert.equal(body.purpose, 'VIEW'); return { url: '/private/fresh' } } },
     error: (page, error) => page.setData({ error: error.message }) }
   const wx = { downloadFile: options => calls.downloads.push(options), previewImage: options => { calls.previews.push(options); options.success({}) } }
+  require('./media-download-stub').downloadStub(f, wx)
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/gallery/detail/index.js'), 'utf8'), { Page: value => { p = value }, require: () => f, wx })
   p.data = { ...p.data, photo: { asset_id: 'asset' }, url: 'https://farm.invalid/private/old' }; p.sequence = 1
   p.setData = value => Object.assign(p.data, value)
@@ -34,7 +35,7 @@ for (const result of [{ statusCode: 403 }, { statusCode: 200 }]) test('下载未
 })
 test('网络失败和原生预览失败显示可重试错误', async () => {
   const h = fixture(), first = h.p.preview(); await downloadStarted(h); h.calls.downloads[0].fail({ errMsg: 'raw upstream url' }); await first
-  assert.equal(h.p.data.error, '原图下载失败，请检查网络后重试')
+  assert.equal(h.p.data.error, '文件下载失败，请检查网络后重试')
   h.p.data.local = true; h.p.data.url = '/wx-local/kept.png'; h.calls.previews.length = 0
   // 同一个页面逻辑捕获原生 API 的失败，不泄漏下载地址。
   const source = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/gallery/detail/index.js'), 'utf8')
@@ -53,7 +54,7 @@ test('签图失权不下载并清掉旧图与编辑入口', async () => {
   await h.p.preview(); assert.equal(h.calls.downloads.length, 0); assert.equal(h.p.data.url, ''); assert.equal(h.p.data.canCorrect, false); assert.equal(h.p.data.canVoid, false)
 })
 
-for(const status of [401,403]) test('下载'+status+'清掉旧原图、历史和编辑入口，不注销有效会话',async()=>{
+for(const status of [401,403]) test('下载'+status+'清界面并保留原件，认证状态由共享helper处理',async()=>{
  const h=fixture();h.p.data.canCorrect=true;h.p.data.canVoid=true;h.p.data.history=[{note:'旧历史'}]
  const preview=h.p.preview();await downloadStarted(h);h.calls.downloads[0].success({statusCode:status});await preview
  assert.equal(h.p.data.url,'');assert.equal(h.p.data.history.length,0);assert.equal(h.p.data.canCorrect,false);assert.equal(h.p.data.canVoid,false);assert.equal(h.state.generation,1)

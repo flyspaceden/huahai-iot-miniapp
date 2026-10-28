@@ -49,11 +49,6 @@ function pageRows(value, cursor, seen) {
   if (value.has_more && (typeof value.next_cursor !== 'string' || !value.next_cursor || value.next_cursor === cursor || seen.has(value.next_cursor))) throw new Error('塘图目录未读完，请重新读取')
   return value
 }
-function privateImage(value) {
-  const url = f.mediaUrl(value && value.url)
-  if (!url || !url.startsWith(f.config.apiBaseUrl.replace(/\/$/, '') + '/media/private/')) throw new Error('原图地址不可用，请重新读取')
-  return url
-}
 
 Page({
   data: { session: {}, available: false, unavailable: false, stations: [], groups: [], canUpload: false, canAnalyze: false, canResolve: false, canCorrectCode: false, canRegistry: false, canAssignGroup: false, providerConfigured: false, stationOptions: [{ name: '全部基地', station_id: '' }], stationId: '', stationIndex: 0, stationPickerOpen: false, stationDraftIndex: 0, stationPickerTicket: 0, stationPickerOptions: [], stationPickerTitle: '选择基地', maps: [], filteredMaps: [], hasMore: false, cursor: '', loading: false, loadingMore: false, detailLoading: false, previewLoading: false, error: '', currentMap: null, selectedMapId: '', itemCount: 0, filteredItems: [], selectedItem: null, search: '', imageUrl: '', imageFailed: false, imageTicket: 0, boxStyle: '', jobDisplay: '', jobMessage: '', latestJob: null, analysisAllowed: false, uploadOpen: false, uploadTitle: '', uploadStationId: '', uploadStationName: '', uploadGroupId: '', uploadGroupName: '不指定管理组', uploadImage: '', captureBusy: false, mutationBusy: false, pendingKind: '', pendingCanRetry: false, commandMessage: '', reviewCode: '', reviewArea: '', reviewUnit: '', reviewReason: '', reviewGroupId: '', reviewGroupName: '' },
@@ -72,7 +67,7 @@ Page({
     if (sequence !== this.sequence || (detail !== undefined && detail !== this.detailSequence)) return false
     const current = f.session.snapshot(), expired = f.sessionExpired(error, scope)
     if (current.generation !== scope.generation && !expired) return false
-    if (error.status === 401 || error.status === 403) { this.clearReads(displayError(error,'当前公司塘图暂不可访问')); if (expired) this.setData({ session: {} }); return true }
+    if (error.status === 401 || error.status === 403 && error.reason_code !== 'MEDIA_ACCESS_INVALID') { this.clearReads(displayError(error,'当前公司塘图暂不可访问')); if (expired) this.setData({ session: {} }); return true }
     this.setData({ error: displayError(error,'读取失败，请重试') }); return true
   },
   async reload(resetPoll = true) {
@@ -399,7 +394,7 @@ Page({
     if (resetWindow) this.pollWindow = null
     const imageUrl = keepImage && this.data.currentMap && this.data.currentMap.map_id === id ? this.data.imageUrl : ''
     const scope = f.session.snapshot(), sequence = this.sequence, detail = (this.detailSequence || 0) + 1; this.detailSequence = detail
-    const active = () => sequence === this.sequence && detail === this.detailSequence && scope.generation === f.session.snapshot().generation
+    const active = () => !this.hidden && sequence === this.sequence && detail === this.detailSequence && scope.generation === f.session.snapshot().generation
     this.mapItems = []
     this.setData({ selectedMapId: id, detailLoading: true, previewLoading: false, currentMap: null, itemCount: 0, filteredItems: [], selectedItem: null, imageUrl, imageFailed: false, boxStyle: '', jobDisplay: '', jobMessage: '', latestJob: null, analysisAllowed: false, error: '' })
     let received = false
@@ -411,9 +406,8 @@ Page({
       const job = value.latest_job || value.map.latest_job
       this.mapItems = value.items.map(itemView)
       this.setData({ currentMap: { ...value.map, stationName: listed.stationName }, itemCount: this.mapItems.length, maps: this.data.maps.map(row => row.map_id === id ? { ...row, latest_job: job || null } : row) }); this.showJob(job); this.filterItems(); this.filterMaps()
-      // 详情重建会重新加载图片，旧的短期签名可能已过期。
-      const signed = await f.api.post('/media/' + encodeURIComponent(value.map.asset_id) + '/access-url', { purpose: 'VIEW' })
-      if (active()) this.setData({ imageUrl: privateImage(signed), imageTicket: detail })
+      const localPath = await f.files.download(value.map.asset_id, { scope, active })
+      if (active()) this.setData({ imageUrl: localPath, imageTicket: detail })
       if (active()) this.schedulePoll(job)
     } catch (error) {
       if (error.status === 404 && active()) this.setData({ error: received ? '原图暂不可用，请重新读取' : '这张塘图暂不可用，请重新选择', ...(received ? {} : { currentMap: null, selectedMapId: '' }) })
@@ -448,13 +442,10 @@ Page({
     const scope = f.session.snapshot(), sequence = this.sequence, detail = this.detailSequence
     if (this.previewPending && this.previewPending.sequence === sequence && this.previewPending.detail === detail) return
     const attempt = { sequence, detail }; this.previewPending = attempt
-    const active = () => sequence === this.sequence && detail === this.detailSequence && scope.generation === f.session.snapshot().generation
+    const active = () => !this.hidden && sequence === this.sequence && detail === this.detailSequence && scope.generation === f.session.snapshot().generation
     this.setData({ previewLoading: true, error: '' })
     try {
-      const signed = await f.api.post('/media/' + encodeURIComponent(map.asset_id) + '/access-url', { purpose: 'VIEW' })
-      if (!active()) return
-      const url = privateImage(signed)
-      const path = await new Promise((resolve, reject) => wx.downloadFile({ url, success: result => result.statusCode === 200 && result.tempFilePath ? resolve(result.tempFilePath) : reject(Object.assign(new Error([401, 403].includes(result.statusCode) ? '原图暂不可访问，请重新读取' : '原图下载未完成，请重试'), [401, 403].includes(result.statusCode) ? { status: result.statusCode } : {})), fail: () => reject(new Error('原图下载失败，请检查网络后重试')) }))
+      const path = await f.files.download(map.asset_id, { scope, active })
       if (!active()) return
       await new Promise((resolve, reject) => wx.previewImage({ urls: [path], success: resolve, fail: () => reject(new Error('原图无法打开，请重试')) }))
     } catch (error) { this.handleError(error, scope, sequence, detail) } finally { if (this.previewPending === attempt) this.previewPending = null; if (active()) this.setData({ previewLoading: false }) }

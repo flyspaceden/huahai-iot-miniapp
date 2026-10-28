@@ -7,7 +7,7 @@ function farm(handler=()=>({items:[]})){
  const filename=path.resolve(__dirname,'../miniprogram/services/farm.js'),module={exports:{}}
  vm.runInNewContext(fs.readFileSync(filename,'utf8'),{module,exports:module.exports,wx:platform,require:name=>name==='../config'?{apiBaseUrl:'https://page-test.invalid/api/iot/farm/v1'}:require(path.resolve(path.dirname(filename),name))},{filename})
  const f=module.exports;f.session.login({user:{user_id:'page-user'},access_token:'page-token'});f.session.select({}, {organization_id:'company-a',name:'测试公司A'});f.session.save('bootstrap',{member:{permissions:ALL},species:[]});f.session.save('directory',{stations:[],groups:[],units:[]})
- return{f,requests,routes,stored,respond:next=>{responder=next},permissions:codes=>f.session.save('bootstrap',{member:{permissions:codes},species:[]})}
+ return{f,platform,requests,routes,stored,respond:next=>{responder=next},permissions:codes=>f.session.save('bootstrap',{member:{permissions:codes},species:[]})}
 }
 const offline=()=>Object.assign(new Error('离线测试'),{reason_code:'NETWORK_ERROR'})
 const failure=(reason_code='SCOPE_FORBIDDEN',status=403)=>Object.assign(new Error('权限或范围已变化'),{reason_code,status})

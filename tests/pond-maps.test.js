@@ -27,7 +27,11 @@ function scene(handler = response, capability = true) {
   h.f.queue.add({ path: '/photos', kind: 'photo', payload: { note: 'kept original' }, files: [{ local_path: '/kept/original.png' }] })
   const queue = JSON.stringify([...h.stored.entries()].filter(([key]) => key.includes('queue:')))
   h.f.setUnit = () => assert.fail('塘图查看不能切换当前作业塘')
-  const p = page('pondMaps', h.f, { downloadFile: options => downloads.push(options), previewImage: options => { previews.push(options); options.success({}) } })
+  let imageNumber = 0, p
+  const platform = { downloadFile: options => p.data.previewLoading ? downloads.push(options) : options.success({ statusCode: 200, tempFilePath: '/wx-tmp/map-' + (++imageNumber) + '.png' }), previewImage: options => { previews.push(options); options.success({}) } }
+  delete h.f.files.download
+  require('./media-download-stub').downloadStub(h.f, platform)
+  p = page('pondMaps', h.f, platform)
   p.onLoad({})
   return { ...h, p, downloads, previews, unchanged: () => assert.equal(JSON.stringify([...h.stored.entries()].filter(([key]) => key.includes('queue:'))), queue) }
 }
@@ -81,7 +85,7 @@ test('同图详情重建重新申请短期原图地址，旧签名不因保留�
   const first = h.p.data.imageUrl
   h.p.setData({ imageFailed: true })
   await h.p.openMap('map-a', true)
-  assert.equal(signatures, 2); assert.notEqual(h.p.data.imageUrl, first); assert.match(h.p.data.imageUrl, /view-2$/); assert.equal(h.p.data.imageFailed, false)
+  assert.equal(signatures, 2); assert.notEqual(h.p.data.imageUrl, first); assert.match(h.p.data.imageUrl, /map-2\.png$/); assert.equal(h.p.data.imageFailed, false)
   assert(!h.requests.some(row => row.path.includes('analysis-jobs') || row.path.includes('/resolve'))); h.unchanged()
 })
 
@@ -185,7 +189,7 @@ for (const stage of ['reload', 'more', 'detail', 'sign', 'preview']) for (const 
   h.unchanged()
 })
 
-for (const status of [401, 403]) test('下载' + status + '只清塘图，不主动注销会话或改本机队列', async () => {
+for (const status of [401, 403]) test('下载' + status + '清塘图并保留队列，认证由共享helper处理', async () => {
   const h = scene(); await h.p.reload(); await h.p.openMap('map-a')
   const generation = h.f.session.snapshot().generation, pending = h.p.preview(); await waitFor(() => h.downloads.length === 1)
   h.downloads[0].success({ statusCode: status }); await pending
