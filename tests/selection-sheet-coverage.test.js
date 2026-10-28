@@ -17,8 +17,8 @@ const cases={
  },
  gallery:{category:['categories','name','categoryIndex'],photoUnit:['unitOptions','name','unitIndex']},
  'gallery/detail':{
-  photoCategory:['photoCategories','name','categoryIndex',{'wx:if':'{{canCorrect}}',disabled:'{{busy || loading || pendingCommandId || draftConflict}}'}],assignmentUnit:['units','name','assignmentUnitIndex',{disabled:'{{busy || loading || pendingCommandId || draftConflict}}'}],
-  assignmentCycle:['cycles || []','opened_at','assignmentCycleIndex',{'wx:if':'{{assignmentUnit}}',disabled:'{{busy || loading || pendingCommandId || draftConflict}}'}],coordinateSystem:['coordinateSystems','name','coordinateSystemIndex',{disabled:'{{busy || loading || pendingCommandId || draftConflict}}'}]
+  photoCategory:['photoCategories','name','categoryIndex',{'wx:if':'{{canCorrect}}',disabled:'{{busy || loading || pendingCommandId || draftConflict}}'}],assignmentUnit:['units','pickerLabel','assignmentUnitIndex',{disabled:'{{busy || loading || pendingCommandId || draftConflict}}'}],
+  assignmentCycle:['cycles || []','label','assignmentCycleIndex',{'wx:if':'{{assignmentUnit}}',disabled:'{{busy || loading || pendingCommandId || draftConflict}}'}],coordinateSystem:['coordinateSystems','name','coordinateSystemIndex',{disabled:'{{busy || loading || pendingCommandId || draftConflict}}'}]
  },
  'unitGallery/day':{dateFilter:['dateOptions','name','dateIndex'],photoUnit:['unitOptions','name','unitIndex']},
  'company/species':{species:['speciesOptions','name',null,{disabled:'{{!!selectedId || saving || pending}}'}],addMetric:['metricOptions','label',null,{disabled:'{{saving || pending}}'}]}
@@ -118,9 +118,9 @@ test('手动鱼种和阶段、预警等级/通知方式以及公司鱼种使用�
  c.openForm({formOpen:true,formSpeciesId:'b'});assertCurrent('company/species','species',c.data,c.data.speciesOptions,'name',1);c.clear();assert.equal(c.data.formSpeciesIndex,-1);assert.equal(h.f.queue.list().length,0)
 })
 test('未选/未知或目录不匹配不伪装首项当前，真实全部哨兵仍为0',()=>{
- const categories=[{code:'NORMAL',name:'普通照片'}],coordinates=[{code:'GCJ02',name:'地图坐标'}],units=[{unit_id:'a',name:'甲塘'}],cycles=[{cycle_id:'a',opened_at:'甲轮'}],data={photoCategories:categories,category:'UNKNOWN',categoryIndex:0,coordinateSystems:coordinates,coordinateSystemDraft:'',coordinateSystemIndex:0,assignmentUnit:null,assignmentUnitIndex:0,units,assignmentCycle:null,assignmentCycleIndex:0,cycles}
- for(const [handler,rows,key] of [['photoCategory',categories,'name'],['coordinateSystem',coordinates,'name'],['assignmentUnit',units,'name'],['assignmentCycle',cycles,'opened_at']])assertCurrent('gallery/detail',handler,data,rows,key,-1)
- assertCurrent('gallery/detail','assignmentUnit',{...data,assignmentUnit:{unit_id:'b'}},units,'name',-1);assertCurrent('gallery/detail','assignmentCycle',{...data,assignmentCycle:{cycle_id:'b'}},cycles,'opened_at',-1)
+ const categories=[{code:'NORMAL',name:'普通照片'}],coordinates=[{code:'GCJ02',name:'地图坐标'}],units=[{unit_id:'a',name:'甲塘',pickerLabel:'甲基地 / 甲塘'}],cycles=[{cycle_id:'a',opened_at:'原始时刻',label:'甲轮'}],data={photoCategories:categories,category:'UNKNOWN',categoryIndex:0,coordinateSystems:coordinates,coordinateSystemDraft:'',coordinateSystemIndex:0,assignmentUnit:null,assignmentUnitIndex:0,units,assignmentCycle:null,assignmentCycleIndex:0,cycles}
+ for(const [handler,rows,key] of [['photoCategory',categories,'name'],['coordinateSystem',coordinates,'name'],['assignmentUnit',units,'pickerLabel'],['assignmentCycle',cycles,'label']])assertCurrent('gallery/detail',handler,data,rows,key,-1)
+ assertCurrent('gallery/detail','assignmentUnit',{...data,assignmentUnit:{unit_id:'b'}},units,'pickerLabel',-1);assertCurrent('gallery/detail','assignmentCycle',{...data,assignmentCycle:{cycle_id:'b'}},cycles,'label',-1)
  assertCurrent('home','weatherBase',{weatherStationId:'',weatherStationIndex:0},[{name:'甲基地'}],'name',-1)
  assertCurrent('daily','alertStage',{form:{alert_standard_id:null},alertStageIndex:0,alertStageOptions:[{standard_id:'a',stage_name:'鱼苗'}]},[{stage_name:'鱼苗'}],'stage_name',-1)
  assertCurrent('pondStandards','entrySpecies',{speciesOptions:[{species_id:'a'}],item:{speciesIndex:0,species_id:'b'}},[{name:'甲鱼'}],'name',-1)

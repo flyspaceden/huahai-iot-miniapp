@@ -5,6 +5,7 @@ const id='photo-a',draftKey='draft:photo-detail:'+id,reviewedKey='photo-reviewed
 const rawTime='2026-10-20T08:30:12.123456+08:00'
 const editedTime='2026-10-19T23:45:16.654321+08:00'
 const permissions=[...ALL,'photos.read','photos.correct','photos.void','photos.rearchive']
+const photoUnits=['pond-a','pond-b'].map((unit_id,index)=>({unit_id,code:null,name:index?'二号塘':'一号塘',station_id:'base',station_name:'清水基地',group_id:'group',group_name:'一组',unit_type:'POND',status:'ACTIVE',business_timezone:null}))
 const clone=value=>JSON.parse(JSON.stringify(value))
 const correctionPath='/photos/'+id+'/corrections'
 
@@ -16,7 +17,8 @@ function scene(){
    if(nextRead){const take=nextRead;nextRead=null;return take()}
    return clone(photo)
   }
-  if(method==='GET'&&path==='/units/pond-b/cycles')return{items:[{cycle_id:'cycle-b',opened_at:'2026-10-01T00:00:00+08:00'}],has_more:false}
+  if(method==='GET'&&path.startsWith('/photo-assignment-units?'))return{items:photoUnits,has_more:false}
+  if(method==='GET'&&path.startsWith('/photo-assignment-options?'))return{items:[{cycle_id:'cycle-b',opened_at:'2026-10-01T00:00:00+08:00',closed_at:null,state:'OPEN'}],has_more:false}
   if(method==='GET'&&path.startsWith('/sync/receipts/'))throw failure('RESOURCE_NOT_FOUND',404)
   if(method==='POST'&&path===correctionPath){
    if(postMode==='offline')throw offline()

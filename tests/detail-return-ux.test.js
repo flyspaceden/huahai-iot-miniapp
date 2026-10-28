@@ -2,6 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const {farm,page,input,pick,ALL,offline,failure}=require('./production-page-harness')
 const rawTime='2026-10-20T08:30:12.123456+08:00'
 const permissions=[...ALL,'photos.read','photos.correct','photos.void','photos.rearchive']
+const photoUnits=['pond-a','pond-b'].map((unit_id,index)=>({unit_id,code:null,name:index?'二号塘':'一号塘',station_id:'base',station_name:'清水基地',group_id:'group',group_name:'一组',unit_type:'POND',status:'ACTIVE',business_timezone:null}))
 function recordScene(){
  let version=1,note='服务器原备注',deny=false
  const h=farm(path=>{if(deny)throw failure();return path==='/records/record-a'?{record:{record_id:'record-a',current_version:version},allowed_actions:['CORRECT','VOID'],payload:{event_type:'OBSERVATION',unit_id:'pond-a',cycle_id:null,occurred_at:rawTime,note,extra_values:{},calculation_corrections:[]}}:{items:[]}})
@@ -11,7 +12,7 @@ function recordScene(){
 function photoScene(){
  let version=1,assignmentVersion=3,deny=false
  const photo=()=>({photo_id:'photo-a',current_version:version,assignment_version:assignmentVersion,allowed_actions:['CORRECT','VOID'],category_code:'NORMAL',note:'服务器照片备注',capture_at:rawTime,time_source:'EXIF',latitude:0,longitude:113.1256789,accuracy_m:'0',coordinate_system:'WGS84',unit_id:'pond-a',unit_name:'一号塘',assignment_state:'ASSIGNED',original_capture_metadata:{capture_at:rawTime,time_source:'EXIF'}})
- const h=farm((path,method)=>{if(deny)throw failure();return path==='/photos/photo-a'?photo():path==='/units/pond-b/cycles'?{items:[{cycle_id:'cycle-b',opened_at:rawTime}]}:{items:[]}});h.permissions(permissions);h.f.session.save('directory',{units:[{unit_id:'pond-a',name:'一号塘'},{unit_id:'pond-b',name:'二号塘'}]})
+ const h=farm((path,method)=>{if(deny)throw failure();return path.startsWith('/photo-assignment-units?')?{items:photoUnits,has_more:false}:path==='/photos/photo-a'?photo():path.startsWith('/photo-assignment-options?')?{items:[{cycle_id:'cycle-b',opened_at:rawTime,closed_at:null,state:'OPEN'}],has_more:false}:{items:[]}});h.permissions(permissions);h.f.session.save('directory',{units:[{unit_id:'pond-a',name:'一号塘'},{unit_id:'pond-b',name:'二号塘'}]})
  const open=async(id='photo-a')=>{const p=page('gallery/detail',h.f);p.onLoad({id});await p.onShow();return p}
  return{...h,open,change:()=>version++,move:()=>assignmentVersion++,deny:()=>{deny=true}}
 }
@@ -54,7 +55,7 @@ test('照片归属草稿和原assignment版本保留；服务器变更不能静�
  const h=photoScene(),p=await h.open();p.beginEdit();await p.assignmentUnit(pick(1));p.assignmentCycle(pick(0));p.input(input('reason','核实地点'));await p.reload();assert.equal(p.data.assignmentUnit.unit_id,'pond-b');assert.equal(p.data.assignmentCycle.cycle_id,'cycle-b');assert.equal(p.data.draftAssignmentVersion,3);h.move();await p.reload();assert.equal(p.data.draftConflict,true);await p.correct();assert.equal(h.f.queue.list().length,0);await p.discardDraft();assert.equal(p.data.draftConflict,false);assert.equal(p.data.assignmentUnit,null)
 })
 test('空塘照片更正可只选塘，不自动选养殖轮次，原归属版本和权限检查保持',async()=>{
- const h=photoScene(),p=await h.open();h.f.queue.synchronize=async()=>{};h.respond(()=>({items:[]}));p.beginEdit();await p.assignmentUnit(pick(1));p.input(input('reason','拍摄时为空塘，仅更正到塘'))
+ const h=photoScene(),p=await h.open();h.f.queue.synchronize=async()=>{};h.respond(path=>({items:path.startsWith('/photo-assignment-units?')?photoUnits:[],has_more:false}));p.beginEdit();await p.assignmentUnit(pick(1));p.input(input('reason','拍摄时为空塘，仅更正到塘'))
  assert.equal(p.data.assignmentCycle,null);await p.correct()
  const command=h.f.queue.list()[0];assert.equal(command.payload.unit_id,'pond-b');assert.equal(command.payload.cycle_id,undefined);assert.equal(command.payload.expected_assignment_version,3);assert.equal(command.payload.expected_version,1)
  assert.equal(command.path,'/photos/photo-a/corrections');assert.equal(h.f.session.load('draft:photo-detail:photo-a').values.assignmentCycle,null)
@@ -68,7 +69,7 @@ test('照片选定轮次后仍按该轮次提交，可显式改回仅归塘且�
 })
 test('读取轮次失败不能当作空塘提交，失败草稿重开仍需重新读取',async()=>{
  for(const error of [failure(),offline()]){
-  const h=photoScene(),p=await h.open();h.f.queue.synchronize=async()=>{};p.beginEdit();h.respond(path=>{if(path==='/units/pond-b/cycles')throw error;return path==='/photos/photo-a'?{photo_id:'photo-a',current_version:1,assignment_version:3,category_code:'NORMAL',allowed_actions:['CORRECT']}:{items:[]}})
+  const h=photoScene(),p=await h.open();h.f.queue.synchronize=async()=>{};p.beginEdit();h.respond(path=>{if(path.startsWith('/photo-assignment-options?'))throw error;return path.startsWith('/photo-assignment-units?')?{items:photoUnits,has_more:false}:path==='/photos/photo-a'?{photo_id:'photo-a',current_version:1,assignment_version:3,category_code:'NORMAL',allowed_actions:['CORRECT']}:{items:[]}})
   await p.assignmentUnit(pick(1));assert.equal(p.data.cycles,null);assert(p.data.error);p.input(input('reason','不得把读取失败当作空塘'));await p.correct();assert.equal(h.f.queue.list().length,0);assert.match(p.data.error,/轮次尚未读取|没有这项操作权限/)
   const reopened=await h.open();if(error.status===403)assert.equal(reopened.data.assignmentUnit,null,'撤权仍隐藏原草稿归属');else assert.equal(reopened.data.cycles,null);await reopened.correct();assert.equal(h.f.queue.list().length,0)
  }
