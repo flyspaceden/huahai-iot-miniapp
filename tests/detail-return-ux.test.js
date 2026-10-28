@@ -65,11 +65,11 @@ test('照片选定轮次后仍按该轮次提交，可显式改回仅归塘且�
  const h=photoScene(),p=await h.open();h.f.queue.synchronize=async()=>{};p.beginEdit();await p.assignmentUnit(pick(1));p.assignmentCycle(pick(0));assert.equal(p.data.assignmentCycle.cycle_id,'cycle-b')
  p.clearAssignmentCycle();assert.equal(p.data.assignmentCycle,null);assert.equal(p.data.cycles[0].cycle_id,'cycle-b');assert.equal(h.f.queue.list().length,0);assert.equal(h.f.session.load('draft:photo-detail:photo-a').values.assignmentCycle,null)
  p.assignmentCycle(pick(0));p.input(input('reason','关联实际拍摄时轮次'));await p.correct();assert.equal(h.f.queue.list()[0].payload.cycle_id,'cycle-b')
- const markup=fs.readFileSync(require('node:path').join(__dirname,'../miniprogram/pages/gallery/detail/index.wxml'),'utf8');assert(markup.includes('空塘可不选轮次'));assert(markup.includes('bindtap="clearAssignmentCycle"'))
+ const markup=fs.readFileSync(require('node:path').join(__dirname,'../miniprogram/pages/gallery/detail/index.wxml'),'utf8');assert(markup.includes('仅确认所属塘（不关联轮次）'));assert(markup.includes('bindtap="clearAssignmentCycle"'))
 })
 test('读取轮次失败不能当作空塘提交，失败草稿重开仍需重新读取',async()=>{
  for(const error of [failure(),offline()]){
-  const h=photoScene(),p=await h.open();h.f.queue.synchronize=async()=>{};p.beginEdit();h.respond(path=>{if(path.startsWith('/photo-assignment-options?'))throw error;return path.startsWith('/photo-assignment-units?')?{items:photoUnits,has_more:false}:path==='/photos/photo-a'?{photo_id:'photo-a',current_version:1,assignment_version:3,category_code:'NORMAL',allowed_actions:['CORRECT']}:{items:[]}})
+  const h=photoScene(),p=await h.open();h.f.queue.synchronize=async()=>{};p.beginEdit();h.respond(path=>{if(path.startsWith('/photo-assignment-options?'))throw error;return path.startsWith('/photo-assignment-units?')?{items:photoUnits,has_more:false}:path==='/photos/photo-a'?{photo_id:'photo-a',current_version:1,assignment_version:3,capture_at:rawTime,time_source:'EXIF',category_code:'NORMAL',allowed_actions:['CORRECT']}:{items:[]}})
   await p.assignmentUnit(pick(1));assert.equal(p.data.cycles,null);assert(p.data.error);p.input(input('reason','不得把读取失败当作空塘'));await p.correct();assert.equal(h.f.queue.list().length,0);assert.match(p.data.error,/轮次尚未读取|没有这项操作权限/)
   const reopened=await h.open();if(error.status===403)assert.equal(reopened.data.assignmentUnit,null,'撤权仍隐藏原草稿归属');else assert.equal(reopened.data.cycles,null);await reopened.correct();assert.equal(h.f.queue.list().length,0)
  }
