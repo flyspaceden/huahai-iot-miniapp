@@ -18,7 +18,7 @@ const cases={
  gallery:{category:['categories','name','categoryIndex'],photoUnit:['unitOptions','name','unitIndex']},
  'gallery/detail':{
   photoCategory:['photoCategories','name','categoryIndex',{'wx:if':'{{canCorrect}}',disabled:'{{busy || loading || pendingCommandId || draftConflict}}'}],assignmentUnit:['units','name','assignmentUnitIndex',{disabled:'{{busy || loading || pendingCommandId || draftConflict}}'}],
-  assignmentCycle:['cycles','opened_at','assignmentCycleIndex',{'wx:if':'{{assignmentUnit}}',disabled:'{{busy || loading || pendingCommandId || draftConflict}}'}],coordinateSystem:['coordinateSystems','name','coordinateSystemIndex',{disabled:'{{busy || loading || pendingCommandId || draftConflict}}'}]
+  assignmentCycle:['cycles || []','opened_at','assignmentCycleIndex',{'wx:if':'{{assignmentUnit}}',disabled:'{{busy || loading || pendingCommandId || draftConflict}}'}],coordinateSystem:['coordinateSystems','name','coordinateSystemIndex',{disabled:'{{busy || loading || pendingCommandId || draftConflict}}'}]
  },
  'unitGallery/day':{dateFilter:['dateOptions','name','dateIndex'],photoUnit:['unitOptions','name','unitIndex']},
  'company/species':{species:['speciesOptions','name',null,{disabled:'{{!!selectedId || saving || pending}}'}],addMetric:['metricOptions','label',null,{disabled:'{{saving || pending}}'}]}

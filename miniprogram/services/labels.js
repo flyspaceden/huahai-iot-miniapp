@@ -1,6 +1,6 @@
 const eventNames={STOCK:'放养／进栏／播种',SUPPLEMENT:'补苗／补栏',TRANSFER:'分塘／转塘',HARVEST:'分批捕捞／出栏／采收',MORTALITY:'死亡',FEED:'投喂',CLOSE_CYCLE:'结束本轮',OBSERVATION:'现场观察'}
 const inventoryNames={ISSUE:'领料',RETURN:'退料',PURCHASE:'采购入库',TRANSFER:'仓库调拨',ALLOCATE:'分给各塘'}
-const assignmentNames={UNASSIGNED:'未归档',UNIT_CYCLE:'已归档到塘和本轮',RETRACTED:'已撤销'}
+const assignmentNames={UNASSIGNED:'未归档',UNIT_ONLY:'已归档到塘',UNIT_CYCLE:'已归档到塘和本轮',RETRACTED:'已撤销'}
 const reviewNames={POSTED:'已生效',VOIDED:'已撤销',PENDING:'待事后复核',EXEMPT:'免复核',NONE:'无需复核',VERIFIED:'已复核',NEEDS_CORRECTION:'需更正',REQUIRED:'待事后复核'}
 const stateNames={OPEN:'进行中',CLOSED:'已结束',CONFLICT:'结束依据冲突',QUEUED:'等待处理',RUNNING:'正在处理',SUCCEEDED:'已完成',FAILED:'处理失败'}
 const statusNames={PENDING:'待确认',APPROVED:'已批准',REJECTED:'已拒绝',WITHDRAWN:'已撤回',ACTIVE:'进行中',COMPLETED:'已结束',CONFLICT:'需核对'}

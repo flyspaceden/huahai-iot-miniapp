@@ -53,6 +53,26 @@ test('照片优先查看，修改与历史按需展开；草稿返回和重开�
 test('照片归属草稿和原assignment版本保留；服务器变更不能静默重定基线提交',async()=>{
  const h=photoScene(),p=await h.open();p.beginEdit();await p.assignmentUnit(pick(1));p.assignmentCycle(pick(0));p.input(input('reason','核实地点'));await p.reload();assert.equal(p.data.assignmentUnit.unit_id,'pond-b');assert.equal(p.data.assignmentCycle.cycle_id,'cycle-b');assert.equal(p.data.draftAssignmentVersion,3);h.move();await p.reload();assert.equal(p.data.draftConflict,true);await p.correct();assert.equal(h.f.queue.list().length,0);await p.discardDraft();assert.equal(p.data.draftConflict,false);assert.equal(p.data.assignmentUnit,null)
 })
+test('空塘照片更正可只选塘，不自动选养殖轮次，原归属版本和权限检查保持',async()=>{
+ const h=photoScene(),p=await h.open();h.f.queue.synchronize=async()=>{};h.respond(()=>({items:[]}));p.beginEdit();await p.assignmentUnit(pick(1));p.input(input('reason','拍摄时为空塘，仅更正到塘'))
+ assert.equal(p.data.assignmentCycle,null);await p.correct()
+ const command=h.f.queue.list()[0];assert.equal(command.payload.unit_id,'pond-b');assert.equal(command.payload.cycle_id,undefined);assert.equal(command.payload.expected_assignment_version,3);assert.equal(command.payload.expected_version,1)
+ assert.equal(command.path,'/photos/photo-a/corrections');assert.equal(h.f.session.load('draft:photo-detail:photo-a').values.assignmentCycle,null)
+ const denied=photoScene(),locked=await denied.open();locked.beginEdit();await locked.assignmentUnit(pick(1));locked.input(input('reason','无归档权限不能更正塘'));denied.permissions(['photos.read','photos.correct']);await locked.correct();assert.equal(denied.f.queue.list().length,0);assert.match(locked.data.error,/没有这项操作权限/)
+})
+test('照片选定轮次后仍按该轮次提交，可显式改回仅归塘且不改实际轮次目录',async()=>{
+ const h=photoScene(),p=await h.open();h.f.queue.synchronize=async()=>{};p.beginEdit();await p.assignmentUnit(pick(1));p.assignmentCycle(pick(0));assert.equal(p.data.assignmentCycle.cycle_id,'cycle-b')
+ p.clearAssignmentCycle();assert.equal(p.data.assignmentCycle,null);assert.equal(p.data.cycles[0].cycle_id,'cycle-b');assert.equal(h.f.queue.list().length,0);assert.equal(h.f.session.load('draft:photo-detail:photo-a').values.assignmentCycle,null)
+ p.assignmentCycle(pick(0));p.input(input('reason','关联实际拍摄时轮次'));await p.correct();assert.equal(h.f.queue.list()[0].payload.cycle_id,'cycle-b')
+ const markup=fs.readFileSync(require('node:path').join(__dirname,'../miniprogram/pages/gallery/detail/index.wxml'),'utf8');assert(markup.includes('空塘可不选轮次'));assert(markup.includes('bindtap="clearAssignmentCycle"'))
+})
+test('读取轮次失败不能当作空塘提交，失败草稿重开仍需重新读取',async()=>{
+ for(const error of [failure(),offline()]){
+  const h=photoScene(),p=await h.open();h.f.queue.synchronize=async()=>{};p.beginEdit();h.respond(path=>{if(path==='/units/pond-b/cycles')throw error;return path==='/photos/photo-a'?{photo_id:'photo-a',current_version:1,assignment_version:3,category_code:'NORMAL',allowed_actions:['CORRECT']}:{items:[]}})
+  await p.assignmentUnit(pick(1));assert.equal(p.data.cycles,null);assert(p.data.error);p.input(input('reason','不得把读取失败当作空塘'));await p.correct();assert.equal(h.f.queue.list().length,0);assert.match(p.data.error,/轮次尚未读取|没有这项操作权限/)
+  const reopened=await h.open();if(error.status===403)assert.equal(reopened.data.assignmentUnit,null,'撤权仍隐藏原草稿归属');else assert.equal(reopened.data.cycles,null);await reopened.correct();assert.equal(h.f.queue.list().length,0)
+ }
+})
 test('照片草稿失权隐藏服务资料，换用户或公司不显示原草稿',async()=>{
  const h=photoScene(),p=await h.open();p.beginEdit();p.input(input('note','仅本人原公司草稿'));h.deny();await p.reload();assert.equal(p.data.photo.photo_id,undefined);assert.equal(p.data.url,'');assert.equal(p.data.canCorrect,false);assert.equal(h.f.queue.list().length,0)
  h.f.session.select({}, {organization_id:'company-b',name:'公司B'});h.permissions(permissions);h.respond(path=>path==='/photos/photo-a'?{photo_id:'photo-a',note:'公司B资料',current_version:1,category_code:'NORMAL',allowed_actions:[]}:{items:[]});await p.onShow();assert.equal(p.data.note,'公司B资料');assert.equal(p.data.dirty,false);assert.equal(p.data.editing,false)

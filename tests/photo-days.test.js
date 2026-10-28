@@ -1,6 +1,7 @@
 const assert=require('node:assert/strict')
 const {photoView,groups}=require('../miniprogram/services/photo-dates')
 const {metadataCorrection}=require('../miniprogram/services/photo-metadata')
+const {assignmentNames}=require('../miniprogram/services/labels')
 const {farm,page,pick,deferred}=require('./production-page-harness')
 const at='2026-10-15T16:30:27.123456Z'
 const row=(id,day,zone='Asia/Shanghai')=>({photo_id:id,asset_id:'asset-'+id,unit_id:'pond-a',unit_name:'一号塘',capture_at:at,capture_local_date:day,time_zone:zone,capture_date_basis:'BASE_CAPTURE_TIME',assignment_state:'UNIT_CYCLE'})
@@ -9,6 +10,29 @@ function contextFixture(){
  const calls=[],queue=[{id:'kept-local-command',kind:'photo',state:'DRAFT'}]
  const f={tab:()=>{},session:{snapshot:()=>({...scope}),load:(_name,fallback)=>fallback},queue:{list:()=>queue},selectedUnit:()=>null,query:values=>'?'+Object.entries(values).filter(([,value])=>value).map(([key,value])=>key+'='+encodeURIComponent(value)).join('&'),photoItems:async result=>result.items||[],error:(p,error)=>p.setData({error:error.message}),route:()=>{},requireCompany:p=>{p.setData({permissions:{'photos.read':read}});return true},api:{get:async path=>{calls.push({organizationId:scope.organizationId,path});if(response)return response(path);return{items:[],unit_options:[{unit_id:'unit-'+scope.organizationId.toLowerCase(),name:scope.organizationId+'公司塘'}],date_options:[{date:'2026-10-16',name:'2026-10-16'},{date:'2026-10-17',name:'2026-10-17'}],has_more:false}}}}
  return{f,calls,queue,scope:changes=>{scope={...scope,...changes,generation:scope.generation+1}},read:value=>{read=value},respond:value=>{response=value}}
+}
+async function pondOnlyRegressions(){
+ const photo={...row('pond-only','2026-10-16'),assignment_state:'UNIT_ONLY',cycle_id:null,batch_contexts:[],current_version:1,assignment_version:1,allowed_actions:[]},original=JSON.stringify(photo)
+ assert.equal(assignmentNames.UNIT_ONLY,'已归档到塘');assert.equal(assignmentNames.UNIT_CYCLE,'已归档到塘和本轮')
+ const h=farm((url,method)=>method==='POST'?{url:'/private/photo'}:url.includes('history')?{items:[]}:url==='/photos/pond-only'?photo:{items:[photo],has_more:false,unit_options:[{unit_id:'pond-a',name:'一号塘'}],date_options:[{date:'2026-10-16',name:'2026-10-16'}]})
+ h.permissions(['photos.read']);h.f.setUnit({unit_id:'pond-a',name:'一号塘',current_cycle_id:'later-cycle'})
+ const gallery=page('gallery',h.f);await gallery.reload()
+ assert.equal(gallery.data.filters.find(item=>item.name==='已归档').code,'ASSIGNED')
+ gallery.filter({currentTarget:{dataset:{code:'ASSIGNED'}}});await new Promise(resolve=>setImmediate(resolve))
+ assert(h.requests.some(request=>request.path.includes('assignment_state=ASSIGNED')))
+ assert.equal(gallery.data.photos[0].assignment_state,'UNIT_ONLY');assert.equal(gallery.data.photoGroups[0].day,'2026-10-16')
+ for(const route of ['unitGallery','unitGallery/day']){
+  const album=page(route,h.f);if(album.onLoad)album.onLoad({unit_id:'pond-a',date:'2026-10-16'});await album.reload()
+  assert.equal(album.data.photos[0].photo_id,photo.photo_id);assert.equal(album.data.photos[0].cycle_id,null)
+  assert.equal(album.data.photoGroups[0].day,'2026-10-16');assert.equal(album.data.photos[0].captureZoneLabel,'北京时间')
+ }
+ const detail=page('gallery/detail',h.f);detail.id=photo.photo_id;await detail.reload()
+ assert.equal(detail.data.photo.assignment_state,'UNIT_ONLY');assert.equal(detail.data.photo.cycle_id,null);assert.equal(detail.data.photoDateView.captureDay,'2026-10-16')
+ assert(!h.requests.some(request=>request.path.startsWith('/units/')),'看空塘照片不读取或推断后来养殖轮次');assert.equal(JSON.stringify(photo),original)
+ for(const route of ['gallery','unitGallery','unitGallery/day']){
+  const markup=require('node:fs').readFileSync(require('node:path').join(__dirname,'../miniprogram/pages',route,'index.wxml'),'utf8')
+  assert(markup.includes("item.assignment_state==='UNIT_CYCLE'||item.assignment_state==='UNIT_ONLY'?'已归档'"),route+'同时显示两类已归档状态')
+ }
 }
 async function contextRegressions(){
  const main=contextFixture(),gallery=page('gallery',main.f);await gallery.reload();await gallery.photoUnit(pick(1));gallery.input({detail:{value:'A公司未提交拍照备注'}});gallery.category(pick(1));main.scope({});await gallery.reload();assert.equal(gallery.data.unitId,'unit-a','同账号同公司重认证保留相册筛选');assert.equal(gallery.data.unitIndex,1);assert.equal(gallery.data.note,'A公司未提交拍照备注','同公司重认证保留本人拍照草稿');assert.equal(gallery.data.category,'ABNORMAL')
@@ -48,7 +72,7 @@ async function run(){
  h.respond((url,method)=>method==='POST'?{url:'/private/photo'}:url.endsWith('/capture-date-history')?{items:[{capture_date_id:'date-version',date_version:1,captured_at:at,time_zone:'Asia/Shanghai',capture_local_date:'2026-10-16',basis:'BASE_CAPTURE_TIME'}]}:url.endsWith('history')?{items:[]}:{...original,current_version:1,assignment_reason:'当前归档依据',reason:'旧兼容文字',allowed_actions:[]})
  const detail=page('gallery/detail',h.f);detail.id='shanghai';await detail.reload();assert.equal(detail.data.captureDateHistory[0].captured_at,at);assert.equal(detail.data.photo.assignment_reason,'当前归档依据');assert.equal(detail.data.photoDateView.captureDay,'2026-10-16')
  const markup=require('node:fs').readFileSync(require('node:path').join(__dirname,'../miniprogram/pages/gallery/detail/index.wxml'),'utf8');assert.match(markup,/\{\{item\.captured_at(?:\s*\|\|[^}]+)?\}\}/,'日期依据历史使用真实captured_at字段');assert(markup.includes('photo.assignment_reason || photo.reason'),'优先真实归档原因字段，旧mock仅作兼容')
- await contextRegressions()
- console.log('PASS: 冻结基地拍摄日/跨UTC午夜与手机时区无关、未知/旧图不猜、补传与微秒保留、日期服务端筛选及分页、相册独立范围、换公司/账号目录清理与迟到隔离')
+ await contextRegressions();await pondOnlyRegressions()
+ console.log('PASS: 冻结基地拍摄日/跨UTC午夜与手机时区无关、未知/旧图不猜、补传与微秒保留、日期服务端筛选及分页、空塘仅归塘及两类已归档筛选、相册独立范围、换公司/账号目录清理与迟到隔离')
 }
 run().catch(error=>{console.error(error);process.exitCode=1})
