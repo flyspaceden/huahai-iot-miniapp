@@ -213,7 +213,12 @@ Page({
       if (!same(scope) || this.hidden) return
       this.setData({ pending: f.queue.list().filter(x => x.state !== 'SYNCED').length })
       f.route('/pages/gallery/index'); f.queue.synchronize().catch(() => {})
-    } catch (error) { if (same(scope) && !this.hidden && !String(error.errMsg || '').includes('cancel')) f.error(this, error) }
+    } catch (error) {
+      if (same(scope) && !this.hidden && !String(error.errMsg || '').includes('cancel')) {
+        if(error.refresh_local_photos){try{this.setData({pending:f.queue.list().filter(x=>x.state!=='SYNCED').length})}catch(_){/* 索引暂不可读时保留原数量，继续显示原照片登记错误。 */}}
+        f.error(this, error)
+      }
+    }
     finally { this.capturing = false }
   }
 })

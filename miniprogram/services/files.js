@@ -1,5 +1,6 @@
 const { uuid } = require('./queue')
 const { sha256 } = require('./sha256')
+const { displayError } = require('./labels')
 function createFiles(platform, api, session, getConfig) {
   function context(scope, active) {
     const current = session.snapshot()
@@ -56,8 +57,15 @@ function createFiles(platform, api, session, getConfig) {
     if (!Number.isInteger(count) || count < 1 || count > 9) throw new Error('请选择1至9张图片')
     const result = await new Promise((resolve, reject) => platform.chooseMedia({ count, mediaType, sourceType, ...(count === 1 ? { sizeType: ['original'] } : {}), success: resolve, fail: reject }))
     if (session.snapshot().generation !== s.generation) throw new Error('公司已切换，请在当前公司重新选择照片')
-    const saved = await Promise.all(result.tempFiles.map(async file => { const info = await new Promise((resolve, reject) => platform.getImageInfo({ src: file.tempFilePath, success: resolve, fail: reject })); if (!['jpeg','jpg','png'].includes(info.type)) throw new Error('仅支持JPEG或PNG原图'); return save(file.tempFilePath, info.type==='png'?'现场照片.png':'现场照片.jpg', file.size, info.type==='png'?'image/png':'image/jpeg', s) }))
-    if (session.snapshot().generation !== s.generation) throw new Error('账号或公司已切换，已保留原文件，请在当前上下文重新拍照')
+    const settled = await Promise.all(result.tempFiles.map(async file => { const info = await new Promise((resolve, reject) => platform.getImageInfo({ src: file.tempFilePath, success: resolve, fail: reject })); if (!['jpeg','jpg','png'].includes(info.type)) throw new Error('仅支持JPEG或PNG原图'); return save(file.tempFilePath, info.type==='png'?'现场照片.png':'现场照片.jpg', file.size, info.type==='png'?'image/png':'image/jpeg', s) }).map(promise => promise.then(file => ({ file }), error => ({ error }))))
+    if (session.snapshot().generation !== s.generation) throw Object.assign(new Error('账号或公司已切换，已保留原文件，请在当前上下文重新拍照'), { reason_code: 'CONTEXT_CHANGED' })
+    const saved = settled.filter(result => Object.prototype.hasOwnProperty.call(result, 'file')).map(result => result.file), failed = settled.filter(result => Object.prototype.hasOwnProperty.call(result, 'error'))
+    if (failed.length) {
+      const first = failed[0].error, error = Object.assign(new Error(displayError(first, '文件尚未保存，请重试')), { reason_code: first && first.reason_code || 'LOCAL_FILE_SAVE_FAILED' })
+      Object.defineProperties(error, { savedFiles: { value: saved }, failedCount: { value: failed.length } })
+      if (first && first.platform_message) Object.defineProperty(error, 'platform_message', { value: first.platform_message })
+      throw error
+    }
     return saved
   }
   async function upload(file, kind) {
