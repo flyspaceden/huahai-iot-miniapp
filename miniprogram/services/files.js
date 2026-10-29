@@ -70,7 +70,7 @@ function createFiles(platform, api, session, getConfig) {
   }
   async function upload(file, kind, options = {}) {
     const scope = session.snapshot()
-    function active() { const current = session.snapshot(); if (current.generation !== scope.generation || kind === 'lab_report' && (current.userId !== scope.userId || current.organizationId !== scope.organizationId || current.token !== scope.token)) throw Object.assign(new Error(kind === 'lab_report' ? '账号或公司已切换' : '公司已切换'), { reason_code: 'CONTEXT_CHANGED' }) }
+    function active() { const current = session.snapshot(); if (current.generation !== scope.generation || kind === 'lab_report' && (current.userId !== scope.userId || current.organizationId !== scope.organizationId || current.token !== scope.token || typeof options.active === 'function' && !options.active())) throw Object.assign(new Error(kind === 'lab_report' ? '账号或公司已切换' : '公司已切换'), { reason_code: 'CONTEXT_CHANGED' }) }
     const pondMap = kind === 'pond_map', ruleImport = kind === 'alert_rule_import', labReport = kind === 'lab_report'
     if ((pondMap || ruleImport || labReport) && (!scope.userId || !scope.organizationId || file.owner_user_id !== scope.userId || file.owner_organization_id !== scope.organizationId)) throw Object.assign(new Error(labReport ? '请在原账号和原公司上传这份检测资料' : ruleImport ? '请在原账号和原公司上传这份预警资料' : '请在原账号和原公司上传这张基地图'), { reason_code: 'CONTEXT_CHANGED' })
     if (pondMap && (!Number.isSafeInteger(file.size) || file.size <= 0 || file.size > 8 * 1024 * 1024 || !['image/jpeg', 'image/png'].includes(file.mime))) throw new Error('基地图仅支持8MB以内的JPEG或PNG图片')
@@ -80,11 +80,13 @@ function createFiles(platform, api, session, getConfig) {
     active()
     if ((pondMap || ruleImport || labReport) && (!data || data.byteLength !== file.size)) throw new Error(labReport ? '本机检测原件大小已变化，请重新选择' : ruleImport ? '本机PDF大小已变化，请重新选择原文件' : '本机基地图大小已变化，请重新选择原图')
     const digest = sha256(data)
-    if (labReport && options.recoverOnly !== true && typeof options.onStart === 'function') { options.onStart(); active() }
+    const fingerprint = { owner_user_id: scope.userId, owner_organization_id: scope.organizationId, client_asset_id: file.client_asset_id, complete_command_id: file.complete_command_id, content_type: file.mime, byte_size: file.size, sha256: digest }
+    if (labReport && options.fingerprint && Object.keys(fingerprint).some(key => options.fingerprint[key] !== fingerprint[key])) throw new Error('本机检测原件或原上传身份已变化，已停止继续；原请求仍保留')
+    if (labReport && options.recoverOnly !== true && typeof options.onStart === 'function') { options.onStart(fingerprint); active() }
     let completion = null
-    if (labReport && options.recoverOnly === true) {
+    if (labReport && (options.recoverOnly === true || options.resume === true)) {
       try { completion = await api.get('/sync/receipts/' + encodeURIComponent(file.complete_command_id)); active() }
-      catch (error) { active(); if (error.status !== 404) throw error }
+      catch (error) { active(); if (error.status !== 404 || options.resume === true && error.reason_code !== 'RESOURCE_NOT_FOUND') throw error }
       if (completion && (completion.upload_state !== 'VERIFIED' || completion.sha256 !== digest || completion.byte_size !== file.size)) throw new Error('检测原件完成回执不匹配，原上传仍保留，请联系负责人核对')
     }
     const ticket = await api.post('/media/upload-tickets', { client_asset_id: file.client_asset_id, purpose: labReport ? 'LAB_REPORT' : ruleImport ? 'ALERT_RULE_IMPORT' : pondMap ? 'POND_MAP' : kind === 'photo' ? 'PHOTO' : kind === 'counting' ? 'ATTACHMENT' : 'DOCUMENT', content_type: file.mime, byte_size: file.size, sha256: digest })
@@ -93,7 +95,8 @@ function createFiles(platform, api, session, getConfig) {
       if (!ticket || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ticket.asset_id || '') || ticket.client_asset_id !== file.client_asset_id || ticket.uploaded_by !== scope.userId || ticket.organization_id !== scope.organizationId || ticket.content_type !== file.mime || ticket.byte_size !== file.size || ticket.sha256 !== digest) throw new Error('检测原件票据未确认归属及原始字节，请继续核对原上传')
       if (completion && completion.asset_id !== ticket.asset_id) throw new Error('检测原件票据与原完成回执不一致，请核对原上传')
       if (ticket.upload_state === 'VERIFIED') return { asset_id: ticket.asset_id }
-      if (options.recoverOnly === true) throw new Error('原上传结果尚未确认，原件仍在本机；请稍后核对，不会重复上传')
+      if (options.recoverOnly === true && options.resume !== true) throw new Error('原上传结果尚未确认，原件仍在本机；请稍后核对，不会重复上传')
+      if (options.resume === true && options.recoverOnly === true && !options.fingerprint) throw new Error('原上传缺少已冻结的文件校验值，不能确认原字节；请保留原件交负责人核对')
       if (!['PENDING', 'UPLOADED'].includes(ticket.upload_state)) throw new Error('检测原件上传状态尚未确认，请继续原请求')
     }
     const uploadUrl = ticket.upload_url && ticket.upload_url.startsWith('/') ? getConfig().apiBaseUrl.match(/^https?:\/\/[^/]+/)[0] + ticket.upload_url : ticket.upload_url
@@ -115,7 +118,7 @@ function createFiles(platform, api, session, getConfig) {
     if (labReport) {
       let completed
       try { completed = await api.post(`/media/${assetId}/complete`, { client_command_id: file.complete_command_id, sha256: digest }) }
-      catch (error) { active(); if (options.recoverOnly !== true && error.status === 422 && error.reason_code === 'VALIDATION_FAILED') Object.defineProperty(error, 'labUploadRejected', { value: { asset_id: assetId, sha256: digest, byte_size: file.size, content_type: file.mime, client_asset_id: file.client_asset_id, complete_command_id: file.complete_command_id } }); throw error }
+      catch (error) { active(); if ((options.recoverOnly !== true || options.resume === true) && error.status === 422 && error.reason_code === 'VALIDATION_FAILED') Object.defineProperty(error, 'labUploadRejected', { value: { asset_id: assetId, sha256: digest, byte_size: file.size, content_type: file.mime, client_asset_id: file.client_asset_id, complete_command_id: file.complete_command_id } }); throw error }
       active()
       if (!completed || completed.asset_id !== assetId || completed.upload_state !== 'VERIFIED' || completed.sha256 !== digest || completed.byte_size !== file.size) throw new Error('检测原件完成回执尚未确认，请继续原请求')
     } else await api.post(`/media/${assetId}/complete`, { client_command_id: file.complete_command_id, sha256: digest })
