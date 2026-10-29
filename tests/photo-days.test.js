@@ -34,6 +34,22 @@ async function pondOnlyRegressions(){
   assert(markup.includes("item.assignment_state==='UNIT_CYCLE'||item.assignment_state==='UNIT_ONLY'?'已归档'"),route+'同时显示两类已归档状态')
  }
 }
+async function voidedCycleNoticeRegressions(){
+ const photo={...row('voided-cycle-photo','2026-10-16'),asset_id:null,cycle_id:'original-cycle',cycle_date_state:'NEEDS_REVIEW',cycle_date_issue_codes:['CYCLE_VOIDED'],current_version:1,assignment_version:1,allowed_actions:[]},original=JSON.stringify(photo)
+ const projected=photoView(photo);assert.equal(projected.cycleNotice,'原关联轮次已作废');assert.equal(projected.captureDay,'2026-10-16');assert.equal(projected.cycle_id,'original-cycle');assert.equal(JSON.stringify(photo),original)
+ assert.equal(photoView({...photo,cycle_date_issue_codes:['ASSIGNMENT_TIME_OUTSIDE_CURRENT_CYCLE']}).cycleNotice,'所属轮次日期待核对')
+ assert.equal(photoView({...photo,cycle_date_state:'CLEAR',cycle_date_issue_codes:[],cycle_id:null,balance_count:0,state:'VOIDED'}).cycleNotice,'','不从空轮次、零余额或其他状态猜照片原轮次作废')
+ let current=photo
+ const h=farm(url=>url.includes('history')?{items:[]}:url==='/photos/voided-cycle-photo'?current:{items:[current],has_more:false});h.permissions(['photos.read']);h.f.setUnit({unit_id:'pond-a',name:'一号塘'})
+ const detail=page('gallery/detail',h.f);detail.id=photo.photo_id;await detail.reload();assert.equal(detail.data.photoDateView.cycleNotice,'原关联轮次已作废');assert.equal(detail.data.photo.capture_at,photo.capture_at)
+ for(const route of ['gallery','unitGallery','unitGallery/day']){
+  const album=page(route,h.f);if(album.onLoad)album.onLoad({unit_id:'pond-a',date:'2026-10-16'});await album.reload();assert.equal(album.data.photos[0].cycleNotice,'原关联轮次已作废');assert.equal(album.data.photoGroups[0].day,'2026-10-16')
+  const markup=require('node:fs').readFileSync(require('node:path').join(__dirname,'../miniprogram/pages',route,'index.wxml'),'utf8');assert(markup.includes('item.cycleNotice'),route+'使用同一只读提示')
+ }
+ current={...photo,cycle_date_state:'CLEAR',cycle_date_issue_codes:[]};await detail.reload();assert.equal(detail.data.photoDateView.cycleNotice,'');assert.equal(detail.data.photoDateView.captureDay,'2026-10-16')
+ const markup=require('node:fs').readFileSync(require('node:path').join(__dirname,'../miniprogram/pages/gallery/detail/index.wxml'),'utf8');assert(markup.includes('photoDateView.cycleNotice'))
+ assert.equal(JSON.stringify(photo),original);assert(h.requests.every(request=>request.method==='GET'),'只读显示不产生照片修订或其他写操作')
+}
 async function contextRegressions(){
  const main=contextFixture(),gallery=page('gallery',main.f);await gallery.reload();await gallery.photoUnit(pick(1));gallery.input({detail:{value:'A公司未提交拍照备注'}});gallery.category(pick(1));main.scope({});await gallery.reload();assert.equal(gallery.data.unitId,'unit-a','同账号同公司重认证保留相册筛选');assert.equal(gallery.data.unitIndex,1);assert.equal(gallery.data.note,'A公司未提交拍照备注','同公司重认证保留本人拍照草稿');assert.equal(gallery.data.category,'ABNORMAL')
  main.scope({organizationId:'B'});main.respond(()=>{throw new Error('B公司读取失败')});await gallery.reload();assert.equal(gallery.data.unitId,'','切公司不得携带旧塘筛选');assert.equal(gallery.data.unitName,'全部归属单元');assert.equal(gallery.data.unitIndex,0);assert.deepEqual(Array.from(gallery.data.unitOptions,x=>x.unit_id),['']);assert.equal(gallery.data.note,'','切公司后不把原备注带入新照片');assert.equal(gallery.data.category,'NORMAL');assert(!main.calls.filter(x=>x.organizationId==='B').some(x=>x.path.includes('unit_id=unit-a')));assert.equal(main.queue.length,1,'上下文切换不删除本机原队列')
@@ -44,6 +60,7 @@ async function contextRegressions(){
  const race=contextFixture(),late=page('unitGallery/day',race.f);late.onLoad({scope:'COMPANY',date:'2026-10-16'});await late.reload();await late.photoUnit(pick(1));const held=deferred();race.respond(()=>held.promise);const old=late.reload();race.scope({userId:'new-user'});race.respond(()=>{throw new Error('新账号读取失败')});await late.reload();held.resolve({items:[row('old-a','2026-10-16')],unit_options:[{unit_id:'unit-a',name:'A公司旧塘'}],date_options:[{date:'2026-10-16',name:'2026-10-16'}]});await old;assert.equal(late.data.unitName,'本公司全部照片');assert.deepEqual(Array.from(late.data.dateOptions,x=>x.date),['']);assert.equal(late.data.photos.length,0,'旧身份迟到响应不能恢复目录或照片')
 }
 async function run(){
+ await voidedCycleNoticeRegressions()
  const original=row('shanghai','2026-10-16'),copy=JSON.stringify(original),shanghai=photoView(original),ny=photoView(row('ny','2026-10-15','America/New_York'))
  assert.equal(shanghai.captureDay,'2026-10-16');assert.equal(ny.captureDay,'2026-10-15');assert.equal(JSON.stringify(original),copy)
  for(const photo of [{capture_at:at,created_at:'2026-11-01T00:00:00Z'},{...original,capture_at:null},{...original,time_zone:null},{...original,capture_date_basis:'LEGACY_UNCONFIRMED'}])assert.equal(photoView(photo).captureDay,'UNKNOWN','不借上传日期、手机时区或旧记录当前基地猜日期')
