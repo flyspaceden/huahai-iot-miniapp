@@ -21,9 +21,14 @@ function alertSummary(value){
 Page({
   data: { alertCenter:null,alertHealthOpen:false,overviewIssuesOpen:false,alertNotice:'',alertMuting:'',weatherReadable:false,weatherStations:[],weatherStationId:'',weatherStationIndex:0,weather:null,weatherLoading:false,weatherError:'',overview:null,overviewError:'',overviewLoading:false,overviewMore:false,scopeMode:'COMPANY',followOpen:false,followUnits:[],followDraft:[],followVersion:0,followLoading:false,followError:'',followPending:false, session: {}, unit: null, events: [], pending: 0, error: '', loading: false, recordsReadable: false, canRecord: false },
   onShow() { this.hidden = false; this.overviewReady=false;this.alertContext=f.session.snapshot();this.setData({followOpen:false,followLoading:false}); if(f.alerts)this.alertUnsubscribe=f.alerts.subscribe(value=>{if(this.hidden)return;if(!same(this.alertContext)||value.errorStatus===401||value.errorStatus===403){this.deny(new Error(value.error||'登录或公司已切换，请重新读取'));this.setData({alertCenter:null});return}if(this.alertReadDenied)return;this.setData({alertCenter:alertSummary(value)});return this.syncOverviewAlerts(value)}); f.tab(this, 0); return this.reload() },
-  onHide() { this.hidden = true;this.overviewReady=false;this.overviewRefreshPending=false; if(this.alertUnsubscribe){this.alertUnsubscribe();this.alertUnsubscribe=null} this.sequence = (this.sequence || 0) + 1 },
+  onHide() { this.hidden = true;if(this.unsubscribeQueue){this.unsubscribeQueue();this.unsubscribeQueue=null}this.overviewReady=false;this.overviewRefreshPending=false; if(this.alertUnsubscribe){this.alertUnsubscribe();this.alertUnsubscribe=null} this.sequence = (this.sequence || 0) + 1 },
   onUnload() { this.unloaded = true; this.muteAttempt = null; this.onHide() },
+  refreshPending(scope) {
+    if(this.hidden || !same(scope))return
+    try { const pending=scope.userId&&scope.organizationId?f.queue.list().filter(item=>item.state!=='SYNCED').length:0; if(!this.hidden&&same(scope))this.setData({pending}) } catch(_) { /* 只读计数失败时保留原数，不影响队列或原页面提示。 */ }
+  },
   async reload() {
+    if(this.unsubscribeQueue){this.unsubscribeQueue();this.unsubscribeQueue=null}
     this.overviewReady=false;this.overviewRefreshPending=false;this.overviewRefreshSize=0
     const sequence = this.sequence = (this.sequence || 0) + 1
     if (!f.requireCompany(this)) return
@@ -32,7 +37,9 @@ Page({
     const active = () => !this.hidden && sequence === this.sequence && same(scope) && (f.selectedUnit() || {}).unit_id === (unit || {}).unit_id
     const remembered=f.session.load('overview-scope','COMPANY'),scopeMode=['COMPANY','RESPONSIBLE','FOLLOWING'].includes(remembered)?remembered:'COMPANY'
     this.setData({weatherReadable:false,weatherStations:[],weatherStationId:'',weather:null,weatherLoading:false,weatherError:'',scopeMode,overview:null,overviewError:'',overviewLoading:true,overviewMore:false,alertHealthOpen:false,overviewIssuesOpen:false})
-    this.setData({ unit, workspace: null, events: [], pending: f.queue.list().filter(x => x.state !== 'SYNCED').length, error: '', loading: true, recordsReadable: false, canRecord: recordActions.some(action => cachedPermissions['production.' + action]) })
+    this.setData({ unit, workspace: null, events: [], error: '', loading: true, recordsReadable: false, canRecord: recordActions.some(action => cachedPermissions['production.' + action]) })
+    if(!this.hidden)this.unsubscribeQueue=f.queue.subscribe(()=>this.refreshPending(scope))
+    this.refreshPending(scope)
     try {
       const boot = await f.api.get('/bootstrap')
       if (!active()) return

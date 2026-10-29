@@ -3,6 +3,36 @@ const {farm,page,deferred}=require('./production-page-harness')
 function app(f){let instance;vm.runInNewContext(fs.readFileSync(require('node:path').join(__dirname,'../miniprogram/app.js'),'utf8'),{App:value=>instance=value,require:name=>{assert.equal(name,'./services/farm');return f},wx:{onNetworkStatusChange(){}}});return instance}
 const counting=f=>f.queue.add({kind:'counting',path:'/counting-jobs',payload:{},files:[{asset_id:'existing-mock-asset',local_path:'wxfile://retained-counting.png',mime:'image/png'}]})
 const retryVisible=item=>['RETRYABLE_ERROR','WAITING_DEPENDENCY'].includes(item.state)
+function badgeScene(route){
+ const h=farm(path=>path==='/bootstrap'?{member:{permissions:[]},units:[]}:path.endsWith('/me')?{user_id:h.f.session.snapshot().userId,display_name:'原昵称',version:1}:{items:[]})
+ h.permissions([]);const p=page(route,h.f);if(route==='home')p.loadOverview=async()=>{}
+ const first=h.f.queue.add({kind:'photo',path:'/photos',payload:{note:'第一张原照片'}}),second=h.f.queue.add({kind:'photo',path:'/photos',payload:{note:'第二张原照片'}})
+ return{...h,p,first,second}
+}
+for(const route of ['home','user']){
+ test(route+'可见时实际queue.write把2条变SYNCED，徽标按本机状态2→1→0且不联网重载',async()=>{
+  const h=badgeScene(route);await h.p.onShow();assert.equal(h.p.data.pending,2);const requests=h.requests.length,raw=h.f.queue.list().map(row=>({id:row.id,payload:structuredClone(row.payload)}));h.p.setData({error:'保留已有页面提示',nickname:'未保存的新昵称'})
+  h.f.queue.update(h.first.id,{state:'SYNCED'});assert.equal(h.p.data.pending,1);h.f.queue.update(h.second.id,{state:'SYNCED'});assert.equal(h.p.data.pending,0);assert.equal(h.p.data.error,'保留已有页面提示');assert.equal(h.p.data.nickname,'未保存的新昵称');assert.equal(h.requests.length,requests);assert.deepEqual(h.f.queue.list().map(row=>({id:row.id,payload:row.payload})),raw);h.p.onUnload()
+ })
+ test(route+'重复显示和reload只保留一个队列监听，隐藏和卸载后不更新徽标',async()=>{
+  const h=badgeScene(route),active=new Set(),subscribe=h.f.queue.subscribe;h.f.queue.subscribe=listener=>{const marker={},remove=subscribe(listener);active.add(marker);return()=>{active.delete(marker);remove()}}
+  await h.p.onShow();assert.equal(active.size,1);await h.p.onShow();assert.equal(active.size,1);await h.p.reload();assert.equal(active.size,1)
+  let refreshes=0;const set=h.p.setData;h.p.setData=values=>{if(Object.hasOwn(values,'pending'))refreshes++;set(values)}
+  h.f.queue.update(h.first.id,{error:'本机提示'});assert.equal(refreshes,1);h.p.onHide();assert.equal(active.size,0);h.f.queue.update(h.first.id,{state:'SYNCED'});assert.equal(refreshes,1);assert.equal(h.p.data.pending,2)
+  await h.p.onShow();assert.equal(active.size,1);assert.equal(h.p.data.pending,1);h.p.onUnload();assert.equal(active.size,0);const after=refreshes;h.f.queue.update(h.second.id,{state:'SYNCED'});assert.equal(refreshes,after);assert.equal(h.p.data.pending,1)
+ })
+ test(route+'换公司、同公司新代际和换账号不读取或更新旧页，reload重新绑定当前范围',async()=>{
+  const h=badgeScene(route);await h.p.onShow();const list=h.f.queue.list;let reads=0;h.f.queue.list=()=>{reads++;return list()}
+  h.f.session.select({}, {organization_id:'company-b',name:'乙公司'});const b=h.f.queue.add({kind:'photo',path:'/photos',payload:{note:'乙公司的照片'}});assert.equal(reads,0);assert.equal(h.p.data.pending,2);await h.p.reload();assert.equal(h.p.data.pending,1)
+  const before=reads;h.f.session.select({access_token:'renewed'},h.f.session.snapshot().company);h.f.queue.update(b.id,{state:'SYNCED'});assert.equal(reads,before);assert.equal(h.p.data.pending,1);await h.p.reload();assert.equal(h.p.data.pending,0)
+  const after=reads;h.f.session.login({user:{user_id:'other-user'},access_token:'other'});h.f.session.select({}, {organization_id:'company-b'});h.f.queue.add({kind:'photo',path:'/photos',payload:{note:'另一账号照片'}});assert.equal(reads,after);assert.equal(h.p.data.pending,0);await h.p.reload();assert.equal(h.p.data.pending,1);h.p.onUnload()
+ })
+ test(route+'队列索引读取异常保留非零旧徽标，监听和reload不把它误清零',async()=>{
+  const h=badgeScene(route);await h.p.onShow();const list=h.f.queue.list,requests=h.requests.length;h.p.setData({error:'原提示'});h.f.queue.list=()=>{throw Error('本机队列索引暂不可读')}
+  assert.doesNotThrow(()=>h.f.queue.update(h.first.id,{state:'SYNCED'}));assert.equal(h.p.data.pending,2);assert.equal(h.p.data.error,'原提示');assert.equal(h.requests.length,requests);await assert.doesNotReject(h.p.reload());assert.equal(h.p.data.pending,2)
+  h.f.queue.list=list;h.f.queue.update(h.second.id,{state:'SYNCED'});assert.equal(h.p.data.pending,0);h.p.onUnload()
+ })
+}
 
 test('真实App自动同步503后，可见同步页从登记中转可重试，不再显示旧错误或另起请求',async()=>{
  const held=deferred(),message='AI点数推理服务尚未核验可用',h=farm(()=>held.promise),item=counting(h.f);h.f.queue.update(item.id,{state:'RETRYABLE_ERROR',attempted:true,error:message});const original=JSON.stringify(h.f.queue.list()[0].payload)

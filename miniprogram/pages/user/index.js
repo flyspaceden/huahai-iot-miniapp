@@ -4,18 +4,26 @@ const same = scope => { const now = f.session.snapshot(); return now.userId === 
 Page({
   data: { session: {}, me: {}, nickname: '', pending: 0, error: '', loading: false, saving: false, profileReady: false, permissions: {} },
   onShow() { this.hidden = false; f.tab(this, 3); return this.reload() },
-  onHide() { this.hidden = true; this.sequence = (this.sequence || 0) + 1 },
+  onHide() { this.hidden = true; if(this.unsubscribeQueue){this.unsubscribeQueue();this.unsubscribeQueue=null} this.sequence = (this.sequence || 0) + 1 },
   onUnload() { this.onHide() },
   expired(error, scope, sequence) { if (this.hidden || sequence !== this.sequence || error.status !== 401 || !f.sessionExpired(error, scope)) return false; this.sequence++; this.setData({ session: {}, me: {}, permissions: {}, pending: 0, profileReady: false, loading: false, saving: false, error: displayError(error) }); return true },
+  refreshPending(scope) {
+    if(this.hidden || !same(scope))return
+    try { const pending=scope.userId&&scope.organizationId?f.queue.list().filter(item=>item.state!=='SYNCED').length:0; if(!this.hidden&&same(scope))this.setData({pending}) } catch(_) { /* 只读计数失败时保留原数，不影响队列或原页面提示。 */ }
+  },
   async reload() {
+    if(this.unsubscribeQueue){this.unsubscribeQueue();this.unsubscribeQueue=null}
     const sequence = this.sequence = (this.sequence || 0) + 1, scope = f.session.snapshot()
-    this.setData({ session: scope, error: '', me: {}, nickname: '', pending: 0, loading: !!scope.userId, profileReady: false, saving: false, permissions: scope.organizationId ? f.permissions() : {} })
+    const previous=this.data.session||{},pending=previous.userId===scope.userId&&previous.organizationId===scope.organizationId?this.data.pending:0
+    this.setData({ session: scope, error: '', me: {}, nickname: '', pending, loading: !!scope.userId, profileReady: false, saving: false, permissions: scope.organizationId ? f.permissions() : {} })
+    if(!this.hidden&&scope.userId&&scope.organizationId)this.unsubscribeQueue=f.queue.subscribe(()=>this.refreshPending(scope))
+    this.refreshPending(scope)
     if (!scope.userId) return
     const active = () => !this.hidden && sequence === this.sequence && same(scope)
     try {
       const me = await f.api.get('/me', { company: false })
       if (!active()) return
-      this.setData({ me, nickname: me.display_name || '', pending: scope.organizationId ? f.queue.list().filter(x => x.state !== 'SYNCED').length : 0, profileReady: Number.isInteger(me.version) && me.version >= 1 })
+      this.setData({ me, nickname: me.display_name || '', profileReady: Number.isInteger(me.version) && me.version >= 1 })
     } catch (error) { if (this.expired(error, scope, sequence)) return; if (active()) f.error(this, error) }
     finally { if (active()) this.setData({ loading: false }) }
   },

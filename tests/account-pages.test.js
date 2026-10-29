@@ -22,7 +22,7 @@ function setup(codes = ['production.read']) {
   const f = { config: { localTest: true }, displayLabels: labels, permissionState, session, uuid: () => 'command-' + ++id,
     tab: () => {}, selectedUnit: () => selected, setUnit: value => { selected = value }, permissions: () => permissionState(boot()),
     items: value => Array.isArray(value) ? value : value.items || [], query: value => '?' + Object.entries(value).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&'),
-    queue: { list: () => { assert(current.organizationId, 'queue must not load without a company'); return [] }, synchronize: async () => {} },
+    queue: { subscribe: listener => { assert.equal(typeof listener,'function'); return () => {} }, list: () => { assert(current.organizationId, 'queue must not load without a company'); return [] }, synchronize: async () => {} },
     requireCompany: p => { p.setData({ session: session.snapshot(), permissions: permissionState(boot()), ...labels }); return !!current.userId && !!current.organizationId },
     error: (p, error) => p.setData({ error: error.message }), route: url => routes.push(url), capturePhotos: async () => {},
     api: { get: async url => { calls.push(url); if (url === '/bootstrap') return boot(); if (url === '/me') return { user_id: current.userId, display_name: '张师傅', version: 2 }; if (url.includes('/workspace')) return { unit: selected }; return { items: [] } }, post: async () => ({}), patch: async () => ({}) },
