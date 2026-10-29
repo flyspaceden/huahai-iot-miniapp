@@ -1,5 +1,14 @@
 const {displayError}=require('./labels')
 const ZONE_NAMES = { 'Asia/Shanghai': '北京时间', 'Asia/Hong_Kong': '香港时间', 'Asia/Taipei': '台北时间', 'America/New_York': '纽约时间', 'America/Los_Angeles': '洛杉矶时间', 'Europe/London': '伦敦时间', 'Australia/Sydney': '悉尼时间', UTC: '协调世界时', 'Etc/UTC': '协调世界时' }
+
+function zoneLabel(zone) {
+  if (typeof zone !== 'string' || !zone.trim()) return '时区未识别'
+  if (Object.prototype.hasOwnProperty.call(ZONE_NAMES, zone)) return ZONE_NAMES[zone]
+  try {
+    const part = new Intl.DateTimeFormat('zh-CN', { timeZone: zone, timeZoneName: 'longGeneric' }).formatToParts(new Date(0)).find(item => item.type === 'timeZoneName')
+    return part && /[\u3400-\u9fff]/.test(part.value) && !/[A-Za-z]/.test(part.value) ? part.value : '时区未识别'
+  } catch (_) { return '时区未识别' }
+}
 const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key)
 const pad = (value, length = 2) => String(value).padStart(length, '0')
 function invalid(code, message) { const error = new Error(message); error.reason_code = code; return error }
@@ -58,10 +67,10 @@ const dateText = parts => pad(parts.year, 4) + '-' + pad(parts.month) + '-' + pa
 const timeText = parts => pad(parts.hour) + ':' + pad(parts.minute)
 function inspect(value, requestedZone, options) {
   const basis = typeof requestedZone === 'string' && requestedZone.trim() ? 'STATION' : 'PHONE'
-  const result = { value: String(value || ''), date: '', time: '', display: '', canPick: false, basis, zone: requestedZone || '', zoneLabel: basis === 'PHONE' ? '手机时间' : ZONE_NAMES[requestedZone] || '基地时间', warning: '' }
+  const result = { value: String(value || ''), date: '', time: '', display: '', canPick: false, basis, zone: requestedZone || '', zoneLabel: basis === 'PHONE' ? '手机时间' : zoneLabel(requestedZone), warning: '' }
   try {
     const parsed = parse(value), ctx = context(requestedZone, options), parts = wall(parsed.instant, ctx.formatter)
-    return { ...result, date: dateText(parts), time: timeText(parts), display: dateText(parts) + ' ' + timeText(parts) + ':' + pad(parts.second) + parsed.fraction, canPick: true, zone: ctx.zone, zoneLabel: ctx.basis === 'PHONE' ? '手机时间（' + (ZONE_NAMES[ctx.zone] || ctx.zone) + '）' : ZONE_NAMES[ctx.zone] || '基地时间（' + ctx.zone + '）' }
+    return { ...result, date: dateText(parts), time: timeText(parts), display: dateText(parts) + ' ' + timeText(parts) + ':' + pad(parts.second) + parsed.fraction, canPick: true, zone: ctx.zone, zoneLabel: ctx.basis === 'PHONE' ? '手机时间（' + zoneLabel(ctx.zone) + '）' : zoneLabel(ctx.zone) }
   } catch (error) { return { ...result, warning: displayError(error) } }
 }
 function resolve(parts, parsed, formatter) {
@@ -104,4 +113,4 @@ function replaceDateTime(value, date, time, requestedZone, options) {
   return resolve({ ...parts, year: +day[1], month: +day[2], day: +day[3], hour: +hour[1], minute: +hour[2] }, parsed, ctx.formatter)
 }
 function advanced(value) { return parse(value).raw }
-module.exports = { inspect, replaceDate, replaceTime, replaceDateTime, advanced }
+module.exports = { zoneLabel, inspect, replaceDate, replaceTime, replaceDateTime, advanced }

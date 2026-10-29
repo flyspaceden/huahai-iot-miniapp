@@ -199,4 +199,27 @@ assert(/wx:if="\{\{basis==='PHONE'\}\}"[^>]*>未确定基地，按手机时区�
 assert(/<button[^>]*size="mini"[^>]*bindtap="now"/.test(wxml))
 assert(/<button[^>]*size="mini"[^>]*bindtap="toggleAdvanced"/.test(wxml))
 assert.equal(JSON.parse(fs.readFileSync(path.join(componentPath, 'index.json'), 'utf8')).component, true)
+
+{
+  for(const [zone,name] of [['Asia/Shanghai','北京时间'],['America/New_York','纽约时间'],['Asia/Hong_Kong','香港时间'],['UTC','协调世界时']])assert.equal(clock.zoneLabel(zone),name)
+  for(const zone of ['Invalid/Zone','Etc/GMT+5','UNKNOWN','',null])assert.equal(clock.zoneLabel(zone),'时区未识别')
+  assert.match(clock.zoneLabel('Europe/Paris'),/[\u3400-\u9fff]/)
+  const rawView=clock.inspect(raw,'Asia/Kathmandu');assert.equal(rawView.zone,'Asia/Kathmandu');assert(!rawView.zoneLabel.includes('Asia/'));assert.equal(rawView.value,raw)
+  let definition;const folder=path.resolve(__dirname,'../miniprogram/components/timezone-label')
+  vm.runInNewContext(fs.readFileSync(path.join(folder,'index.js'),'utf8'),{Component:value=>{definition=value},require:()=>clock})
+  const instance={properties:{value:'Asia/Shanghai'},data:{},setData(patch){Object.assign(this.data,patch)},triggerEvent(){throw Error('只读标签不能发出业务事件')}}
+  for(const [key,method] of Object.entries(definition.methods))instance[key]=method.bind(instance)
+  definition.lifetimes.attached.call(instance);assert.equal(instance.data.label,'北京时间');assert.equal(instance.properties.value,'Asia/Shanghai')
+  instance.properties.value='America/New_York';definition.observers.value.call(instance);assert.equal(instance.data.label,'纽约时间');assert.equal(instance.properties.value,'America/New_York')
+  instance.properties.value='Invalid/Zone';definition.observers.value.call(instance);assert.equal(instance.data.label,'时区未识别')
+  const app=require('../miniprogram/app.json');assert.equal(app.usingComponents['timezone-label'],'/components/timezone-label/index')
+  for(const filename of fs.readdirSync(path.resolve(__dirname,'../miniprogram/pages'),{recursive:true}).filter(name=>name.endsWith('.wxml'))){
+    const markup=fs.readFileSync(path.resolve(__dirname,'../miniprogram/pages',filename),'utf8');let textDepth=0
+    for(const token of markup.matchAll(/<(text|\/text|timezone-label)\b[^>]*>/g)){
+      if(token[1]==='/text')textDepth--;else if(token[1]==='text'&&!token[0].endsWith('/>'))textDepth++
+      if(token[1]==='timezone-label')assert.equal(textDepth,0,filename+'：时区自定义组件不得放在text父节点中')
+    }
+  }
+  const stageXml=fs.readFileSync(path.resolve(__dirname,'../miniprogram/pages/sourceStages/index.wxml'),'utf8');assert(stageXml.includes('<block wx:if="{{value.timezone}}">'));assert.equal((stageXml.match(/time-zone="\{\{value.timezone\}\}"/g)||[]).length,3)
+}
 console.log('PASS: station/phone timezones, UTC midnight, unchanged seconds/fractions, offline/context restore, DST hour/half-hour/day gaps and overlaps, unsupported Intl, explicit offsets, component events/observer safety/now/disabled')

@@ -9,7 +9,7 @@
   <view wx:if="{{error}}" class="time-error">{{error}}</view>
   <view class="time-actions"><button class="time-button time-now {{disabled ? 'time-disabled' : ''}}" size="mini" bindtap="now" disabled="{{disabled}}">用现在</button><button class="time-button time-toggle {{disabled ? 'time-disabled' : ''}}" size="mini" bindtap="toggleAdvanced" disabled="{{disabled}}">{{advancedOpen ? '收起完整时间' : '完整时间'}}</button></view>
   <view wx:if="{{advancedOpen}}" class="time-advanced">
-    <view class="time-note">时区：{{zone || '未配置'}}</view><view wx:if="{{display}}" class="time-note">当前填写：{{display}}</view><view class="time-note">完整时间须带时区，如 +08:00 或 Z。</view>
+    <view class="time-note">时区：{{zoneLabel}}</view><view wx:if="{{display}}" class="time-note">当前填写：{{display}}</view><view class="time-note">完整时间须带时区，如 +08:00 或 Z。</view>
     <input class="time-input {{disabled ? 'time-disabled' : ''}}" value="{{advancedDraft}}" bindinput="advancedInput" disabled="{{disabled}}" placeholder="例如 2026-10-16T08:30:00+08:00" maxlength="80"/>
     <button class="time-button time-apply {{disabled ? 'time-disabled' : ''}}" bindtap="applyAdvanced" disabled="{{disabled}}">采用这条完整时间</button>
   </view>

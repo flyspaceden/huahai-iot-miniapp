@@ -1,6 +1,7 @@
 const assert=require('node:assert/strict'),test=require('node:test'),fs=require('node:fs')
 const {farm,page,input,deferred,failure}=require('./production-page-harness')
 const s=require('../miniprogram/services/rule-center')
+test('预警依据中的时区只转中文，不改原规则快照或未知标识',()=>{const snapshot={timezone:'Asia/Shanghai',business_timezone_snapshot:'America/New_York',time_zone:'Invalid/Zone'},before=JSON.stringify(snapshot),rows=s.evidenceRows(snapshot);assert.deepEqual(rows.map(row=>row.value),['北京时间','纽约时间','时区未识别']);assert.equal(JSON.stringify(snapshot),before)})
 const rights=['iot.alert_rules.read','iot.alert_rules.edit','iot.alert_rules.activate','iot.alert_simulations.read','iot.alert_simulations.run','iot.alert_baselines.read','iot.alert_baselines.edit','iot.alert_baselines.confirm','iot.alerts.read','iot.weather.read']
 const unit={unit_id:'pond-a',station_id:'base-a',name:'一号塘',base_name:'海湾基地'}
 const access={can_read:true,can_edit:true,can_activate:true,can_simulate:true,can_read_simulations:true,can_read_baselines:true,can_edit_baselines:true,can_confirm_baselines:true}

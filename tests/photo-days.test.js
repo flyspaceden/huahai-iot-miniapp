@@ -63,6 +63,7 @@ async function run(){
  await voidedCycleNoticeRegressions()
  const original=row('shanghai','2026-10-16'),copy=JSON.stringify(original),shanghai=photoView(original),ny=photoView(row('ny','2026-10-15','America/New_York'))
  assert.equal(shanghai.captureDay,'2026-10-16');assert.equal(ny.captureDay,'2026-10-15');assert.equal(JSON.stringify(original),copy)
+ assert.equal(shanghai.captureZoneLabel,'北京时间');assert.equal(ny.captureZoneLabel,'纽约时间');const unknownDay=photoView({...original,capture_at:null,capture_local_date:null,capture_date_basis:'CAPTURE_TIME_UNKNOWN'});assert.equal(unknownDay.captureDay,'UNKNOWN');assert.equal(unknownDay.captureZoneLabel,'北京时间');assert.equal(photoView({...original,time_zone:'Invalid/Zone'}).captureZoneLabel,'时区未识别');assert.equal(JSON.stringify(original),copy)
  for(const photo of [{capture_at:at,created_at:'2026-11-01T00:00:00Z'},{...original,capture_at:null},{...original,time_zone:null},{...original,capture_date_basis:'LEGACY_UNCONFIRMED'}])assert.equal(photoView(photo).captureDay,'UNKNOWN','不借上传日期、手机时区或旧记录当前基地猜日期')
  assert.deepEqual(groups([photoView({photo_id:'unknown'}),ny,shanghai]).map(x=>x.day),['2026-10-16','2026-10-15','UNKNOWN'])
  assert.equal(photoView({...original,created_at:'2026-11-01T00:00:00Z'}).captureDay,'2026-10-16','离线补传仍是冻结拍摄日')

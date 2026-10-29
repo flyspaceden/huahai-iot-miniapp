@@ -59,7 +59,7 @@
 <view wx:if="{{item.errorText}}" class="warning">{{item.errorText}}</view></view>
 <view wx:if="{{form.calculation_corrections.length}}" class="reference-state">已填 {{form.calculation_corrections.length}} 项校正{{referenceVerified?'':'，待核验'}}</view>
 <view id="reference-details" class="reference-details" hidden="{{!showReferenceDetails}}">
-<view class="reference-state" wx:if="{{sourceContext.business_date}}">日期 {{sourceContext.business_date}} · {{sourceContext.business_timezone}}</view><button class="ui-action ui-action-left secondary-action reference-action" bindtap="refreshReference" loading="{{referenceLoading}}">刷新参考值</button>
+<view class="reference-state" wx:if="{{sourceContext.business_date}}">日期 {{sourceContext.business_date}} · <timezone-label value="{{sourceContext.business_timezone}}"/></view><button class="ui-action ui-action-left secondary-action reference-action" bindtap="refreshReference" loading="{{referenceLoading}}">刷新参考值</button>
 <view class="panel" wx:for="{{sourceIntakes}}" wx:key="intake_id">
 <view>{{item.intake_kind==='SUPPLEMENT'?'本次补苗来源':'放养／进栏来源'}}</view><view class="technical-detail">来源编号 {{item.intake_id || '本次新来源'}}</view>
 <view>来源日期 {{item.arrival_business_date || '未知'}} · 第 {{item.age_days || '未知'}} 天</view></view>

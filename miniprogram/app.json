@@ -96,5 +96,8 @@
   },
   "requiredPrivateInfos": [
     "getLocation"
-  ]
+  ],
+  "usingComponents": {
+    "timezone-label": "/components/timezone-label/index"
+  }
 }

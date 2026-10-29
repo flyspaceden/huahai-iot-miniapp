@@ -29,7 +29,7 @@
 <view class="reference-section">
 <view class="safe-note">参考值不计入实际账目。</view>
 <view wx:if="{{sourceContext.state==='NOT_RECORDED'}}" class="empty">本版本暂无来源与参考值</view>
-<view wx:if="{{sourceContext.business_date || sourceContext.business_timezone}}" class="small muted">{{sourceContext.business_date}}<text wx:if="{{sourceContext.business_date && sourceContext.business_timezone}}"> · </text>{{sourceContext.business_timezone}}</view>
+<view wx:if="{{sourceContext.business_date || sourceContext.business_timezone}}" class="small muted">{{sourceContext.business_date}}<text wx:if="{{sourceContext.business_date && sourceContext.business_timezone}}"> · </text><timezone-label value="{{sourceContext.business_timezone}}"/></view>
 <view class="panel" wx:for="{{sourceIntakes}}" wx:key="intake_id">
 <view>{{item.arrival_business_date || '来源日期未知'}} · 第 {{item.age_days || '未知'}} 天</view>
 <view wx:if="{{showFullRecord}}" class="small muted technical-detail">来源 {{item.intake_id}}</view></view><button wx:if="{{template}}" class="ui-action ui-action-left secondary-action" bindtap="refreshReference" loading="{{referenceLoading}}">按原模板版本更新参考</button>

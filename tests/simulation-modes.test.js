@@ -1,6 +1,7 @@
 const test=require('node:test'),assert=require('node:assert/strict')
 const {farm,page,input,deferred,offline,failure}=require('./production-page-harness')
 const {createRuleCenter}=require('../miniprogram/services/rule-center'),v=require('../miniprogram/services/simulation-view')
+test('回放当时时区保留原快照，只显示中文名称而不借当前基地',()=>{const snapshot={business_timezone_snapshot:'Asia/Shanghai'},before=JSON.stringify(snapshot);assert.equal(v.contextRows(snapshot)[0].value,'北京时间');assert.equal(v.contextRows({business_timezone_snapshot:'Invalid/Zone'})[0].value,'时区未识别');assert.equal(JSON.stringify(snapshot),before)})
 const rights=['iot.alert_rules.read','iot.alert_simulations.run','iot.alert_simulations.read']
 const units=[{unit_id:'current',name:'当前塘',base_name:'海湾基地'},{unit_id:'old',name:'历史引用塘',base_name:'西湾基地'},{unit_id:'other',name:'另一授权塘'}]
 const definition={rule_id:'rule-a',title:'当前草稿',unit_ids:['current'],condition:{op:'compare',source:'WATER',metric_code:41206,statistic:'LATEST',comparison:'LT',value:'4'},severity:'WARNING',sustain_seconds:60,recovery_seconds:60,stale_after_seconds:300}
