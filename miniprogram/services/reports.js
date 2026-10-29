@@ -16,6 +16,24 @@ function date(value, optional = false) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
   try { clock.advanced(value + 'T12:00:00Z'); return true } catch (_) { return false }
 }
+function selection(value) {
+ if(value===undefined||value===null)return undefined
+ if(!object(value)||!['PREVIOUS_EQUAL_DAYS','CUSTOM'].includes(value.mode)||Object.keys(value).some(key=>!['mode','date_from','date_to'].includes(key)))invalid('对比期设置未完整读取，请重新核对')
+ if(value.mode==='CUSTOM'){if(!date(value.date_from)||!date(value.date_to)||value.date_from>value.date_to)invalid('请选择对比期起止日期，结束不能早于开始');return{mode:'CUSTOM',date_from:value.date_from,date_to:value.date_to}}
+ if(value.date_from!=null||value.date_to!=null)invalid('上一等长时段不接受自选日期')
+ return{mode:'PREVIOUS_EQUAL_DAYS'}
+}
+function comparisonWindow(value){if(!object(value)||!text(value.time_zone))invalid('时段对比范围未完整读取，请重新读取');try{clock.advanced(value.time_from);clock.advanced(value.time_to)}catch(_){invalid('时段对比时间未完整读取，请重新读取')}if(Date.parse(value.time_from)>=Date.parse(value.time_to))invalid('时段对比范围不正确，请重新读取');return value}
+function comparisonSpec(value){if(!object(value)||value.version!==1||!date(value.date_from)||!date(value.date_to)||value.date_from>value.date_to||!selection(value.selector))invalid('对比期范围未完整读取，请重新读取');comparisonWindow(value);return value}
+function periodComparison(value){
+ const num=v=>v==null||typeof v==='string'&&/^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(v),notes=v=>Array.isArray(v)&&v.every(row=>object(row)&&typeof row.message==='string')
+ const side=v=>v===null||object(v)&&integer(v.sample_count)&&integer(v.valid_count)&&integer(v.excluded_count)&&v.valid_count+v.excluded_count===v.sample_count&&['minimum','maximum','mean','range'].every(key=>num(v[key]))&&(num(v.last_value)||typeof v.last_value==='number'&&Number.isFinite(v.last_value))
+ const states=['MATCHED','UNPAIRED','NO_VALID_SAMPLES','RAW_ONLY','STATISTICS_UNKNOWN','VALUES_UNKNOWN']
+ const channel=v=>object(v)&&text(v.key)&&text(v.label)&&states.includes(v.state)&&side(v.current)&&side(v.reference)&&object(v.differences)&&Object.values(v.differences).every(num)&&notes(v.notes)
+ const alert=v=>object(v)&&['involved','forecast','newly_triggered','continuing'].every(key=>integer(v[key]))
+ if(!object(value)||!['READY','PARTIAL','INSUFFICIENT'].includes(value.state)||!object(value.windows)||!identifier(value.windows.current&&value.windows.current.unit_id)||value.windows.current.unit_id!==(value.windows.reference||{}).unit_id||value.windows.current.time_zone!==value.windows.reference.time_zone||!Array.isArray(value.water)||!value.water.every(channel)||!Array.isArray(value.environment)||!value.environment.every(channel)||!Array.isArray(value.production)||value.production.some(row=>!object(row)||!text(row.field)||!text(row.label)||!['RECORDED_ONLY','NO_RECORDS','UNKNOWN_UNIT','UNKNOWN'].includes(row.state)||!['current','reference','difference','percentage'].every(key=>num(row[key]))||!notes(row.notes))||!object(value.alerts)||!alert(value.alerts.current)||!alert(value.alerts.reference)||!integer(value.alerts.shared_event_count)||!notes(value.alerts.notes)||!notes(value.limitations))invalid('时段对比资料未完整读取，请重新读取')
+ comparisonWindow(value.windows.current);comparisonWindow(value.windows.reference);try{clock.advanced(value.data_cutoff_at)}catch(_){invalid('对比资料截止未完整读取，请重新读取')}return value
+}
 function options(value) {
   if (!object(value) || !Array.isArray(value.unit_options) || !Array.isArray(value.batch_options)) invalid('报告对象目录未完整读取，请重试')
   permissions(value.permissions)
@@ -24,6 +42,7 @@ function options(value) {
   return { ...value, unit_options: value.unit_options.map(row => ({ ...row, choiceLabel: [row.base_name, row.name].filter(Boolean).join(' · '),zoneLabel:clock.zoneLabel(row.business_timezone) })), batch_options: value.batch_options.map(row => ({ ...row, choiceLabel: [row.species_name, row.batch_code].filter(Boolean).join(' · ') })) }
 }
 function report(value) {
+  if(object(value)&&value.comparison!==undefined)comparisonSpec(value.comparison)
   if (!object(value) || !identifier(value.report_id) || !['POND_PERIOD', 'BATCH'].includes(value.report_type) || !text(value.title) || !nullableId(value.unit_id) || !nullableId(value.batch_id) || !Array.isArray(value.unit_ids) || !value.unit_ids.every(identifier) || !date(value.date_from) || !date(value.date_to) || !text(value.time_zone) || !(value.latest_version === null || integer(value.latest_version) && value.latest_version > 0) || typeof value.pending_update !== 'boolean') invalid()
   if (!['PENDING','RUNNING','FAILED','CURRENT'].includes(value.update_state) || !nullableId(value.current_job_id) || !nullableId(value.last_job_id) || typeof value.update_error !== 'string') invalid('报告更新状态未完整读取，请重试')
   if(Object.prototype.hasOwnProperty.call(value,'awaiting_batch_completion')&&typeof value.awaiting_batch_completion!=='boolean'||Object.prototype.hasOwnProperty.call(value,'batch_status')&&value.batch_status!==null&&!['PLANNED','ACTIVE','COMPLETED','CANCELLED'].includes(value.batch_status))invalid('批次报告等待状态未完整读取，请重新读取')
@@ -42,6 +61,8 @@ function created(value) {
   return value
 }
 function preview(value) {
+  if(object(value)&&value.comparison!==undefined)comparisonSpec(value.comparison)
+  if(object(value)&&value.current_period!==undefined)comparisonWindow(value.current_period)
   if (!object(value) || value.available !== true || !object(value.counts) || ['production_records', 'photos', 'lab_documents'].some(key => !integer(value.counts[key])) || !(value.counts.valid_samples === null || integer(value.counts.valid_samples)) || !Array.isArray(value.issues)) invalid('资料预览未完整读取，请重试')
   return value
 }
@@ -68,10 +89,17 @@ function observedEnvironment(value) {
  if(count!==value.sample_count||valid!==value.valid_samples)error();return value
 }
 function version(value, expected = {}, metadata = false) {
+  if(!metadata&&object(value)&&object(value.summary)&&value.summary.comparison!==undefined)periodComparison(value.summary.comparison)
   if (!object(value) || !identifier(value.report_id) || !integer(value.version) || value.version < 1 || value.status !== 'FORMAL' || !text(value.title) || !date(value.date_from) || !date(value.date_to) || !text(value.time_zone) || !identifier(value.asset_id) || !['pdf_sha256', 'sources_sha256', 'content_sha256'].every(key => typeof value[key] === 'string' && /^[a-f0-9]{64}$/i.test(value[key])) || expected.report_id && value.report_id !== expected.report_id || expected.version && value.version !== expected.version) invalid('正式报告版本未完整读取，请重试')
   if (!metadata && object(value.summary)&&object(value.summary.weather)&&Object.prototype.hasOwnProperty.call(value.summary.weather,'observed')) {if(!['AVAILABLE','NO_CONFIGURED_SOURCE','NO_PROVABLE_OBSERVATIONS','NO_VALID_OBSERVATIONS'].includes(value.summary.weather.observed_state))invalid('报告环境实测状态未完整读取，请重新读取');observedEnvironment(value.summary.weather.observed)}
   if (!metadata && (!object(value.summary) || !object(value.narrative) || !Array.isArray(value.narrative.items) || !Array.isArray(value.evidence))) invalid('报告正文未完整读取，请重试')
   if(!metadata&&(!object(value.summary.monitoring)||!Array.isArray(value.summary.monitoring.standard_comparisons)||!object(value.summary.lab)||!Array.isArray(value.summary.lab.results)||value.summary.lab.results.some(row=>!object(row)||!Array.isArray(row.comparisons)||!Object.prototype.hasOwnProperty.call(outcomes,row.outcome))))invalid('报告标准对照未完整读取，请重试')
+  if(!metadata){
+   const lab=value.summary.lab,docs=lab.documents||[]
+   const key=row=>row.document_id+':'+row.document_version+(row.sample_id?':'+row.sample_id:'')
+   const ref=row=>object(row)&&((row.sample_id===undefined&&row.sample_version===undefined)||(identifier(row.sample_id)&&integer(row.sample_version)&&row.sample_version>0&&identifier(row.document_id)&&integer(row.document_version)&&row.document_version>0))
+   if(!Array.isArray(docs)||!docs.every(ref)||new Set(docs.map(key)).size!==docs.length||!lab.results.every(row=>ref(row)&&(!row.sample_id||docs.some(doc=>key(doc)===key(row)))))invalid('报告样本关联未完整读取，请重新读取')
+  }
   return value
 }
 function detail(value, id, selectedVersion) {
@@ -80,13 +108,14 @@ function detail(value, id, selectedVersion) {
   permissions(value.permissions)
   return { ...value, report: current, version: value.version === null ? null : version(value.version, { report_id: id, version: selectedVersion }) }
 }
-function generate(unit, from, to, commandId) {
+function generate(unit, from, to, commandId, comparison) {
   if (!unit || !identifier(unit.unit_id)) invalid('请先选择授权塘口')
   if(unit.can_generate!==true)invalid('这口塘仅可查看报告，没有生成权限')
   if (!date(from) || !date(to) || from > to) invalid('请填写正确的起止日期，结束不能早于开始')
   if (!text(unit.business_timezone)) invalid('基地时区尚未配置，请在后台完善后再生成')
   const body = { client_command_id: commandId, report_type: 'POND_PERIOD', unit_id: unit.unit_id, date_from: from, date_to: to }
   if (integer(unit.timezone_version)) body.expected_timezone_version = unit.timezone_version
+  const chosen=selection(comparison);if(chosen)body.comparison=chosen
   return body
 }
 function query(values = {}) { const pairs = Object.entries(values).filter(([, value]) => value !== '' && value !== null && value !== undefined); return pairs.length ? '?' + pairs.map(([key, value]) => encodeURIComponent(key) + '=' + encodeURIComponent(value)).join('&') : '' }
@@ -112,4 +141,4 @@ function labVersion(row){if(!object(row)||!identifier(row.asset_id)||!text(row.t
 function evidenceRoute(row){if(!row||row.can_open!==true||typeof row.path!=='string')return'';const match=/^\/(records|photos|lab-documents)\/([0-9a-f-]{36})(?:\/versions\/([1-9]\d*))?$/i.exec(row.path);if(!match||!identifier(match[2])||match[1]==='lab-documents'&&!match[3])return'';if(match[3]&&(match[1]!=='lab-documents'||!Number.isSafeInteger(Number(match[3]))||row.source_version!==Number(match[3])))return'';return({records:'/pages/edit/index',photos:'/pages/gallery/detail/index','lab-documents':'/pages/reports/materials/edit/index'})[match[1]]+'?id='+encodeURIComponent(match[2])+(match[3]?'&version='+match[3]:'')}
 const later=(fn,ms)=>setTimeout(fn,ms),cancel=id=>clearTimeout(id)
 function knownOffline(platform){return new Promise(resolve=>{try{platform.getNetworkType({success:value=>resolve(!!value&&value.networkType==='none'),fail:()=>resolve(false)})}catch(_){resolve(false)}})}
-module.exports = { createReports, options, report, page, job, created, preview, version, detail, generate, date, query, known, amount, outcome, at, qualifiers, permissions, identifier,observedEnvironment,labRow,labVersion,evidenceRoute,later,cancel,knownOffline }
+module.exports = { selection,comparisonSpec,comparisonWindow,periodComparison,createReports, options, report, page, job, created, preview, version, detail, generate, date, query, known, amount, outcome, at, qualifiers, permissions, identifier,observedEnvironment,labRow,labVersion,evidenceRoute,later,cancel,knownOffline }

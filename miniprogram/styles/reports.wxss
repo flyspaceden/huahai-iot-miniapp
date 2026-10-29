@@ -2,3 +2,5 @@
 .report-critical{font-size:20px;font-weight:650;line-height:1.6}.report-screen .report-disclosure{border-top:1px solid #D6E3DA;margin-top:14rpx;min-height:56px}.report-screen .report-row-top>text{font-size:17px;font-weight:600;flex-shrink:0}.report-screen .report-grid .report-key-value{display:block}.report-screen .report-grid .report-key-value>text{display:block;max-width:100%;text-align:left}
 
 .report-screen .report-head .report-link{width:auto;flex:0 0 auto;white-space:nowrap;justify-content:center}.report-head>text{flex:0 0 auto;white-space:nowrap}
+
+.report-compare-switch{display:flex;align-items:center;justify-content:space-between;gap:20rpx;min-height:54px;font-size:20px}.report-comparison-input{border-top:1px solid #DFE9E2;padding-top:14rpx}.report-compare-tabs{flex-wrap:wrap}.report-compare-tabs button{min-width:45%;font-size:18px}.report-compare-values{padding:16rpx 0;border-bottom:1px solid #DFE9E2}
