@@ -21,8 +21,11 @@ function sample(value){const row=Object.fromEntries(sampleFields.map(key=>[key,n
 }
 function mime(name){return/\.pdf$/i.test(name)?'application/pdf':/\.png$/i.test(name)?'image/png':/\.jpe?g$/i.test(name)?'image/jpeg':''}
 function file(value,scope){if(!value||value.owner_user_id!==scope.userId||value.owner_organization_id!==scope.organizationId||!s.identifier(value.client_asset_id)||!s.identifier(value.complete_command_id)||typeof value.local_path!=='string'||!value.local_path.trim()||!['application/pdf','image/jpeg','image/png'].includes(value.mime)||!Number.isSafeInteger(value.size)||value.size<1||value.size>20_000_000)throw Error('检测原件未完整保存或不属于当前账号公司，请重新选择');return value}
-function saved(value,body,id){if(!value||!s.identifier(value.document_id)||id&&value.document_id!==id||value.version!==body.expected_version+1||value.current_version!==value.version||value.review_status!=='NONE'||typeof value.replayed!=='boolean')throw Error('检测资料保存回执待确认，请继续原请求');return value}
+function saved(value,body,id){if(body.schema_version===2&&(!value||value.schema_version!==2))throw Error('多样本保存回执未确认，请核对原请求');if(!value||!s.identifier(value.document_id)||id&&value.document_id!==id||value.version!==body.expected_version+1||value.current_version!==value.version||value.review_status!=='NONE'||typeof value.replayed!=='boolean')throw Error('检测资料保存回执待确认，请继续原请求');return value}
 function target(catalog,unitId,batchId){if(!!unitId===!!batchId)return null;if(unitId)return catalog.unit_options.find(row=>row.unit_id===unitId)||null;return catalog.batch_options.find(row=>row.batch_id===batchId)||null}
 function editableTarget(catalog,unitId,batchId){const row=target(catalog,unitId,batchId);return row&&row.can_edit_lab===true?row:null}
 function allowedTarget(catalog,unitId,batchId,original,canEditOriginal){return!!editableTarget(catalog,unitId,batchId)||!!(canEditOriginal&&original&&(original.unit_id||original.batch_id)&&(original.unit_id||'')===(unitId||'')&&(original.batch_id||'')===(batchId||''))}
 module.exports={precisions,allowedTarget,editableTarget,sampleFields,resultFields,emptySample,emptyResult,result,sample,mime,file,saved,target,nullable}
+const v2=require('./lab-v2')
+module.exports.v2=v2
+module.exports.readLab=v2.readLab
