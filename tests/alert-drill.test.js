@@ -39,7 +39,7 @@ test('并行正式预警继续正常轮询；同run演练不写正式items或触
  await h.p.reload();await formalCenter.refresh();assert.equal(plays,1);formal={...formal,severity:'CRITICAL',notification_generation:2};await formalCenter.refresh();assert.equal(plays,2);assert.equal(formalCenter.snapshot().items[0].severity,'CRITICAL');h.p.onHide();formalCenter.stop();assert(h.requests.every(row=>row.method==='GET'));assert.equal(h.routes.length,0)
 })
 test('同一既有页面分支不增加路由，演练模板无通知、声音、静音或控制入口',()=>{
- const root=path.resolve(__dirname,'../miniprogram'),manifest=JSON.parse(fs.readFileSync(path.join(root,'app.json'),'utf8'));assert.equal(manifest.pages.length,54);const wxml=fs.readFileSync(path.join(root,'pages/aiDetection/index.wxml'),'utf8'),drill=wxml.split('<block wx:else>')[0];assert.match(drill,/drillRequested/);assert.match(drill,/模拟时间/);assert.doesNotMatch(drill,/alertSound|subscribeAlerts|muteAlert|openAlertUnit|explanation|controls/)
+ const root=path.resolve(__dirname,'../miniprogram'),manifest=JSON.parse(fs.readFileSync(path.join(root,'app.json'),'utf8'));assert.equal(manifest.pages.length,58);const wxml=fs.readFileSync(path.join(root,'pages/aiDetection/index.wxml'),'utf8'),drill=wxml.split('<block wx:else>')[0];assert.match(drill,/drillRequested/);assert.match(drill,/模拟时间/);assert.doesNotMatch(drill,/alertSound|subscribeAlerts|muteAlert|openAlertUnit|explanation|controls/)
 })
 
 test('演练负责人仅显式本地run可登录，身份成功仍手动选公司，正常预警页再进入该run',async()=>{

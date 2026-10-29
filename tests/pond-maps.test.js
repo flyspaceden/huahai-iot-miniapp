@@ -232,7 +232,7 @@ test('生产目录只在严格true能力下显示新入口，导航不改作业�
   bootstrap(h, 'true'); await context.reload(); assert.equal(context.data.pondMapsAvailable, false); context.pondMaps(); assert.equal(h.routes.length, 0)
   bootstrap(h); await context.reload(); assert.equal(context.data.pondMapsAvailable, true); context.setData({ station: { station_id: 'base-a' } }); context.pondMaps(); assert.deepEqual(h.routes, ['/pages/pondMaps/index?station_id=base-a'])
   const root = path.join(__dirname, '../miniprogram'), app = JSON.parse(fs.readFileSync(path.join(root, 'app.json')))
-  assert.equal(app.pages.filter(route => route === 'pages/pondMaps/index').length, 1); assert.equal(app.pages.length, 54)
+  assert.equal(app.pages.filter(route => route === 'pages/pondMaps/index').length, 1); assert.equal(app.pages.length, 58)
   const contextMarkup = fs.readFileSync(path.join(root, 'pages/daily/context/index.wxml'), 'utf8'), markup = fs.readFileSync(path.join(root, 'pages/pondMaps/index.wxml'), 'utf8')
   assert.match(contextMarkup, /wx:if="\{\{pondMapsAvailable\}\}"[^>]*bindtap="pondMaps"/)
   assert.match(markup, /wx:if="\{\{selectedItem.canOpen\}\}"[^>]*bindtap="openProduction"/)

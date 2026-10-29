@@ -53,7 +53,11 @@
     "pages/alertImportDetail/index",
     "pages/alertImportCandidate/index",
     "pages/sourceStages/index",
-    "pages/alertPoints/index"
+    "pages/alertPoints/index",
+    "pages/reports/index",
+    "pages/reports/detail/index",
+    "pages/reports/materials/index",
+    "pages/reports/materials/edit/index"
   ],
   "window": {
     "navigationBarTitleText": "华海农业物联网",

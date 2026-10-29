@@ -1,0 +1,8 @@
+{
+  "navigationBarTitleText": "检测原件与样本",
+  "usingComponents": {
+    "large-selector": "/components/large-selector/index",
+    "date-only-picker": "/components/date-only-picker/index",
+    "record-time": "/components/record-time/index"
+  }
+}

@@ -4,6 +4,7 @@
   <view wx:if="{{loading}}" class="empty">正在读取批次来源与去向…</view>
   <view wx:if="{{batch.batch_id}}" class="batch-overview">
     <view class="overview-top"><view><view class="batch-species">{{batch.species_label}}</view><view class="batch-code">批次 {{batch.short_code}}</view></view><text class="status">{{batch.display_status_text}}</text></view>
+    <button wx:if="{{permissions['reports.read']}}" class="ui-action" bindtap="report">批次报告</button>
     <view class="batch-basis"><text class="basis-label">结束／恢复依据</text><view>{{batch.status_reason || '以各养殖去向的作业为依据'}}</view></view>
     <view class="safe-note">{{batch.source_precision==='UNIT_CYCLE_ONLY'?'混养后按整塘统计，来源批次存量无法精确区分。':'来源记录不代表当前精确存量。'}}</view>
     <button size="mini" class="ui-action ui-action-left detail-action" bindtap="toggleCode">{{showFullCode?'收起完整编号与时间':'查看完整编号与时间'}}</button>
