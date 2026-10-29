@@ -207,6 +207,14 @@ assert.equal(JSON.parse(fs.readFileSync(path.join(componentPath, 'index.json'), 
   const rawView=clock.inspect(raw,'Asia/Kathmandu');assert.equal(rawView.zone,'Asia/Kathmandu');assert(!rawView.zoneLabel.includes('Asia/'));assert.equal(rawView.value,raw)
   let definition;const folder=path.resolve(__dirname,'../miniprogram/components/timezone-label')
   vm.runInNewContext(fs.readFileSync(path.join(folder,'index.js'),'utf8'),{Component:value=>{definition=value},require:()=>clock})
+  assert.equal(definition.properties.value.type,null,'官方PropertyType=null支持包括null的原始时区；不得让SDK按String强制转换')
+  assert.equal(definition.properties.value.value,null,'未传入时保留null，不创造时区或原标识')
+  const nullInstance={properties:{value:null},data:{},setData(patch){Object.assign(this.data,patch)},triggerEvent(){throw Error('空时区标签不得发业务事件')}}
+  for(const [key,method] of Object.entries(definition.methods))nullInstance[key]=method.bind(nullInstance)
+  definition.lifetimes.attached.call(nullInstance);assert.equal(nullInstance.data.label,'时区未识别');assert.equal(nullInstance.properties.value,null)
+  nullInstance.properties.value='Asia/Shanghai';definition.observers.value.call(nullInstance);assert.equal(nullInstance.data.label,'北京时间');assert.equal(nullInstance.properties.value,'Asia/Shanghai')
+  nullInstance.properties.value=null;definition.observers.value.call(nullInstance);assert.equal(nullInstance.data.label,'时区未识别');assert.equal(nullInstance.properties.value,null)
+  const photoHistory=fs.readFileSync(path.resolve(__dirname,'../miniprogram/pages/gallery/detail/index.wxml'),'utf8');assert(!photoHistory.includes('时区 <timezone-label'),'历史行不得重复显示时区 时区未识别')
   const instance={properties:{value:'Asia/Shanghai'},data:{},setData(patch){Object.assign(this.data,patch)},triggerEvent(){throw Error('只读标签不能发出业务事件')}}
   for(const [key,method] of Object.entries(definition.methods))instance[key]=method.bind(instance)
   definition.lifetimes.attached.call(instance);assert.equal(instance.data.label,'北京时间');assert.equal(instance.properties.value,'Asia/Shanghai')
