@@ -4,28 +4,51 @@ function createSession(platform, storageNamespace) {
   const sessionKey = prefix + ':session:v1'
   let current = platform.getStorageSync(sessionKey) || { userId: '', organizationId: '', token: '', user: null }
   let generation = 0
-  const listeners=new Set()
-  function persist() { platform.setStorageSync(sessionKey, current); generation++; for(const listener of listeners){try{listener()}catch(_){}} }
+  const listeners=new Set(), blockedAuthorization=new Set()
+  function notify() { for(const listener of listeners){try{listener()}catch(_){}} }
+  function persist(next) {
+    try { platform.setStorageSync(sessionKey, next) } catch (_) { throw new Error('登录状态暂未保存在本机，请重试') }
+    current = next; generation++; notify()
+  }
+  function invalidate(next) {
+    current = next; generation++
+    let saved = true
+    try { platform.setStorageSync(sessionKey, next) } catch (_) { saved = false }
+    notify(); return saved
+  }
   return {
     subscribe(listener) { listeners.add(listener); return ()=>listeners.delete(listener) },
     snapshot: () => ({ ...current, generation }),
     login(result) {
-      const user = result.user || {}
-      current = { userId: user.user_id, user, token: result.access_token, organizationId: '', company: null }
-      if (!current.userId || !current.token) throw new Error('身份服务未返回有效用户和会话')
-      persist()
+      const user = result && result.user || {}
+      const next = { userId: user.user_id, user, token: result && result.access_token, organizationId: '', company: null }
+      if (!next.userId || !next.token) throw new Error('身份服务未返回有效用户和会话')
+      persist(next)
     },
     select(result, company) {
-      current = { ...current, token: result.access_token || current.token, organizationId: company.organization_id, company }
-      persist()
+      const next = { ...current, token: result && result.access_token || current.token, organizationId: company && company.organization_id, company }
+      if (!next.userId || !next.token || !next.organizationId) throw new Error('请先登录并选择有效公司')
+      persist(next)
     },
-    blockAuthorization() { if (current.userId && current.organizationId) platform.setStorageSync(this.key('authorization-blocked'), true) },
-    clearCompany() { current = { ...current, organizationId: '', company: null }; persist() },
-    logout() { current = { userId: '', organizationId: '', token: '', user: null }; persist() },
+    blockAuthorization() {
+      if (current.userId && current.organizationId) {
+        const key = this.key('authorization-blocked'); blockedAuthorization.add(key)
+        try { platform.setStorageSync(key, true); return true } catch (_) { return false }
+      }
+    },
+    clearCompany() { return invalidate({ ...current, organizationId: '', company: null }) },
+    logout() { return invalidate({ userId: '', organizationId: '', token: '', user: null }) },
     key(name) { if (!current.userId || !current.organizationId) throw new Error('请先选择公司'); return `${prefix}:${current.userId}:${current.organizationId}:${name}` },
     nextSequence(name) { const key = this.key(name), value = platform.getStorageSync(key) || 0; if (!Number.isSafeInteger(value) || value < 0 || value === Number.MAX_SAFE_INTEGER) throw new Error('本机目录版本需要核对'); platform.setStorageSync(key, value + 1); return value + 1 },
-    load(name, fallback) { if (name !== 'queue:v1' && platform.getStorageSync(this.key('authorization-blocked'))) return fallback; return platform.getStorageSync(this.key(name)) || fallback },
-    save(name, value) { if (name === 'bootstrap') platform.setStorageSync(this.key('authorization-blocked'), false); platform.setStorageSync(this.key(name), value) }
+    load(name, fallback) { const key = this.key('authorization-blocked'); if (name !== 'queue:v1' && (blockedAuthorization.has(key) || platform.getStorageSync(key))) return fallback; return platform.getStorageSync(this.key(name)) || fallback },
+    save(name, value) {
+      const target = this.key(name)
+      if (name !== 'bootstrap') { platform.setStorageSync(target, value); return }
+      const key = this.key('authorization-blocked'); blockedAuthorization.add(key)
+      try { platform.setStorageSync(target, value); platform.setStorageSync(key, false) }
+      catch (_) { throw new Error('权限资料暂未保存在本机，请重新读取') }
+      blockedAuthorization.delete(key)
+    }
   }
 }
 module.exports = { createSession }

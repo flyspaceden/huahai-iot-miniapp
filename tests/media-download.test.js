@@ -132,9 +132,21 @@ test('下载SDK同步抛出错误也不会把授权头带入异常或悬挂', as
   await assert.rejects(h.files.download('asset'), error => error.message === '文件下载未启动，请稍后重试' && !JSON.stringify(error).includes(grant))
 })
 
-test('认证状态本机写入失败仍结束下载并返回中文，不输出底层异常', async () => {
+test('认证状态本机写入失败仍按401失效当前会话，保留队列且不输出底层异常', async () => {
   const h = fixture(), pending = h.files.download('asset'); await started(h)
+  const before = JSON.stringify([...h.stored]), generation = h.session.snapshot().generation
+  let notified = 0
+  h.session.subscribe(() => { notified++ })
   h.state.errorCode = 'AUTH_REQUIRED'; h.platform.setStorageSync = () => { throw new Error('raw disk detail ' + grant) }
   h.downloads[0].success({ statusCode: 401, tempFilePath: '/wx-tmp/error.json' })
-  await assert.rejects(pending, error => error.reason_code === 'AUTH_STATE_UNAVAILABLE' && !JSON.stringify(error).includes(grant))
+  await assert.rejects(pending, error => {
+    assert.equal(error.reason_code, 'AUTH_REQUIRED'); assert.equal(error.status, 401)
+    assert.equal(error.message, '登录已失效，请重新登录')
+    assert(!JSON.stringify(error).includes(grant)); assert.doesNotMatch(error.message, /raw|Bearer|https?:/)
+    return true
+  })
+  assert.equal(h.session.snapshot().userId, ''); assert.equal(h.session.snapshot().token, '')
+  assert.equal(h.session.snapshot().generation, generation + 1); assert.equal(notified, 1)
+  assert.deepEqual(h.routes, ['login']); assert.equal(JSON.stringify([...h.stored]), before)
+  assert.equal(h.claims.length, 1); assert.equal(h.downloads.length, 1)
 })
