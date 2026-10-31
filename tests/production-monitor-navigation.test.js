@@ -1,0 +1,16 @@
+const test=require('node:test'),assert=require('node:assert/strict')
+const {farm,page}=require('./production-page-harness')
+test('生产塘卡点击具体探头，进入对应塘和探头的监测页',()=>{
+ const h=farm(()=>{throw Error('导航不应读取数据')}),p=page('daily/context',h.f)
+ p.monitor({detail:{unit_id:'pond-a',station_id:'base-a',gateway_id:'box-a',channel_id:'oxygen-1'}})
+ const route=new URL(h.routes[0],'https://mini.invalid')
+ assert.equal(route.pathname,'/pages/alertResources/index');assert.equal(route.searchParams.get('view'),'monitor')
+ for(const [key,value] of Object.entries({unit_id:'pond-a',gateway_id:'box-a',channel_id:'oxygen-1'}))assert.equal(route.searchParams.get(key),value)
+ assert.equal(route.searchParams.has('station_id'),false);assert.equal(h.requests.length,0)
+})
+test('生产塘卡点击预警仍进入该塘预警页，不混为探头趋势',()=>{
+ const h=farm(()=>{throw Error('导航不应读取数据')}),p=page('daily/context',h.f)
+ p.monitor({detail:{unit_id:'pond-a',station_id:'base-a'}})
+ const route=new URL(h.routes[0],'https://mini.invalid')
+ assert.equal(route.pathname,'/pages/aiDetection/index');assert.equal(route.searchParams.get('unit_id'),'pond-a');assert.equal(route.searchParams.has('station_id'),false)
+})
