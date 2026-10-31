@@ -158,3 +158,9 @@ CG真实边界裁切及焦点守卫通过、rawclick后退可用，Cua语义滚�
 
 
 最后[只读postflight](../huahai-iot-platform-alert-rule-center-20261022/.local/rule-center-dev/local-acceptance-continuation-postflight.json)确认上述测点head4／2米及原基线v4 READY、未提交手机目标仍v2，专库正式事件／outbox／原始遥测／天气／网关均0；四个原工作区精确HEAD与tracked clean及083摘要保持。仅本地提交，不push／PR／部署。
+
+### 2026-10-31 微信加入与权限续验
+
+加入页增加“刷新”，读取最新公司与申请结果，不重提申请、不清空填写。实际开发者工具中已用真实微信在新本地公司申请、批准后刷新进入；仅授权的A塘首页和详情已观察，未出现B塘生产入口。
+
+配套后台现仅平台admin及本公司最高负责人管理人员、审批、授权和范围；普通成员按已分配业务权限操作。农事业务角色不代表公司最高身份。当前仅本地，实体手机、真实后台MFA及目标发布仍另验；未上传小程序。

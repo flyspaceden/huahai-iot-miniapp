@@ -10,6 +10,30 @@ const route = value => value.replace(/^\/api\/iot\/farm\/v1/, '')
 const posts = h => h.requests.filter(request => request.method === 'POST')
 const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve() }
 
+test('主动刷新读取新批准公司和申请，保留搜索及说明，不自动选公司或重提申请', async () => {
+  let approved = false
+  const h = anonymous((url, method) => {
+    assert.equal(method, 'GET')
+    if (url.startsWith('/me/companies')) return { items: approved ? [{ organization_id: 'company-a', name: '公司甲' }] : [] }
+    if (url.startsWith('/me/join-requests')) return { items: [{ request_id: 'request-a', organization_id: 'company-a', status: approved ? 'APPROVED' : 'PENDING', version: approved ? 2 : 1 }] }
+    return { items: [] }
+  })
+  h.f.session.login(identity('wechat-refresh-user'))
+  const p = page('login', h.f)
+  await p.onShow()
+  p.input({ currentTarget: { dataset: { field: 'query' } }, detail: { value: '公司甲' } })
+  p.input({ currentTarget: { dataset: { field: 'note' } }, detail: { value: '我负责A塘' } })
+  approved = true
+  await p.reload()
+  assert.equal(p.data.companies[0].organization_id, 'company-a')
+  assert.equal(p.data.applications[0].status, 'APPROVED')
+  assert.equal(p.data.query, '公司甲'); assert.equal(p.data.note, '我负责A塘')
+  assert.equal(h.f.session.snapshot().organizationId, '')
+  assert.equal(posts(h).length, 0); assert.equal(h.routes.length, 0)
+  const markup = fs.readFileSync(require.resolve('../miniprogram/pages/login/index.wxml'), 'utf8')
+  assert.match(markup, /<button[^>]*bindtap="reload"[^>]*aria-label="刷新公司和申请"[^>]*>刷新<\/button>/)
+})
+
 function anonymous(handler) {
   const h = farm((url, method, body) => handler ? handler(route(url), method, body) : { items: [] })
   h.f.config.localTest = true
