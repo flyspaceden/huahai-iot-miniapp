@@ -10,9 +10,10 @@ function alertView(row) {
 function healthText(health) {
   if(!health)return '监测状态未知'
   const facts=[]
-  if(health.evaluation_state==='NOT_STARTED')facts.push('持续监测尚未启动')
+  if(health.evaluation_state==='NOT_STARTED')facts.push(Number.isInteger(health.started_rule_count)&&health.started_rule_count>0?'部分预警尚未启动':'持续监测尚未启动')
   else if(health.evaluation_state==='STALE')facts.push('持续监测已中断')
   else if(health.evaluation_state!=='RUNNING')facts.push('持续监测状态未知')
+  if(Number.isInteger(health.unknown_rule_count)&&health.unknown_rule_count>0)facts.push(health.unknown_rule_count+'项预警依据不足')
   if(health.units_without_sensors>0)facts.push(health.units_without_sensors+'个塘未接入探头')
   if(health.stale_units>0)facts.push(health.stale_units+'个塘数据未更新')
   if(Number.isInteger(health.unconfigured_units)&&health.unconfigured_units>=0){if(health.unconfigured_units>0)facts.push(health.unconfigured_units+'个塘基础预警未配置')}else facts.push('基础预警配置覆盖尚未核实')

@@ -23,6 +23,10 @@ test('预警卡先定位基地塘号和类型；未接探头、持续监测中�
  assert.match(healthText({...health,unconfigured_units:199,unknown_sensor_units:199}),/199个塘基础预警未配置.*199个塘监测尚未核实/)
  assert.match(healthText({...health,unconfigured_units:undefined,unknown_sensor_units:undefined}),/基础预警配置覆盖尚未核实.*探头接入范围尚未核实/)
 })
+test('规则部分待启动和依据不足分别说明，不将未知当正常',()=>{
+ assert.match(healthText({...health,evaluation_state:'NOT_STARTED',started_rule_count:1,pending_rule_count:1}),/部分预警尚未启动/)
+ assert.equal(healthText({...health,unknown_rule_count:2}),'2项预警依据不足')
+})
 test('已配置规则但尚未评价时保留监测未知和标准未齐，不误报未配置规则',async()=>{
  const h=setup();h.session.save('alert-sound-enabled',true);h.setRows([])
  h.setHealth({evaluation_state:'NOT_STARTED',last_evaluated_at:null,monitored_units:0,units_without_sensors:0,unknown_sensor_units:1,unconfigured_units:0,stale_units:0,rule_count:0,standard_incomplete_units:1,standard_conflict_units:0})
