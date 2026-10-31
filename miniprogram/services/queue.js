@@ -7,6 +7,12 @@ function createQueue(platform, session, api, uploadFile) {
   const listeners = new Set()
   const preparing = new Set(), preparationKey = (scope, id) => `${scope.userId}:${scope.organizationId}:${id}`
   const sameScope = (a, b) => a.userId === b.userId && a.organizationId === b.organizationId && a.generation === b.generation
+  function confirmResult(result) {
+    if (!result || typeof result !== 'object' || Array.isArray(result) || !Object.keys(result).length) throw Object.assign(new Error('保存回执不完整，结果尚未确认；原操作已保留，请继续核对'), { reason_code: 'SYNC_RESULT_UNCONFIRMED', retryable: true })
+  }
+  function confirmPhoto(result) {
+    if (!result || ['record_id', 'revision_id', 'photo_id'].some(key => typeof result[key] !== 'string' || !result[key].trim()) || !Number.isSafeInteger(result.revision) || result.revision < 1 || !Number.isSafeInteger(result.assignment_version) || result.assignment_version < 1 || !['UNASSIGNED', 'UNIT_ONLY', 'UNIT_CYCLE'].includes(result.assignment_state)) throw Object.assign(new Error('照片保存回执不完整，结果尚未确认；原件和原操作已保留，请继续核对'), { reason_code: 'PHOTO_RESULT_UNCONFIRMED', retryable: true })
+  }
   function list(s = session.snapshot()) { return s.userId && s.organizationId ? session.load('queue:v1', [], s) : [] }
   function subscribe(listener) {
     const {userId,organizationId,generation}=session.snapshot(),entry={scope:{userId,organizationId,generation},listener}
@@ -67,10 +73,11 @@ function createQueue(platform, session, api, uploadFile) {
           }
           // 服务超时后先查原回执，避免文件重传和重复创建事实。
           let receipt
-          if (item.kind === 'record' && item.attempted) {
-            try { receipt = await api.get(`/sync/receipts/${item.id}`) } catch (e) { if (e.status !== 404) throw e }
+          if (['record', 'photo'].includes(item.kind) && item.attempted) {
+            try { receipt = await api.get(`/sync/receipts/${item.id}`); active(); confirmResult(receipt); if (item.kind === 'photo') confirmPhoto(receipt) } catch (e) { if (e.status !== 404) throw e }
             active()
           }
+          if (item.kind === 'photo' && receipt) { update(item.id, { state: 'SYNCED', result: receipt, error: '' }); continue }
           const assetIds = []
           const deferAttachments = item.kind === 'record' && item.files.length > 0 && !item.requiredAttachments && item.path === '/production/events'
           for (let index = 0; index < (deferAttachments ? 0 : item.files.length); index++) {
@@ -88,6 +95,8 @@ function createQueue(platform, session, api, uploadFile) {
           else if (assetIds.length) payload.attachments = assetIds
           const result = receipt || await api.post(item.path, payload)
           active()
+          confirmResult(result)
+          if (item.kind === 'photo') confirmPhoto(result)
           if (deferAttachments) {
             const pending = list(), saved = pending.find(x => x.id === item.id), attachmentId = uuid()
             Object.assign(saved, { state: 'SYNCED', result, error: '' })

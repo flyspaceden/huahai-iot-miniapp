@@ -31,7 +31,10 @@ function createApi(platform, getConfig, session, onAuthExpired = () => {}) {
       success(response) {
         if (session.snapshot().generation !== captured.generation) return reject(Object.assign(new Error('账号或公司已切换，已丢弃旧请求结果'), { reason_code: 'CONTEXT_CHANGED' }))
         const body = response.data || {}
-        if (response.statusCode >= 200 && response.statusCode < 300) return resolve(body.data)
+        if (response.statusCode >= 200 && response.statusCode < 300) {
+          if (typeof body !== 'object' || Array.isArray(body) || !Object.prototype.hasOwnProperty.call(body, 'data')) return reject(Object.assign(new Error(method === 'GET' ? '服务返回结果不完整，请稍后重新读取' : '服务返回结果不完整，保存结果尚未确认；请保留原操作并继续核对'), { reason_code: 'RESPONSE_INCOMPLETE', retryable: true }))
+          return resolve(body.data)
+        }
         reject(responseError(response, captured, company))
       },
       fail(error) { reject(Object.assign(new Error('网络暂时连接不上，请稍后重试。已保存的本机记录会保留。'), { reason_code: 'NETWORK_ERROR', retryable: true, detail: { platform_error: error.errMsg || '' } })) }
