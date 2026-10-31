@@ -38,11 +38,12 @@ function createSession(platform, storageNamespace) {
     },
     clearCompany() { return invalidate({ ...current, organizationId: '', company: null }) },
     logout() { return invalidate({ userId: '', organizationId: '', token: '', user: null }) },
-    key(name) { if (!current.userId || !current.organizationId) throw new Error('请先选择公司'); return `${prefix}:${current.userId}:${current.organizationId}:${name}` },
+    key(name, scope = current) { if (!scope.userId || !scope.organizationId) throw new Error('请先选择公司'); return `${prefix}:${scope.userId}:${scope.organizationId}:${name}` },
     nextSequence(name) { const key = this.key(name), value = platform.getStorageSync(key) || 0; if (!Number.isSafeInteger(value) || value < 0 || value === Number.MAX_SAFE_INTEGER) throw new Error('本机目录版本需要核对'); platform.setStorageSync(key, value + 1); return value + 1 },
-    load(name, fallback) { const key = this.key('authorization-blocked'); if (name !== 'queue:v1' && (blockedAuthorization.has(key) || platform.getStorageSync(key))) return fallback; return platform.getStorageSync(this.key(name)) || fallback },
-    save(name, value) {
-      const target = this.key(name)
+    load(name, fallback, scope) { if (scope && name !== 'queue:v1') throw new Error('仅本机队列可保留原账号和原公司资料'); if (name !== 'queue:v1') { const key = this.key('authorization-blocked'); if (blockedAuthorization.has(key) || platform.getStorageSync(key)) return fallback } return platform.getStorageSync(this.key(name, scope)) || fallback },
+    save(name, value, scope) {
+      if (scope && name !== 'queue:v1') throw new Error('仅本机队列可保留原账号和原公司资料')
+      const target = this.key(name, scope)
       if (name !== 'bootstrap') { platform.setStorageSync(target, value); return }
       const key = this.key('authorization-blocked'); blockedAuthorization.add(key)
       try { platform.setStorageSync(target, value); platform.setStorageSync(key, false) }

@@ -5,31 +5,42 @@ function uuid() {
 function createQueue(platform, session, api, uploadFile) {
   let running = null
   const listeners = new Set()
+  const preparing = new Set(), preparationKey = (scope, id) => `${scope.userId}:${scope.organizationId}:${id}`
   const sameScope = (a, b) => a.userId === b.userId && a.organizationId === b.organizationId && a.generation === b.generation
-  function list() { const s = session.snapshot(); return s.userId && s.organizationId ? session.load('queue:v1', []) : [] }
+  function list(s = session.snapshot()) { return s.userId && s.organizationId ? session.load('queue:v1', [], s) : [] }
   function subscribe(listener) {
     const {userId,organizationId,generation}=session.snapshot(),entry={scope:{userId,organizationId,generation},listener}
     listeners.add(entry);return ()=>listeners.delete(entry)
   }
-  function write(items) {
-    const scope=session.snapshot();session.save('queue:v1', items)
+  function write(items, scope = session.snapshot()) {
+    session.save('queue:v1', items, scope)
     for(const entry of [...listeners])if(listeners.has(entry)&&sameScope(entry.scope,scope)&&sameScope(session.snapshot(),scope)){
       // 显示监听失败不能改变已保存的命令或阻断同步。
       try{entry.listener()}catch(_){}
     }
   }
-  function add({ path, payload, files = [], dependencies = [], sourceBindings = [], kind = 'record', requiredAttachments = false, frozen = null, commandId = uuid() }) {
-    const s = session.snapshot()
+  function add({ path, payload, files = [], dependencies = [], sourceBindings = [], kind = 'record', requiredAttachments = false, frozen = null, commandId = uuid(), prepare = false }) {
+    const current = session.snapshot(), s = frozen || current
     if (!s.userId || !s.organizationId) throw new Error('首次登录及公司确认需联网完成')
-    if (frozen && (frozen.generation !== s.generation || frozen.userId !== s.userId || frozen.organizationId !== s.organizationId)) throw new Error('账号或公司已切换，不能把原现场资料归入新公司')
+    if (!sameScope(s, current) && (kind !== 'photo' || path !== '/photos' || !files.length || files.some(file => file.owner_user_id !== s.userId || file.owner_organization_id !== s.organizationId))) throw new Error('账号或公司已切换，不能把原现场资料归入新公司')
     if (files.some(file => (file.owner_user_id && file.owner_user_id !== s.userId) || (file.owner_organization_id && file.owner_organization_id !== s.organizationId))) throw new Error('文件属于其他账号或公司，不能提交')
-    const items = list()
+    const items = list(s)
     const item = { id: commandId, user_id: s.userId, organization_id: s.organizationId, path, payload: { ...payload }, files, dependencies: Array.from(new Set(dependencies.concat(sourceBindings.map(x => x.command_id)))), sourceBindings, kind, requiredAttachments, state: 'LOCAL_ONLY', created_at: new Date().toISOString(), error: '', result: null }
     if (kind !== 'photo' && kind !== 'document' && kind !== 'counting') item.payload.client_command_id = commandId
     if (items.some(x => x.id === commandId)) throw new Error('命令ID已存在，请重试原记录')
-    items.push(item); write(items); return item
+    items.push(item)
+    if (prepare) preparing.add(preparationKey(s, item.id))
+    write(items, s); return item
   }
-  function update(id, change) { const items = list(); const item = items.find(x => x.id === id); if (!item) throw new Error('当前公司中没有这条本地记录'); Object.assign(item, change); write(items) }
+  function update(id, change, scope = session.snapshot()) { const items = list(scope); const item = items.find(x => x.id === id); if (!item) throw new Error('当前公司中没有这条本地记录'); Object.assign(item, change); write(items, scope) }
+  function finishPreparation(id, location, scope) {
+    if (location) {
+      const item = list(scope).find(row => row.id === id)
+      if (!item || item.kind !== 'photo' || item.attempted || item.state !== 'LOCAL_ONLY') throw new Error('原照片已开始同步，位置未覆盖，请核对原记录')
+      update(id, { payload: { ...item.payload, ...location } }, scope)
+    }
+    preparing.delete(preparationKey(scope, id))
+  }
   async function synchronize() {
     const scope = session.snapshot()
     if (!scope.userId || !scope.organizationId) return
@@ -40,7 +51,7 @@ function createQueue(platform, session, api, uploadFile) {
       for (const original of source) {
         active()
         const item = list().find(x => x.id === original.id)
-        if (item.state === 'SYNCED' || item.state === 'NEEDS_ATTENTION') continue
+        if (item.state === 'SYNCED' || item.state === 'NEEDS_ATTENTION' || preparing.has(preparationKey(scope, item.id))) continue
         if (item.dependencies.some(id => list().some(x => x.id === id && x.state === 'NEEDS_ATTENTION'))) { update(item.id, {state:'NEEDS_ATTENTION',reason_code:'DEPENDENCY_NEEDS_ATTENTION',error:'前序记录需要核对，已保留本条草稿；请先核对原回执，再重试。'}); continue }
         if (item.dependencies.some(id => !list().some(x => x.id === id && x.state === 'SYNCED'))) { update(item.id, { state: 'WAITING_DEPENDENCY' }); continue }
         try {
@@ -95,6 +106,6 @@ function createQueue(platform, session, api, uploadFile) {
     running = { generation: scope.generation, promise }
     try { await promise } finally { if (running && running.promise === promise) running = null }
   }
-  return { list, add, update, subscribe, synchronize, retry(id) { update(id, { state: 'LOCAL_ONLY', error: '' }); return synchronize() }, states: STATES }
+  return { list, add, update, finishPreparation, subscribe, synchronize, retry(id) { update(id, { state: 'LOCAL_ONLY', error: '' }); return synchronize() }, states: STATES }
 }
 module.exports = { createQueue, uuid, STATES }

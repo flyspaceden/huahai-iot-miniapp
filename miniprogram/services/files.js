@@ -48,20 +48,25 @@ function createFiles(platform, api, session, getConfig) {
   function save(path, name, size, mime, frozen = session.snapshot()) {
     return new Promise((resolve, reject) => {
       const fail = error => reject(saveFailure(error))
-      try { platform.getFileSystemManager().saveFile({ tempFilePath: path, success: r => { if (session.snapshot().generation !== frozen.generation) { reject(Object.assign(new Error('账号或公司已切换，文件未归入新公司'), { reason_code: 'CONTEXT_CHANGED' })); return } if (!r || typeof r.savedFilePath !== 'string' || !r.savedFilePath.trim()) { fail(r); return } resolve({ owner_user_id: frozen.userId, owner_organization_id: frozen.organizationId, local_path: r.savedFilePath, name: name || '现场照片.jpg', size, mime: mime || 'image/jpeg', client_asset_id: uuid(), complete_command_id: uuid() }) }, fail }) } catch (error) { fail(error) }
+      try { platform.getFileSystemManager().saveFile({ tempFilePath: path, success: r => { if (!r || typeof r.savedFilePath !== 'string' || !r.savedFilePath.trim()) { fail(r); return }
+        const file = { owner_user_id: frozen.userId, owner_organization_id: frozen.organizationId, local_path: r.savedFilePath, name: name || '现场照片.jpg', size, mime: mime || 'image/jpeg', client_asset_id: uuid(), complete_command_id: uuid() }
+        if (session.snapshot().generation !== frozen.generation) {
+          const error = Object.assign(new Error('账号或公司已切换，原件保留在原账号和原公司'), { reason_code: 'CONTEXT_CHANGED' })
+          Object.defineProperties(error, { savedFiles: { value: [file] }, failedCount: { value: 0 } }); reject(error); return
+        }
+        resolve(file) }, fail }) } catch (error) { fail(error) }
     })
   }
   async function capture(sourceType = ['camera', 'album'], mediaType = ['image'], count = 9) {
     const s = session.snapshot()
     if (!s.userId || !s.organizationId) throw new Error('请先登录并选择当前公司')
     if (!Number.isInteger(count) || count < 1 || count > 9) throw new Error('请选择1至9张图片')
-    const result = await new Promise((resolve, reject) => platform.chooseMedia({ count, mediaType, sourceType, ...(count === 1 ? { sizeType: ['original'] } : {}), success: resolve, fail: reject }))
-    if (session.snapshot().generation !== s.generation) throw new Error('公司已切换，请在当前公司重新选择照片')
+    const result = await new Promise((resolve, reject) => platform.chooseMedia({ count, mediaType, sourceType, ...(count === 1 ? { sizeType: ['original'] } : {}), success: result => resolve({ ...result, deviceCaptureAt: sourceType.length === 1 && sourceType[0] === 'camera' ? new Date().toISOString() : null }), fail: reject }))
     const settled = await Promise.all(result.tempFiles.map(async file => { const info = await new Promise((resolve, reject) => platform.getImageInfo({ src: file.tempFilePath, success: resolve, fail: reject })); if (!['jpeg','jpg','png'].includes(info.type)) throw new Error('仅支持JPEG或PNG原图'); return save(file.tempFilePath, info.type==='png'?'现场照片.png':'现场照片.jpg', file.size, info.type==='png'?'image/png':'image/jpeg', s) }).map(promise => promise.then(file => ({ file }), error => ({ error }))))
-    if (session.snapshot().generation !== s.generation) throw Object.assign(new Error('账号或公司已切换，已保留原文件，请在当前上下文重新拍照'), { reason_code: 'CONTEXT_CHANGED' })
-    const saved = settled.filter(result => Object.prototype.hasOwnProperty.call(result, 'file')).map(result => result.file), failed = settled.filter(result => Object.prototype.hasOwnProperty.call(result, 'error'))
-    if (failed.length) {
-      const first = failed[0].error, error = Object.assign(new Error(displayError(first, '文件尚未保存，请重试')), { reason_code: first && first.reason_code || 'LOCAL_FILE_SAVE_FAILED' })
+    const saved = settled.flatMap(row => row.file ? [row.file] : row.error && row.error.savedFiles || []).map(file => ({ ...file, device_capture_at: result.deviceCaptureAt })), failed = settled.filter(row => row.error && !(row.error.savedFiles || []).length)
+    const changed = session.snapshot().generation !== s.generation
+    if (changed || failed.length) {
+      const first = failed[0] && failed[0].error, error = Object.assign(new Error(changed ? '账号或公司已切换，原件保留在原账号和原公司' : displayError(first, '文件尚未保存，请重试')), { reason_code: changed ? 'CONTEXT_CHANGED' : first && first.reason_code || 'LOCAL_FILE_SAVE_FAILED' })
       Object.defineProperties(error, { savedFiles: { value: saved }, failedCount: { value: failed.length } })
       if (first && first.platform_message) Object.defineProperty(error, 'platform_message', { value: first.platform_message })
       throw error
