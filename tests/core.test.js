@@ -26,7 +26,7 @@ async function run(){
   async get(p){const id=p.split('/').pop();if(!posted.has(id))throw Object.assign(new Error('not found'),{status:404});return posted.get(id)},
   async post(p,body){const id=body.client_command_id;if(posted.has(id))return {...posted.get(id),replayed:true};let result
    if(p==='/production/events'){daily.push({id,count:Number(body.count||0)});versions.set(body.record_id,1);result={record_id:body.record_id,revision:1,review_status:'PENDING',discrepancies:[],effect_status:'POSTED'}}
-   else if(p.endsWith('/corrections')){const record=p.split('/')[2];const v=versions.get(record);assert.equal(body.expected_version,v);if(body.mode==='ATTACHMENTS_ONLY')assert.equal(body.append_asset_ids.length,1);else daily.find(x=>x.id===body.production.original).count=Number(body.production.count);versions.set(record,v+1);result={record_id:record,revision:v+1}}
+   else if(p.endsWith('/corrections')){const record=p.split('/')[2];const v=versions.get(record);assert.equal(body.expected_version,v);if(body.mode==='ATTACHMENTS_ONLY')assert.equal(body.append_asset_ids.length,1);else daily.find(x=>x.id===body.production.original).count=Number(body.production.count);versions.set(record,v+1);result={record_id:record,revision:v+1,revision_id:'revision-'+(v+1)}}
    else if(p.endsWith('/voids')){const original=daily.find(x=>x.id===body.original);if(original)original.count=0;result={record_id:p.split('/')[2],effect_status:'VOIDED'}}
    posted.set(id,result);if(failAfterPost){failAfterPost=false;throw Object.assign(new Error('timeout after server committed'),{retryable:true})}return result
   }

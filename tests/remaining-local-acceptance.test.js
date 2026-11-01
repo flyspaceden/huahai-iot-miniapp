@@ -35,7 +35,7 @@ function setup() {
     if (method === 'POST') {
       state.writes.push({ path: url, body: structuredClone(body) })
       if (url.endsWith('/corrections')) { content = structuredClone(body.production); state.version += 1 }
-      return { record_id: url.endsWith('/corrections') ? 'remaining-record' : body.record_id, revision: state.version, effect_status: 'POSTED', review_status: 'PENDING' }
+      return { record_id: url.endsWith('/corrections') ? 'remaining-record' : body.record_id, revision: state.version, revision_id: 'remaining-revision-' + state.version, effect_status: 'POSTED', review_status: 'PENDING' }
     }
     if (url.endsWith('/workspace')) return { unit, current_cycle: { cycle_id: 'remaining-cycle' }, source_batches: [], source_context: { state: 'KNOWN' }, quantity: { count: '500' } }
     if (url === '/templates') return { items: [{ template_id: originalTemplate.template_id, name: '分组模板', status: 'ACTIVE', current_version: state.latest }] }
