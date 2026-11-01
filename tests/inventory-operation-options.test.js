@@ -10,7 +10,7 @@ const unit={unit_id:'pond-a',name:'1号塘',unit_type:'POND',group_id:'group',gr
 const issue={source_kind:'ISSUE',source_id:'issue',issue_line_id:'issue',source_binding_revision_id:'issue-original',allocation_id:null,allocation_revision_id:null,lot_id:'lot',feed_name:lot.feed_name,brand:lot.brand,lot_number:lot.lot_number,source_quantity_kg:'100',occurred_at:at,recipient_unit_id:null,recipient_unit_name:null,recipient_group_id:'group',recipient_group_name:'一组',station_id:'base',station_name:'东基地',business_timezone:'Asia/Shanghai',from_warehouse_id:'warehouse',from_warehouse_name:'基地饲料仓'}
 const allocation={...issue,source_kind:'ALLOCATION',source_id:'allocation',allocation_id:'allocation',allocation_revision_id:'allocation-original',recipient_unit_id:'pond-a',recipient_unit_name:'1号塘',source_quantity_kg:'60'}
 function envelope(operation,kind,items,has_more=false,next_cursor=null){return{operation,kind,items,has_more,next_cursor}}
-function catalog(operation,kind,{emptySources=false}={}){return({warehouses:[warehouse,{warehouse_id:'other',name:'公司总仓',warehouse_type:'COMPANY',station_id:null,station_name:null,business_timezone:null}],lots:[lot],groups:[group],units:[unit,{...unit,unit_id:'pond-b',name:'2号塘'},{...unit,unit_id:'foreign-group',group_id:'other-group'}],sources:emptySources?[]:operation==='ALLOCATE'?[{...issue,from_warehouse_id:null,from_warehouse_name:null}]:[issue,allocation]})[kind]}
+function catalog(operation,kind,{emptySources=false}={}){return({warehouses:[warehouse,{warehouse_id:'other',name:'公司总仓',warehouse_type:'COMPANY',station_id:null,station_name:null,business_timezone:null}],lots:[lot],groups:[group],units:[unit,{...unit,unit_id:'pond-b',name:'2号塘'},{...unit,unit_id:'foreign-group',group_id:'other-group'},{...unit,unit_id:'foreign-base',group_id:'other-group',station_id:'west',station_name:'西基地'}],sources:emptySources?[]:operation==='ALLOCATE'?[{...issue,from_warehouse_id:null,from_warehouse_name:null}]:[issue,allocation]})[kind]}
 function fixture(codes,options={}){
  let connected=true,override=null;const posts=[],receipts=new Map()
  const h=farm(async(path,method,body)=>{
@@ -52,7 +52,7 @@ test('窄合同拒绝错动作/kind/私有额外字段/重复或缺版本，不�
  for(const bad of [value=>({...value,operation:'RETURN'}),value=>({...value,kind:'sources'}),value=>({...value,warehouse_balance:'9'}),value=>({...value,next_cursor:'unexpected'}),value=>({...value,items:value.items.concat(value.items)}),value=>({...value,items:value.items.map(row=>({...row,balance:'99'}))})]){
   await assert.rejects(readOperationOptions({get:async path=>{const kind=new URL('https://x'+path).searchParams.get('kind'),value=envelope('PURCHASE',kind,catalog('PURCHASE',kind));return kind==='lots'?bad(value):value}},'PURCHASE'))
  }
- await assert.rejects(readOperationOptions({get:async path=>{const kind=new URL('https://x'+path).searchParams.get('kind');return envelope('RETURN',kind,kind==='sources'?[{...issue,source_binding_revision_id:null}]:[warehouse])}},'RETURN'))
+ await assert.rejects(readOperationOptions({get:async path=>{const kind=new URL('https://x'+path).searchParams.get('kind');return envelope('RETURN',kind,kind==='sources'?[{...issue,source_binding_revision_id:null}]:catalog('RETURN',kind))}},'RETURN'))
 })
 
 test('完整翻页到一万项可用，超过一万明确失败不截断，重复游标失败',async()=>{
@@ -61,8 +61,8 @@ test('完整翻页到一万项可用，超过一万明确失败不截断，重�
  await assert.rejects(readOperationOptions({get:async path=>{const kind=new URL('https://x'+path).searchParams.get('kind');return kind==='warehouses'?envelope('PURCHASE',kind,[warehouse]):envelope('PURCHASE',kind,[{...lot,lot_id:path}],true,'same')}},'PURCHASE'),/分页/)
 })
 
-test('原来源绑定变化不自动套用新版本，明确重新选源才可提交；分料不提供其他组塘',async()=>{
- const h=fixture(['allocations.create']);await h.p.reload();fill(h.p,'ALLOCATE');assert.ok(h.p.data.units.every(row=>row.group_id==='group'));const original=h.p.data.selectedSource.source_binding_revision_id
+test('原来源绑定变化不自动套用新版本，明确重新选源才可提交；分料提供本基地授权塘以支持按实际时间核验历史组',async()=>{
+ const h=fixture(['allocations.create']);await h.p.reload();fill(h.p,'ALLOCATE');assert.ok(h.p.data.units.every(row=>row.station_id==='base'));assert.ok(h.p.data.units.some(row=>row.group_id==='other-group'));assert.ok(!h.p.data.units.some(row=>row.unit_id==='foreign-base'));const original=h.p.data.selectedSource.source_binding_revision_id
  h.override(async path=>{const kind=new URL('https://x'+path).searchParams.get('kind');return envelope('ALLOCATE',kind,kind==='sources'?[{...issue,source_binding_revision_id:'new-version',from_warehouse_id:null,from_warehouse_name:null}]:catalog('ALLOCATE',kind))});await h.p.reload();assert.equal(h.p.data.selectedSource.source_binding_revision_id,original);assert.equal(h.p.data.sourceIndex,-1);await h.p.submit();assert.equal(h.f.queue.list().length,0);assert.match(h.p.data.error,/版本已变化/)
 })
 
@@ -79,7 +79,7 @@ test('每动作离线只用已确认窄目录；权限或游标失效后不复�
 test('同公司撤权、切动作/公司及跨Page的迟到结果不能复活失效选项',async()=>{
  const h=fixture(['inventory.issue','inventory.purchase']),held=deferred(),started=deferred();h.override(path=>{const url=new URL('https://x'+path),operation=url.searchParams.get('operation'),kind=url.searchParams.get('kind');if(operation==='ISSUE'&&kind==='warehouses'){started.resolve();return held.promise}return envelope(operation,kind,catalog(operation,kind))});const old=h.p.reload();await started.promise
  h.permissions(['inventory.purchase']);await h.p.reload();held.resolve(envelope('ISSUE','warehouses',[warehouse]));await old;assert.equal(h.p.data.mode,'PURCHASE');assert.equal(h.p.data.operationReady,true);assert.equal(h.f.session.load('inventory-operation-options:v1:ISSUE',null),null)
- const a=fixture(['inventory.return']);await a.p.reload();const late=deferred();a.override(path=>new URL('https://x'+path).searchParams.get('kind')==='warehouses'?late.promise:envelope('RETURN','sources',[issue]));const first=a.p.reload();await Promise.resolve();a.override(()=>{throw failure('CURSOR_INVALID',409)});const second=await a.open();assert.equal(second.data.operationReady,false);late.resolve(envelope('RETURN','warehouses',[warehouse]));await first;assert.equal(a.p.data.operationReady,false);assert.equal(a.f.feedSources.operationBlocked('RETURN'),true)
+ const a=fixture(['inventory.return']);await a.p.reload();const late=deferred();a.override(path=>{const kind=new URL('https://x'+path).searchParams.get('kind');return kind==='warehouses'?late.promise:envelope('RETURN',kind,catalog('RETURN',kind))});const first=a.p.reload();await Promise.resolve();a.override(()=>{throw failure('CURSOR_INVALID',409)});const second=await a.open();assert.equal(second.data.operationReady,false);late.resolve(envelope('RETURN','warehouses',[warehouse]));await first;assert.equal(a.p.data.operationReady,false);assert.equal(a.f.feedSources.operationBlocked('RETURN'),true)
  const b=fixture(['inventory.purchase']),waiting=deferred();b.override(()=>waiting.promise);const previous=b.p.reload();b.f.session.select({}, {organization_id:'company-b',name:'公司B'});b.permissions(['inventory.purchase']);b.override(null);await b.p.reload();const visible=JSON.stringify(b.p.data);waiting.resolve(envelope('PURCHASE','warehouses',[warehouse]));await previous;assert.equal(JSON.stringify(b.p.data),visible)
 })
 
@@ -137,4 +137,72 @@ test('窄调拨只在总仓和基地仓之间，来源改变保留合法目标�
  assert.equal(h.p.data.lines[0].quantity_kg,'6');assert.equal(h.p.data.occurred_at,at);assert.equal(h.p.data.note,'仓库调拨原说明')
  for(const [from,to] of [[warehouse,b],[warehouse,warehouse],[c1,c2]]){h.p.setData({from,to});await h.p.submit();assert.equal(h.f.queue.list().length,0);assert.match(h.p.data.error,/总仓与基地仓/)}
  h.p.from(pick(0));h.p.to(pick(0));await h.p.submit();assert.equal(h.f.queue.list()[0].state,'SYNCED');const line=h.f.queue.list()[0].payload.lines[0];assert.equal(line.from_warehouse_id,'company-1');assert.equal(line.to_warehouse_id,'warehouse')
+})
+
+
+test('完整库存用户分料也读取必要来源，当前换组不挡原组历史分料',async()=>{
+ const h=fixture(['inventory.read','allocations.create']);h.override((path,method,body)=>{
+  if(method==='POST')return{records:[{record_id:'new-allocation',revision_id:'v1',revision:1}]}
+  assert(path.startsWith('/inventory/operation-options?'));const kind=new URL('https://x'+path).searchParams.get('kind')
+  return envelope('ALLOCATE',kind,kind==='units'?[{...unit,group_id:'new-group',group_name:'新组'}]:[issue])
+ });await h.p.reload();assert.equal(h.p.data.narrowOptions,true);fill(h.p,'ALLOCATE');await h.p.submit();assert.equal(h.f.queue.list()[0].state,'SYNCED');assert.equal(h.f.queue.list()[0].payload.allocations[0].unit_id,'pond-a')
+})
+function fullCache(h){
+ h.f.session.save('bootstrap',{...h.f.session.load('bootstrap'),feed_products:[{product_id:lot.product_id,name:lot.feed_name,brand:lot.brand}],stations:[{station_id:'base',name:'东基地'}],business_timezones:{base:'Asia/Shanghai'}})
+ h.f.session.save('directory',{units:[unit],groups:[group],stations:[{station_id:'base',name:'东基地'}]})
+ h.f.feedSources.save({warehouses:[warehouse],lots:[{lot_id:lot.lot_id,lot_number:lot.lot_number,product_id:lot.product_id}],issues:[{line_id:issue.issue_line_id,revision_id:issue.source_binding_revision_id,recipient_group_id:group.group_id,from_warehouse_id:warehouse.warehouse_id,lot_id:lot.lot_id,quantity_kg:'100',occurred_at:at}]})
+}
+test('旧完整缓存离线只作必要字段内存投影，不伪装成已在线确认的新目录',async()=>{
+ const h=fixture(['inventory.read','allocations.create']);fullCache(h);h.online(false);await h.p.reload()
+ assert.equal(h.p.data.operationReady,true);assert.equal(h.p.data.operationSources.length,1);assert.equal(h.f.session.load('inventory-operation-options:v1:ALLOCATE',null),null)
+ fill(h.p,'ALLOCATE');await h.p.submit();const q=h.f.queue.list()[0];assert.equal(q.state,'RETRYABLE_ERROR');assert.equal(q.payload.source_binding_revision_id,'issue-original');assert.equal(q.payload.allocations[0].unit_id,'pond-a')
+})
+test('完整缓存不能覆盖已确认空来源，也不能绕过拒绝或游标失效',async()=>{
+ const h=fixture(['inventory.read','allocations.create'],{emptySources:true});fullCache(h);await h.p.reload();h.online(false);await h.p.reload();assert.equal(h.p.data.operationSources.length,0)
+ for(const reason of [failure('SCOPE_FORBIDDEN',403),failure('RESOURCE_NOT_FOUND',404),failure('CURSOR_INVALID',409)]){
+  const x=fixture(['inventory.read','allocations.create']);fullCache(x);x.override(()=>{throw reason});await x.p.reload();x.override(null);x.online(false);await x.p.reload();assert.equal(x.p.data.operationReady,false);assert.equal(x.p.data.operationSources.length,0)
+ }
+})
+test('只有塘权限时可从必要分料来源构造本机退料，不要求当前组等于旧组',async()=>{
+ const h=fixture(['allocations.create','inventory.return']);h.override(path=>{
+  const url=new URL('https://x'+path),operation=url.searchParams.get('operation'),kind=url.searchParams.get('kind')
+  return envelope(operation,kind,kind==='units'?[{...unit,group_id:'new-group',group_name:'新组'}]:kind==='warehouses'?[warehouse]:kind==='groups'?[]:operation==='ALLOCATE'?[issue]:[])
+ });await h.p.reload();await h.p.mode(pick(h.p.data.modes.findIndex(row=>row.code==='RETURN')));await h.p.mode(pick(h.p.data.modes.findIndex(row=>row.code==='ALLOCATE')));h.override(null);h.online(false)
+ fill(h.p,'ALLOCATE');await h.p.submit();await h.p.nextRecord();await h.p.mode(pick(h.p.data.modes.findIndex(row=>row.code==='RETURN')))
+ const position=h.p.data.operationSources.findIndex(row=>row.source_kind==='ALLOCATION');assert.notEqual(position,-1);h.p.operationSource(pick(position));h.p.input(input('return_kg','2'));await h.p.submit();const q=h.f.queue.list();assert.equal(q.length,2);assert.equal(q[1].state,'WAITING_DEPENDENCY');assert.equal(q[1].payload.lines[0].return_issue_revision_id,'issue-original');assert.equal(q[1].sourceBindings[0].kind,'ALLOCATION')
+})
+
+test('已知退料范围仅A塘时，旧ISSUE缓存和B塘本机分料不能复活B为可操作来源',async()=>{
+ const h=fixture(['inventory.issue','allocations.create','inventory.return']);await h.p.reload()
+ const pending=h.f.queue.add({path:'/material-allocations',payload:{issue_line_id:'issue',source_binding_revision_id:'issue-original',occurred_at:at,allocations:[{unit_id:'pond-b',quantity_kg:'5'}]}}),before=JSON.stringify(h.f.queue.list())
+ h.permissions(['allocations.create','inventory.return']);h.override(path=>{
+  const url=new URL('https://x'+path),operation=url.searchParams.get('operation'),kind=url.searchParams.get('kind')
+  return envelope(operation,kind,kind==='warehouses'?[warehouse]:kind==='units'?[unit]:kind==='groups'?[]:operation==='ALLOCATE'?[issue]:[])
+ });await h.p.reload();await h.p.nextRecord();await h.p.mode(pick(h.p.data.modes.findIndex(row=>row.code==='RETURN')))
+ assert.equal(h.p.data.operationReady,true);assert.equal(h.p.data.operationSources.length,0);assert.equal(JSON.stringify(h.f.queue.list()),before);assert.equal(h.f.queue.list()[0].id,pending.id)
+})
+
+
+test('旧完整缓存无关坏行不抛英文异常，仍提供可核对来源并明确提示部分资料不完整',async()=>{
+ const h=fixture(['inventory.read','allocations.create']);fullCache(h);const saved=h.f.session.load('feed-directory:v1');saved.lots.push(null);saved.warehouses.push(null);saved.issues.push(null);h.f.session.save('feed-directory:v1',saved);h.online(false)
+ await h.p.reload();assert.equal(h.p.data.operationReady,true);assert.equal(h.p.data.operationSources.length,1);assert.match(h.p.data.error,/部分离线资料不完整/);fill(h.p,'ALLOCATE');await h.p.submit();assert.equal(h.f.queue.list()[0].state,'RETRYABLE_ERROR')
+})
+test('旧完整缓存整体结构错误时中文阻断，不当作空的已确认目录',async()=>{
+ const h=fixture(['inventory.read','allocations.create']);fullCache(h);h.f.session.save('feed-directory:v1',{warehouses:'损坏',lots:[],issues:[]});h.online(false)
+ await h.p.reload();assert.equal(h.p.data.operationReady,false);assert.match(h.p.data.error,/离线目录不完整/);assert.equal(h.f.session.load('inventory-operation-options:v1:ALLOCATE',null),null)
+})
+
+
+test('没有组或基地结构读取权不妨碍有正证据的旧完整缓存分料，显示名缺失使用中文编号标签',async()=>{
+ const h=fixture(['inventory.read','allocations.create','structure.unit.read']);fullCache(h);h.f.session.save('bootstrap',{...h.f.session.load('bootstrap'),stations:[],groups:[]});h.f.session.save('directory',{units:[{unit_id:unit.unit_id,name:unit.name,unit_type:'POND',station_id:unit.station_id,group_id:unit.group_id}],stations:[],groups:[]});h.online(false)
+ await h.p.reload();assert.equal(h.p.data.operationReady,true);assert.equal(h.p.data.operationSources.length,1);assert.match(h.p.data.operationSources[0].label,/基地（编号末/);assert.match(h.p.data.operationSources[0].recipient_group_name,/管理组（编号末/)
+ fill(h.p,'ALLOCATE');await h.p.submit();assert.equal(h.f.queue.list()[0].state,'RETRYABLE_ERROR');assert.equal(h.f.queue.list()[0].payload.source_binding_revision_id,'issue-original')
+})
+
+
+test('退料四目录中任一去向读取被拒，都不保存混合新快照或恢复旧离线选项',async()=>{
+ for(const blockedKind of ['groups','units']){
+  const h=fixture(['inventory.return']);await h.p.reload();h.p.input(input('note','原退料草稿'));h.override(path=>{const kind=new URL('https://x'+path).searchParams.get('kind');if(kind===blockedKind)throw failure('SCOPE_FORBIDDEN',403);return envelope('RETURN',kind,catalog('RETURN',kind))});await h.p.reload();assert.equal(h.p.data.operationReady,false);assert.equal(h.p.data.operationSources.length,0);assert.equal(h.p.data.note,'原退料草稿');assert.equal(h.stored.get(h.f.session.key('inventory-operation-options:v1:RETURN')).blocked,true)
+  h.permissions(['inventory.return']);assert.equal(h.f.feedSources.operationBlocked('RETURN'),true);h.override(null);h.online(false);await h.p.reload();assert.equal(h.p.data.operationReady,false)
+ }
 })
