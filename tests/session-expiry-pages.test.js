@@ -31,7 +31,7 @@ function fixture() {
     if (resource.endsWith('/access-url')) return { url: '/private/' + c }
     if (resource === '/me') return { user_id: 'farmer', display_name: '远端姓名' + c, version: 1 }
     if (resource === '/batches') return { items: [{ batch_id: 'batch-' + c, batch_code: '批次' + c }] }
-    if (resource.startsWith('/batches/') && resource.endsWith('/trace')) return { batch: { batch_id: 'batch-' + c, batch_code: '批次' + c }, cycles: [] }
+    if (resource.startsWith('/batches/') && resource.endsWith('/trace')) return { batch: { batch_id: 'batch-' + c, batch_code: '批次' + c }, cycles: [], edges: [], intakes: [], lifecycle_events: [] }
     if (resource === '/production/events') return { items: [{ record_id: 'record-' + c, note: '远端记录' + c }] }
     return { items: [] }
   }
