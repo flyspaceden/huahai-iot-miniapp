@@ -25,7 +25,7 @@ Page({
   },
   async login(e) {
     if (this.actionBusy) return
-    this.actionBusy = true; const scope = f.session.snapshot(), epoch = this.actionEpoch || 0; this.setData({ loading: true, error: '' })
+    this.actionBusy = true; this.loginProfile = e.currentTarget.dataset.profile || ''; const scope = f.session.snapshot(), epoch = this.actionEpoch || 0; this.setData({ loading: true, error: '' })
     try {
       let result
       if (e.currentTarget.dataset.profile) {
@@ -41,6 +41,10 @@ Page({
       f.session.login(result); await this.reload()
     } catch (error) { if (visible(this, scope, epoch)) f.error(this, error) }
     finally { if (epoch === (this.actionEpoch || 0)) { this.actionBusy = false; if (!this.hidden) this.setData({ loading: false }) } }
+  },
+  retry() {
+    if (this.data.session.userId) return this.reload()
+    return this.login({ currentTarget: { dataset: { profile: this.loginProfile } } })
   },
   input(e) {
     const field = e.currentTarget.dataset.field

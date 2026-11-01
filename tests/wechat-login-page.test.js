@@ -148,3 +148,23 @@ test('页面隐藏或scope更新后迟到code不发认证，旧认证回包不�
     assert.equal(h.f.queue.list().length, 0)
   }
 })
+
+
+test('登录失败的重试重新发起原身份登录，微信重试获取新code', async () => {
+  for (const profile of ['', 'reviewer']) {
+    let attempts = 0, codes = 0
+    const h = anonymous((url, method) => {
+      if (method !== 'POST') return { items: [] }
+      if (++attempts === 1) throw failure('SERVICE_UNAVAILABLE', 503)
+      return identity('retry-user')
+    })
+    const p = page('login', h.f, { login: options => options.success({ code: 'new-code-' + (++codes) }) })
+    await p.onShow()
+    await p.login({ currentTarget: { dataset: { profile } } })
+    assert(p.data.error); assert.equal(attempts, 1)
+    await p.retry()
+    assert.equal(attempts, 2); assert.equal(h.f.session.snapshot().userId, 'retry-user')
+    assert.deepEqual(posts(h).map(request => route(request.path)), Array(2).fill(profile ? '/auth/local-session' : '/auth/wechat'))
+    if (!profile) assert.deepEqual(posts(h).map(request => request.body.code), ['new-code-1', 'new-code-2'])
+  }
+})
