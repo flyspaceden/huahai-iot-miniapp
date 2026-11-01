@@ -19,6 +19,9 @@ function fixture(){
  return{...h,open,handler,detail,deny:error=>{deny=error},sources:rows=>{sources=rows},change:()=>{version++;metadata.revision_id='allocation-v'+version},malformed:()=>{metadata.lot_number=null}}
 }
 function reason(p){p.input(input('reason','核对实际分料'))}
+test('未来分料更正不入队，保留原来源及持久草稿',async()=>{
+ const h=fixture(),p=await h.open();const future='2099-10-25T12:30:00Z';p.input(input('occurred_at',future));p.input(input('allocationQuantity','8'));reason(p);await p.correct();assert.match(p.data.error,/实际发生时间不能晚于当前时间/);assert.equal(h.f.queue.list().length,0);assert.equal(p.data.business.source_binding_revision_id,'issue-old');const draft=h.f.session.load('draft:record-detail:allocation');assert.equal(draft.values.occurred_at,future);assert.equal(draft.values.allocationQuantity,'8')
+})
 test('仅更正权限和分料权限能编辑单塘，并保原领料版本及批号',async()=>{
  const h=fixture(),p=await h.open();assert.equal(p.data.canCorrect,true);assert.equal(p.data.allocationMode,true);assert.match(p.data.allocationSources[p.data.allocationSourceIndex].label,/原批号/);assert.equal(p.data.recordTimeZone,'Asia/Shanghai');p.input(input('allocationQuantity','8'));reason(p);h.f.queue.synchronize=async()=>{};await p.correct();const q=h.f.queue.list()[0];assert(q);assert.equal(q.path,'/records/allocation/corrections');assert.equal(q.payload.mode,'REPLACE');assert.equal(q.payload.expected_version,1);assert.equal(q.payload.allocation.source_binding_revision_id,'issue-old');assert.equal(q.payload.allocation.issue_line_id,'issue');assert.deepEqual(q.payload.allocation.allocations,[{unit_id:'pond-a',quantity_kg:'8'}]);assert(!q.payload.inventory&&!q.payload.production);assert(!h.requests.some(x=>['/warehouses','/feed-lots','/material-issues'].includes(x.path)))
 })

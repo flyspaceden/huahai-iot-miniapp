@@ -113,4 +113,9 @@ function replaceDateTime(value, date, time, requestedZone, options) {
   return resolve({ ...parts, year: +day[1], month: +day[2], day: +day[3], hour: +hour[1], minute: +hour[2] }, parsed, ctx.formatter)
 }
 function advanced(value) { return parse(value).raw }
-module.exports = { zoneLabel, inspect, replaceDate, replaceTime, replaceDateTime, advanced }
+function actual(value) {
+  const parsed = parse(value)
+  if (parsed.instant > Date.now()) throw invalid('ACTUAL_TIME_IN_FUTURE', '实际发生时间不能晚于当前时间，请核对后再提交')
+  return parsed.raw
+}
+module.exports = { zoneLabel, inspect, replaceDate, replaceTime, replaceDateTime, advanced, actual }

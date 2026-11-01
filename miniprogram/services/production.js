@@ -1,4 +1,4 @@
-const { advanced: validTime } = require('./record-time')
+const { actual: validTime } = require('./record-time')
 const TYPES = [
   { code: 'FEED', name: '投喂' }, { code: 'MORTALITY', name: '死亡' },
   { code: 'STOCK', name: '放养／进栏／播种' }, { code: 'SUPPLEMENT', name: '补苗／补栏' },

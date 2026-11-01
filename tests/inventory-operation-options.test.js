@@ -35,6 +35,109 @@ function fill(p,mode){
  if(mode==='RETURN'){p.operationSource(pick(1));p.input(input('return_kg','5'))}
 }
 
+for(const mode of ['PURCHASE','ALLOCATE','RETURN'])test(mode+'未来拒绝草稿按本人公司动作恢复，修正后只清自己的版本',async()=>{
+ const h=fixture([permission[mode]]),p=h.p;await p.onShow();fill(p,mode);p.input(input('occurred_at','2099-10-20T08:30:00+08:00'));await p.submit()
+ const key='inventory-future-draft:v1:'+mode,saved=h.f.session.load(key);assert(saved);assert.equal(h.f.queue.list().length,0);p.onHide()
+ const q=page('feed',h.f);await q.onShow();assert.equal(q.data.occurred_at,'2099-10-20T08:30:00+08:00');assert.equal(q.data.note,'实际现场记录');assert.match(q.data.futureDraftNotice,/恢复/);assert.equal(q.data.futureDraftBlocked,false)
+ q.input(input('occurred_at',at));await q.submit();assert.equal(h.posts.length,1);assert.equal(h.f.session.load(key,null),null);assert.equal(h.posts[0].body.occurred_at,at)
+})
+test('未来草稿来源更版或目录失败不默套新版，权限取消不恢复敏感输入',async()=>{
+ const h=fixture([permission.ALLOCATE]),p=h.p;await p.onShow();fill(p,'ALLOCATE');p.input(input('occurred_at','2099-10-20T08:30:00+08:00'));await p.submit();p.onHide();const key='inventory-future-draft:v1:ALLOCATE',old=h.f.session.load(key)
+ h.override((path)=>{if(path.startsWith('/inventory/operation-options?')){const query=new URL('https://test.invalid'+path),kind=query.searchParams.get('kind');return envelope('ALLOCATE',kind,catalog('ALLOCATE',kind).map(row=>kind==='sources'?{...row,source_binding_revision_id:'new-version'}:row))}return{items:[]}})
+ const q=page('feed',h.f);await q.onShow();assert.equal(q.data.issue.revision_id,'issue-original');assert.equal(q.data.sourceIndex,-1);assert.equal(q.data.futureDraftBlocked,true);q.input(input('occurred_at',at));await q.submit();assert.equal(h.posts.length,0);assert.deepEqual(h.f.session.load(key),old)
+ h.override(()=>{throw offline()});const failed=page('feed',h.f);await failed.onShow();assert.equal(failed.data.futureDraftBlocked,true);assert.match(failed.data.futureDraftNotice,/保留/);assert.deepEqual(h.f.session.load(key),old)
+ h.permissions([]);const denied=page('feed',h.f);await denied.onShow();assert.equal(denied.data.note,'');assert.equal(denied.data.lines.length,0);assert.deepEqual(h.f.session.load(key),old)
+})
+test('未来草稿不跨公司，旧页面不能清掉另一页新版本',async()=>{
+ const h=fixture([permission.PURCHASE]),p=h.p;await p.onShow();fill(p,'PURCHASE');p.input(input('occurred_at','2099-10-20T08:30:00+08:00'));await p.submit();const key='inventory-future-draft:v1:PURCHASE',first=h.f.session.load(key)
+ h.f.session.select({}, {organization_id:'other-company',name:'另一公司'});const foreign=page('feed',h.f);await foreign.onShow();assert.equal(foreign.data.note,'');h.f.session.select({}, {organization_id:'company-a',name:'原公司'});h.permissions([permission.PURCHASE])
+ const q=page('feed',h.f);await q.onShow();q.input(input('note','另页新稿'));q.onHide();const newer=h.f.session.load(key);assert.notEqual(newer.id,first.id)
+ p.input(input('occurred_at',at));await p.submit();assert.equal(h.posts.length,0);assert.deepEqual(h.f.session.load(key),newer)
+})
+test('未来草稿KV失败只保当前输入，不假称已落盘',async()=>{
+ const h=fixture([permission.PURCHASE]),p=h.p;await p.onShow();fill(p,'PURCHASE');p.input(input('occurred_at','2099-10-20T08:30:00+08:00'));const write=h.platform.setStorageSync;h.platform.setStorageSync=(key,value)=>{if(key.includes('inventory-future-draft'))throw Error('磁盘故障');return write(key,value)}
+ await p.submit();assert.equal(h.f.queue.list().length,0);assert.equal(p.data.lines[0].quantity_kg,'5');assert.match(p.data.futureDraftNotice,/未.*保存|未.*落盘/);assert.equal(h.f.session.load('inventory-future-draft:v1:PURCHASE',null),null)
+})
+test('未来草稿清理失败后仍认同一已入队操作，不重复登记',async()=>{
+ const h=fixture([permission.PURCHASE]),p=h.p;await p.onShow();fill(p,'PURCHASE');p.input(input('occurred_at','2099-10-20T08:30:00+08:00'));await p.submit();const key='inventory-future-draft:v1:PURCHASE',save=h.f.session.save.bind(h.f.session),errors=[];const report=h.f.error;h.f.error=(page,error)=>{errors.push(error.stack);report(page,error)}
+ h.f.session.save=(name,value)=>{if(name===key&&value===null)throw Error('清理失败');return save(name,value)}
+ p.input(input('occurred_at',at));await p.submit();assert.equal(h.posts.length,1,errors.join("\n"));const queued=h.f.queue.list()[0];assert.equal(h.f.session.load(key).id,queued.id)
+ save('inventory-command',null);const q=page('feed',h.f);await q.onShow();assert.equal(q.data.pendingCommandId,queued.id);await q.submit();assert.equal(h.posts.length,1);assert.match(q.data.error,/已经保存/)
+})
+test('未来草稿成功入队只清同一token，不删除另一页面的新稿',async()=>{
+ const h=fixture([permission.PURCHASE]),p=h.p;await p.onShow();fill(p,'PURCHASE');p.input(input('occurred_at','2099-10-20T08:30:00+08:00'));await p.submit();const key='inventory-future-draft:v1:PURCHASE',add=h.f.queue.add
+ h.f.queue.add=options=>{const row=add(options),draft=h.f.session.load(key);h.f.session.save(key,{...draft,id:'another-page-token',fields:{...draft.fields,note:'另一页新草稿'}});return row}
+ p.input(input('occurred_at',at));await p.submit();assert.equal(h.posts.length,1);assert.equal(h.f.session.load(key).id,'another-page-token');assert.equal(h.f.session.load(key).fields.note,'另一页新草稿')
+})
+test('未来草稿读取故障给中文反馈，不清原稿或绕过恢复新发请求',async()=>{
+ const h=fixture([permission.PURCHASE]),p=h.p;await p.onShow();fill(p,'PURCHASE');p.input(input('occurred_at','2099-10-20T08:30:00+08:00'));await p.submit();const key='inventory-future-draft:v1:PURCHASE',old=h.f.session.load(key),read=h.platform.getStorageSync;h.platform.getStorageSync=name=>{if(name.endsWith(key))throw Error('读取故障');return read(name)}
+ const q=page('feed',h.f);await q.onShow();assert.match(q.data.futureDraftNotice,/草稿暂不可读取/);fill(q,'PURCHASE');await q.submit();assert.equal(h.posts.length,0);h.platform.getStorageSync=read;assert.deepEqual(h.f.session.load(key),old)
+})
+test('完整库存页修正未来时刻后自动核对必要目录，不增加手工恢复步骤',async()=>{
+ const h=fixture([permission.PURCHASE]),p=h.p;await p.onShow();fill(p,'PURCHASE');p.input(input('occurred_at','2099-10-20T08:30:00+08:00'));await p.submit();p.setData({narrowOptions:false});p.futureRecoveryVerified=false;const reads=h.requests.length
+ p.input(input('occurred_at',at));await p.submit();assert.equal(h.posts.length,1);assert(h.requests.slice(reads).some(row=>row.path.startsWith('/inventory/operation-options?')));assert.equal(h.f.session.load('inventory-future-draft:v1:PURCHASE',null),null)
+})
+test('未来采购草稿不自动填入领料，回到采购动作才恢复',async()=>{
+ const h=fixture([permission.PURCHASE,permission.ISSUE]),p=h.p;await p.onShow();await p.mode(pick(p.data.modes.findIndex(row=>row.code==='PURCHASE')));fill(p,'PURCHASE');p.input(input('occurred_at','2099-10-20T08:30:00+08:00'));await p.submit();p.onHide()
+ const q=page('feed',h.f);await q.onShow();assert.equal(q.data.mode,'ISSUE');assert.equal(q.data.note,'');assert.equal(q.data.lines.length,0);await q.mode(pick(q.data.modes.findIndex(row=>row.code==='PURCHASE')));assert.equal(q.data.note,'实际现场记录');assert.equal(q.data.lines[0].quantity_kg,'5');assert.equal(h.f.queue.list().length,0)
+})
+
+for(const transition of ['切公司','切公司再回来','同公司换动作','同页重开','另页重开'])test('未来草稿恢复在途'+transition+'后旧提交不写新输入、不清新忙状态',async()=>{
+ const h=fixture([permission.PURCHASE,permission.ISSUE]),p=h.p;await p.onShow();await p.mode(pick(p.data.modes.findIndex(row=>row.code==='PURCHASE')));fill(p,'PURCHASE');p.input(input('occurred_at','2099-10-20T08:30:00+08:00'));await p.submit();p.input(input('occurred_at',at));p.setData({narrowOptions:false});p.futureRecoveryVerified=false
+ const originalScope=h.f.session.snapshot(),held=deferred(),started=deferred();let intercepted=false
+ h.override(path=>{const query=new URL('https://test.invalid'+path),mode=query.searchParams.get('operation'),kind=query.searchParams.get('kind');if(kind==='warehouses'&&!intercepted){intercepted=true;started.resolve();return held.promise}return envelope(mode,kind,catalog(mode,kind))})
+ const old=p.submit();await started.promise;p.onHide();h.override(null);let current=p
+ if(transition.startsWith('切公司')){h.f.session.select({}, {organization_id:'company-b',name:'公司B'});h.permissions([permission.PURCHASE]);await p.onShow();if(transition==='切公司再回来'){p.onHide();h.f.session.select({}, {organization_id:'company-a',name:'公司A'});h.permissions([permission.PURCHASE]);await p.onShow()}}
+ else if(transition==='同公司换动作'){await p.onShow();await p.mode(pick(p.data.modes.findIndex(row=>row.code==='ISSUE')))}
+ else if(transition==='另页重开'){current=page('feed',h.f);await current.onShow();await current.mode(pick(current.data.modes.findIndex(row=>row.code==='PURCHASE')))}
+ else await p.onShow()
+ if(!current.data.lines.length){if(transition==='同公司换动作')fill(current,'ISSUE');else fill(current,'PURCHASE')}
+ current.input(input('note','当前页面未提交的新输入'));current.setData({saving:true,error:'当前页面自己的状态',success:'',futureDraftNotice:'当前页面自己的草稿提示'});const visible=JSON.stringify(current.data)
+ held.resolve(envelope('PURCHASE','warehouses',catalog('PURCHASE','warehouses')));await old
+ assert.deepEqual(h.f.session.load('queue:v1',[],originalScope),[]);assert.deepEqual(h.f.queue.list(),[]);assert.equal(h.requests.filter(row=>row.method==='POST').length,0);assert.equal(JSON.stringify(current.data),visible)
+ current.setData({saving:false});await current.submit();assert.equal(h.requests.filter(row=>row.method==='POST').length,1);assert.equal(h.f.queue.list().length,1);assert.equal(h.f.queue.list()[0].payload.note,'当前页面未提交的新输入')
+})
+
+test('未来草稿读回在途切公司后旧保存不覆盖新页，原公司草稿仍可恢复',async()=>{
+ const h=fixture([permission.PURCHASE]),p=h.p;await p.onShow();fill(p,'PURCHASE');p.input(input('occurred_at','2099-10-20T08:30:00+08:00'));const key='inventory-future-draft:v1:PURCHASE',save=h.f.session.save.bind(h.f.session),load=h.f.session.load.bind(h.f.session),scope=h.f.session.snapshot();let readback=false,once=true,show
+ h.f.session.save=(name,value)=>{save(name,value);if(name===key&&value&&once){once=false;readback=true;throw Error('写入回执中断')}}
+ h.f.session.load=(name,...rest)=>{const value=load(name,...rest);if(name===key&&readback){readback=false;h.f.session.select({}, {organization_id:'company-b',name:'公司B'});h.permissions([permission.PURCHASE]);show=p.onShow();p.setData({note:'B公司当前新输入',error:'B公司当前状态',futureDraftNotice:'B公司当前提示',saving:true})}return value}
+ await p.submit();await show;assert.equal(h.requests.filter(row=>row.method==='POST').length,0);assert.equal(p.data.note,'B公司当前新输入');assert.equal(p.data.error,'B公司当前状态');assert.equal(p.data.futureDraftNotice,'B公司当前提示');assert.equal(p.data.saving,true);assert.equal(p.futureDraftRecord,null)
+ h.f.session.select({}, {organization_id:scope.organizationId,name:'公司A'});h.permissions([permission.PURCHASE]);const reopened=await h.open();assert.equal(reopened.data.occurred_at,'2099-10-20T08:30:00+08:00');assert.equal(reopened.data.note,'实际现场记录')
+})
+
+test('未来草稿实写后抛错先认原token，修正提交清原稿，重开不能复交',async()=>{
+ const h=fixture([permission.PURCHASE]),p=h.p;await p.onShow();fill(p,'PURCHASE');p.input(input('occurred_at','2099-10-20T08:30:00+08:00'));const key='inventory-future-draft:v1:PURCHASE',save=h.f.session.save.bind(h.f.session);let once=true
+ h.f.session.save=(name,value)=>{save(name,value);if(name===key&&value&&once){once=false;throw Error('写入后回执中断')}}
+ await p.submit();const saved=h.f.session.load(key);assert(saved);assert.equal(p.futureDraftRecord.id,saved.id);assert.equal(h.posts.length,0)
+ p.input(input('occurred_at',at));await p.submit();assert.equal(h.posts.length,1);assert.equal(h.f.session.load(key,null),null);h.f.session.save('inventory-command',null);const reopened=await h.open();assert.equal(reopened.futureDraftRecord,undefined);assert.equal(reopened.data.note,'');assert.equal(h.f.queue.list().length,1)
+})
+test('未来草稿未写即抛错保候选token，再次修正按原候选入队',async()=>{
+ const h=fixture([permission.PURCHASE]),p=h.p;await p.onShow();fill(p,'PURCHASE');p.input(input('occurred_at','2099-10-20T08:30:00+08:00'));const key='inventory-future-draft:v1:PURCHASE',save=h.f.session.save.bind(h.f.session);let once=true
+ h.f.session.save=(name,value)=>{if(name===key&&value&&once){once=false;throw Error('未写入')}return save(name,value)}
+ await p.submit();assert(p.futureDraftRecord);const token=p.futureDraftRecord.id;assert.equal(h.f.session.load(key,null),null);assert.match(p.data.futureDraftNotice,/未.*保存|未.*落盘/)
+ p.input(input('occurred_at',at));await p.submit();assert.equal(h.posts.length,1);assert.equal(h.f.queue.list()[0].id,token);assert.equal(h.f.session.load(key,null),null)
+})
+test('未来草稿写入结果未知且读回失败时保持受阻，恢复可读后沿原token提交',async()=>{
+ const h=fixture([permission.PURCHASE]),p=h.p;await p.onShow();fill(p,'PURCHASE');p.input(input('occurred_at','2099-10-20T08:30:00+08:00'));const key='inventory-future-draft:v1:PURCHASE',save=h.f.session.save.bind(h.f.session),load=h.f.session.load.bind(h.f.session);let unreadable=false,once=true
+ h.f.session.save=(name,value)=>{save(name,value);if(name===key&&value&&once){once=false;unreadable=true;throw Error('写入回执中断')}};h.f.session.load=(name,...rest)=>{if(name===key&&unreadable)throw Error('读取中断');return load(name,...rest)}
+ await p.submit();assert(p.futureDraftRecord);const token=p.futureDraftRecord.id;assert.equal(h.f.queue.list().length,0);assert.match(p.data.futureDraftNotice,/未.*保存|未.*核对|未知/)
+ p.input(input('occurred_at',at));await p.submit();assert.equal(h.f.queue.list().length,0);assert.equal(p.data.note,'实际现场记录');assert.equal(p.futureDraftRecord.id,token)
+ unreadable=false;await p.submit();assert.equal(h.posts.length,1);assert.equal(h.f.queue.list()[0].id,token);assert.equal(h.f.session.load(key,null),null)
+})
+test('写入结果未知的草稿已提交但清理失败，另页旧输入也只能查看同一命令',async()=>{
+ const h=fixture([permission.PURCHASE]),p=h.p;await p.onShow();fill(p,'PURCHASE');p.input(input('occurred_at','2099-10-20T08:30:00+08:00'));const key='inventory-future-draft:v1:PURCHASE',save=h.f.session.save.bind(h.f.session);let once=true
+ h.f.session.save=(name,value)=>{save(name,value);if(name===key&&value&&once){once=false;throw Error('写入回执中断')}};await p.submit();const stale=await h.open();h.f.session.save=(name,value)=>{if(name===key&&value===null)throw Error('清理中断');return save(name,value)}
+ p.input(input('occurred_at',at));await p.submit();const first=h.f.queue.list()[0];assert.equal(h.posts.length,1)
+ stale.input(input('occurred_at',at));stale.line(input('','8',0));await stale.submit();assert.equal(h.posts.length,1);assert.equal(h.f.queue.list().length,1);assert.equal(stale.data.pendingCommandId,first.id);assert.equal(h.f.queue.list()[0].payload.lines[0].quantity_kg,'5')
+})
+test('未来草稿写入异常后读回其他页新token，保两方输入且不覆写或入队',async()=>{
+ const h=fixture([permission.PURCHASE]),p=h.p;await p.onShow();fill(p,'PURCHASE');p.input(input('occurred_at','2099-10-20T08:30:00+08:00'));const key='inventory-future-draft:v1:PURCHASE',save=h.f.session.save.bind(h.f.session);let once=true
+ h.f.session.save=(name,value)=>{save(name,value);if(name===key&&value&&once){once=false;save(name,{...value,id:'another-page-token',fields:{...value.fields,note:'另一页的新输入'}});throw Error('写入结果中断')}}
+ await p.submit();const other=h.f.session.load(key);assert.equal(other.id,'another-page-token');assert(p.futureDraftRecord);assert.notEqual(p.futureDraftRecord.id,other.id)
+ p.input(input('occurred_at',at));await p.submit();assert.equal(h.posts.length,0);assert.deepEqual(h.f.session.load(key),other);assert.equal(p.data.note,'实际现场记录');assert.equal(p.data.lines[0].quantity_kg,'5')
+})
+
 for(const mode of Object.keys(permission))test('纯'+mode+'权限只读本动作必要选项并显式构建原DTO提交，不开放余额或历史',async()=>{
  const h=fixture([permission[mode]]);await h.p.reload();assert.equal(h.p.data.mode,mode);assert.equal(h.p.data.narrowOptions,true);assert.equal(h.p.data.operationReady,true);assert.equal(h.p.data.summary.length,0);assert.equal(h.f.permissions()['inventory.read'],undefined)
  assert.deepEqual(h.requests.map(row=>new URL('https://test.invalid'+row.path).searchParams.get('kind')).sort(),KINDS[mode].slice().sort());assert.ok(h.requests.every(row=>row.path.startsWith('/inventory/operation-options?')))
