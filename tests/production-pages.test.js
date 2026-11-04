@@ -86,6 +86,54 @@ test('真实多目标转塘及下一次捕捞各自成命令，报数不被自�
  await p.nextRecord();p.type(pick(p.data.types.findIndex(t=>t.code==='HARVEST')));p.input(input('count','2'));await p.submit();const saved=h.f.queue.list();assert.equal(saved.length,2);assert.notEqual(saved[0].id,saved[1].id);assert.equal(saved[1].payload.event_type,'HARVEST');assert.equal(saved[1].payload.count,'2')
 })
 
+test('小程序可按重量离线记录多塘转移；每行必填一项，回执明确尾数未知',async()=>{
+ const unitC={...unitA,unit_id:'pond-c',name:'三号塘'}
+ let connected=false
+ const h=farm((url,method,body)=>{
+  if(method==='POST'){if(!connected)throw offline();return{record_id:body.record_id,revision:1}}
+  if(url.startsWith('/sync/receipts/'))throw failure('RESOURCE_NOT_FOUND',404)
+  return url.endsWith('/workspace')?workspace(unitA):{items:[]}
+ })
+ h.f.setUnit(unitA);h.f.session.save('directory',{units:[unitA,unitB,unitC],groups:[]})
+ const p=page('daily',h.f);p.onLoad({type:'TRANSFER'});await p.reload()
+ p.target(pick(0));p.target(pick(0))
+ assert.equal(p.data.form.destinations.length,1);assert.match(p.data.error,/这口塘已添加/)
+ p.target(pick(1));p.basis(pick(1))
+ await p.submit();assert.match(p.data.error,/转出塘至少填写尾数或重量/);assert.equal(h.f.queue.list().length,0)
+ p.input(input('weight_kg','12.5'));p.targetQuantity(input('weight_kg','4.5',0))
+ await p.submit();assert.match(p.data.error,/三号塘至少填写尾数或重量/);assert.equal(h.f.queue.list().length,0)
+ p.targetQuantity(input('weight_kg','8',1));await p.submit()
+ const saved=h.f.queue.list()[0]
+ assert.equal(saved.state,'RETRYABLE_ERROR')
+ assert.equal(saved.payload.source.count,null);assert.equal(saved.payload.source.weight_kg,'12.5')
+ assert.deepEqual(saved.payload.destinations.map(line=>[line.count,line.weight_kg,line.measurement_basis]),[[null,'4.5','ESTIMATED'],[null,'8','ESTIMATED']])
+ assert.match(p.data.pendingQuantityText,/转出：尾数未知 · 12\.5 公斤（估算）.*尾数未知 · 4\.5 公斤.*尾数未知 · 8 公斤/)
+ const sync=page('sync',h.f);sync.reload()
+ assert.equal(sync.data.items[0].quantityLabel,p.data.pendingQuantityText)
+ connected=true;await h.f.queue.synchronize()
+ assert.equal(h.f.queue.list()[0].state,'SYNCED')
+ const posts=h.requests.filter(row=>row.path==='/production/events'&&row.method==='POST')
+ assert.equal(posts.length,2);assert.deepEqual(posts[0].body,posts[1].body)
+})
+
+test('仅称重转塘可更正重量或补填尾数，原计量依据和塘期不变',async()=>{
+ const original={event_type:'TRANSFER',cycle_id:'cycle-a',occurred_at:'2026-10-01T00:00:00Z',
+  source:{cycle_id:'cycle-a',count:null,weight_kg:'12.500',measurement_basis:'ESTIMATED'},
+  destinations:[{cycle_id:'cycle-b',count:null,weight_kg:'12.500',measurement_basis:'MEASURED'}]}
+ const detail={record:{record_id:'record',current_version:2},allowed_actions:['CORRECT'],payload:original,
+  production_lines:[{cycle_id:'cycle-a',unit_name:unitA.name},{cycle_id:'cycle-b',unit_name:unitB.name}]}
+ const h=farm((url,method)=>method==='POST'?{record_id:'record',revision:3,revision_id:'revision-v3'}:url.endsWith('/revisions')?{items:[]}:detail)
+ const p=page('edit',h.f);p.onLoad({id:'record'});await p.reload()
+ const line=(collection,field,value,index)=>({currentTarget:{dataset:{collection,field,index}},detail:{value}})
+ p.input(input('reason','重新核对现场数量'));p.line(line('destinations','weight_kg','',0))
+ await p.correct();assert.match(p.data.error,/二号塘至少填写尾数或重量/);assert.equal(h.f.queue.list().length,0)
+ p.line(line('source','weight_kg','13.5'));p.line(line('destinations','weight_kg','13.5',0));p.line(line('destinations','count','25',0))
+ await p.correct();const saved=h.f.queue.list()[0]
+ assert.equal(saved.state,'SYNCED');assert.equal(saved.payload.expected_version,2)
+ assert.deepEqual(saved.payload.production.source,{cycle_id:'cycle-a',count:null,weight_kg:'13.5',measurement_basis:'ESTIMATED'})
+ assert.deepEqual(saved.payload.production.destinations,[{cycle_id:'cycle-b',count:'25',weight_kg:'13.5',measurement_basis:'MEASURED'}])
+})
+
 test('正常说明更正保留完整原业务额外字段和数量，版本以原回执为准',async()=>{
  const original={event_type:'MORTALITY',unit_id:'pond-a',cycle_id:'cycle-a',occurred_at:'2026-10-01T00:00:00Z',count:'3',weight_kg:null,note:'旧说明',extra_values:{optional:'现场原值'}},h=farm((url,method,body)=>method==='POST'?{record_id:'record',revision:3,revision_id:'record-v3'}:url.endsWith('/revisions')?{items:[]}:{record:{record_id:'record',current_version:2},allowed_actions:['CORRECT'],payload:original}),p=page('edit',h.f);p.onLoad({id:'record'});await p.reload();p.input(input('note','补充说明'));p.input(input('reason','补记现场情况'));await p.correct();const sent=h.requests.find(r=>r.method==='POST');assert.equal(sent.body.expected_version,2);assert.equal(sent.body.production.note,'补充说明');assert.equal(sent.body.production.count,'3');assert.equal(sent.body.production.extra_values.optional,'现场原值');assert.equal(sent.body.production.cycle_id,'cycle-a');assert.equal(h.f.queue.list()[0].state,'SYNCED')
 })

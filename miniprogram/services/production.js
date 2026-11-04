@@ -6,10 +6,27 @@ const TYPES = [
   { code: 'CLOSE_CYCLE', name: '结束本轮' }, { code: 'OBSERVATION', name: '现场观察' }
 ]
 function quantity(value, label, optional = false) {
-  const text = String(value || '').trim()
+  const text = String(value ?? '').trim()
   if (optional && !text) return null
   if (!/^(?:0|[1-9]\d{0,11})(?:\.\d{1,3})?$/.test(text) || Number(text) <= 0) throw new Error(label + '须大于零，最多三位小数')
   return text
+}
+function transferMeasures(line, label) {
+  const { count: rawCount, weight_kg: rawWeight } = line || {}
+  const count = quantity(rawCount, label + '尾数', true)
+  const weight_kg = quantity(rawWeight, label + '重量', true)
+  if (!count && !weight_kg) throw new Error(label + '至少填写尾数或重量')
+  return { count, weight_kg }
+}
+function transferQuantitySummary(payload) {
+  if (!payload.source) return ''
+  const known = value => value !== null && value !== undefined && value !== ''
+  const format = line => (known(line.count) ? line.count + ' 尾' : '尾数未知') +
+    (known(line.weight_kg) ? ' · ' + line.weight_kg + ' 公斤' : '') +
+    (line.measurement_basis === 'ESTIMATED' ? '（估算）' : '')
+  const targets = Array.isArray(payload.destinations) ? payload.destinations.filter(Boolean) : []
+  return '转出：' + format(payload.source) +
+    (targets.length ? '；各塘转入：' + targets.map(format).join('、') : '')
 }
 function buildEvent(form, context, commandId) {
   const payload = { client_command_id: commandId, record_id: context.recordId, occurred_at: validTime(form.occurred_at), event_type: form.event_type, unit_id: context.unit.unit_id, measurement_basis: form.measurement_basis, note: form.note || '', extra_values: form.extra_values || {} }
@@ -32,12 +49,13 @@ function buildEvent(form, context, commandId) {
   }
   if (form.event_type === 'TRANSFER') {
     if (!context.cycleId) throw new Error('先选择来源塘期')
-    payload.source = { cycle_id: context.cycleId, count: quantity(form.count, '实际转出数量'), measurement_basis: form.measurement_basis }
+    payload.source = { cycle_id: context.cycleId, ...transferMeasures(form, '转出塘'), measurement_basis: form.measurement_basis }
     if (!form.destinations.length) throw new Error('至少添加一个目标单元')
+    if (new Set(form.destinations.map(line => line.unit_id)).size !== form.destinations.length) throw new Error('同一口塘只能添加一次')
     payload.destinations = form.destinations.map(line => {
       const unit = context.units.find(u => u.unit_id === line.unit_id)
       if (!unit || unit.station_id !== context.unit.station_id || unit.unit_id === context.unit.unit_id) throw new Error('只支持同基地内获授权的其他目标单元')
-      return { unit_id: line.unit_id, count: quantity(line.count, '目标数量'), measurement_basis: form.measurement_basis }
+      return { unit_id: line.unit_id, ...transferMeasures(line, unit.name || '转入塘'), measurement_basis: form.measurement_basis }
     })
   }
   if (form.event_type === 'FEED') {
@@ -47,4 +65,4 @@ function buildEvent(form, context, commandId) {
   if (form.event_type !== 'STOCK' && !context.cycleId && !['OBSERVATION', 'FEED'].includes(form.event_type)) throw new Error('当前没有可用塘期；请先记录本期新放养或选择历史轮次')
   return payload
 }
-module.exports = { TYPES, quantity, buildEvent }
+module.exports = { TYPES, quantity, buildEvent, transferMeasures, transferQuantitySummary }
