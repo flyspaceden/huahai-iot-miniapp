@@ -4,6 +4,7 @@ const {timeView}=require('../pages/history/display')
 const {alertView,healthText}=require('./alert-center')
 const drillService=require('./alert-drill')
 const historySources=require('./telemetry-sources')
+const resourceGone=error=>error&&error.status===404&&error.reason_code==='RESOURCE_NOT_FOUND'
 const metricNames={41201:'水温',41202:'酸碱度（pH）',41203:'浊度',41204:'电导率',41206:'溶解氧',41207:'氨氮',41208:'亚硝酸盐',41209:'蓝绿藻浓度'}
 function createAlertPage(f, resourcePage=false){ return {
  data:{localRuleDrill:!!drillService.configuredRun(f.config),drillRequested:false,drill:null,drillLoading:false,drillError:'',resourcePage,view:resourcePage?'monitor':'alerts',localAlertDemo:!!(f.config&&f.config.localTest),demoMode:false,center:null,centerError:'',centerLoading:false,centerStatus:'ACTIVE',soundEnabled:false,soundError:'',alertNotice:'',alertMuting:'',otherCompany:false,centerOnly:false,unit:null,channels:[],alerts:[],advice:[],points:[],snapshot:{},waterMonitor:null,waterMonitorError:'',error:'',trendError:'',sources:[],sourceIndex:-1,sourcesLoading:false,trendLoading:false,trendLoaded:false,loading:false,selectedChannel:'',selectedChannelLabel:'',alertsCursor:null,alertsHasMore:false,alertsLoadingMore:false,adviceCursor:null,adviceHasMore:false,adviceLoadingMore:false},
@@ -44,7 +45,7 @@ function createAlertPage(f, resourcePage=false){ return {
   const allowed=code=>(!this.data.permissions||this.data.permissions[code]===true)&&(!resourcePage||({
     'iot.telemetry.read':'monitor','iot.advice.read':'advice','iot.alerts.read':this.data.view==='reference'?'reference':'records'
    })[code]===this.data.view)
-  const guarded=promise=>promise.catch(error=>{if(!this.expired(error,sequence,scope,unit.unit_id)&&active()&&isForbidden(error))this.deny(error);throw error})
+  const guarded=promise=>promise.catch(error=>{if(!this.expired(error,sequence,scope,unit.unit_id)&&active()&&(isForbidden(error)||resourcePage&&this.data.view==='monitor'&&resourceGone(error)))this.deny(error);throw error})
   const r=await Promise.allSettled([!station&&allowed('iot.telemetry.read')?f.api.get(this.resourcePath+'/iot/snapshot'):Promise.resolve(null),allowed('iot.alerts.read')&&(!resourcePage||this.data.view==='records')?f.api.get(this.resourcePath+'/alerts'):Promise.resolve(null),!station&&allowed('iot.advice.read')?f.api.get(this.resourcePath+'/advice'):Promise.resolve(null),allowed('iot.alerts.read')&&(!resourcePage||this.data.view==='reference')?f.api.get(this.resourcePath+'/water-monitor'):Promise.resolve(null)].map(guarded))
   if(!active())return
   const errors=[]
@@ -52,7 +53,7 @@ function createAlertPage(f, resourcePage=false){ return {
    try{
    const snapshot=r[0].value
    if(snapshot.unit_id!==undefined||snapshot.station_id!==undefined){const scoped=historySources.unitContext(snapshot,unit);context.resource=scoped;this.setData({unit:scoped})}
-   let channels=f.items(r[0].value).map(x=>({...x,key:x.gateway_id+':'+x.channel_id,metricLabel:x.metric_name||metricNames[x.metric_code]||'监测指标',sourceLabel:sourceNames[x.source_type]||'来源待核对',qualityLabel:qualityNames[x.quality]||'采集质量待核对',calibrationLabel:calibrationNames[x.calibration_state]||'标定状态待核对',observedTime:display(x.observed_at)}))
+   let channels=f.items(r[0].value).map(x=>({...x,key:x.gateway_id+':'+x.channel_id,metricLabel:x.metric_name||metricNames[x.metric_code]||(x.metric_code?'指标 '+x.metric_code:'监测指标'),sourceLabel:sourceNames[x.source_type]||'来源待核对',qualityLabel:qualityNames[x.quality]||'采集质量待核对',calibrationLabel:calibrationNames[x.calibration_state]||'标定状态待核对',observedTime:display(x.observed_at)}))
    const target=this.initialGateway&&this.initialChannel&&channels.find(x=>x.gateway_id===this.initialGateway&&x.channel_id===this.initialChannel)
    if(target)channels=[target,...channels.filter(x=>x!==target)]
    this.setData({snapshot:r[0].value,channels})
@@ -86,41 +87,48 @@ function createAlertPage(f, resourcePage=false){ return {
  async loadHistory(e){const kind=e.currentTarget.dataset.kind;if(!['alerts','advice'].includes(kind)||this.data.loading||this.data[kind+'LoadingMore']||!this.data[kind+'HasMore'])return;const sequence=this.sequence,scope=f.session.snapshot(),generation=scope.generation,unitId=this.data.unit.unit_id,context=this.timeContext,active=()=>!this.hidden&&sequence===this.sequence&&generation===f.session.snapshot().generation;this.setData({[kind+'LoadingMore']:true,error:''});try{const result=await f.api.get(this.resourcePath+'/'+kind+f.query({cursor:this.data[kind+'Cursor']}));if(!active())return;const id=kind==='alerts'?'alert_id':'advice_id',rows=f.items(result).filter(row=>!this.data[kind].some(old=>old[id]===row[id])).map(row=>({...row,[kind==='alerts'?'triggeredTime':'validUntilTime']:timeView(kind==='alerts'?row.triggered_at:row.valid_until,context.resource,context.bootstrap,context.directory)}));this.setData({[kind]:this.data[kind].concat(rows),[kind+'Cursor']:result.next_cursor,[kind+'HasMore']:result.has_more===true})}catch(e){if(this.expired(e,sequence,scope,unitId))return;if(active()){if(isForbidden(e)){this.deny(e);return}f.error(this,e)}}finally{if(active())this.setData({[kind+'LoadingMore']:false})}},
  toggleEvidence(){this.setData({showEvidence:!this.data.showEvidence})},
  historyActive(request,sequence){return !this.hidden&&request===this.historyRequest&&request.pageSequence===this.sequence&&request.scope.generation===f.session.snapshot().generation&&this.data.unit&&this.data.unit.unit_id===request.unit.unit_id&&(sequence===undefined||sequence===this.trendSequence)},
+ viewHistory(){return this.trend()},
  async trend(e){
-  const channel=this.data.channels.find(x=>x.key===e.currentTarget.dataset.channel)
-  if(!channel||this.hidden)return
+  const channel=e&&this.data.channels.find(x=>x.key===e.currentTarget.dataset.channel)
+  if(e&&!channel||!this.data.unit||this.hidden)return
   if(!f.permissions()['iot.telemetry.read']){this.deny(new Error('当前账号没有监测数据查看权限'));return}
   const end=new Date(),request={channel,unit:this.data.unit,context:this.timeContext,scope:f.session.snapshot(),pageSequence:this.sequence,window:{time_from:new Date(end.getTime()-24*3600000).toISOString(),time_to:end.toISOString()}}
   this.historyRequest=request
   const sequence=this.trendSequence=(this.trendSequence||0)+1
-  this.setData({selectedChannel:channel.key,selectedChannelLabel:(channel.point_name||'未命名测点')+' · '+channel.metricLabel,points:[],sources:[],sourceIndex:-1,sourcesLoading:true,trendLoading:false,trendLoaded:false,trendError:''},()=>{if(this.historyActive(request)&&typeof wx!=='undefined'&&typeof wx.pageScrollTo==='function')wx.pageScrollTo({selector:'#monitor-history-trend',duration:200})})
+  this.setData({selectedChannel:channel?channel.key:'',selectedChannelLabel:channel?(channel.point_name||'未命名测点')+' · '+channel.metricLabel:'本塘历史',points:[],sources:[],sourceIndex:-1,sourcesLoading:true,trendLoading:false,trendLoaded:false,trendError:''},()=>{if(this.historyActive(request)&&typeof wx!=='undefined'&&typeof wx.pageScrollTo==='function')wx.pageScrollTo({selector:'#monitor-history-trend',duration:200})})
   try{
-   const value=await f.api.get('/units/'+request.unit.unit_id+'/iot/channels'+f.query({...request.window,gateway_id:channel.gateway_id,channel_id:channel.channel_id}))
+   const value=await f.api.get('/units/'+request.unit.unit_id+'/iot/channels'+f.query({...request.window,...(channel?{gateway_id:channel.gateway_id,channel_id:channel.channel_id}:{})}))
    if(!this.historyActive(request,sequence))return
    if(!f.permissions()['iot.telemetry.read']){this.deny(new Error('当前账号没有监测数据查看权限'));return}
    const scoped=historySources.unitContext(value,request.unit),context={...request.context,resource:scoped}
    const sources=historySources.catalog(value,scoped,channel).map(row=>{
     const first=timeView(row.first_observed_at,context.resource,context.bootstrap,context.directory).time_text
     const last=timeView(row.last_observed_at,context.resource,context.bootstrap,context.directory).time_text
-    const reference=row.asset_id||row.point_id,probe=row.physical_asset_id===null?'未登记实物'+(reference?' '+reference.slice(-6):''):'探头 '+row.physical_asset_id.slice(-6)
-    return {...row,key:historySources.key(row),label:row.name+'（'+(row.unit===null?'单位未记录':row.unit||'单位为空')+'） · '+probe+' · '+first+' 至 '+last}
+    const reference=row.physical_asset_id||row.asset_id||row.point_id
+    const probe=(row.physical_asset_id===null?'未登记实物':'探头')+(reference?' '+reference.slice(-6):'')
+    const metricLabel=row.name+'（'+(row.unit===null?'单位未记录':row.unit||'单位为空')+'）'
+    const location=row.point_name||(!channel?'盒子 '+row.gateway_id.slice(-6)+' / 通道 '+row.channel_id.slice(-6):'')
+    return {...row,key:historySources.key(row),metricLabel,label:[metricLabel,location,probe,first+' 至 '+last].filter(Boolean).join(' · ')}
    })
+   const labels=new Map()
+   for(const row of sources)labels.set(row.label,(labels.get(row.label)||0)+1)
+   for(const row of sources)if(labels.get(row.label)>1)row.label+=' · '+[row.gateway_id,row.channel_id,row.point_id,row.asset_id,row.physical_asset_id].filter(Boolean).join(' / ')
    request.unit=scoped;request.context=context;this.timeContext=context
    this.setData({unit:scoped,sources,sourcesLoading:false})
    if(sources.length===1)await this.selectHistorySource(0)
   }catch(error){
    if(this.expired(error,request.pageSequence,request.scope,request.unit.unit_id,sequence))return
-   if(this.historyActive(request,sequence)){if(isForbidden(error)){this.deny(error);return}this.setData({trendError:displayError(error)})}
+   if(this.historyActive(request,sequence)){if(isForbidden(error)||resourceGone(error)){this.deny(error);return}this.setData({trendError:displayError(error)})}
   }finally{if(this.historyActive(request,sequence))this.setData({sourcesLoading:false})}
  },
  sourceChanged(e){return this.selectHistorySource(Number(e.detail.value))},
- retryTrend(){if(this.data.selectedChannel)return this.trend({currentTarget:{dataset:{channel:this.data.selectedChannel}}})},
+ retryTrend(){const request=this.historyRequest;if(request&&this.historyActive(request))return request.channel?this.trend({currentTarget:{dataset:{channel:request.channel.key}}}):this.viewHistory()},
  async selectHistorySource(index){
   const request=this.historyRequest,source=this.data.sources[index]
   if(!request||!Number.isInteger(index)||!source||!this.historyActive(request)||this.data.sourcesLoading)return
   if(!f.permissions()['iot.telemetry.read']){this.deny(new Error('当前账号没有监测数据查看权限'));return}
   const sequence=this.trendSequence=(this.trendSequence||0)+1
-  this.setData({sourceIndex:index,points:[],trendError:'',trendLoading:true,trendLoaded:false})
+  this.setData({sourceIndex:index,...(request.channel?{}:{selectedChannelLabel:source.metricLabel}),points:[],trendError:'',trendLoading:true,trendLoaded:false})
   try{
    const value=await f.api.get('/units/'+request.unit.unit_id+'/iot/series'+f.query({...historySources.query(source),...request.window,buckets:48}))
    if(!this.historyActive(request,sequence))return
@@ -129,7 +137,7 @@ function createAlertPage(f, resourcePage=false){ return {
    this.setData({trendLoaded:true,points:rows.map(row=>({...row,width:row.value===null||!Number.isFinite(Number(row.value))?0:Math.max(2,Math.round((Number(row.value)-min)/(max-min||1)*100)),time:row.observed_at,observedTime:timeView(row.observed_at,request.context.resource,request.context.bootstrap,request.context.directory)}))})
   }catch(error){
    if(this.expired(error,request.pageSequence,request.scope,request.unit.unit_id,sequence))return
-   if(this.historyActive(request,sequence)){if(isForbidden(error)){this.deny(error);return}this.setData({trendError:displayError(error)})}
+   if(this.historyActive(request,sequence)){if(isForbidden(error)||resourceGone(error)){this.deny(error);return}this.setData({trendError:displayError(error)})}
   }finally{if(this.historyActive(request,sequence))this.setData({trendLoading:false})}
  },
  knowledge(){f.route('/pages/knowledge/index')}

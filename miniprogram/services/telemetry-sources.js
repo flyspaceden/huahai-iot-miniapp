@@ -21,7 +21,7 @@ function catalog(value, unit, channel) {
       value.items.some(row => !identity(row) || row.read_only !== true || typeof row.name !== 'string' ||
         !Number.isFinite(Date.parse(row.first_observed_at)) || !Number.isFinite(Date.parse(row.last_observed_at))) ||
       new Set(value.items.map(key)).size !== value.items.length) throw new Error('历史来源未完整读取，请重新读取')
-  return value.items.filter(row => row.gateway_id === channel.gateway_id && row.channel_id === channel.channel_id)
+  return channel ? value.items.filter(row => row.gateway_id === channel.gateway_id && row.channel_id === channel.channel_id) : value.items
 }
 
 function query(row) {

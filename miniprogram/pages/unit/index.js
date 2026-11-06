@@ -41,5 +41,9 @@ Page({
  unitPhotos(){f.route('/pages/unitGallery/day/index'+f.query({unit_id:this.data.unit.unit_id}))},
  selectWorkUnit(){if(this.data.unit){const {unit_id,station_id,group_id,name,unit_type,code,path}=this.data.unit;f.setUnit({unit_id,station_id,group_id,name,unit_type,code,path});this.setData({isCurrentWorkUnit:true})}},
  showView(view){const boot=f.session.load('bootstrap',{}),directory=f.session.load('directory',{});this.setData({...view,sourceIntakes:((view.workspace||{}).source_intakes||[]).map(item=>({...item,...timeView(item.arrival_at,{...item,station_id:item.station_id||view.workspace.unit&&view.workspace.unit.station_id},boot,directory)})),workspace:{...view.workspace,source_batches:((view.workspace||{}).source_batches||[]).map(batchView)},events:(view.events||[]).map(x=>({...x,...timeView(x.occurred_at,x,boot,directory)})),cycles:(view.cycles||[]).map(x=>cycleView(x,boot,directory))})},
- go(e){f.route(e.currentTarget.dataset.url)}
+ go(e){
+  const {url,view,mode}=e.currentTarget.dataset
+  if(!view&&!mode){f.route(url);return}
+  if(this.data.unit)f.route(url+f.query({view,mode,unit_id:this.data.unit.unit_id}))
+ }
 })
