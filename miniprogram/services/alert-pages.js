@@ -112,7 +112,9 @@ function createAlertPage(f, resourcePage=false){ return {
    })
    const labels=new Map()
    for(const row of sources)labels.set(row.label,(labels.get(row.label)||0)+1)
-   for(const row of sources)if(labels.get(row.label)>1)row.label+=' · '+[row.gateway_id,row.channel_id,row.point_id,row.asset_id,row.physical_asset_id].filter(Boolean).join(' / ')
+   for(const row of sources)if(labels.get(row.label)>1)row.label+=' · '+[row.gateway_id,row.channel_id,
+    row.point_id??'测点未知',row.asset_id===null?'档案未知':row.asset_id||'档案编号为空',
+    row.physical_asset_id??'实物未登记','指标 '+row.metric_code].join(' / ')
    request.unit=scoped;request.context=context;this.timeContext=context
    this.setData({unit:scoped,sources,sourcesLoading:false})
    if(sources.length===1)await this.selectHistorySource(0)

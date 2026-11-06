@@ -324,3 +324,12 @@ test('塘口工作页直接打开监测、建议、参考和来源时均携带�
   assert.equal(result.searchParams.get('unit_id'),unit.unit_id)
  }
 })
+
+test('来源简称相同时仍按实际指标编号区分，避免用户选错曲线',async()=>{
+ const sources=[source(),source({metric_code:42901})],h=setup(sources)
+ await h.p.reload();await h.p.viewHistory()
+ assert.match(h.p.data.sources[0].label,/指标 41206$/)
+ assert.match(h.p.data.sources[1].label,/指标 42901$/)
+ h.respond(()=>series(sources[1]));await h.p.sourceChanged(choose(1))
+ assert.equal(h.p.data.points[0].metric_code,42901)
+})
