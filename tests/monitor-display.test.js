@@ -8,7 +8,7 @@ const sampled = '2026-10-17T04:27:56.512+00:00'
 const later = '2026-10-17T05:27:56.512+00:00'
 const unit = { unit_id: 'monitor-pond', station_id: 'monitor-base', name: '监测塘' }
 const workUnit = { unit_id: 'work-pond', station_id: 'work-base', name: '当前作业塘' }
-const channel = (number, value) => ({ gateway_id: 'gw-' + number, channel_id: 'do' + number, point_name: '测点' + number, metric_code: 41206, value, unit: 'mg/L', observed_at: sampled, source_type: 'TEST_GENERATOR', quality: 'SUSPECT', calibration_state: 'UNVERIFIED' })
+const channel = (number, value) => ({ gateway_id: 'gw-' + number, channel_id: 'do' + number, point_name: '测点' + number, point_id: 'point-' + number, physical_asset_id: null, asset_id: 'probe-' + number, metric_code: 41206, value, unit: 'mg/L', observed_at: sampled, source_type: 'TEST_GENERATOR', quality: 'SUSPECT', calibration_state: 'UNVERIFIED' })
 const mark = () => ({ currentTarget: { dataset: { channel: 'gw-1:do1' } } })
 
 function setup({ time = sampled, zones = { 'monitor-base': 'Asia/Shanghai', 'work-base': 'America/New_York' } } = {}) {
@@ -16,7 +16,8 @@ function setup({ time = sampled, zones = { 'monitor-base': 'Asia/Shanghai', 'wor
   snapshot.items.forEach(row => { row.observed_at = time })
   const h = farm(url => {
     if (url.endsWith('/iot/snapshot')) return snapshot
-    if (url.includes('/iot/series?')) return { items: [{ observed_at: time, value: '4.2', source_type: 'TEST_GENERATOR' }] }
+    if (url.includes('/iot/channels?')) return { unit_id:unit.unit_id,station_id:unit.station_id,read_only:true,complete:true,items:snapshot.items.map(row=>({...row,name:'溶解氧',first_observed_at:sampled,last_observed_at:later,read_only:true})) }
+    if (url.includes('/iot/series?')) { const q=new URL(url,'https://test.invalid').searchParams,row=snapshot.items.find(item=>item.gateway_id===q.get('gateway_id')&&item.channel_id===q.get('channel_id'));return {unit_id:unit.unit_id,station_id:unit.station_id,read_only:true,sampling:'LAST_OBSERVATION_PER_BUCKET',items:[{...row,observed_at:time,value:'4.2'}]} }
     if (url.includes('/alerts')) return { items: [{ alert_id: url.includes('cursor=') ? 'alert-2' : 'alert-1', title: '合成预警', triggered_at: url.includes('cursor=') ? later : time }], has_more: !url.includes('cursor='), next_cursor: 'alerts-next' }
     if (url.includes('/advice')) return { items: [{ advice_id: url.includes('cursor=') ? 'advice-2' : 'advice-1', content: '参考建议', valid_until: url.includes('cursor=') ? later : time }], has_more: !url.includes('cursor='), next_cursor: 'advice-next' }
     if (url.endsWith('/water-monitor')) return { state: 'AVAILABLE', saved_at: time, source_time: time, items: [{ event_id: 'water-1', triggered_at: time, resolved_at: time, evidence: { observed_at: time, channel_id: 'do1' } }] }

@@ -3,9 +3,10 @@ const {readUnit,isForbidden}=require('./overview')
 const {timeView}=require('../pages/history/display')
 const {alertView,healthText}=require('./alert-center')
 const drillService=require('./alert-drill')
+const historySources=require('./telemetry-sources')
 const metricNames={41201:'水温',41202:'酸碱度（pH）',41203:'浊度',41204:'电导率',41206:'溶解氧',41207:'氨氮',41208:'亚硝酸盐',41209:'蓝绿藻浓度'}
 function createAlertPage(f, resourcePage=false){ return {
- data:{localRuleDrill:!!drillService.configuredRun(f.config),drillRequested:false,drill:null,drillLoading:false,drillError:'',resourcePage,view:resourcePage?'monitor':'alerts',localAlertDemo:!!(f.config&&f.config.localTest),demoMode:false,center:null,centerError:'',centerLoading:false,centerStatus:'ACTIVE',soundEnabled:false,soundError:'',alertNotice:'',alertMuting:'',otherCompany:false,centerOnly:false,unit:null,channels:[],alerts:[],advice:[],points:[],snapshot:{},waterMonitor:null,waterMonitorError:'',error:'',trendError:'',loading:false,selectedChannel:'',selectedChannelLabel:'',alertsCursor:null,alertsHasMore:false,alertsLoadingMore:false,adviceCursor:null,adviceHasMore:false,adviceLoadingMore:false},
+ data:{localRuleDrill:!!drillService.configuredRun(f.config),drillRequested:false,drill:null,drillLoading:false,drillError:'',resourcePage,view:resourcePage?'monitor':'alerts',localAlertDemo:!!(f.config&&f.config.localTest),demoMode:false,center:null,centerError:'',centerLoading:false,centerStatus:'ACTIVE',soundEnabled:false,soundError:'',alertNotice:'',alertMuting:'',otherCompany:false,centerOnly:false,unit:null,channels:[],alerts:[],advice:[],points:[],snapshot:{},waterMonitor:null,waterMonitorError:'',error:'',trendError:'',sources:[],sourceIndex:-1,sourcesLoading:false,trendLoading:false,trendLoaded:false,loading:false,selectedChannel:'',selectedChannelLabel:'',alertsCursor:null,alertsHasMore:false,alertsLoadingMore:false,adviceCursor:null,adviceHasMore:false,adviceLoadingMore:false},
  onLoad(options={}){this.drillRunId=!resourcePage&&drillService.localEnabled(f.config)&&typeof options.drill_run_id==='string'?options.drill_run_id.toLowerCase():'';this.drillRequested=!!this.drillRunId;this.setData({drillRequested:this.drillRequested});if(resourcePage)this.setData({view:['monitor','records','reference','advice','reminders'].includes(options.view)?options.view:'monitor'});this.readUnitId=options.unit_id||'';this.stationId=this.readUnitId?'':options.station_id||'';this.targetCompany=options.organization_id||'';this.companyCenter=options.all==='1'||options.demo==='1';this.demoRequested=options.demo==='1';this.setData({demoMode:this.demoRequested&&this.data.localAlertDemo,centerStatus:['ALL','ACTIVE'].includes(options.alert_status)?options.alert_status:'ACTIVE'});this.initialGateway=options.gateway_id||'';this.initialChannel=options.channel_id||''},
  onShow(){this.hidden=false;this.centerReady=false;this.alertContext=f.session.snapshot();if(this.drillRequested){const generation=this.alertContext.generation;if(f.session.subscribe)this.drillUnsubscribe=f.session.subscribe(()=>{if(!this.hidden&&f.session.snapshot().generation!==generation){this.drillSequence=(this.drillSequence||0)+1;this.setData({drill:null,drillLoading:false,drillError:'登录或公司已切换，请重新读取'})}});return this.loadDrill()}if(f.alerts){this.alertUnsubscribe=f.alerts.subscribe(value=>this.alertUpdate(value));f.alerts.start()}return this.reload().then(()=>{this.centerReady=true})},onHide(){this.hidden=true;this.centerReady=false;this.drillSequence=(this.drillSequence||0)+1;if(this.drillUnsubscribe){this.drillUnsubscribe();this.drillUnsubscribe=null}if(this.alertUnsubscribe){this.alertUnsubscribe();this.alertUnsubscribe=null}this.centerSequence=(this.centerSequence||0)+1;this.sequence=(this.sequence||0)+1;this.trendSequence=(this.trendSequence||0)+1},onUnload(){this.unloaded=true;this.muteAttempt=null;this.onHide()},
  async loadDrill(){if(!this.drillRequested||this.hidden)return;const scope=f.session.snapshot(),sequence=this.drillSequence=(this.drillSequence||0)+1;this.setData({drill:null,drillLoading:true,drillError:''});if(!scope.organizationId||!scope.userId){this.setData({drillLoading:false,drillError:'请先登录并选择演练所属公司'});return}const permissions=f.permissions();if(!permissions['iot.alerts.read']||!permissions['iot.alert_simulations.read']){this.setData({drillLoading:false,drillError:'当前账号没有本地演练查看权限'});return}try{const value=await drillService.read(f,this.drillRunId,scope);if(this.hidden||sequence!==this.drillSequence||scope.generation!==f.session.snapshot().generation)return;this.setData({drill:value})}catch(error){if(this.hidden||sequence!==this.drillSequence||scope.generation!==f.session.snapshot().generation)return;f.sessionExpired(error,scope);this.setData({drill:null,drillError:displayError(error,'演练读取失败，请重试')})}finally{if(!this.hidden&&sequence===this.drillSequence&&scope.generation===f.session.snapshot().generation)this.setData({drillLoading:false})}},
@@ -19,7 +20,7 @@ function createAlertPage(f, resourcePage=false){ return {
   if(this.centerReady&&!resourcePage)this.loadCenter()
  },
  expired(error,sequence,scope,unitId,trendSequence){const current=f.session.snapshot();if(error.status!==401||this.hidden||sequence!==this.sequence||!this.data.unit||this.data.unit.unit_id!==unitId||trendSequence!==undefined&&trendSequence!==this.trendSequence||current.generation!==scope.generation+1||current.userId||current.organizationId||current.token)return false;this.deny(error);return true},
- deny(error){this.centerSequence=(this.centerSequence||0)+1;this.sequence=(this.sequence||0)+1;this.trendSequence=(this.trendSequence||0)+1;this.setData({center:null,centerError:'',centerLoading:false,soundEnabled:false,soundError:'',unit:null,channels:[],alerts:[],advice:[],points:[],snapshot:{},waterMonitor:null,permissions:{},selectedChannel:'',selectedChannelLabel:'',loading:false,alertsHasMore:false,adviceHasMore:false,alertsLoadingMore:false,adviceLoadingMore:false,error:displayError(error)})},
+ deny(error){this.centerSequence=(this.centerSequence||0)+1;this.sequence=(this.sequence||0)+1;this.trendSequence=(this.trendSequence||0)+1;this.setData({center:null,centerError:'',centerLoading:false,soundEnabled:false,soundError:'',unit:null,channels:[],alerts:[],advice:[],points:[],snapshot:{},waterMonitor:null,permissions:{},selectedChannel:'',selectedChannelLabel:'',sources:[],sourceIndex:-1,sourcesLoading:false,trendLoading:false,trendLoaded:false,loading:false,alertsHasMore:false,adviceHasMore:false,alertsLoadingMore:false,adviceLoadingMore:false,error:displayError(error)})},
  async reload(){
   if(this.drillRequested)return this.loadDrill()
   if(this.demoRequested&&!this.data.localAlertDemo){this.deny(new Error('本地病害预警演练未开启'));return}
@@ -33,11 +34,11 @@ function createAlertPage(f, resourcePage=false){ return {
   const station=this.stationId&&((bootstrap.stations||[]).find(x=>x.station_id===this.stationId)||{station_id:this.stationId,name:'基地预警'}),canAlerts=!this.data.permissions||this.data.permissions['iot.alerts.read']===true,centerOnly=canAlerts&&(resourcePage?this.data.view==='reminders':this.companyCenter||!this.readUnitId&&!station&&!f.selectedUnit()),unit=centerOnly?{unit_id:'COMPANY',name:'公司预警',path:(f.session.snapshot().company||{}).name||'全部授权塘口'}:station?{unit_id:station.station_id,name:station.name,path:station.name}:readUnit(f,this.readUnitId)
   this.resourcePath=station?'/stations/'+station.station_id:'/units/'+(unit&&unit.unit_id)
   this.setData({stationOnly:!!station,centerOnly})
-  if(!unit){this.setData({unit:null,channels:[],alerts:[],advice:[],points:[],waterMonitor:null,selectedChannel:'',selectedChannelLabel:'',loading:false});f.route('/pages/daily/context/index');return}
+  if(!unit){this.setData({unit:null,channels:[],alerts:[],advice:[],points:[],waterMonitor:null,selectedChannel:'',selectedChannelLabel:'',sources:[],sourceIndex:-1,sourcesLoading:false,trendLoading:false,trendLoaded:false,loading:false});f.route('/pages/daily/context/index');return}
   const context={resource:station||unit,bootstrap,directory};this.timeContext=context
   const display=value=>timeView(value,context.resource,context.bootstrap,context.directory)
   const scope=f.session.snapshot(),generation=scope.generation,active=()=>!this.hidden&&sequence===this.sequence&&generation===f.session.snapshot().generation&&this.data.unit&&this.data.unit.unit_id===unit.unit_id
-  this.setData({unit,loading:true,error:'',channels:[],alerts:[],advice:[],points:[],snapshot:{},waterMonitor:null,waterMonitorError:'',selectedChannel:'',selectedChannelLabel:'',trendError:'',alertsCursor:null,alertsHasMore:false,alertsLoadingMore:false,adviceCursor:null,adviceHasMore:false,adviceLoadingMore:false})
+  this.setData({unit,loading:true,error:'',channels:[],alerts:[],advice:[],points:[],snapshot:{},waterMonitor:null,waterMonitorError:'',selectedChannel:'',selectedChannelLabel:'',trendError:'',sources:[],sourceIndex:-1,sourcesLoading:false,trendLoading:false,trendLoaded:false,alertsCursor:null,alertsHasMore:false,alertsLoadingMore:false,adviceCursor:null,adviceHasMore:false,adviceLoadingMore:false})
   const centerTask=resourcePage?Promise.resolve():this.loadCenter()
   if(centerOnly||!resourcePage){await centerTask;if(active()){this.setData({loading:false});if(!canAlerts){const view=this.data.permissions&&this.data.permissions['iot.telemetry.read']?'monitor':this.data.permissions&&this.data.permissions['iot.advice.read']?'advice':'';if(view)f.route('/pages/alertResources/index'+f.query({unit_id:unit.unit_id,view}))}}return}
   const allowed=code=>(!this.data.permissions||this.data.permissions[code]===true)&&(!resourcePage||({
@@ -48,10 +49,14 @@ function createAlertPage(f, resourcePage=false){ return {
   if(!active())return
   const errors=[]
   if(r[0].status==='fulfilled'&&r[0].value){
+   try{
+   const snapshot=r[0].value
+   if(snapshot.unit_id!==undefined||snapshot.station_id!==undefined){const scoped=historySources.unitContext(snapshot,unit);context.resource=scoped;this.setData({unit:scoped})}
    let channels=f.items(r[0].value).map(x=>({...x,key:x.gateway_id+':'+x.channel_id,metricLabel:x.metric_name||metricNames[x.metric_code]||'监测指标',sourceLabel:sourceNames[x.source_type]||'来源待核对',qualityLabel:qualityNames[x.quality]||'采集质量待核对',calibrationLabel:calibrationNames[x.calibration_state]||'标定状态待核对',observedTime:display(x.observed_at)}))
    const target=this.initialGateway&&this.initialChannel&&channels.find(x=>x.gateway_id===this.initialGateway&&x.channel_id===this.initialChannel)
    if(target)channels=[target,...channels.filter(x=>x!==target)]
    this.setData({snapshot:r[0].value,channels})
+   }catch(error){errors.push('读数：'+displayError(error))}
   }else if(r[0].status==='rejected')errors.push('读数：'+displayError(r[0].reason))
   if(r[1].status==='fulfilled'&&r[1].value)this.setData({alerts:f.items(r[1].value).map(x=>({...x,triggeredTime:display(x.triggered_at)})),alertsCursor:r[1].value.next_cursor,alertsHasMore:r[1].value.has_more===true});else if(r[1].status==='rejected')errors.push('预警读取失败：'+displayError(r[1].reason))
   if(r[2].status==='fulfilled'&&r[2].value)this.setData({advice:f.items(r[2].value).map(x=>({...x,validUntilTime:display(x.valid_until)})),adviceCursor:r[2].value.next_cursor,adviceHasMore:r[2].value.has_more===true});else if(r[2].status==='rejected')errors.push('建议：'+displayError(r[2].reason))
@@ -80,7 +85,54 @@ function createAlertPage(f, resourcePage=false){ return {
  openAlertDemo(){if(this.data.localAlertDemo)f.route('/pages/aiDetection/index?all=1&demo=1')},
  async loadHistory(e){const kind=e.currentTarget.dataset.kind;if(!['alerts','advice'].includes(kind)||this.data.loading||this.data[kind+'LoadingMore']||!this.data[kind+'HasMore'])return;const sequence=this.sequence,scope=f.session.snapshot(),generation=scope.generation,unitId=this.data.unit.unit_id,context=this.timeContext,active=()=>!this.hidden&&sequence===this.sequence&&generation===f.session.snapshot().generation;this.setData({[kind+'LoadingMore']:true,error:''});try{const result=await f.api.get(this.resourcePath+'/'+kind+f.query({cursor:this.data[kind+'Cursor']}));if(!active())return;const id=kind==='alerts'?'alert_id':'advice_id',rows=f.items(result).filter(row=>!this.data[kind].some(old=>old[id]===row[id])).map(row=>({...row,[kind==='alerts'?'triggeredTime':'validUntilTime']:timeView(kind==='alerts'?row.triggered_at:row.valid_until,context.resource,context.bootstrap,context.directory)}));this.setData({[kind]:this.data[kind].concat(rows),[kind+'Cursor']:result.next_cursor,[kind+'HasMore']:result.has_more===true})}catch(e){if(this.expired(e,sequence,scope,unitId))return;if(active()){if(isForbidden(e)){this.deny(e);return}f.error(this,e)}}finally{if(active())this.setData({[kind+'LoadingMore']:false})}},
  toggleEvidence(){this.setData({showEvidence:!this.data.showEvidence})},
- async trend(e){const channel=this.data.channels.find(x=>x.key===e.currentTarget.dataset.channel);if(!channel)return;const unit=this.data.unit,context=this.timeContext,scope=f.session.snapshot(),generation=scope.generation,pageSequence=this.sequence,sequence=(this.trendSequence||0)+1;this.trendSequence=sequence;const active=()=>sequence===this.trendSequence&&generation===f.session.snapshot().generation&&this.data.unit&&this.data.unit.unit_id===unit.unit_id;this.setData({selectedChannel:channel.key,selectedChannelLabel:(channel.point_name||'未命名测点')+' · '+channel.metricLabel,points:[],trendError:''});try{const end=new Date(),start=new Date(end.getTime()-24*3600000);const s=await f.api.get('/units/'+unit.unit_id+'/iot/series'+f.query({gateway_id:channel.gateway_id,channel_id:channel.channel_id,time_from:start.toISOString(),time_to:end.toISOString(),buckets:48}));if(!active())return;const rows=f.items(s),values=rows.filter(p=>p.value!==null).map(p=>Number(p.value)).filter(Number.isFinite),max=Math.max(...values,1),min=Math.min(...values,0);this.setData({points:rows.map(p=>({...p,width:p.value===null||!Number.isFinite(Number(p.value))?0:Math.max(2,Math.round((Number(p.value)-min)/(max-min||1)*100)),time:p.observed_at,observedTime:timeView(p.observed_at,context.resource,context.bootstrap,context.directory)}))})}catch(e){if(this.expired(e,pageSequence,scope,unit.unit_id,sequence))return;if(active()){if(isForbidden(e)){this.deny(e);return}this.setData({trendError:displayError(e)})}}},knowledge(){f.route('/pages/knowledge/index')}
+ historyActive(request,sequence){return !this.hidden&&request===this.historyRequest&&request.pageSequence===this.sequence&&request.scope.generation===f.session.snapshot().generation&&this.data.unit&&this.data.unit.unit_id===request.unit.unit_id&&(sequence===undefined||sequence===this.trendSequence)},
+ async trend(e){
+  const channel=this.data.channels.find(x=>x.key===e.currentTarget.dataset.channel)
+  if(!channel||this.hidden)return
+  if(!f.permissions()['iot.telemetry.read']){this.deny(new Error('当前账号没有监测数据查看权限'));return}
+  const end=new Date(),request={channel,unit:this.data.unit,context:this.timeContext,scope:f.session.snapshot(),pageSequence:this.sequence,window:{time_from:new Date(end.getTime()-24*3600000).toISOString(),time_to:end.toISOString()}}
+  this.historyRequest=request
+  const sequence=this.trendSequence=(this.trendSequence||0)+1
+  this.setData({selectedChannel:channel.key,selectedChannelLabel:(channel.point_name||'未命名测点')+' · '+channel.metricLabel,points:[],sources:[],sourceIndex:-1,sourcesLoading:true,trendLoading:false,trendLoaded:false,trendError:''},()=>{if(this.historyActive(request)&&typeof wx!=='undefined'&&typeof wx.pageScrollTo==='function')wx.pageScrollTo({selector:'#monitor-history-trend',duration:200})})
+  try{
+   const value=await f.api.get('/units/'+request.unit.unit_id+'/iot/channels'+f.query({...request.window,gateway_id:channel.gateway_id,channel_id:channel.channel_id}))
+   if(!this.historyActive(request,sequence))return
+   if(!f.permissions()['iot.telemetry.read']){this.deny(new Error('当前账号没有监测数据查看权限'));return}
+   const scoped=historySources.unitContext(value,request.unit),context={...request.context,resource:scoped}
+   const sources=historySources.catalog(value,scoped,channel).map(row=>{
+    const first=timeView(row.first_observed_at,context.resource,context.bootstrap,context.directory).time_text
+    const last=timeView(row.last_observed_at,context.resource,context.bootstrap,context.directory).time_text
+    const reference=row.asset_id||row.point_id,probe=row.physical_asset_id===null?'未登记实物'+(reference?' '+reference.slice(-6):''):'探头 '+row.physical_asset_id.slice(-6)
+    return {...row,key:historySources.key(row),label:row.name+'（'+(row.unit===null?'单位未记录':row.unit||'单位为空')+'） · '+probe+' · '+first+' 至 '+last}
+   })
+   request.unit=scoped;request.context=context;this.timeContext=context
+   this.setData({unit:scoped,sources,sourcesLoading:false})
+   if(sources.length===1)await this.selectHistorySource(0)
+  }catch(error){
+   if(this.expired(error,request.pageSequence,request.scope,request.unit.unit_id,sequence))return
+   if(this.historyActive(request,sequence)){if(isForbidden(error)){this.deny(error);return}this.setData({trendError:displayError(error)})}
+  }finally{if(this.historyActive(request,sequence))this.setData({sourcesLoading:false})}
+ },
+ sourceChanged(e){return this.selectHistorySource(Number(e.detail.value))},
+ retryTrend(){if(this.data.selectedChannel)return this.trend({currentTarget:{dataset:{channel:this.data.selectedChannel}}})},
+ async selectHistorySource(index){
+  const request=this.historyRequest,source=this.data.sources[index]
+  if(!request||!Number.isInteger(index)||!source||!this.historyActive(request)||this.data.sourcesLoading)return
+  if(!f.permissions()['iot.telemetry.read']){this.deny(new Error('当前账号没有监测数据查看权限'));return}
+  const sequence=this.trendSequence=(this.trendSequence||0)+1
+  this.setData({sourceIndex:index,points:[],trendError:'',trendLoading:true,trendLoaded:false})
+  try{
+   const value=await f.api.get('/units/'+request.unit.unit_id+'/iot/series'+f.query({...historySources.query(source),...request.window,buckets:48}))
+   if(!this.historyActive(request,sequence))return
+   if(!f.permissions()['iot.telemetry.read']){this.deny(new Error('当前账号没有监测数据查看权限'));return}
+   const rows=historySources.readings(value,request.unit,source),values=rows.filter(row=>row.value!==null).map(row=>Number(row.value)).filter(Number.isFinite),max=Math.max(...values,1),min=Math.min(...values,0)
+   this.setData({trendLoaded:true,points:rows.map(row=>({...row,width:row.value===null||!Number.isFinite(Number(row.value))?0:Math.max(2,Math.round((Number(row.value)-min)/(max-min||1)*100)),time:row.observed_at,observedTime:timeView(row.observed_at,request.context.resource,request.context.bootstrap,request.context.directory)}))})
+  }catch(error){
+   if(this.expired(error,request.pageSequence,request.scope,request.unit.unit_id,sequence))return
+   if(this.historyActive(request,sequence)){if(isForbidden(error)){this.deny(error);return}this.setData({trendError:displayError(error)})}
+  }finally{if(this.historyActive(request,sequence))this.setData({trendLoading:false})}
+ },
+ knowledge(){f.route('/pages/knowledge/index')}
 }
 }
 module.exports={createAlertPage}
