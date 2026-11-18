@@ -1,12 +1,18 @@
-.page { padding: 40rpx 32rpx; background: #f3f7f8; min-height: 100vh; box-sizing: border-box; }
-.intro { color: #38574e; font-size: 30rpx; line-height: 1.7; margin-bottom: 24rpx; }
-.label { font-size: 28rpx; color: #38574e; font-weight: 600; margin: 24rpx 0 12rpx; }
-.input { border: 2rpx solid #cfe2df; border-radius: 16rpx; height: 92rpx; padding: 0 24rpx; font-size: 32rpx; background: #fff; }
-.row { display: flex; gap: 16rpx; align-items: center; }
-.code { flex: 1; }
-.send { width: 260rpx; margin: 0; font-size: 28rpx; height: 92rpx; line-height: 92rpx; padding: 0; border-radius: 16rpx; }
-.hint { color: #526d67; font-size: 26rpx; margin-top: 12rpx; }
-.error { color: #b44444; font-size: 28rpx; margin-top: 20rpx; }
-.save { margin-top: 48rpx; height: 96rpx; line-height: 96rpx; font-size: 34rpx; border-radius: 16rpx; }
-.primary { background: #14805d !important; color: #fff !important; }
-.secondary { background: #fff !important; color: #173e36 !important; border: 2rpx solid #cfe2df; }
+.page {padding:var(--sp-5) var(--sp-4);background: var(--bg);min-height: 100vh;box-sizing: border-box; }
+.intro {color: var(--muted);font-size:var(--fs-16);line-height: 1.7;margin-bottom: 24rpx; }
+.label {font-size:var(--fs-14);color: var(--muted);font-weight: 600;margin:var(--sp-3) 0 12rpx; }
+.input {border: 2rpx solid var(--line);border-radius:var(--r-sm);height: 92rpx;padding:0 var(--sp-3);font-size:var(--fs-16);background: var(--surface); }
+.row {display: flex;gap:var(--sp-2);align-items: center; }
+.code {flex: 1; }
+.send {width: 260rpx;margin:0;font-size:var(--fs-14);height: 92rpx;line-height: 92rpx;padding:0;border-radius:var(--r-sm); }
+.hint {color: var(--muted);font-size:var(--fs-13);margin-top: 12rpx; }
+.error {color: var(--crit);font-size:var(--fs-14);margin-top: 20rpx; }
+.save {margin-top: 48rpx;height: 96rpx;line-height: 96rpx;font-size:var(--fs-16);border-radius:var(--r-sm); }
+.primary {background: var(--accent-strong) !important;color: var(--surface) !important; }
+.secondary {background: var(--surface) !important;color: var(--ink) !important;border: 2rpx solid var(--line); }
+
+/* ===== 清透数据收尾 ===== */
+.send{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.code{min-width:0}
+.primary:active{background:var(--accent-deep) !important}
+.save{min-height:88rpx}
+.hint,.error{overflow-wrap:anywhere}

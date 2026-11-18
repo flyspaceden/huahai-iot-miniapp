@@ -21,7 +21,7 @@
  </view>
   <view class="scope-tabs"><button class="ui-action {{scopeMode==='COMPANY'?'chosen':''}}" data-scope="COMPANY" bindtap="scope">{{overview.coverage.company_wide?'公司总览':'授权范围'}}</button><button class="ui-action {{scopeMode==='RESPONSIBLE'?'chosen':''}}" data-scope="RESPONSIBLE" bindtap="scope">我负责</button><button class="ui-action {{scopeMode==='FOLLOWING'?'chosen':''}}" data-scope="FOLLOWING" bindtap="scope">我关注</button></view>
   <view wx:if="{{scopeMode==='FOLLOWING'}}" class="follow-toolbar"><button class="ui-inline-action" bindtap="editFollows">管理关注</button></view>
-  <view wx:if="{{followOpen}}" class="follow-editor"><view class="ui-section-head">关注范围</view><view wx:if="{{followError}}" class="error">{{followError}}<button wx:if="{{!followPending}}" bindtap="editFollows" disabled="{{followLoading}}" class="ui-action">重新读取</button></view><view wx:if="{{followLoading}}" class="empty">正在读取…</view><checkbox-group wx:else bindchange="follows"><label class="follow-option" wx:for="{{followUnits}}" wx:key="unit_id"><checkbox value="{{item.unit_id}}" checked="{{item.checked}}" disabled="{{followPending || followLoading}}" color="#19764F"/><text class="follow-label">{{item.name}}</text></label></checkbox-group><view wx:if="{{!followUnits.length && !followLoading && !followError}}" class="empty">暂无可关注的位置</view><view class="actions"><button bindtap="cancelFollows" disabled="{{followLoading || followPending}}" class="ui-action">取消</button><button class="ui-action primary" bindtap="saveFollows" loading="{{followLoading}}" disabled="{{followLoading || (!!followError && !followPending)}}">{{followPending?'重试原操作':'保存关注'}}</button></view></view>
+  <view wx:if="{{followOpen}}" class="follow-editor"><view class="ui-section-head">关注范围</view><view wx:if="{{followError}}" class="error">{{followError}}<button wx:if="{{!followPending}}" bindtap="editFollows" disabled="{{followLoading}}" class="ui-action">重新读取</button></view><view wx:if="{{followLoading}}" class="empty">正在读取…</view><checkbox-group wx:else bindchange="follows"><label class="follow-option" wx:for="{{followUnits}}" wx:key="unit_id"><checkbox value="{{item.unit_id}}" checked="{{item.checked}}" disabled="{{followPending || followLoading}}" color="#19764F"/><text class="follow-label">{{item.name}}</text></label></checkbox-group><hh-empty wx:if="{{!followUnits.length && !followLoading && !followError}}" text="暂无可关注的位置"/><view class="actions"><button bindtap="cancelFollows" disabled="{{followLoading || followPending}}" class="ui-action">取消</button><button class="ui-action primary" bindtap="saveFollows" loading="{{followLoading}}" disabled="{{followLoading || (!!followError && !followPending)}}">{{followPending?'重试原操作':'保存关注'}}</button></view></view>
 
 
   <view wx:if="{{permissions['iot.alerts.read']}}" class="pond-alert-panel home-alert-{{alertCenter.tone || 'loading'}}">
@@ -61,7 +61,7 @@
   <block wx:if="{{overview}}">
     <view class="ui-section-head"><view>{{scopeMode==='COMPANY'?'塘口/地块':scopeMode==='RESPONSIBLE'?'我负责':'我关注'}}</view><text class="ui-caption">{{overview.coverage.selected_unit_count}} 个</text></view>
     <unit-summary wx:for="{{overview.units.items}}" wx:key="unit_id" unit="{{item}}" bind:openunit="openUnit" bind:monitor="monitor" bind:photos="unitPhotos"/>
-    <view wx:if="{{!overview.units.items.length}}" class="empty">{{scopeMode==='RESPONSIBLE'?'暂无负责范围，或当前无查看权限':scopeMode==='FOLLOWING'?'尚未关注，请点击上方选择':'当前范围暂无可查看的塘口/地块'}}</view>
+    <hh-empty wx:if="{{!overview.units.items.length}}" text="{{scopeMode==='RESPONSIBLE'?'暂无负责范围，或当前无查看权限':scopeMode==='FOLLOWING'?'尚未关注，请点击上方选择':'当前范围暂无可查看的塘口/地块'}}"/>
     <button wx:if="{{overview.units.has_more}}" bindtap="more" loading="{{overviewMore}}" disabled="{{overviewMore}}" class="ui-action">查看更多</button>
   </block>
 
@@ -71,9 +71,9 @@
   <view wx:if="{{!error || events.length}}" class="ui-section-head"><view>{{unit ? unit.name+'最近作业' : '最近作业'}}</view><button wx:if="{{permissions['production.read']}}" class="ui-inline-action" data-url="/pages/history/index" bindtap="go">查看历史</button></view>
   <view class="recent-records">
     <block wx:if="{{!loading && !error}}">
-      <view wx:if="{{!recordsReadable}}" class="empty">暂无作业记录查看权限</view>
-      <view wx:elif="{{!unit}}" class="empty">请先选择塘口/地块</view>
-      <block wx:else><view class="recent-item" wx:for="{{events}}" wx:key="record_id" data-url="/pages/edit/index?id={{item.record_id || item.id}}" bindtap="go" aria-role="button"><view class="record-dot"/><view class="recent-copy"><view class="recent-type">{{eventNames[item.event_type] || '生产作业'}}</view><view class="recent-time">{{item.time_text || '时间未提供'}}</view><view wx:if="{{item.time_basis}}" class="recent-time">{{item.time_basis}}</view><view wx:if="{{item.note}}" class="recent-note">{{item.note}}</view><text class="status">{{reviewNames[item.effect_status] || '已记录'}} {{reviewNames[item.review_status] || ''}}</text></view><image class="recent-arrow" src="/assets/ui/arrow.png" aria-hidden="true"/></view><view wx:if="{{!events.length}}" class="empty">暂无作业记录</view></block>
+      <hh-empty wx:if="{{!recordsReadable}}" text="暂无作业记录查看权限"/>
+      <hh-empty wx:elif="{{!unit}}" text="请先选择塘口/地块"/>
+      <block wx:else><view class="recent-item" wx:for="{{events}}" wx:key="record_id" data-url="/pages/edit/index?id={{item.record_id || item.id}}" bindtap="go" aria-role="button"><view class="record-dot"/><view class="recent-copy"><view class="recent-type">{{eventNames[item.event_type] || '生产作业'}}</view><view class="recent-time">{{item.time_text || '时间未提供'}}</view><view wx:if="{{item.time_basis}}" class="recent-time">{{item.time_basis}}</view><view wx:if="{{item.note}}" class="recent-note">{{item.note}}</view><text class="status">{{reviewNames[item.effect_status] || '已记录'}} {{reviewNames[item.review_status] || ''}}</text></view><image class="recent-arrow" src="/assets/ui/arrow.png" aria-hidden="true"/></view><hh-empty wx:if="{{!events.length}}" text="暂无作业记录"/></block>
     </block>
  </view>
   <view class="ui-section-head"><view>生产服务</view></view>

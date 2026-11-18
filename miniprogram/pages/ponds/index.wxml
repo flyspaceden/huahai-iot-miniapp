@@ -5,7 +5,7 @@
   </view>
   <view wx:if="{{error}}" class="error">{{error}}</view>
   <view wx:if="{{loading && !cards.length}}" class="muted">读取中…</view>
-  <view wx:if="{{!loading && !error && !cards.length}}" class="empty">还没有可以查看的塘。请让公司负责人给你分配塘。</view>
+  <hh-empty wx:if="{{!loading && !error && !cards.length}}" text="还没有可以查看的塘。请让公司负责人给你分配塘。"/>
 
   <view wx:for="{{cards}}" wx:key="unit_id" class="card {{item.stocked?'stocked':'empty-card'}}">
     <view class="title">{{item.name}}<text wx:if="{{item.responsible}}" class="chip">我负责</text></view>
