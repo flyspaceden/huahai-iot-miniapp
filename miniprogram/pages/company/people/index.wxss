@@ -1,1 +1,35 @@
-.people-company{font-size:15px;color:#52756A;overflow-wrap:anywhere}.people-tabs,.people-decisions{display:flex;gap:12rpx;margin:22rpx 0}.people-tabs button,.people-decisions button{flex:1;margin:0;background:#E7EEEB;color:#4B685E}.people-tabs .active,.people-decisions .active{background:#19764F;color:#FFF}.people-search{display:flex;gap:12rpx;align-items:center;margin:24rpx 0}.people-search input{flex:1;min-width:0;background:#FFF;border:1rpx solid #D4E5DB;border-radius:12rpx;padding:18rpx;min-height:48px}.people-search button{margin:0}.people-row{display:flex;align-items:center;gap:20rpx;padding:28rpx 0;border-bottom:1rpx solid #D9E8E0}.people-row-copy{flex:1;min-width:0}.people-name{font-size:19px;font-weight:650;color:#153F35;overflow-wrap:anywhere}.people-meta{font-size:15px;color:#617B6F;margin:6rpx 0;overflow-wrap:anywhere}.people-note{margin:18rpx 0;white-space:pre-wrap;overflow-wrap:anywhere}.people-open{margin:0;min-width:100rpx;color:#19764F;background:#FFF;border:1rpx solid #B9D5C6}.people-detail{border-top:5rpx solid #19764F}.people-detail-head{display:flex;justify-content:space-between;gap:18rpx;align-items:center}.people-detail-head .ui-inline-action{flex-shrink:0;margin:0}.people-option{display:flex;gap:16rpx;align-items:center;min-height:52px;padding:16rpx 0;border-bottom:1rpx solid #EDF2EF;overflow-wrap:anywhere}.people-option text{flex:1}.people-picker{padding:20rpx;border:1rpx solid #C6DBCF;border-radius:10rpx;min-height:48px}.people-submit{margin-top:32rpx}.people-scope{padding:8rpx 0}.people-permissions{display:flex;gap:12rpx;flex-wrap:wrap}.people-permissions text{font-size:15px;color:#365C4C;background:#EDF5F0;border-radius:8rpx;padding:8rpx 14rpx}.people-admin-actions{border-top:1rpx solid #E1EAE5;margin-top:36rpx;padding-top:16rpx}.people-danger{color:#A83A38;background:#FFF0EF}.people-notice{padding:20rpx;color:#225D46;background:#E5F1E9;border-left:5rpx solid #6FA889}.people-footer{margin-top:40rpx;border-top:1rpx solid #D9E8E0;padding-top:14rpx}.people-recovery{border-color:#B7D5C5}.people-page textarea{width:100%;min-height:110px}
+/* 公司人员：清透数据令牌；标签/按钮不换行省略，正文换行。 */
+.people-page{color:var(--ink);font-size:var(--fs-14)}
+.people-page button{min-height:88rpx;margin:0;padding:0 var(--sp-3);font-size:var(--fs-14);font-weight:600;border-radius:var(--r-md);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--accent-weak);color:var(--accent)}
+.people-page button.primary{background:var(--accent);color:#FFF}
+.people-page .error button{margin:var(--sp-2) 0 0;background:var(--surface);color:var(--crit)}
+.people-company{min-width:0;font-size:var(--fs-14);color:var(--muted);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.people-tabs,.people-decisions{display:flex;gap:var(--sp-2);margin:var(--sp-3) 0}
+.people-tabs button,.people-decisions button{flex:1;min-width:0;margin:0;background:var(--accent-weak);color:var(--muted)}
+.people-tabs .active,.people-decisions .active{background:var(--accent);color:#FFF}
+.people-search{display:flex;gap:var(--sp-2);align-items:center;margin:var(--sp-3) 0}
+.people-search input{flex:1;min-width:0;background:var(--surface);border:1rpx solid var(--line);border-radius:var(--r-sm);padding:var(--sp-2);min-height:88rpx;font-size:var(--fs-14)}
+.people-search button{flex:0 0 auto;width:auto;min-width:160rpx}
+.people-row{display:flex;align-items:center;gap:var(--sp-2);min-width:0;padding:var(--sp-3) 0;border-bottom:1rpx solid var(--line)}
+.people-row-copy{flex:1;min-width:0}
+.people-name{font-size:var(--fs-16);font-weight:600;color:var(--ink);overflow-wrap:anywhere}
+.people-meta{font-size:var(--fs-13);color:var(--muted);margin:var(--sp-1) 0;overflow-wrap:anywhere}
+.people-note{margin:var(--sp-2) 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.people-page button.people-open{flex:0 0 auto;width:auto;min-width:160rpx;color:var(--accent);background:var(--surface);border:1rpx solid var(--line)}
+.people-detail{border-top:6rpx solid var(--accent)}
+.people-detail-head{display:flex;justify-content:space-between;gap:var(--sp-2);align-items:center;min-width:0}
+.people-detail-head .people-name{flex:1;min-width:0}
+.people-detail-head .ui-inline-action{flex-shrink:0;margin:0}
+.people-option{display:flex;gap:var(--sp-2);align-items:center;min-height:96rpx;padding:var(--sp-2) 0;border-bottom:1rpx solid var(--line);overflow-wrap:anywhere}
+.people-option text{flex:1;min-width:0}
+.people-picker{padding:var(--sp-2);border:1rpx solid var(--line);border-radius:var(--r-sm);min-height:88rpx;display:flex;align-items:center;min-width:0;overflow-wrap:anywhere}
+.people-submit{margin-top:var(--sp-4)}
+.people-scope{padding:var(--sp-1) 0;overflow-wrap:anywhere}
+.people-permissions{display:flex;gap:var(--sp-2);flex-wrap:wrap}
+.people-permissions text{max-width:100%;font-size:var(--fs-13);color:var(--accent);background:var(--accent-weak);border-radius:var(--r-sm);padding:var(--sp-1) var(--sp-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.people-admin-actions{border-top:1rpx solid var(--line);margin-top:var(--sp-4);padding-top:var(--sp-2)}
+.people-page button.people-danger{color:var(--crit);background:rgba(211,38,28,.12)}
+.people-notice{padding:var(--sp-2) var(--sp-3);margin:var(--sp-2) 0;color:var(--ink);background:var(--accent-weak);border-left:6rpx solid var(--accent);overflow-wrap:anywhere}
+.people-footer{margin-top:var(--sp-5);border-top:1rpx solid var(--line);padding-top:var(--sp-2)}
+.people-recovery{border-color:var(--accent)}
+.people-page textarea{width:100%;min-height:220rpx;font-size:var(--fs-14)}

@@ -6,7 +6,7 @@
   <block wx:if="{{available}}">
     <button wx:if="{{canManageSources && !formOpen}}" class="ui-action standard-link" bindtap="sourceStages" disabled="{{loading || saving || pending || formOpen}}">塘内来源与阶段</button>
     <button wx:if="{{canManage && !formOpen}}" class="ui-action primary" bindtap="newStandard" disabled="{{loading || saving || pending}}">添加鱼种阶段标准</button>
-    <view wx:if="{{!standards.length && !loading}}" class="empty">尚未设置鱼种标准</view>
+    <hh-empty wx:if="{{!standards.length && !loading}}" text="尚未设置鱼种标准"/>
     <view wx:for="{{standards}}" wx:if="{{!formOpen}}" wx:key="standard_id" class="standard-card">
       <view class="standard-heading">{{item.species_name}}<text>{{item.stage_name}}</text></view>
       <view class="standard-limit" wx:for="{{item.limits}}" wx:for-item="limit" wx:key="metric_code"><text>{{limit.label}}</text><text>{{limit.rangeText}}</text></view>
