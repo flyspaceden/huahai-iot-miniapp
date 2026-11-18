@@ -38,6 +38,7 @@
 
 /* 清透数据：按钮/标签单行省略，弹性子项 min-width:0 */
 .pond-maps-page button.station-picker-action,.pond-maps-page .map-save-upload,.pond-maps-page .map-analyze,.pond-maps-page .map-review-action,.pond-maps-page .map-confirm-command,.pond-maps-page .map-enlarge,.pond-maps-page .map-upload-entry{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.map-state,.map-original-code{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.map-state{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.map-original-code{overflow-wrap:anywhere}
 .pond-row-main>text,.pond-row-main>view,.selection-heading>text,.selection-heading>view,.map-upload-heading>text,.map-upload-heading>view,.map-form-choice>text,.map-form-choice>view{min-width:0;overflow-wrap:anywhere}
 .map-selection,.map-review,.map-job-message,.map-command-message,.map-upload-hint,.map-evidence,.map-location-note,.pond-row-state{overflow-wrap:anywhere}

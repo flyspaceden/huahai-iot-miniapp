@@ -3,8 +3,11 @@
 .equipment-page .equipment-actions button.equipment-selected,.equipment-page .equipment-actions button.equipment-save{background:var(--accent-strong);color:var(--surface)}
 
 /* 清透数据：按钮/标签单行省略，内容换行；弹性子项 min-width:0 */
-.equipment-page .equipment-tab,.equipment-page .equipment-refresh,.equipment-page .equipment-actions button,.equipment-page .equipment-save,.equipment-page .equipment-picker-head button{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.equipment-page .equipment-tab,.equipment-page .equipment-refresh,.equipment-page .equipment-picker-head button{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .equipment-head>view,.equipment-head>text{min-width:0;overflow-wrap:anywhere}
 .equipment-state>text{min-width:0;overflow-wrap:anywhere}
 .equipment-state text:last-child,.equipment-history-time,.equipment-row-state{font-variant-numeric:tabular-nums}
 .equipment-row-name,.equipment-row-place,.equipment-row-state,.equipment-message{overflow-wrap:anywhere}
+
+/* 动态标签按钮（操作名/保存文案）允许换行，不裁切 */
+.equipment-page .equipment-actions button,.equipment-page .equipment-save{white-space:normal;overflow-wrap:anywhere;overflow:visible;text-overflow:clip;line-height:1.4;min-width:0}
