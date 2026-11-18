@@ -1,5 +1,5 @@
 /* ===== 清透数据设计令牌（spec 6.2，与后台 tokens.css 同名）；长度单位为 rpx = px×2 ===== */
-page{--bg:#F5F7F8;--surface:#FFFFFF;--line:#E2E7EA;--ink:#0F1B23;--muted:#5A6A75;--accent:#0E8586;--accent-strong:#0B6E6F;--accent-deep:#085556;--accent-weak:#EAF4F4;--crit:#D3261C;--warn:#B86E00;--ok:#13805B;
+page{--bg:#F5F7F8;--surface:#FFFFFF;--line:#E2E7EA;--ink:#0F1B23;--muted:#5A6A75;--accent:#0E8586;--accent-strong:#0B6E6F;--accent-deep:#085556;--accent-weak:#EAF4F4;--crit:#D3261C;--warn:#B86E00;--ok:#13805B;/* 白字/白底上的警示色需 ≥4.5:1，--warn #B86E00 仅约3.9:1 */--warn-strong:#8F5400;
 --fs-12:24rpx;--fs-13:26rpx;--fs-14:28rpx;--fs-16:32rpx;--fs-20:40rpx;--fs-28:56rpx;--fs-40:80rpx;
 --sp-1:8rpx;--sp-2:16rpx;--sp-3:24rpx;--sp-4:32rpx;--sp-5:40rpx;--sp-6:48rpx;--sp-8:64rpx;--sp-10:80rpx;
 --r-sm:12rpx;--r-md:20rpx;--r-lg:28rpx;

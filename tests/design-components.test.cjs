@@ -56,4 +56,6 @@ test('accent contrast: white on --accent-strong >= 4.5, white on --accent < 4.5'
   assert.ok(ratio('#FFFFFF', tok('accent-deep')) >= 4.5)
   assert.ok(ratio('#FFFFFF', tok('accent')) < 4.5) // 主色只用于边框/指示，不承载白字
   assert.ok(ratio(tok('accent-strong'), tok('accent-weak')) >= 4.5)
+  assert.ok(ratio('#FFFFFF', tok('warn-strong')) >= 4.5) // 警示色白字/白底文字
+  assert.ok(ratio(tok('warn-strong'), '#FFFFFF') >= 4.5)
 })

@@ -2,7 +2,7 @@
 .topbar {display: flex;flex-wrap: wrap;gap:var(--sp-2);margin-bottom: 20rpx; }
 .switch {padding:12rpx var(--sp-3);border-radius:999rpx;background: var(--surface);border: 2rpx solid var(--line);color: var(--ink);font-size:var(--fs-14); }
 .switch.on {background: var(--ink);color: var(--surface);border-color: var(--accent-strong); }
-.pending {padding:12rpx var(--sp-3);border-radius:999rpx;background: rgba(184,110,0,.12);color: var(--warn);font-size:var(--fs-14); }
+.pending {padding:12rpx var(--sp-3);border-radius:999rpx;background: rgba(184,110,0,.12);color: var(--warn-strong);font-size:var(--fs-14); }
 .error {color: var(--crit);font-size:var(--fs-14);margin:var(--sp-2) 0; }
 .muted, .empty {color: var(--muted);font-size:var(--fs-14);padding:var(--sp-4) var(--sp-1); }
 .card {border: none;box-shadow: none;margin-top: 0;background: var(--surface);border-radius:var(--r-md);padding:28rpx;margin-bottom: 24rpx;border-top: 8rpx solid var(--line); }
@@ -31,6 +31,6 @@
 .switch.on{background:var(--accent-strong);border-color:var(--accent-strong)}
 .title{min-width:0;overflow-wrap:anywhere}.line,.today{overflow-wrap:anywhere}
 .stock{font-variant-numeric:tabular-nums}
-.actions button,.sheet-actions button{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.actions button,.sheet-actions button{min-width:0;height:auto;min-height:88rpx;line-height:1.35;padding:12rpx 8rpx;white-space:normal;overflow-wrap:anywhere}
 .primary:active{background:var(--accent-deep) !important}
 .input{min-width:0}
