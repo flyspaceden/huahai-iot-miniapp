@@ -1,0 +1,6 @@
+<view class="hh-empty">
+  <view class="hh-empty-mark"></view>
+  <view class="hh-empty-text">{{text}}</view>
+  <view wx:if="{{hint}}" class="hh-empty-hint">{{hint}}</view>
+  <slot></slot>
+</view>

@@ -104,7 +104,10 @@
     "getLocation"
   ],
   "usingComponents": {
-    "timezone-label": "/components/timezone-label/index"
+    "timezone-label": "/components/timezone-label/index",
+    "hh-empty": "/components/hh-empty/index",
+    "hh-pill": "/components/hh-pill/index",
+    "hh-sparkline": "/components/hh-sparkline/index"
   },
   "subPackages": [
     {
