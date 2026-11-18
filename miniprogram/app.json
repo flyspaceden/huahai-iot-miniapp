@@ -1,6 +1,7 @@
 {
   "pages": [
     "pages/home/index",
+    "pages/ponds/index",
     "pages/gallery/index",
     "pages/gallery/detail/index",
     "pages/daily/context/index",
@@ -80,8 +81,8 @@
         "text": "工作台"
       },
       {
-        "pagePath": "pages/daily/context/index",
-        "text": "塘口/地块"
+        "pagePath": "pages/ponds/index",
+        "text": "我的塘"
       },
       {
         "pagePath": "pages/gallery/index",

@@ -49,7 +49,7 @@ function error(page, e) {
     loginRoot(page, e)
   }
 }
-function route(url) { const tabs = ['/pages/home/index', '/pages/daily/context/index', '/pages/gallery/index', '/pages/user/index']; if (!tabs.includes(url)) return wx.navigateTo({ url }); const scope=session.snapshot(),ready=!!scope.organizationId&&session.companyReady(scope),bootstrap=ready?session.load('bootstrap',{}):{}; if (!visibleTabs(permissions(),ready,bootstrap.capabilities||{}).some(item=>item.pagePath===url)) return wx.showToast({title:'当前账号没有此项权限，请联系公司管理员',icon:'none'}); return wx.switchTab({ url }) }
+function route(url) { const tabs = ['/pages/home/index', '/pages/ponds/index', '/pages/gallery/index', '/pages/user/index']; if (!tabs.includes(url)) return wx.navigateTo({ url }); const scope=session.snapshot(),ready=!!scope.organizationId&&session.companyReady(scope),bootstrap=ready?session.load('bootstrap',{}):{}; if (!visibleTabs(permissions(),ready,bootstrap.capabilities||{}).some(item=>item.pagePath===url)) return wx.showToast({title:'当前账号没有此项权限，请联系公司管理员',icon:'none'}); return wx.switchTab({ url }) }
 function requireCompany(page) { const s = session.snapshot(); const key = modeOf(s)+':'+s.userId+':'+s.organizationId; if (!page._farmInitial) page._farmInitial = JSON.parse(JSON.stringify(page.data)); if (page._farmContext !== key) { page.setData(JSON.parse(JSON.stringify(page._farmInitial))); page._farmContext = key } page.setData({ session: session.publicSnapshot(), permissions: permissions(), ...displayLabels }); if (!s.userId || !s.organizationId || !session.companyReady(s)) { loginRoot(page); return false } return true }
 function selectedUnit() { return session.load('unit', null) }
 function setUnit(unit) { session.save('unit', unit) }

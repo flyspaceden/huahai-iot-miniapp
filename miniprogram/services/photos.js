@@ -3,7 +3,7 @@ const { uuid } = require('./queue')
 const { displayError } = require('./labels')
 function createPhotoCapture(platform, session, files, queue) {
   const interrupted = new Map()
-  return async function capturePhotos({ source = 'camera', category = 'NORMAL', note = '' } = {}) {
+  return async function capturePhotos({ source = 'camera', category = 'NORMAL', note = '', unitId = '' } = {}) {
     const frozen = session.snapshot()
     const key = modeOf(frozen) + ':' + frozen.userId + ':' + frozen.organizationId
     const recoveredNotice = count => Object.assign(new Error('已恢复' + count + '条拍照记录，请到待同步核对；本次未新增照片。'), { reason_code: 'LOCAL_PHOTOS_RECOVERED', queued_photo_count: count, refresh_local_photos: true })
@@ -33,7 +33,7 @@ function createPhotoCapture(platform, session, files, queue) {
       let plan = plans.find(row => row.file.client_asset_id === file.client_asset_id)
       if (!plan) {
         const captureAt = source === 'camera' ? file.device_capture_at || null : null
-        plan = { commandId: uuid(), file, payload: { capture_kind: source === 'camera' ? 'CAMERA' : 'ALBUM', capture_at: captureAt, time_source: captureAt ? 'DEVICE' : 'UNKNOWN', category_code: category, note } }
+        plan = { commandId: uuid(), file, payload: { capture_kind: source === 'camera' ? 'CAMERA' : 'ALBUM', capture_at: captureAt, time_source: captureAt ? 'DEVICE' : 'UNKNOWN', category_code: category, note, ...(unitId ? { unit_id: unitId } : {}) } }
         plans.push(plan)
       } else plan.file = file
       return plan

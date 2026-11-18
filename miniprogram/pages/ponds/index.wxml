@@ -1,0 +1,64 @@
+<view class="page">
+  <view class="topbar">
+    <view wx:if="{{hasMine}}" class="switch {{mine?'on':''}}" bindtap="toggleMine" aria-role="button">{{mine?'只看我负责的塘':'显示全部塘'}}</view>
+    <view wx:if="{{pending>0}}" class="pending" bindtap="openSync" aria-role="button">{{pending}} 条待上传，点这里查看</view>
+  </view>
+  <view wx:if="{{error}}" class="error">{{error}}</view>
+  <view wx:if="{{loading && !cards.length}}" class="muted">读取中…</view>
+  <view wx:if="{{!loading && !error && !cards.length}}" class="empty">还没有可以查看的塘。请让公司负责人给你分配塘。</view>
+
+  <view wx:for="{{cards}}" wx:key="unit_id" class="card {{item.stocked?'stocked':'empty-card'}}">
+    <view class="title">{{item.name}}<text wx:if="{{item.responsible}}" class="chip">我负责</text></view>
+    <view class="line">{{item.line}}</view>
+    <view wx:if="{{item.stocked}}" class="stock">{{item.stock}}</view>
+    <view wx:if="{{item.stocked}}" class="today">{{item.today}}</view>
+    <view class="actions" wx:if="{{item.stocked}}">
+      <button class="primary" data-kind="FEED" data-unit="{{item.unit_id}}" bindtap="openSheet" disabled="{{!permissions['production.feed']}}">喂料</button>
+      <button class="secondary" data-kind="MORTALITY" data-unit="{{item.unit_id}}" bindtap="openSheet" disabled="{{!permissions['production.mortality']}}">死鱼</button>
+      <button class="secondary" data-unit="{{item.unit_id}}" bindtap="photo" disabled="{{!permissions['photos.submit']}}">拍照</button>
+    </view>
+    <view class="actions" wx:else>
+      <button class="primary" data-kind="STOCK" data-unit="{{item.unit_id}}" bindtap="openSheet" disabled="{{!permissions['production.stock']}}">放苗</button>
+      <button class="secondary" data-kind="OPENING" data-unit="{{item.unit_id}}" bindtap="openSheet" disabled="{{!permissions['production.stock']}}">已在养，期初建账</button>
+    </view>
+  </view>
+
+  <view class="more" bindtap="openAllUnits" aria-role="button">捕捞、转塘等更多操作 ›</view>
+
+  <view wx:if="{{sheet}}" class="mask" catchtap="closeSheet">
+    <view class="sheet" catchtap="noop">
+      <view class="sheet-title">{{sheet.title}} · {{sheet.name}}</view>
+      <block wx:if="{{sheet.kind==='FEED'}}">
+        <view class="label">饲料</view>
+        <input class="input" value="{{form.feed}}" data-field="feed" bindinput="input" placeholder="例如：膨化料 3 号" maxlength="100" />
+        <view class="label">喂了多少（公斤）</view>
+        <input class="input" type="digit" value="{{form.kg}}" data-field="kg" bindinput="input" placeholder="例如：25" />
+      </block>
+      <block wx:else>
+        <block wx:if="{{sheet.kind==='STOCK' || sheet.kind==='OPENING'}}">
+          <view class="label">品种</view>
+          <picker range="{{species}}" range-key="name" value="{{speciesIndex}}" bindchange="speciesChange">
+            <view class="input picker">{{species[speciesIndex].name || '请选择'}}</view>
+          </picker>
+        </block>
+        <view class="row">
+          <view class="col"><view class="label">尾数</view><input class="input" type="number" value="{{form.count}}" data-field="count" bindinput="input" placeholder="和重量至少填一个" /></view>
+          <view class="col"><view class="label">重量（公斤）</view><input class="input" type="digit" value="{{form.weight}}" data-field="weight" bindinput="input" placeholder="和尾数至少填一个" /></view>
+        </view>
+        <block wx:if="{{sheet.kind!=='MORTALITY'}}">
+          <view class="label">规格（每斤多少尾，可不填）</view>
+          <input class="input" type="digit" value="{{form.size}}" data-field="size" bindinput="input" placeholder="填了可以自动估算" />
+        </block>
+        <block wx:if="{{sheet.kind==='OPENING'}}">
+          <view class="label">大概哪天放的苗</view>
+          <picker mode="date" value="{{form.day}}" bindchange="dayChange"><view class="input picker">{{form.day || '请选择日期'}}</view></picker>
+        </block>
+      </block>
+      <view wx:if="{{sheetError}}" class="error">{{sheetError}}</view>
+      <view class="sheet-actions">
+        <button class="primary" bindtap="save" disabled="{{saving}}">{{saving?'保存中…':'保存'}}</button>
+        <button class="secondary" bindtap="closeSheet" disabled="{{saving}}">取消</button>
+      </view>
+    </view>
+  </view>
+</view>

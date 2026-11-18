@@ -1,0 +1,107 @@
+// 我的塘页面：卡片展示、表单校验、经离线队列保存、拍照带塘。
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const Module = require('node:module')
+const path = require('node:path')
+
+function load(farm) {
+  let definition
+  global.Page = def => { definition = def }
+  global.wx = { showToast() {}, navigateTo() {}, stopPullDownRefresh() {} }
+  const target = path.resolve(__dirname, '../miniprogram/pages/ponds/index.js')
+  const original = Module._load
+  Module._load = function (request, parent, ...rest) {
+    if (request === '../../services/farm') return farm
+    return original.call(this, request, parent, ...rest)
+  }
+  try { delete require.cache[target]; require(target) } finally { Module._load = original }
+  const page = { ...definition, data: JSON.parse(JSON.stringify(definition.data)) }
+  page.setData = function (patch) {
+    for (const [key, value] of Object.entries(patch)) {
+      if (key.includes('.')) { const [a, b] = key.split('.'); this.data[a] = { ...this.data[a], [b]: value } } else this.data[key] = value
+    }
+  }
+  return page
+}
+
+function farmStub(board) {
+  const added = [], photos = [], saved = {}
+  return {
+    added, photos, saved,
+    tab() {}, requireCompany: () => true, permissions: () => ({ 'production.feed': true }),
+    displayError: e => e.message,
+    session: { load: (key, fallback) => (key in saved ? saved[key] : key === 'bootstrap' ? { species: [{ species_id: 'sp1', name: '草鱼' }] } : fallback), save: (key, value) => { saved[key] = value } },
+    queue: { add: item => { added.push(item); return item }, synchronize: async () => {}, list: () => [], subscribe: () => () => {} },
+    api: { get: async () => board },
+    capturePhotos: async options => { photos.push(options) },
+  }
+}
+
+const board = { items: [
+  { unit_id: 'u1', name: '1号塘', responsible: true, today: { feed_kg: '25.000', mortality_count: null },
+    cycle: { cycle_id: 'c1', species: '草鱼', days: 20, opening_balance: true, stock: { count: '2000', weight_kg: '250.0', basis: 'ESTIMATED' } } },
+  { unit_id: 'u2', name: '2号塘', responsible: false, today: { feed_kg: null, mortality_count: null }, cycle: null },
+] }
+
+test('卡片：估算存量带“约”，默认只看我负责的塘', async () => {
+  const page = load(farmStub(board))
+  await page.onShow()
+  assert.equal(page.data.cards.length, 1)
+  assert.equal(page.data.cards[0].stock, '约 2,000 尾 / 250 公斤')
+  assert.equal(page.data.cards[0].today, '今天：喂料 25 公斤 · 死鱼 —')
+  page.toggleMine()
+  assert.equal(page.data.cards.length, 2)
+  assert.equal(page.data.cards[1].line, '空塘，未在养')
+})
+
+test('喂料只填饲料和公斤，经离线队列保存并记住上次用量', async () => {
+  const farm = farmStub(board)
+  const page = load(farm)
+  await page.onShow()
+  page.openSheet({ currentTarget: { dataset: { kind: 'FEED', unit: 'u1' } } })
+  page.input({ currentTarget: { dataset: { field: 'feed' } }, detail: { value: '膨化料' } })
+  page.input({ currentTarget: { dataset: { field: 'kg' } }, detail: { value: '18.5' } })
+  await page.save()
+  assert.equal(farm.added.length, 1)
+  assert.equal(farm.added[0].path, '/production/events')
+  assert.deepEqual(farm.added[0].payload.feed_items, [{ feed_name: '膨化料', quantity_kg: '18.5' }])
+  assert.equal(farm.added[0].payload.cycle_id, 'c1')
+  assert.match(farm.added[0].payload.occurred_at, /\+08:00$/)
+  assert.deepEqual(farm.saved['pond-last-feed:u1'], { name: '膨化料', kg: '18.5' })
+  page.openSheet({ currentTarget: { dataset: { kind: 'FEED', unit: 'u1' } } })
+  assert.equal(page.data.form.feed, '膨化料')
+  assert.equal(page.data.form.kg, '18.5')
+})
+
+test('漏填时直接提示，不进队列', async () => {
+  const farm = farmStub(board)
+  const page = load(farm)
+  await page.onShow()
+  page.openSheet({ currentTarget: { dataset: { kind: 'MORTALITY', unit: 'u1' } } })
+  await page.save()
+  assert.equal(page.data.sheetError, '尾数和重量至少填一个')
+  assert.equal(farm.added.length, 0)
+})
+
+test('期初建账标估算并带日期和规格', async () => {
+  const farm = farmStub(board)
+  const page = load(farm)
+  await page.onShow()
+  page.toggleMine()
+  page.openSheet({ currentTarget: { dataset: { kind: 'OPENING', unit: 'u2' } } })
+  page.input({ currentTarget: { dataset: { field: 'count' } }, detail: { value: '3000' } })
+  page.input({ currentTarget: { dataset: { field: 'size' } }, detail: { value: '5' } })
+  page.dayChange({ detail: { value: '2026-09-10' } })
+  await page.save()
+  assert.deepEqual(farm.added[0].payload, {
+    event_type: 'STOCK', unit_id: 'u2', species_id: 'sp1', occurred_at: '2026-09-10T08:00:00+08:00',
+    opening_balance: true, measurement_basis: 'ESTIMATED', count: '3000', fish_per_jin: '5',
+  })
+})
+
+test('拍照带上这口塘', async () => {
+  const farm = farmStub(board)
+  const page = load(farm)
+  await page.photo({ currentTarget: { dataset: { unit: 'u1' } } })
+  assert.deepEqual(farm.photos, [{ source: 'camera', category: 'NORMAL', unitId: 'u1' }])
+})
