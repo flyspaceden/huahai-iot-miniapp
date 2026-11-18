@@ -21,3 +21,25 @@ test('pill maps tone to class', () => {
   assert.equal(pillClass('ok'), 'pill-ok')
   assert.equal(pillClass('x'), 'pill-muted')
 })
+
+test('pill and empty components share app.wxss styles', () => {
+  const fs = require('node:fs')
+  for (const c of ['hh-pill', 'hh-empty']) {
+    const j = JSON.parse(fs.readFileSync(`${__dirname}/../miniprogram/components/${c}/index.json`, 'utf8'))
+    assert.equal(j.styleIsolation, 'apply-shared')
+  }
+})
+
+test('pill tap shows full text only when long', () => {
+  let def
+  global.Component = d => { def = d }
+  delete require.cache[require.resolve('../miniprogram/components/hh-pill/index.js')]
+  require('../miniprogram/components/hh-pill/index.js')
+  const toasts = []
+  global.wx = { showToast: o => toasts.push(o) }
+  def.methods.onTap.call({ data: { text: '短文字' } })
+  assert.equal(toasts.length, 0)
+  const long = '这是一个很长很长的状态文字'
+  def.methods.onTap.call({ data: { text: long } })
+  assert.deepEqual(toasts, [{ title: long, icon: 'none' }])
+})

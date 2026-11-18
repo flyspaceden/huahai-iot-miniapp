@@ -1,1 +1,1 @@
-<text class="{{cls}}" title="{{text}}">{{text}}</text>
+<text class="{{cls}}" bindtap="onTap">{{text}}</text>
