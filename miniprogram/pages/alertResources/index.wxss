@@ -1,0 +1,4 @@
+@import "../aiDetection/index.wxss";
+@import "../../styles/rule-center.wxss";
+
+.monitor-tools{display:flex;align-items:stretch;gap:16rpx}.monitor-tools .monitor-more{flex:1;margin:0}.monitor-details-toggle{flex:none;min-width:190rpx;background:#fff;color:#147D92;border:1rpx solid #DCE8E1}.channel-address{font-weight:500;color:#526B61}.channel-evidence{text-align:left;line-height:1.7}

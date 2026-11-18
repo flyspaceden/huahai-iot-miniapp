@@ -16,7 +16,7 @@ function recordResource(detail,bootstrap={},directory={}){
 }
 function timeView(value,row,bootstrap={},directory={}){
  const station=stationFor(row,bootstrap,directory),zone=zoneForStation(station,bootstrap),view=recordTime.inspect(value,zone)
- return view.date&&view.time?{time_text:view.date+' '+view.time,time_basis:view.basis==='STATION'?'基地时间 · '+view.zoneLabel:view.zoneLabel}:{time_text:value||'',time_basis:value?'原始时间 · 时区或时间无法转换':''}
+ return view.date&&view.time?{time_text:view.date+' '+view.clockText,time_basis:view.basis==='STATION'&&view.zoneLabel?'基地时间 · '+view.zoneLabel:view.zoneLabel}:{time_text:value||'',time_basis:value?'原始时间 · 时区或时间无法转换':'',time_unverified:Boolean(value)}
 }
 function batchView(row){const code=String(row.batch_code||row.batch_id||''),status=row.lifecycle_issue_state==='CLOSURE_CONFLICT'?'CONFLICT':row.status;return{...row,short_code:code?code.slice(-8):'编号未提供',species_label:row.species_name||row.species||'生产批次',display_status:status,display_status_text:status==='CONFLICT'?'结束依据冲突':statusNames[status]||({CANCELLED:'已作废'})[status]||(status?'状态待核对':'状态未提供')}}
 const dateIssueNames={EVENT_BEFORE_CYCLE_START:'开始前仍有作业',EVENT_AFTER_CYCLE_END:'结束后仍有作业',CYCLE_START_AFTER_END:'开始晚于结束',CYCLE_DATE_OVERLAP:'养殖轮次重叠'}

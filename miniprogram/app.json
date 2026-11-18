@@ -37,14 +37,34 @@
     "pages/knowledge/index",
     "pages/pondMaps/index",
     "pages/pondRegistry/index",
-    "pages/equipment/index"
+    "pages/pondStandards/index",
+    "pages/equipment/index",
+    "pages/alertResources/index",
+    "pages/alertSettings/index",
+    "pages/alertRules/index",
+    "pages/alertRuleEdit/index",
+    "pages/alertPlan/index",
+    "pages/alertExplanation/index",
+    "pages/alertSimulation/index",
+    "pages/alertSources/index",
+    "pages/alertBaselineEdit/index",
+    "pages/alertWeatherEdit/index",
+    "pages/alertImports/index",
+    "pages/alertImportDetail/index",
+    "pages/alertImportCandidate/index",
+    "pages/sourceStages/index",
+    "pages/alertPoints/index",
+    "pages/reports/index",
+    "pages/reports/detail/index",
+    "pages/reports/materials/index",
+    "pages/reports/materials/edit/index"
   ],
   "window": {
     "navigationBarTitleText": "华海农业物联网",
-    "navigationBarBackgroundColor": "#F2F7F5",
+    "navigationBarBackgroundColor": "#F3F7F6",
     "navigationBarTextStyle": "black",
     "backgroundTextStyle": "light",
-    "backgroundColor": "#F2F7F5"
+    "backgroundColor": "#F3F7F6"
   },
   "style": "v2",
   "sitemapLocation": "sitemap.json",
@@ -61,7 +81,7 @@
       },
       {
         "pagePath": "pages/daily/context/index",
-        "text": "生产"
+        "text": "塘口/地块"
       },
       {
         "pagePath": "pages/gallery/index",
@@ -75,10 +95,28 @@
   },
   "permission": {
     "scope.userLocation": {
-      "desc": "用于记录拍照时的位置信息，方便按地点管理养殖照片"
+      "desc": "用于展示当前位置与经纬度，并记录现场拍照位置"
     }
   },
   "requiredPrivateInfos": [
     "getLocation"
+  ],
+  "usingComponents": {
+    "timezone-label": "/components/timezone-label/index"
+  },
+  "subPackages": [
+    {
+      "root": "platform",
+      "pages": [
+        "home/index",
+        "companies/index",
+        "people/index",
+        "person/index",
+        "alerts/index",
+        "devices/index",
+        "device/index",
+        "system/index"
+      ]
+    }
   ]
 }

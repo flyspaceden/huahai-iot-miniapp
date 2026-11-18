@@ -1,0 +1,4 @@
+{
+  "navigationBarTitleText": "预警资料",
+  "usingComponents": { "large-selector": "/components/large-selector/index" }
+}

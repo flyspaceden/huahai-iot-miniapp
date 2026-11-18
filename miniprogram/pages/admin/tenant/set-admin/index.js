@@ -1,1 +1,2 @@
-Page({data:{"title": "公司负责人与授权", "description": "公司最高负责人由平台最高管理员或本公司现任最高负责人在物联网后台指定，不通过小程序普通功能开关产生。"},home(){wx.switchTab({url:'/pages/home/index'})},back(){wx.switchTab({url:'/pages/user/index'})},join(){wx.navigateTo({url:'/pages/login/index'})}})
+const { copyBackend } = require('../../../management-link')
+Page({copyBackend(){return copyBackend(wx)},data:{"title": "公司负责人与授权", "description": "请由平台管理员或公司最高负责人在电脑后台指定。"},home(){wx.switchTab({url:'/pages/home/index'})},back(){wx.switchTab({url:'/pages/user/index'})},join(){wx.navigateTo({url:'/pages/login/index'})}})

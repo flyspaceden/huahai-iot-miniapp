@@ -1,1 +1,1 @@
-{"navigationBarTitleText":"单元工作页","usingComponents":{"unit-summary":"/components/unit-summary/index"}}
+{"navigationBarTitleText":"详情","usingComponents":{"unit-summary":"/components/unit-summary/index","farm-tab-bar":"/custom-tab-bar/index"}}

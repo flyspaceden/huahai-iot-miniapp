@@ -1,7 +1,7 @@
-<view class="tabbar">
+<view wx:if="{{!pickerOpen}}" class="tabbar">
   <block wx:for="{{list}}" wx:key="pagePath">
-    <view class="tab-item {{selected==index?'active':''}}" aria-role="button" aria-label="{{item.text}}" data-index="{{index}}" bindtap="switchTab">
-      <view class="nav-symbol nav-{{index}}" aria-hidden="true"><view class="part" /></view>
+    <view class="tab-item {{(activeIndex>=0?activeIndex:selected)==item.id?'active':''}}" aria-role="button" aria-label="{{item.text}}" data-path="{{item.pagePath}}" bindtap="switchTab">
+      <view class="nav-symbol nav-{{item.id}}" aria-hidden="true"><view class="part" /></view>
       <text class="text">{{item.text}}</text>
     </view>
   </block>

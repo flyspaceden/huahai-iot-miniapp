@@ -1,0 +1,5 @@
+const f=require('../../services/farm')
+const {createRulePage}=require('../../services/rule-page')
+const {createRuleCenter,ruleView}=require('../../services/rule-center')
+const api=createRuleCenter(f.api)
+Page(createRulePage(f,{data:{rules:[],access:{},capabilities:{}},load:async function(scope,sequence){const value=await api.rules();if(!this.current(scope,sequence))return;if(!Array.isArray(value.items)||!value.permissions)throw Error('规则库返回不完整，请重新读取');this.setData({rules:value.items.map(ruleView),access:value.permissions,capabilities:value.capabilities||{}})},methods:{open(e){f.route('/pages/alertRuleEdit/index'+f.query({id:e.currentTarget.dataset.id||''}))}}}))

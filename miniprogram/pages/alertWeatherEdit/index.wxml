@@ -1,0 +1,21 @@
+<view class="screen rule-page"><view wx:if="{{ordinaryDraftPresent && !pending}}" class="warning ordinary-draft"><view wx:if="{{ordinaryDraftLocalConflict}}">草稿未保存：另一页面已有更新。</view><view wx:elif="{{ordinaryDraftBlocked}}">草稿已保留，恢复所需权限或资料不足。</view><view wx:elif="{{ordinaryDraftConflict}}">草稿基于{{ordinaryDraftBaseText}}，当前为{{ordinaryDraftCurrentText}}。请先核对。</view><view wx:else>有未保存的修改</view><view wx:if="{{ordinaryDraftSaveError}}">{{ordinaryDraftSaveError}}</view><button wx:if="{{ordinaryDraftConflict && !ordinaryDraftBlocked}}" class="ui-action" bindtap="confirmOrdinaryDraft" disabled="{{loading || saving}}">已核对，继续编辑</button><button class="ui-action" bindtap="discardOrdinaryDraft" disabled="{{loading || saving || !ordinaryDraftCanDiscard}}">{{ordinaryDraftCanDiscard?'放弃修改':'请先读取资料'}}</button></view>
+  <view class="ui-page-head"><view class="ui-page-title">设置气象来源</view></view>
+  <view wx:if="{{loading}}" class="empty">正在读取…</view>
+  <view wx:if="{{error}}" class="error">{{error}}<button wx:if="{{!pending && !conflict}}" bindtap="reload" class="ui-action">重新读取</button></view>
+  <view wx:if="{{notice}}" class="warning">{{notice}}</view>
+  <large-selector range="{{stations}}" range-key="name" value="{{stationIndex}}" title="选择气象基地" bindchange="station" disabled="{{loading || saving || pending || dirty}}"><view class="rc-choice">{{stationIndex>=0?stations[stationIndex].name:'选择基地'}}</view></large-selector>
+  <view wx:if="{{!loading && !error && !stations.length}}" class="empty">暂无可配置基地</view>
+  <view wx:if="{{sources && !loading}}" class="rc-section">
+    <view class="rc-meta">来源版本 {{sources.version}}</view><view wx:if="{{sources.forecast.provider && sources.forecast.location_basis==='REGIONAL_REFERENCE'}}" class="rc-state">区域预报</view><view wx:if="{{sources.forecast.location_source}}" class="rc-meta">{{sources.forecast.location_source}}</view>
+    <view class="rc-label">预报来源</view>
+    <large-selector range="{{providers}}" range-key="name" value="{{providerIndex}}" title="选择预报来源" bindchange="provider" disabled="{{saving || pending}}"><view class="rc-choice">{{providerIndex>=0?providers[providerIndex].name:'选择来源'}}</view></large-selector>
+    <view class="rc-label">气象测点（本基地全部塘共享）</view>
+    <checkbox-group bindchange="points"><label wx:for="{{points}}" wx:key="point_id" class="rc-option"><checkbox value="{{item.point_id}}" checked="{{item.checked}}" disabled="{{saving || pending}}"/>{{item.name}}</label></checkbox-group>
+    <view wx:if="{{!points.length}}" class="rc-meta">暂无可选气象测点</view>
+    <view class="rc-label">变更原因</view><textarea value="{{reason}}" bindinput="input" disabled="{{saving || pending}}"/>
+    <view wx:for="{{sources.issues}}" wx:key="index" class="warning">{{item.message}}</view>
+    <view class="rc-actions"><button wx:if="{{dirty}}" bindtap="cancelChanges" disabled="{{saving || pending}}" class="ui-action">取消修改</button><button wx:if="{{!pending && !conflict}}" class="ui-action primary" bindtap="save" disabled="{{saving}}" loading="{{saving}}">保存气象来源</button></view>
+    <button wx:if="{{conflict}}" bindtap="readCurrent" disabled="{{saving}}" class="ui-action">读取当前版本后继续</button>
+  </view>
+  <button wx:if="{{pending}}" class="ui-action primary" bindtap="retry" disabled="{{saving || !sources}}" loading="{{saving}}">继续确认原请求</button>
+</view>

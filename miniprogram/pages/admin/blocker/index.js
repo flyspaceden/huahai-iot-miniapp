@@ -1,1 +1,2 @@
-Page({data:{"title": "管理操作说明", "description": "高权限管理操作需要在物联网后台按对应身份、授权和安全流程办理，小程序不提供切换管理员权限的入口。"},home(){wx.switchTab({url:'/pages/home/index'})},back(){wx.switchTab({url:'/pages/user/index'})},join(){wx.navigateTo({url:'/pages/login/index'})}})
+const { copyBackend } = require('../../management-link')
+Page({copyBackend(){return copyBackend(wx)},data:{"title": "管理操作说明", "description": "请在电脑后台使用对应管理账号操作。"},home(){wx.switchTab({url:'/pages/home/index'})},back(){wx.switchTab({url:'/pages/user/index'})},join(){wx.navigateTo({url:'/pages/login/index'})}})

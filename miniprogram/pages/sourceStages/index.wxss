@@ -1,0 +1,2 @@
+@import "../../styles/rule-center.wxss";
+.stage-timestamp{min-height:100px;overflow-wrap:anywhere}.stage-change{border-left:3px solid #B8D5C3;padding:14px;margin:16px 0}.stage-choice{font-size:17px}

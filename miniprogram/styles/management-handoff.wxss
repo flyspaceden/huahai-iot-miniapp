@@ -1,0 +1,13 @@
+/* 电脑端管理交接页共用版式，现场入口独立保留。 */
+.migration-brand{display:flex;align-items:center;gap:12rpx;color:#426C5C;font-size:14px;font-weight:600;margin-bottom:16rpx}
+.migration-brand .ui-icon{width:22px;height:22px}
+.migration-explain{border-left:5rpx solid #218167}
+.migration-explain .migration-location{margin:0;font-weight:600}
+.migration-description{margin-top:14rpx;color:#365D52;overflow-wrap:anywhere;word-break:break-word}
+.migration-primary{display:flex;align-items:center;justify-content:center;gap:14rpx;min-height:48px;margin-top:24rpx}
+.migration-primary image{width:22px;height:22px}
+.migration-navigation{margin-top:24rpx}
+.migration-link{gap:16rpx;margin:0;padding:18rpx 8rpx;background:transparent}
+.migration-link text{flex:1;min-width:0;white-space:normal}
+.migration-link .ui-icon{width:22px;height:22px;flex-shrink:0}
+.migration-chevron{width:18px;height:18px;flex-shrink:0}

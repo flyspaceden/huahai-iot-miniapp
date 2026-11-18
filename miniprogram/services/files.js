@@ -1,49 +1,161 @@
 const { uuid } = require('./queue')
 const { sha256 } = require('./sha256')
+const { displayError } = require('./labels')
+const { modeOf } = require('./admin-auth')
 function createFiles(platform, api, session, getConfig) {
-  function save(path, name, size, mime, frozen = session.snapshot()) {
-    return new Promise((resolve, reject) => platform.getFileSystemManager().saveFile({ tempFilePath: path, success: r => { if (session.snapshot().generation !== frozen.generation) { reject(Object.assign(new Error('账号或公司已切换，文件未归入新公司'), { reason_code: 'CONTEXT_CHANGED' })); return } resolve({ owner_user_id: frozen.userId, owner_organization_id: frozen.organizationId, local_path: r.savedFilePath, name: name || '现场照片.jpg', size, mime: mime || 'image/jpeg', client_asset_id: uuid(), complete_command_id: uuid() }) }, fail: () => reject(new Error('本机空间不足，文件尚未保存，请清理空间后重试')) }))
+  function context(scope, active) {
+    const current = session.snapshot()
+    if (current.generation !== scope.generation || modeOf(current) !== modeOf(scope) || current.userId !== scope.userId || current.organizationId !== scope.organizationId || current.token !== scope.token || !active()) throw Object.assign(new Error('账号、公司或页面已切换，文件结果已丢弃'), { reason_code: 'CONTEXT_CHANGED' })
   }
-  async function capture(sourceType = ['camera', 'album'], mediaType = ['image'], count = 9) {
+  async function download(assetId, { purpose = 'VIEW', scope = session.snapshot(), active = () => true } = {}) {
+    context(scope, active)
+    if (!scope.userId || !scope.organizationId || !(session.isAuthenticated ? session.isAuthenticated(scope) : scope.token) || typeof assetId !== 'string' || !assetId) throw Object.assign(new Error('请先登录并选择当前公司后重新打开文件'), { reason_code: 'AUTH_REQUIRED' })
+    const grant = await api.post('/media/' + encodeURIComponent(assetId) + '/access-url', { purpose })
+    context(scope, active)
+    const config = getConfig(), base = String(config.apiBaseUrl || '').replace(/\/$/, '')
+    const origin = /^https?:\/\/[^/]+/.exec(base)
+    const expected = base + '/organizations/' + encodeURIComponent(scope.organizationId) + '/media/' + encodeURIComponent(assetId) + '/download'
+    const safeBase = /^https:\/\//.test(base) || config.localTest === true && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(base + '/')
+    const url = grant && typeof grant.url === 'string' && grant.url.startsWith('/') && origin ? origin[0] + grant.url : grant && grant.url
+    const key = grant && grant.headers && grant.headers['X-Farm-Media-Grant']
+    if (!origin || !safeBase || url !== expected || typeof key !== 'string' || /[\r\n\u2028\u2029]/.test(key) || !/^[0-9a-f]{2,4096}\.[0-9a-f]{64}$/.test(key)) throw Object.assign(new Error('文件访问授权不完整或不属于当前公司，已停止下载'), { reason_code: 'MEDIA_ACCESS_INVALID' })
+    return new Promise((resolve, reject) => {
+      function current() { try { context(scope, active); return true } catch (error) { reject(error); return false } }
+      const options = { url, timeout: 60000, header: { ...(session.authHeaders ? session.authHeaders(scope, 'GET') : { Authorization: `Bearer ${scope.token}` }), 'X-Farm-Media-Grant': key }, success: async response => {
+        if (!current()) return
+        if (response.statusCode === 200 && typeof response.tempFilePath === 'string' && response.tempFilePath.trim()) return resolve(response.tempFilePath)
+        let code = ''
+        if (response.tempFilePath) {
+          try {
+            const raw = await new Promise((done, fail) => platform.getFileSystemManager().readFile({ filePath: response.tempFilePath, encoding: 'utf8', success: value => done(value.data), fail }))
+            if (typeof raw === 'string' && raw.length <= 8192) { const body = JSON.parse(raw); if (body && body.error && /^[A-Z][A-Z0-9_]{2,63}$/.test(body.error.reason_code || '')) code = body.error.reason_code }
+          } catch (_) {}
+        }
+        if (!current()) return
+        const messages = { MEDIA_ACCESS_INVALID: '文件访问授权无效，请重新读取', MEDIA_ACCESS_EXPIRED: '文件访问授权已过期，请重新读取', MEDIA_LINK_RETIRED: '文件访问方式已更新，请重新打开' }
+        if (response.statusCode === 200) return reject(new Error('文件下载未完成，请重新读取'))
+        try { reject(api.downloadError({ statusCode: response.statusCode, data: { error: { reason_code: code || 'REQUEST_FAILED', message: messages[code] } } }, scope)) } catch (_) { reject(Object.assign(new Error('登录状态暂时无法保存，请重新打开小程序'), { reason_code: 'AUTH_STATE_UNAVAILABLE', status: response.statusCode })) }
+      }, fail: () => { if (current()) reject(Object.assign(new Error('文件下载失败，请检查网络后重试'), { reason_code: 'NETWORK_ERROR', retryable: true })) } }
+      try { platform.downloadFile(options) } catch (_) { if (current()) reject(new Error('文件下载未启动，请稍后重试')) }
+    })
+  }
+  function saveFailure(error) {
+    const message = [error && error.errMsg, error && error.message].filter(value => typeof value === 'string').join('\n')
+    const full = /\bENOSPC\b|\bno\s+space(?:\s+left|\s+on\s+(?:the\s+)?device|$)|\b(?:quota|storage\s+limit|maximum\s+size\s+of\s+(?:the\s+)?file\s+storage(?:\s+limit)?)\s+(?:(?:is|has\s+been)\s+)?(?:exceeded|reached|full)\b|\b(?:exceeded|reached)\s+(?:the\s+)?(?:quota|storage\s+limit|maximum\s+size\s+of\s+(?:the\s+)?file\s+storage(?:\s+limit)?)\b/i.test(message)
+    const failure = Object.assign(new Error(full ? '本机空间不足，文件尚未保存，请清理空间后重试' : '文件尚未保存在本机，请重试'), { reason_code: full ? 'LOCAL_STORAGE_FULL' : 'LOCAL_FILE_SAVE_FAILED' })
+    Object.defineProperty(failure, 'platform_message', { value: message })
+    return failure
+  }
+  function save(path, name, size, mime, frozen = session.snapshot(), intent = null) {
+    return new Promise((resolve, reject) => {
+      const fail = error => reject(saveFailure(error))
+      const file = { owner_auth_mode: modeOf(frozen), owner_user_id: frozen.userId, owner_organization_id: frozen.organizationId, name: name || '现场照片.jpg', size, mime: mime || 'image/jpeg', client_asset_id: uuid(), complete_command_id: uuid() }
+      try {
+        if (intent) {
+          if (!platform.env || !platform.env.USER_DATA_PATH) throw new Error('照片持久保存路径不可用')
+          file.local_path = platform.env.USER_DATA_PATH + '/farm-photo-' + file.client_asset_id + (file.mime === 'image/png' ? '.png' : '.jpg')
+          file.capture_pending = true; file.device_capture_at = intent.captureAt
+          intent.prepare(file)
+        }
+        platform.getFileSystemManager().saveFile({ tempFilePath: path, ...(intent ? { filePath: file.local_path } : {}), success: r => {
+          if (!r || typeof r.savedFilePath !== 'string' || !r.savedFilePath.trim() || intent && r.savedFilePath !== file.local_path) { fail(r); return }
+          file.local_path = r.savedFilePath; delete file.capture_pending
+          let registrationError = null
+          if (intent) { try { intent.saved(file) } catch (error) { registrationError = error } }
+          if (session.snapshot().generation !== frozen.generation || registrationError) {
+            const error = Object.assign(new Error(registrationError ? '原件已保存，登记结果待核对，请查看待同步记录' : '账号或公司已切换，原件保留在原账号和原公司'), { reason_code: registrationError ? 'LOCAL_PHOTO_REGISTRATION_UNCERTAIN' : 'CONTEXT_CHANGED' })
+            Object.defineProperties(error, { savedFiles: { value: [file] }, failedCount: { value: 0 } }); reject(error); return
+          }
+          resolve(file)
+        }, fail })
+      } catch (error) { fail(error) }
+    })
+  }
+  async function capture(sourceType = ['camera', 'album'], mediaType = ['image'], count = 9, intent = null) {
     const s = session.snapshot()
     if (!s.userId || !s.organizationId) throw new Error('请先登录并选择当前公司')
     if (!Number.isInteger(count) || count < 1 || count > 9) throw new Error('请选择1至9张图片')
-    const result = await new Promise((resolve, reject) => platform.chooseMedia({ count, mediaType, sourceType, ...(count === 1 ? { sizeType: ['original'] } : {}), success: resolve, fail: reject }))
-    if (session.snapshot().generation !== s.generation) throw new Error('公司已切换，请在当前公司重新选择照片')
-    const saved = await Promise.all(result.tempFiles.map(async file => { const info = await new Promise((resolve, reject) => platform.getImageInfo({ src: file.tempFilePath, success: resolve, fail: reject })); if (!['jpeg','jpg','png'].includes(info.type)) throw new Error('仅支持JPEG或PNG原图'); return save(file.tempFilePath, info.type==='png'?'现场照片.png':'现场照片.jpg', file.size, info.type==='png'?'image/png':'image/jpeg', s) }))
-    if (session.snapshot().generation !== s.generation) throw new Error('账号或公司已切换，已保留原文件，请在当前上下文重新拍照')
+    const result = await new Promise((resolve, reject) => platform.chooseMedia({ count, mediaType, sourceType, ...(count === 1 ? { sizeType: ['original'] } : {}), success: result => resolve({ ...result, deviceCaptureAt: sourceType.length === 1 && sourceType[0] === 'camera' ? new Date().toISOString() : null }), fail: reject }))
+    const settled = await Promise.all(result.tempFiles.map(async file => { const info = await new Promise((resolve, reject) => platform.getImageInfo({ src: file.tempFilePath, success: resolve, fail: reject })); if (!['jpeg','jpg','png'].includes(info.type)) throw new Error('仅支持JPEG或PNG原图'); return save(file.tempFilePath, info.type==='png'?'现场照片.png':'现场照片.jpg', file.size, info.type==='png'?'image/png':'image/jpeg', s, intent ? { ...intent, captureAt: result.deviceCaptureAt } : null) }).map(promise => promise.then(file => ({ file }), error => ({ error }))))
+    const saved = settled.flatMap(row => row.file ? [row.file] : row.error && row.error.savedFiles || []).map(file => ({ ...file, device_capture_at: result.deviceCaptureAt })), failed = settled.filter(row => row.error && !(row.error.savedFiles || []).length)
+    const changed = session.snapshot().generation !== s.generation
+    if (changed || failed.length) {
+      const first = failed[0] && failed[0].error, error = Object.assign(new Error(changed ? '账号或公司已切换，原件保留在原账号和原公司' : displayError(first, '文件尚未保存，请重试')), { reason_code: changed ? 'CONTEXT_CHANGED' : first && first.reason_code || 'LOCAL_FILE_SAVE_FAILED' })
+      Object.defineProperties(error, { savedFiles: { value: saved }, failedCount: { value: failed.length } })
+      if (first && first.platform_message) Object.defineProperty(error, 'platform_message', { value: first.platform_message })
+      throw error
+    }
     return saved
   }
-  async function upload(file, kind) {
+  async function upload(file, kind, options = {}) {
     const scope = session.snapshot()
-    function active() { if (session.snapshot().generation !== scope.generation) throw Object.assign(new Error('公司已切换'), { reason_code: 'CONTEXT_CHANGED' }) }
-    const pondMap = kind === 'pond_map'
-    if (pondMap && (!scope.userId || !scope.organizationId || file.owner_user_id !== scope.userId || file.owner_organization_id !== scope.organizationId)) throw Object.assign(new Error('请在原账号和原公司上传这张基地图'), { reason_code: 'CONTEXT_CHANGED' })
+    function active() { const current = session.snapshot(); if (current.generation !== scope.generation || kind === 'lab_report' && (current.userId !== scope.userId || current.organizationId !== scope.organizationId || current.token !== scope.token || typeof options.active === 'function' && !options.active())) throw Object.assign(new Error(kind === 'lab_report' ? '账号或公司已切换' : '公司已切换'), { reason_code: 'CONTEXT_CHANGED' }) }
+    if (session.companyReady && !session.companyReady(scope)) throw Object.assign(new Error('公司权限尚未在线核对，请重新选择公司'), { reason_code: 'AUTH_REQUIRED' })
+    if ((file.owner_user_id && file.owner_user_id !== scope.userId) || (file.owner_organization_id && file.owner_organization_id !== scope.organizationId)) throw Object.assign(new Error('文件属于其他账号或公司，原件仍保留'), { reason_code: 'CONTEXT_CHANGED' })
+    const pondMap = kind === 'pond_map', ruleImport = kind === 'alert_rule_import', labReport = kind === 'lab_report'
+    if (modeOf({ authMode: file.owner_auth_mode }) !== modeOf(scope)) throw Object.assign(new Error('文件属于其他登录身份，原件仍保留在原账号'), { reason_code: 'CONTEXT_CHANGED' })
+    if ((pondMap || ruleImport || labReport) && (!scope.userId || !scope.organizationId || file.owner_user_id !== scope.userId || file.owner_organization_id !== scope.organizationId)) throw Object.assign(new Error(labReport ? '请在原账号和原公司上传这份检测资料' : ruleImport ? '请在原账号和原公司上传这份预警资料' : '请在原账号和原公司上传这张基地图'), { reason_code: 'CONTEXT_CHANGED' })
     if (pondMap && (!Number.isSafeInteger(file.size) || file.size <= 0 || file.size > 8 * 1024 * 1024 || !['image/jpeg', 'image/png'].includes(file.mime))) throw new Error('基地图仅支持8MB以内的JPEG或PNG图片')
+    if (ruleImport && (!Number.isSafeInteger(file.size) || file.size <= 0 || file.size > 20_000_000 || file.mime !== 'application/pdf')) throw new Error('预警资料仅支持20MB以内的PDF')
+    if (labReport && (!Number.isSafeInteger(file.size) || file.size <= 0 || file.size > 20_000_000 || !['application/pdf', 'image/jpeg', 'image/png'].includes(file.mime))) throw new Error('检测资料仅支持20MB以内的PDF、JPEG或PNG原件')
     const data = await new Promise((resolve, reject) => platform.getFileSystemManager().readFile({ filePath: file.local_path, success: r => resolve(r.data), fail: () => reject(new Error('本地原文件不可用，请核对本机资料')) }))
     active()
-    if (pondMap && (!data || data.byteLength !== file.size)) throw new Error('本机基地图大小已变化，请重新选择原图')
+    if ((pondMap || ruleImport || labReport) && (!data || data.byteLength !== file.size)) throw new Error(labReport ? '本机检测原件大小已变化，请重新选择' : ruleImport ? '本机PDF大小已变化，请重新选择原文件' : '本机基地图大小已变化，请重新选择原图')
     const digest = sha256(data)
-    const ticket = await api.post('/media/upload-tickets', { client_asset_id: file.client_asset_id, purpose: pondMap ? 'POND_MAP' : kind === 'photo' ? 'PHOTO' : kind === 'counting' ? 'ATTACHMENT' : 'DOCUMENT', content_type: file.mime, byte_size: file.size, sha256: digest })
+    const fingerprint = { owner_auth_mode: modeOf(scope), owner_user_id: scope.userId, owner_organization_id: scope.organizationId, client_asset_id: file.client_asset_id, complete_command_id: file.complete_command_id, content_type: file.mime, byte_size: file.size, sha256: digest }
+    if (labReport && options.fingerprint && Object.keys(fingerprint).some(key => (key === 'owner_auth_mode' ? modeOf({ authMode: options.fingerprint[key] }) : options.fingerprint[key]) !== fingerprint[key])) throw new Error('本机检测原件或原上传身份已变化，已停止继续；原请求仍保留')
+    if (labReport && options.recoverOnly !== true && typeof options.onStart === 'function') { options.onStart(fingerprint); active() }
+    let completion = null
+    if (labReport && (options.recoverOnly === true || options.resume === true)) {
+      try { completion = await api.get('/sync/receipts/' + encodeURIComponent(file.complete_command_id)); active() }
+      catch (error) { active(); if (error.status !== 404 || options.resume === true && error.reason_code !== 'RESOURCE_NOT_FOUND') throw error }
+      if (completion && (completion.upload_state !== 'VERIFIED' || completion.sha256 !== digest || completion.byte_size !== file.size)) throw new Error('检测原件完成回执不匹配，原上传仍保留，请联系负责人核对')
+    }
+    const ticket = await api.post('/media/upload-tickets', { client_asset_id: file.client_asset_id, purpose: labReport ? 'LAB_REPORT' : ruleImport ? 'ALERT_RULE_IMPORT' : pondMap ? 'POND_MAP' : kind === 'photo' ? 'PHOTO' : kind === 'counting' ? 'ATTACHMENT' : 'DOCUMENT', content_type: file.mime, byte_size: file.size, sha256: digest })
     active()
+    if (modeOf(scope) === 'IAM_COOKIE' && (!ticket || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ticket.asset_id || ''))) throw new Error('文件票据未返回合法资源编号，已停止上传')
+    if (labReport) {
+      if (!ticket || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ticket.asset_id || '') || ticket.client_asset_id !== file.client_asset_id || ticket.uploaded_by !== scope.userId || ticket.organization_id !== scope.organizationId || ticket.content_type !== file.mime || ticket.byte_size !== file.size || ticket.sha256 !== digest) throw new Error('检测原件票据未确认归属及原始字节，请继续核对原上传')
+      if (completion && completion.asset_id !== ticket.asset_id) throw new Error('检测原件票据与原完成回执不一致，请核对原上传')
+      if (ticket.upload_state === 'VERIFIED') return { asset_id: ticket.asset_id }
+      if (options.recoverOnly === true && options.resume !== true) throw new Error('原上传结果尚未确认，原件仍在本机；请稍后核对，不会重复上传')
+      if (options.resume === true && options.recoverOnly === true && !options.fingerprint) throw new Error('原上传缺少已冻结的文件校验值，不能确认原字节；请保留原件交负责人核对')
+      if (!['PENDING', 'UPLOADED'].includes(ticket.upload_state)) throw new Error('检测原件上传状态尚未确认，请继续原请求')
+    }
     const uploadUrl = ticket.upload_url && ticket.upload_url.startsWith('/') ? getConfig().apiBaseUrl.match(/^https?:\/\/[^/]+/)[0] + ticket.upload_url : ticket.upload_url
     if (!uploadUrl) throw new Error('上传服务未返回私有文件凭证')
     const config = getConfig()
     const expectedOrigin = config.apiBaseUrl.match(/^https?:\/\/[^/]+/)[0]
     const uploadOrigin = uploadUrl.match(/^https?:\/\/[^/]+/)
     if (!uploadOrigin || uploadOrigin[0] !== expectedOrigin) throw new Error('上传票据不属于当前服务，已停止以保护登录会话')
+    if (modeOf(scope) === 'IAM_COOKIE' && uploadUrl !== String(config.apiBaseUrl).replace(/\/$/, '') + '/organizations/' + encodeURIComponent(scope.organizationId) + '/media/' + encodeURIComponent(ticket.asset_id) + '/content') throw new Error('上传凭证不属于当前文件，已停止以保护管理员会话')
+    if (labReport && (uploadUrl !== String(config.apiBaseUrl).replace(/\/$/, '') + '/organizations/' + encodeURIComponent(scope.organizationId) + '/media/' + encodeURIComponent(ticket.asset_id) + '/content' || (ticket.upload_method || 'PUT') !== 'PUT')) throw new Error('检测原件上传凭证不属于当前文件，已停止上传')
     if (!/^https:\/\//.test(uploadUrl) && !(config.localTest && /^http:\/\/(127\.0\.0\.1|localhost):/.test(uploadUrl))) throw new Error('文件上传地址不安全')
-    if ((ticket.upload_method || 'PUT') === 'PUT') {
+    const extraHeaders = {}
+    for (const [name, value] of Object.entries(ticket.headers || {})) {
+      if (/^(authorization|cookie|x-csrf-token|origin|referer|host|content-type)$/i.test(name)) continue
+      if (!/^[A-Za-z0-9-]+$/.test(name) || typeof value !== 'string' || /[\r\n\u2028\u2029]/.test(value)) throw new Error('文件票据请求头无效')
+      extraHeaders[name] = value
+    }
+    const transportHeaders = method => ({ ...extraHeaders, ...(session.authHeaders ? session.authHeaders(scope, method) : { Authorization: `Bearer ${scope.token}` }) })
+    function transferError(response) { if (api.downloadError) return api.downloadError(response, scope); return Object.assign(new Error('文件上传失败，原文件仍在本机'), { status: response.statusCode }) }
+    if (ticket.upload_state !== 'VERIFIED' && (ticket.upload_method || 'PUT') === 'PUT') {
       active()
-      await new Promise((resolve, reject) => platform.request({ url: uploadUrl, method: 'PUT', data, header: { 'Content-Type': file.mime, Authorization: `Bearer ${scope.token}`, ...(ticket.headers || {}) }, success: r => r.statusCode >= 200 && r.statusCode < 300 ? resolve(r) : reject(Object.assign(new Error('文件上传失败，原文件仍在本机'), { status: r.statusCode })), fail: () => reject(Object.assign(new Error('文件上传中断，联网后重试'), { retryable: true })) }))
-    } else {
-      await new Promise((resolve, reject) => platform.uploadFile({ url: uploadUrl, filePath: file.local_path, name: ticket.field_name || 'file', formData: ticket.form_data || {}, header: ticket.headers || {}, success: r => r.statusCode >= 200 && r.statusCode < 300 ? resolve(r) : reject(new Error('文件上传失败')), fail: reject }))
+      await new Promise((resolve, reject) => platform.request({ url: uploadUrl, method: 'PUT', data, header: { 'Content-Type': file.mime, ...transportHeaders('PUT') }, success: r => { try { active(); r.statusCode >= 200 && r.statusCode < 300 ? resolve(r) : reject(transferError(r)) } catch (error) { reject(error) } }, fail: () => reject(Object.assign(new Error('文件上传中断，联网后重试'), { retryable: true })) }))
+    } else if (ticket.upload_state !== 'VERIFIED') {
+      await new Promise((resolve, reject) => platform.uploadFile({ url: uploadUrl, filePath: file.local_path, name: ticket.field_name || 'file', formData: ticket.form_data || {}, header: transportHeaders('POST'), success: r => { try { active(); r.statusCode >= 200 && r.statusCode < 300 ? resolve(r) : reject(transferError(r)) } catch (error) { reject(error) } }, fail: reject }))
     }
     active()
     const assetId = ticket.asset_id
-    await api.post(`/media/${assetId}/complete`, { client_command_id: file.complete_command_id, sha256: digest })
+    if (labReport) {
+      let completed
+      try { completed = await api.post(`/media/${assetId}/complete`, { client_command_id: file.complete_command_id, sha256: digest }) }
+      catch (error) { active(); if ((options.recoverOnly !== true || options.resume === true) && error.status === 422 && error.reason_code === 'VALIDATION_FAILED') Object.defineProperty(error, 'labUploadRejected', { value: { asset_id: assetId, sha256: digest, byte_size: file.size, content_type: file.mime, client_asset_id: file.client_asset_id, complete_command_id: file.complete_command_id } }); throw error }
+      active()
+      if (!completed || completed.asset_id !== assetId || completed.upload_state !== 'VERIFIED' || completed.sha256 !== digest || completed.byte_size !== file.size) throw new Error('检测原件完成回执尚未确认，请继续原请求')
+    } else await api.post(`/media/${assetId}/complete`, { client_command_id: file.complete_command_id, sha256: digest })
     active(); return { asset_id: assetId }
   }
-  return { save, capture, upload }
+  return { save, capture, upload, download }
 }
 module.exports = { createFiles }

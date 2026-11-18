@@ -1,1 +1,1 @@
-{"navigationBarTitleText":"生产单元","usingComponents":{"unit-summary":"/components/unit-summary/index"}}
+{"navigationBarTitleText":"塘口/地块","usingComponents":{"unit-summary":"/components/unit-summary/index","large-selector":"/components/large-selector/index"}}

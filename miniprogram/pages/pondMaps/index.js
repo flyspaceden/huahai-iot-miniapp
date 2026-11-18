@@ -1,11 +1,13 @@
+const {displayError}=require('../../services/labels')
 const f = require('../../services/farm')
 
 const states = { AUTO_CREATED: '已建档', CREATED: '已建档', MATCHED: '已匹配', NEEDS_REVIEW: '待核对', CORRECTED: '已更正', KEPT_EXISTING: '保留原档案', IGNORED: '已忽略' }
 const jobs = { QUEUED: '等待识别', RUNNING: '正在识别', SUCCEEDED: '已整理', FAILED_BEFORE_ATTEMPT: '暂未完成识别', UNKNOWN: '未取得可用识别结果', HELD_PERMISSION: '等待负责人核对' }
-const reasons = { AREA_CONFLICT: '图中面积与档案不同', STRUCTURE_TYPE_CONFLICT: '塘档案待核对', DEFAULT_GROUP_REQUIRED: '所属管理组待核对', GROUP_REQUIRED: '所属管理组待核对', CREATE_AUTHORITY_REQUIRED: '等待负责人核对', UNIT_CREATE_FORBIDDEN: '等待负责人核对', DUPLICATE_CODE_IN_IMAGE: '图中塘号重复', CODE_DUPLICATE: '图中塘号重复', DUPLICATE_CODE: '图中塘号重复', UNREADABLE_CODE: '塘号待核对', CODE_UNREADABLE: '塘号待核对', UNREADABLE_AREA: '面积待核对', AREA_UNREADABLE: '面积待核对', AREA_REQUIRES_CONFIRMATION: '面积待核对', AREA_TEXT_REQUIRES_REVIEW: '面积待核对', AREA_UNIT_TEXT_MISMATCH: '面积单位待核对', AREA_UNIT_UNREADABLE: '面积单位待核对' }
+const reasons = { AREA_CONFLICT: '图中面积与档案不同', STRUCTURE_TYPE_CONFLICT: '塘口档案待核对', DEFAULT_GROUP_REQUIRED: '所属管理组待核对', GROUP_REQUIRED: '所属管理组待核对', CREATE_AUTHORITY_REQUIRED: '等待负责人核对', UNIT_CREATE_FORBIDDEN: '等待负责人核对', DUPLICATE_CODE_IN_IMAGE: '图中塘号重复', CODE_DUPLICATE: '图中塘号重复', DUPLICATE_CODE: '图中塘号重复', UNREADABLE_CODE: '塘号待核对', CODE_UNREADABLE: '塘号待核对', UNREADABLE_AREA: '面积待核对', AREA_UNREADABLE: '面积待核对', AREA_REQUIRES_CONFIRMATION: '面积待核对', AREA_TEXT_REQUIRES_REVIEW: '面积待核对', AREA_UNIT_TEXT_MISMATCH: '面积单位待核对', AREA_UNIT_UNREADABLE: '面积单位待核对' }
 const text = value => typeof value === 'string' ? value : ''
 const commandKey = 'pond-map-command-v1'
-const chinese = value => /[\u3400-\u9fff]/.test(text(value)) ? value : ''
+const failedKey = 'pond-map-failed-v1'
+const chinese = value => displayError(text(value),'')
 const jobLabel = job => job && job.state === 'SUCCEEDED' && job.apply_state === 'PENDING' ? '正在整理结果' : job ? chinese(job.status_label) || jobs[job.state] || '等待负责人核对' : '尚未识别'
 function jobMessage(job, count) {
   if (job && job.state === 'SUCCEEDED') {
@@ -48,14 +50,9 @@ function pageRows(value, cursor, seen) {
   if (value.has_more && (typeof value.next_cursor !== 'string' || !value.next_cursor || value.next_cursor === cursor || seen.has(value.next_cursor))) throw new Error('塘图目录未读完，请重新读取')
   return value
 }
-function privateImage(value) {
-  const url = f.mediaUrl(value && value.url)
-  if (!url || !url.startsWith(f.config.apiBaseUrl.replace(/\/$/, '') + '/media/private/')) throw new Error('原图地址不可用，请重新读取')
-  return url
-}
 
 Page({
-  data: { session: {}, available: false, unavailable: false, stations: [], groups: [], canUpload: false, canAnalyze: false, canResolve: false, canCorrectCode: false, canRegistry: false, canAssignGroup: false, providerConfigured: false, stationOptions: [{ name: '全部基地', station_id: '' }], stationId: '', stationIndex: 0, stationPickerOpen: false, stationDraftIndex: 0, stationPickerTicket: 0, stationPickerOptions: [], stationPickerTitle: '选择基地', maps: [], filteredMaps: [], hasMore: false, cursor: '', loading: false, loadingMore: false, detailLoading: false, previewLoading: false, error: '', currentMap: null, selectedMapId: '', itemCount: 0, filteredItems: [], selectedItem: null, search: '', imageUrl: '', imageFailed: false, imageTicket: 0, boxStyle: '', jobDisplay: '', jobMessage: '', latestJob: null, analysisAllowed: false, uploadOpen: false, uploadTitle: '', uploadStationId: '', uploadStationName: '', uploadGroupId: '', uploadGroupName: '不指定管理组', uploadImage: '', captureBusy: false, mutationBusy: false, pendingKind: '', pendingCanRetry: false, commandMessage: '', reviewCode: '', reviewArea: '', reviewUnit: '', reviewReason: '', reviewGroupId: '', reviewGroupName: '' },
+  data: { failedCommands: [], session: {}, available: false, unavailable: false, stations: [], groups: [], canUpload: false, canAnalyze: false, canResolve: false, canCorrectCode: false, canRegistry: false, canAssignGroup: false, providerConfigured: false, stationOptions: [{ name: '全部基地', station_id: '' }], stationId: '', stationIndex: 0, stationPickerOpen: false, stationDraftIndex: 0, stationPickerTicket: 0, stationPickerOptions: [], stationPickerTitle: '选择基地', maps: [], filteredMaps: [], hasMore: false, cursor: '', loading: false, loadingMore: false, detailLoading: false, previewLoading: false, error: '', currentMap: null, selectedMapId: '', itemCount: 0, filteredItems: [], selectedItem: null, search: '', imageUrl: '', imageFailed: false, imageTicket: 0, boxStyle: '', jobDisplay: '', jobMessage: '', latestJob: null, analysisAllowed: false, uploadOpen: false, uploadTitle: '', uploadStationId: '', uploadStationName: '', uploadGroupId: '', uploadGroupName: '不指定管理组', uploadImage: '', captureBusy: false, mutationBusy: false, pendingKind: '', pendingCanRetry: false, commandMessage: '', reviewCode: '', reviewArea: '', reviewUnit: '', reviewReason: '', reviewGroupId: '', reviewGroupName: '' },
   onLoad(options) { this.initialStation = text(options.station_id) },
   onShow() { this.hidden = false; return this.reload(false) },
   onHide() { this.hidden = true; this.stopPoll(); this.cancelStationPicker(); this.mutation = null; this.setData({ mutationBusy: false }) },
@@ -65,14 +62,14 @@ Page({
     this.cancelStationPicker()
     this.sequence = (this.sequence || 0) + 1; this.detailSequence = (this.detailSequence || 0) + 1
     this.mapItems = []
-    this.setData({ available: false, unavailable, stations: [], groups: [], canUpload: false, canAnalyze: false, canResolve: false, canCorrectCode: false, canRegistry: false, canAssignGroup: false, providerConfigured: false, stationOptions: [{ name: '全部基地', station_id: '' }], stationPickerOptions: [], stationId: '', stationIndex: 0, maps: [], filteredMaps: [], hasMore: false, cursor: '', loading: false, loadingMore: false, detailLoading: false, previewLoading: false, currentMap: null, selectedMapId: '', itemCount: 0, filteredItems: [], selectedItem: null, search: '', imageUrl: '', imageFailed: false, boxStyle: '', jobDisplay: '', jobMessage: '', latestJob: null, analysisAllowed: false, uploadOpen: false, uploadTitle: '', uploadStationId: '', uploadStationName: '', uploadGroupId: '', uploadGroupName: '不指定管理组', uploadImage: '', captureBusy: false, mutationBusy: false, pendingKind: '', pendingCanRetry: false, commandMessage: '', reviewCode: '', reviewArea: '', reviewUnit: '', reviewReason: '', reviewGroupId: '', reviewGroupName: '', error })
+    this.setData({ failedCommands: [], available: false, unavailable, stations: [], groups: [], canUpload: false, canAnalyze: false, canResolve: false, canCorrectCode: false, canRegistry: false, canAssignGroup: false, providerConfigured: false, stationOptions: [{ name: '全部基地', station_id: '' }], stationPickerOptions: [], stationId: '', stationIndex: 0, maps: [], filteredMaps: [], hasMore: false, cursor: '', loading: false, loadingMore: false, detailLoading: false, previewLoading: false, currentMap: null, selectedMapId: '', itemCount: 0, filteredItems: [], selectedItem: null, search: '', imageUrl: '', imageFailed: false, boxStyle: '', jobDisplay: '', jobMessage: '', latestJob: null, analysisAllowed: false, uploadOpen: false, uploadTitle: '', uploadStationId: '', uploadStationName: '', uploadGroupId: '', uploadGroupName: '不指定管理组', uploadImage: '', captureBusy: false, mutationBusy: false, pendingKind: '', pendingCanRetry: false, commandMessage: '', reviewCode: '', reviewArea: '', reviewUnit: '', reviewReason: '', reviewGroupId: '', reviewGroupName: '', error })
   },
   handleError(error, scope, sequence, detail) {
     if (sequence !== this.sequence || (detail !== undefined && detail !== this.detailSequence)) return false
     const current = f.session.snapshot(), expired = f.sessionExpired(error, scope)
     if (current.generation !== scope.generation && !expired) return false
-    if (error.status === 401 || error.status === 403) { this.clearReads(error.message || '当前公司塘图暂不可访问'); if (expired) this.setData({ session: {} }); return true }
-    this.setData({ error: error.message || '读取失败，请重试' }); return true
+    if (error.status === 401 || error.status === 403 && error.reason_code !== 'MEDIA_ACCESS_INVALID') { this.clearReads(displayError(error,'当前公司塘图暂不可访问')); if (expired) this.setData({ session: {} }); return true }
+    this.setData({ error: displayError(error,'读取失败，请重试') }); return true
   },
   async reload(resetPoll = true) {
     this.stopPoll(); this.mutation = null
@@ -164,6 +161,7 @@ Page({
     return this.data.available && !this.data.loading && !this.hidden && !this.unloaded && this.readGeneration === f.session.snapshot().generation && allowed
   },
   restoreCommand(scope) {
+    this.setData({ failedCommands: f.session.load(failedKey, []).filter(row => sameOwner(scope, row)) })
     const pending = f.session.load(commandKey, null)
     this.pendingCommand = sameOwner(scope, pending) && ['create', 'analyze', 'resolve'].includes(pending.kind) && pending.body && typeof pending.body.client_command_id === 'string' ? pending : null
     this.setData({ pendingKind: this.pendingCommand ? this.pendingCommand.kind : '', pendingCanRetry: Boolean(this.pendingCommand && this.commandAllowed(this.pendingCommand)), commandMessage: this.pendingCommand ? '上次请求结果尚未确认，请继续确认原请求。' : '' })
@@ -179,6 +177,25 @@ Page({
     try { f.session.save(commandKey, command) } catch (_) { this.setData({ error: '本机未能保存请求记录，请清理存储后重试' }); return false }
     this.pendingCommand = command
     this.setData({ pendingKind: command.kind, pendingCanRetry: this.commandAllowed(command) }); return true
+  },
+  async restoreFailed(event) {
+    if (this.pendingCommand || this.data.mutationBusy || this.hidden || this.unloaded) return
+    const scope = f.session.snapshot(), command = this.data.failedCommands.find(row => row.body.client_command_id === event.currentTarget.dataset.id)
+    if (!command || !sameOwner(scope, command) || !this.commandAllowed(command)) return
+    if (command.kind === 'create') {
+      if (!this.writeAllowed('upload')) return
+      this.uploadFile = { ...command.file }
+      this.setData({ uploadOpen: true, uploadTitle: command.body.title, uploadStationId: command.body.station_id, uploadStationName: (this.data.stations.find(row => row.station_id === command.body.station_id) || {}).name || '原选择基地', uploadGroupId: command.body.default_group_id || '', uploadGroupName: (this.data.groups.find(row => row.group_id === command.body.default_group_id) || {}).name || '不指定管理组', uploadImage: command.file.local_path, commandMessage: '已恢复失败草稿，请核对后保存。', error: '' })
+      return
+    }
+    await this.openMap(command.map_id)
+    if (scope.generation !== f.session.snapshot().generation || this.hidden || this.unloaded || this.data.selectedMapId !== command.map_id || this.pendingCommand) return
+    if (command.kind === 'resolve') {
+      this.chooseItem({ currentTarget: { dataset: { id: command.item_id } } })
+      if (!this.data.selectedItem || this.data.selectedItem.item_id !== command.item_id) return
+      this.setData({ reviewCode: command.body.code ?? this.data.reviewCode, reviewArea: command.body.area_value ?? this.data.reviewArea, reviewUnit: command.body.area_unit ?? this.data.reviewUnit, reviewReason: command.body.reason, reviewGroupId: command.body.group_id || this.data.reviewGroupId, reviewGroupName: command.body.group_id ? (this.data.groups.find(row => row.group_id === command.body.group_id) || {}).name || '原选择管理组' : this.data.reviewGroupName })
+    }
+    this.setData({ commandMessage: '原失败记录已保留，请核对当前资料后操作。' })
   },
   forgetCommand(scope) {
     if (scope.generation !== f.session.snapshot().generation) return
@@ -228,7 +245,7 @@ Page({
       if (!Array.isArray(files) || files.length !== 1 || !sameOwner(scope, files[0]) || !Number.isSafeInteger(files[0].size) || files[0].size < 1 || files[0].size > 8 * 1024 * 1024 || !['image/jpeg', 'image/png'].includes(files[0].mime)) throw new Error('请选择一张不超过8MB的JPG或PNG原图')
       this.pendingCapture = { ...attempt, file: files[0] }; this.acceptCapturedImage()
     } catch (error) {
-      if (active() && !/cancel/i.test(text(error.errMsg) + text(error.message))) this.setData({ error: chinese(error.message) || '未能选择原图，请重试' })
+      if (active() && !/cancel/i.test(text(error.errMsg) + text(error.message))) this.setData({ error: chinese(displayError(error)) || '未能选择原图，请重试' })
     } finally { if (active()) this.setData({ captureBusy: false }) }
   },
   async saveUpload() {
@@ -286,7 +303,7 @@ Page({
       body.group_id = group.group_id
     }
     if (['CORRECT_AREA', 'CORRECT_CODE', 'KEEP_EXISTING'].includes(decision)) {
-      if (!item.matched_unit || !Number.isSafeInteger(item.matched_unit.version) || item.matched_unit.version < 1) { this.setData({ error: '塘档案版本未完整读取，请重新读取' }); return }
+      if (!item.matched_unit || !Number.isSafeInteger(item.matched_unit.version) || item.matched_unit.version < 1) { this.setData({ error: '塘口档案版本未完整读取，请重新读取' }); return }
       body.expected_unit_version = item.matched_unit.version
     }
     const scope = f.session.snapshot(), command = { kind: 'resolve', owner_user_id: scope.userId, owner_organization_id: scope.organizationId, map_id: this.data.currentMap.map_id, item_id: item.item_id, body }
@@ -334,8 +351,14 @@ Page({
       if (!active() && !f.sessionExpired(error, scope)) return
       if ([401, 403].includes(error.status)) { this.handleError(error, scope, sequence); return }
       const known = error.status >= 400 && error.status < 500 && error.retryable !== true
-      if (known) this.forgetCommand(scope)
-      this.setData({ error: chinese(error.message) || '请求暂未完成，请稍后确认', commandMessage: known ? '本次请求未完成，请核对后操作。' : '请求结果尚未确认，继续确认会使用原命令，不会另发一轮识别。' })
+      if (known) {
+        const failed = f.session.load(failedKey, [])
+        if (!failed.some(row => row.body.client_command_id === command.body.client_command_id)) failed.push({ ...command, command_id: command.body.client_command_id, error: chinese(displayError(error)), failed_at: new Date().toISOString() })
+        try { f.session.save(failedKey, failed) } catch (_) { this.setData({ error: '失败记录尚未保存，原请求保留；请恢复本机空间后再核对。' }); return }
+        this.setData({ failedCommands: failed })
+        try { this.forgetCommand(scope) } catch (_) { this.setData({ error: '失败草稿已保留，请重新读取后核对原请求。' }); return }
+      }
+      this.setData({ error: chinese(displayError(error)) || '请求暂未完成，请稍后确认', commandMessage: known ? '本次请求未完成，请核对后操作。' : '请求结果尚未确认，继续确认会使用原命令，不会另发一轮识别。' })
       if (known && ['analyze', 'resolve'].includes(command.kind) && this.data.selectedMapId === command.map_id) await this.openMap(command.map_id, true)
     } finally { if (this.mutation === attempt) this.mutation = null; if (active() || (scope.generation === f.session.snapshot().generation && !this.mutation && !this.hidden && !this.unloaded)) this.setData({ mutationBusy: false }) }
   },
@@ -398,7 +421,7 @@ Page({
     if (resetWindow) this.pollWindow = null
     const imageUrl = keepImage && this.data.currentMap && this.data.currentMap.map_id === id ? this.data.imageUrl : ''
     const scope = f.session.snapshot(), sequence = this.sequence, detail = (this.detailSequence || 0) + 1; this.detailSequence = detail
-    const active = () => sequence === this.sequence && detail === this.detailSequence && scope.generation === f.session.snapshot().generation
+    const active = () => !this.hidden && sequence === this.sequence && detail === this.detailSequence && scope.generation === f.session.snapshot().generation
     this.mapItems = []
     this.setData({ selectedMapId: id, detailLoading: true, previewLoading: false, currentMap: null, itemCount: 0, filteredItems: [], selectedItem: null, imageUrl, imageFailed: false, boxStyle: '', jobDisplay: '', jobMessage: '', latestJob: null, analysisAllowed: false, error: '' })
     let received = false
@@ -410,9 +433,8 @@ Page({
       const job = value.latest_job || value.map.latest_job
       this.mapItems = value.items.map(itemView)
       this.setData({ currentMap: { ...value.map, stationName: listed.stationName }, itemCount: this.mapItems.length, maps: this.data.maps.map(row => row.map_id === id ? { ...row, latest_job: job || null } : row) }); this.showJob(job); this.filterItems(); this.filterMaps()
-      // 详情重建会重新加载图片，旧的短期签名可能已过期。
-      const signed = await f.api.post('/media/' + encodeURIComponent(value.map.asset_id) + '/access-url', { purpose: 'VIEW' })
-      if (active()) this.setData({ imageUrl: privateImage(signed), imageTicket: detail })
+      const localPath = await f.files.download(value.map.asset_id, { scope, active })
+      if (active()) this.setData({ imageUrl: localPath, imageTicket: detail })
       if (active()) this.schedulePoll(job)
     } catch (error) {
       if (error.status === 404 && active()) this.setData({ error: received ? '原图暂不可用，请重新读取' : '这张塘图暂不可用，请重新选择', ...(received ? {} : { currentMap: null, selectedMapId: '' }) })
@@ -447,13 +469,10 @@ Page({
     const scope = f.session.snapshot(), sequence = this.sequence, detail = this.detailSequence
     if (this.previewPending && this.previewPending.sequence === sequence && this.previewPending.detail === detail) return
     const attempt = { sequence, detail }; this.previewPending = attempt
-    const active = () => sequence === this.sequence && detail === this.detailSequence && scope.generation === f.session.snapshot().generation
+    const active = () => !this.hidden && sequence === this.sequence && detail === this.detailSequence && scope.generation === f.session.snapshot().generation
     this.setData({ previewLoading: true, error: '' })
     try {
-      const signed = await f.api.post('/media/' + encodeURIComponent(map.asset_id) + '/access-url', { purpose: 'VIEW' })
-      if (!active()) return
-      const url = privateImage(signed)
-      const path = await new Promise((resolve, reject) => wx.downloadFile({ url, success: result => result.statusCode === 200 && result.tempFilePath ? resolve(result.tempFilePath) : reject(Object.assign(new Error([401, 403].includes(result.statusCode) ? '原图暂不可访问，请重新读取' : '原图下载未完成，请重试'), [401, 403].includes(result.statusCode) ? { status: result.statusCode } : {})), fail: () => reject(new Error('原图下载失败，请检查网络后重试')) }))
+      const path = await f.files.download(map.asset_id, { scope, active })
       if (!active()) return
       await new Promise((resolve, reject) => wx.previewImage({ urls: [path], success: resolve, fail: () => reject(new Error('原图无法打开，请重试')) }))
     } catch (error) { this.handleError(error, scope, sequence, detail) } finally { if (this.previewPending === attempt) this.previewPending = null; if (active()) this.setData({ previewLoading: false }) }

@@ -1,1 +1,2 @@
-Page({data:{"title": "生产单元管理", "description": "塘口、鸡舍、地块等生产单元档案在物联网后台维护；选择单元后即可记录已授权的现场作业。"},home(){wx.switchTab({url:'/pages/home/index'})},back(){wx.switchTab({url:'/pages/user/index'})},join(){wx.navigateTo({url:'/pages/login/index'})}})
+const { copyBackend } = require('../../../management-link')
+Page({copyBackend(){return copyBackend(wx)},data:{"title": "塘口/地块管理", "description": "塘口档案可在这里维护；鸡舍等请在电脑后台管理。"},pondRegistry(){wx.navigateTo({url:'/pages/pondRegistry/index'})},home(){wx.switchTab({url:'/pages/home/index'})},back(){wx.switchTab({url:'/pages/user/index'})},join(){wx.navigateTo({url:'/pages/login/index'})}})

@@ -1,0 +1,8 @@
+{
+  "navigationBarTitleText": "基线依据与版本",
+  "usingComponents": {
+    "large-selector": "/components/large-selector/index",
+    "date-only-picker": "/components/date-only-picker/index",
+    "time-only-picker": "/components/time-only-picker/index"
+  }
+}

@@ -12,14 +12,19 @@ const messages = {
   WEATHER_RESPONSE_INVALID: '天气资料暂不可用'
 }
 function weatherView(value) {
-  if (!value || value.location_basis !== 'BASE_LOCATION') throw new Error('天气资料暂不可用，请重新读取')
+  if (!value || !['BASE_LOCATION','REGIONAL_REFERENCE'].includes(value.location_basis)) throw new Error('天气资料暂不可用，请重新读取')
+  const locationTitle=value.location_basis==='REGIONAL_REFERENCE'?'区域天气':'基地天气'
   if (value.state === 'AVAILABLE') {
     const current=value.current||{},temperature=current.temperature_c,humidity=current.humidity_pct
-    const time=clock.inspect(current.observed_at,'Asia/Shanghai')
-    if(!value.provider||value.provider.code!=='TENCENT_LOCATION'||typeof temperature!=='number'||!Number.isFinite(temperature)||typeof humidity!=='number'||!Number.isFinite(humidity)||humidity<0||humidity>100||typeof current.condition_text!=='string'||!current.condition_text.trim()||!time.canPick)throw new Error('天气资料暂不可用，请重新读取')
-    return {...value,statusText:'',currentView:{temperatureText:String(temperature)+'℃',humidityText:String(humidity)+'%',conditionText:current.condition_text,updatedText:time.date+' '+time.time+' 北京时间',sourceText:'腾讯位置服务'}}
+    let observedAt
+    try{observedAt=clock.advanced(current.observed_at)}catch(_){throw new Error('天气资料暂不可用，请重新读取')}
+    const time=clock.inspect(observedAt,'Asia/Shanghai')
+    // 更新时间只读；手机缺Intl时保留已校验时区，不套用编辑控件的canPick。
+    const updatedText=time.canPick?time.displayLabel:observedAt.replace(/t/i,' ').replace(/(Z|[+-]\d{2}:\d{2})$/i,offset=>offset.toUpperCase()==='Z'?' UTC':' '+offset)
+    if(!value.provider||value.provider.code!=='TENCENT_LOCATION'||typeof temperature!=='number'||!Number.isFinite(temperature)||typeof humidity!=='number'||!Number.isFinite(humidity)||humidity<0||humidity>100||typeof current.condition_text!=='string'||!current.condition_text.trim())throw new Error('天气资料暂不可用，请重新读取')
+    return {...value,locationTitle,statusText:'',currentView:{temperatureText:String(temperature)+'℃',humidityText:String(humidity)+'%',conditionText:current.condition_text,updatedText,sourceText:'腾讯位置服务'}}
   }
   if (!['NOT_CONFIGURED','NO_DATA','ERROR'].includes(value.state)) throw new Error('天气资料暂不可用，请重新读取')
-  return { ...value, statusText: messages[value.reason_code] || '天气服务暂不可用' }
+  return { ...value, locationTitle, statusText: messages[value.reason_code] || '天气服务暂不可用' }
 }
 module.exports = { weatherView }

@@ -1,4 +1,6 @@
 {
   "navigationBarTitleText": "农事照片",
-  "usingComponents": {}
+  "usingComponents": {
+    "large-selector": "/components/large-selector/index"
+  }
 }

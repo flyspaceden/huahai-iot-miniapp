@@ -1,4 +1,14 @@
-const ZONE_NAMES = { 'Asia/Shanghai': '北京时间', 'Asia/Hong_Kong': '香港时间', 'Asia/Taipei': '台北时间', 'America/New_York': '纽约时间', 'America/Los_Angeles': '洛杉矶时间', 'Europe/London': '伦敦时间', 'Australia/Sydney': '悉尼时间', UTC: '协调世界时', 'Etc/UTC': '协调世界时' }
+const {displayError}=require('./labels')
+const ZONE_NAMES = { 'Asia/Shanghai': '', 'Asia/Chongqing': '', 'Asia/Chungking': '', 'Asia/Harbin': '', 'PRC': '', 'Asia/Hong_Kong': '香港时间', 'Asia/Taipei': '台北时间', 'America/New_York': '纽约时间', 'America/Los_Angeles': '洛杉矶时间', 'Europe/London': '伦敦时间', 'Australia/Sydney': '悉尼时间', UTC: '协调世界时', 'Etc/UTC': '协调世界时' }
+
+function zoneLabel(zone) {
+  if (typeof zone !== 'string' || !zone.trim()) return '时区未识别'
+  if (Object.prototype.hasOwnProperty.call(ZONE_NAMES, zone)) return ZONE_NAMES[zone]
+  try {
+    const part = new Intl.DateTimeFormat('zh-CN', { timeZone: zone, timeZoneName: 'longGeneric' }).formatToParts(new Date(0)).find(item => item.type === 'timeZoneName')
+    return part && /[\u3400-\u9fff]/.test(part.value) && !/[A-Za-z]/.test(part.value) ? part.value : '时区未识别'
+  } catch (_) { return '时区未识别' }
+}
 const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key)
 const pad = (value, length = 2) => String(value).padStart(length, '0')
 function invalid(code, message) { const error = new Error(message); error.reason_code = code; return error }
@@ -57,11 +67,16 @@ const dateText = parts => pad(parts.year, 4) + '-' + pad(parts.month) + '-' + pa
 const timeText = parts => pad(parts.hour) + ':' + pad(parts.minute)
 function inspect(value, requestedZone, options) {
   const basis = typeof requestedZone === 'string' && requestedZone.trim() ? 'STATION' : 'PHONE'
-  const result = { value: String(value || ''), date: '', time: '', display: '', canPick: false, basis, zone: requestedZone || '', zoneLabel: basis === 'PHONE' ? '手机时间' : ZONE_NAMES[requestedZone] || '基地时间', warning: '' }
+  const result = { value: String(value || ''), date: '', time: '', clockText: '', display: '', displayLabel: '', canPick: false, basis, zone: requestedZone || '', zoneLabel: basis === 'PHONE' ? '手机时间' : zoneLabel(requestedZone), warning: '' }
   try {
     const parsed = parse(value), ctx = context(requestedZone, options), parts = wall(parsed.instant, ctx.formatter)
-    return { ...result, date: dateText(parts), time: timeText(parts), display: dateText(parts) + ' ' + timeText(parts) + ':' + pad(parts.second) + parsed.fraction, canPick: true, zone: ctx.zone, zoneLabel: ctx.basis === 'PHONE' ? '手机时间（' + (ZONE_NAMES[ctx.zone] || ctx.zone) + '）' : ZONE_NAMES[ctx.zone] || '基地时间（' + ctx.zone + '）' }
-  } catch (error) { return { ...result, warning: error.message } }
+    const time = timeText(parts), clockText = time + ':' + pad(parts.second)
+    const date = dateText(parts), dateTime = date + ' ' + clockText
+    const name = zoneLabel(ctx.zone)
+    const label = ctx.basis === 'PHONE' ? (name ? '手机时间（' + name + '）' : '手机时间') : name
+    return { ...result, date, time, clockText, display: dateTime + parsed.fraction,
+      displayLabel: [dateTime, label].filter(Boolean).join(' '), canPick: true, zone: ctx.zone, zoneLabel: label }
+  } catch (error) { return { ...result, warning: displayError(error) } }
 }
 function resolve(parts, parsed, formatter) {
   const local = utc(parts), offsets = new Set()
@@ -94,5 +109,18 @@ function replaceTime(value, time, requestedZone, options) {
   if (time === timeText(parts)) return parsed.raw
   return resolve({ ...parts, hour: +match[1], minute: +match[2] }, parsed, ctx.formatter)
 }
+function replaceDateTime(value, date, time, requestedZone, options) {
+  const parsed = parse(value), ctx = context(requestedZone, options), parts = wall(parsed.instant, ctx.formatter)
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(date)), hour = /^(\d{2}):(\d{2})$/.exec(String(time))
+  if (!day || !validDay(+day[1], +day[2], +day[3])) throw invalid('TIME_DATE_INVALID', '请选择正确的发生日期。')
+  if (!hour || +hour[1] > 23 || +hour[2] > 59) throw invalid('TIME_CLOCK_INVALID', '请选择正确的小时和分钟。')
+  if (date === dateText(parts) && time === timeText(parts)) return parsed.raw
+  return resolve({ ...parts, year: +day[1], month: +day[2], day: +day[3], hour: +hour[1], minute: +hour[2] }, parsed, ctx.formatter)
+}
 function advanced(value) { return parse(value).raw }
-module.exports = { inspect, replaceDate, replaceTime, advanced }
+function actual(value) {
+  const parsed = parse(value)
+  if (parsed.instant > Date.now()) throw invalid('ACTUAL_TIME_IN_FUTURE', '实际发生时间不能晚于当前时间，请核对后再提交')
+  return parsed.raw
+}
+module.exports = { zoneLabel, inspect, replaceDate, replaceTime, replaceDateTime, advanced, actual }

@@ -1,0 +1,4 @@
+{
+  "navigationBarTitleText": "资料与候选",
+  "usingComponents": { "large-selector": "/components/large-selector/index" }
+}

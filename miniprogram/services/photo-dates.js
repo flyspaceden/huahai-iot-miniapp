@@ -4,7 +4,8 @@ function photoView(photo) {
   const confirmed = photo.capture_date_basis === 'BASE_CAPTURE_TIME' && photo.capture_at && photo.time_zone && /^\d{4}-\d{2}-\d{2}$/.test(photo.capture_local_date || '')
   const day = confirmed ? photo.capture_local_date : UNKNOWN
   const view = confirmed ? clock.inspect(photo.capture_at, photo.time_zone) : null
-  return { ...photo, captureDay: day, captureDayLabel: confirmed ? day : '未知拍摄日期', captureTimeLabel: view && view.canPick ? view.time : '', captureZoneLabel: view && view.zoneLabel || (confirmed ? photo.time_zone : ''), captureDateHint: confirmed ? '按归档时冻结的基地日期' : !photo.capture_at ? '未提供拍摄时间' : '所属基地或日期依据尚未确认' }
+  const cycleNotice = Array.isArray(photo.cycle_date_issue_codes) && photo.cycle_date_issue_codes.includes('CYCLE_VOIDED') ? '原关联轮次已作废' : photo.cycle_date_state === 'NEEDS_REVIEW' ? '所属轮次日期待核对' : ''
+  return { ...photo, cycleNotice, captureDay: day, captureDayLabel: confirmed ? day : '未知拍摄日期', captureTimeLabel: view && view.canPick ? view.clockText : '', captureZoneLabel: photo.time_zone ? clock.zoneLabel(photo.time_zone) : '', captureDateHint: confirmed ? '按归档时冻结的基地日期' : !photo.capture_at ? '未提供拍摄时间' : '所属基地或日期依据尚未确认' }
 }
 function groups(photos) {
   const result = []

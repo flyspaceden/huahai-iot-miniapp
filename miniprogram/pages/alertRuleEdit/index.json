@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "规则编辑",
+  "usingComponents": {
+    "large-selector": "/components/large-selector/index"
+  }
+}

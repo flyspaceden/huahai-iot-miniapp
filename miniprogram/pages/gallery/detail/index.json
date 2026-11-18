@@ -1,4 +1,6 @@
 {
   "navigationBarTitleText": "照片与归档依据",
-  "usingComponents": {}
+  "usingComponents": {
+    "large-selector": "/components/large-selector/index"
+  }
 }

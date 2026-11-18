@@ -1,4 +1,6 @@
 {
   "navigationBarTitleText": "拍摄日期相册",
-  "usingComponents": {}
+  "usingComponents": {
+    "large-selector": "/components/large-selector/index"
+  }
 }
