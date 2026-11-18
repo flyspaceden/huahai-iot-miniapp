@@ -1,0 +1,12 @@
+.page { padding: 40rpx 32rpx; background: #f3f7f8; min-height: 100vh; box-sizing: border-box; }
+.intro { color: #38574e; font-size: 30rpx; line-height: 1.7; margin-bottom: 24rpx; }
+.label { font-size: 28rpx; color: #38574e; font-weight: 600; margin: 24rpx 0 12rpx; }
+.input { border: 2rpx solid #cfe2df; border-radius: 16rpx; height: 92rpx; padding: 0 24rpx; font-size: 32rpx; background: #fff; }
+.row { display: flex; gap: 16rpx; align-items: center; }
+.code { flex: 1; }
+.send { width: 260rpx; margin: 0; font-size: 28rpx; height: 92rpx; line-height: 92rpx; padding: 0; border-radius: 16rpx; }
+.hint { color: #526d67; font-size: 26rpx; margin-top: 12rpx; }
+.error { color: #b44444; font-size: 28rpx; margin-top: 20rpx; }
+.save { margin-top: 48rpx; height: 96rpx; line-height: 96rpx; font-size: 34rpx; border-radius: 16rpx; }
+.primary { background: #14805d !important; color: #fff !important; }
+.secondary { background: #fff !important; color: #173e36 !important; border: 2rpx solid #cfe2df; }

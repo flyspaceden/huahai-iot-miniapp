@@ -1,0 +1,60 @@
+// 首次微信登录：填姓名手机号并短信验证。
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const Module = require('node:module')
+const path = require('node:path')
+
+function load(farm, wxStub = {}) {
+  let definition
+  global.Page = def => { definition = def }
+  global.wx = { showToast() {}, reLaunch() {}, ...wxStub }
+  const target = path.resolve(__dirname, '../miniprogram/pages/bindPhone/index.js')
+  const original = Module._load
+  Module._load = function (request, parent, ...rest) {
+    if (request === '../../services/farm') return farm
+    return original.call(this, request, parent, ...rest)
+  }
+  try { delete require.cache[target]; require(target) } finally { Module._load = original }
+  const page = { ...definition, data: JSON.parse(JSON.stringify(definition.data)) }
+  page.setData = function (patch) { Object.assign(this.data, patch) }
+  return page
+}
+
+const field = (page, name, value) => page.input({ currentTarget: { dataset: { field: name } }, detail: { value } })
+
+test('先发验证码再完成，带上姓名、手机号、验证码和编号', async () => {
+  const posts = []
+  const farm = { displayError: e => e.message, api: { post: async (p, body) => { posts.push([p, body]); return p === '/me/phone/codes' ? { challenge_id: 'c'.repeat(40), phone: '+86139****0001' } : { phone_verified: true } } } }
+  const page = load(farm)
+  field(page, 'phone', '13900000001')
+  await page.sendCode()
+  if (page.timer) clearInterval(page.timer)
+  assert.equal(page.data.sentTo, '+86139****0001')
+  field(page, 'name', '王小明')
+  field(page, 'code', '123456')
+  await page.save()
+  assert.deepEqual(posts[1], ['/me/phone', { phone: '13900000001', challenge_id: 'c'.repeat(40), code: '123456', display_name: '王小明' }])
+})
+
+test('手机号、姓名、验证码有误时直接提示，不发请求', async () => {
+  const posts = []
+  const page = load({ displayError: e => e.message, api: { post: async (...a) => { posts.push(a) } } })
+  field(page, 'phone', '1234')
+  await page.sendCode()
+  assert.equal(page.data.error, '请填写正确的 11 位手机号')
+  field(page, 'phone', '13900000001')
+  field(page, 'name', '新用户')
+  await page.save()
+  assert.equal(page.data.error, '请填写真实姓名')
+  field(page, 'name', '李四')
+  await page.save()
+  assert.equal(page.data.error, '请先获取验证码')
+  assert.equal(posts.length, 0)
+})
+
+test('服务端错误原样提示（如号码已被使用）', async () => {
+  const page = load({ displayError: e => e.message, api: { post: async () => { throw new Error('这个手机号已经被其他人使用，请换一个号码或联系公司负责人') } } })
+  field(page, 'phone', '13900000001')
+  await page.sendCode()
+  assert.match(page.data.error, /已经被其他人使用/)
+})

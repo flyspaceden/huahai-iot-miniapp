@@ -58,7 +58,8 @@
     "pages/reports/index",
     "pages/reports/detail/index",
     "pages/reports/materials/index",
-    "pages/reports/materials/edit/index"
+    "pages/reports/materials/edit/index",
+    "pages/bindPhone/index"
   ],
   "window": {
     "navigationBarTitleText": "华海农业物联网",

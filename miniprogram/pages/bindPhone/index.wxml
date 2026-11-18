@@ -1,0 +1,15 @@
+<view class="page">
+  <view class="intro">第一次使用，请填写姓名和手机号。手机号只需验证这一次，以后用微信直接登录。</view>
+  <view class="label">姓名</view>
+  <input class="input" value="{{name}}" data-field="name" bindinput="input" placeholder="请填写真实姓名" maxlength="40" />
+  <view class="label">手机号</view>
+  <input class="input" type="number" value="{{phone}}" data-field="phone" bindinput="input" placeholder="11 位手机号" maxlength="11" />
+  <view class="label">验证码</view>
+  <view class="row">
+    <input class="input code" type="number" value="{{code}}" data-field="code" bindinput="input" placeholder="6 位验证码" maxlength="6" />
+    <button class="secondary send" bindtap="sendCode" disabled="{{sending || countdown>0}}">{{countdown>0 ? countdown + ' 秒后可重发' : (sending ? '发送中…' : '获取验证码')}}</button>
+  </view>
+  <view wx:if="{{sentTo}}" class="hint">验证码已发到 {{sentTo}}，5 分钟内有效</view>
+  <view wx:if="{{error}}" class="error">{{error}}</view>
+  <button class="primary save" bindtap="save" disabled="{{saving}}">{{saving ? '保存中…' : '完成'}}</button>
+</view>

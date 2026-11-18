@@ -90,7 +90,14 @@ Page({
         result = await f.api.post('/auth/wechat', { code }, { company: false })
       }
       if (!visible(this, scope, epoch)) return
-      f.session.login(result); await this.reload()
+      f.session.login(result)
+      if (!e.currentTarget.dataset.profile) {
+        // 第一次微信登录先验证手机号（一个手机号一个人），验证后回到这里继续。
+        const phone = await f.api.get('/me/phone', { company: false })
+        if (!visible(this, scope, epoch)) return
+        if (phone && phone.binding_required) { wx.navigateTo({ url: '/pages/bindPhone/index' }); return }
+      }
+      await this.reload()
     } catch (error) { if (visible(this, scope, epoch)) f.error(this, error) }
     finally { if (epoch === (this.actionEpoch || 0)) { this.actionBusy = false; if (!this.hidden) this.setData({ loading: false }) } }
   },
@@ -330,6 +337,7 @@ Page({
       this.saveJoinDraft()
       await this.reload(); if (visible(this, scope, epoch)) wx.showToast({ title: command.method === 'patch' ? '资料已保存' : '申请已提交', icon: 'none' })
     } catch (error) {
+      if (visible(this, scope, epoch) && error.reason_code === 'PHONE_REQUIRED') { wx.navigateTo({ url: '/pages/bindPhone/index' }); return }
       if (visible(this, scope, epoch)) {
         if (!accepted && this.joinDraft && this.joinDraft.command && [409, 422].includes(error.status)) {
           this.joinDraft.rejected = !wasUnknown
