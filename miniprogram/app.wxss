@@ -1,5 +1,5 @@
 /* ===== 清透数据设计令牌（spec 6.2，与后台 tokens.css 同名）；长度单位为 rpx = px×2 ===== */
-page{--bg:#F5F7F8;--surface:#FFFFFF;--line:#E2E7EA;--ink:#0F1B23;--muted:#5A6A75;--accent:#0E8586;--accent-weak:#EAF4F4;--crit:#D3261C;--warn:#B86E00;--ok:#13805B;
+page{--bg:#F5F7F8;--surface:#FFFFFF;--line:#E2E7EA;--ink:#0F1B23;--muted:#5A6A75;--accent:#0E8586;--accent-strong:#0B6E6F;--accent-deep:#085556;--accent-weak:#EAF4F4;--crit:#D3261C;--warn:#B86E00;--ok:#13805B;
 --fs-12:24rpx;--fs-13:26rpx;--fs-14:28rpx;--fs-16:32rpx;--fs-20:40rpx;--fs-28:56rpx;--fs-40:80rpx;
 --sp-1:8rpx;--sp-2:16rpx;--sp-3:24rpx;--sp-4:32rpx;--sp-5:40rpx;--sp-6:48rpx;--sp-8:64rpx;--sp-10:80rpx;
 --r-sm:12rpx;--r-md:20rpx;--r-lg:28rpx;
@@ -94,8 +94,10 @@ textarea{min-height:170rpx;height:190rpx}
 
 /* ===== 清透数据通用类（新页面使用；旧页面逐步迁移） ===== */
 .num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum";font-weight:700;color:var(--ink)}
-.btn{display:flex;align-items:center;justify-content:center;min-height:88rpx;margin:0;padding:0 32rpx;border-radius:var(--r-md);font-size:var(--fs-16);font-weight:600;line-height:1.3;background:var(--accent);color:#FFF;border:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.btn.btn-primary,.btn-primary{background:var(--accent);color:#FFF}
+.btn{display:flex;align-items:center;justify-content:center;min-height:88rpx;margin:0;padding:0 32rpx;border-radius:var(--r-md);font-size:var(--fs-16);font-weight:600;line-height:1.3;background:var(--accent-strong);color:#FFF;border:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.btn.btn-primary,.btn-primary{background:var(--accent-strong);color:#FFF}
+.btn:active,.btn-primary:active{background:var(--accent-deep)}
+.btn-ghost:active{background:var(--accent-weak)}
 .btn.btn-ghost,.btn-ghost{background:transparent;color:var(--ink);border:1rpx solid var(--line)}
 .btn[disabled]{opacity:.46}
 .card{background:var(--surface);border:1rpx solid var(--line);border-radius:var(--r-lg);padding:var(--sp-3);margin:var(--sp-2) 0;box-shadow:var(--shadow-1)}

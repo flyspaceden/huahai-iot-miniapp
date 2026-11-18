@@ -43,3 +43,17 @@ test('pill tap shows full text only when long', () => {
   def.methods.onTap.call({ data: { text: long } })
   assert.deepEqual(toasts, [{ title: long, icon: 'none' }])
 })
+
+test('accent contrast: white on --accent-strong >= 4.5, white on --accent < 4.5', () => {
+  const lum = hex => {
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05) }
+  const css = require('node:fs').readFileSync(`${__dirname}/../miniprogram/app.wxss`, 'utf8')
+  const tok = n => css.match(new RegExp(`--${n}:(#[0-9A-Fa-f]{6})`))[1]
+  assert.ok(ratio('#FFFFFF', tok('accent-strong')) >= 4.5)
+  assert.ok(ratio('#FFFFFF', tok('accent-deep')) >= 4.5)
+  assert.ok(ratio('#FFFFFF', tok('accent')) < 4.5) // 主色只用于边框/指示，不承载白字
+  assert.ok(ratio(tok('accent-strong'), tok('accent-weak')) >= 4.5)
+})

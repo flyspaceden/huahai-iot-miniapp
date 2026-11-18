@@ -1,12 +1,13 @@
 /* 公司人员：清透数据令牌；标签/按钮不换行省略，正文换行。 */
 .people-page{color:var(--ink);font-size:var(--fs-14)}
-.people-page button{min-height:88rpx;margin:0;padding:0 var(--sp-3);font-size:var(--fs-14);font-weight:600;border-radius:var(--r-md);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--accent-weak);color:var(--accent)}
-.people-page button.primary{background:var(--accent);color:#FFF}
+.people-page button{min-height:88rpx;margin:0;padding:0 var(--sp-3);font-size:var(--fs-14);font-weight:600;border-radius:var(--r-md);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--accent-weak);color:var(--accent-strong)}
+.people-page button.primary{background:var(--accent-strong);color:#FFF}
+.people-page button.primary:active{background:var(--accent-deep)}
 .people-page .error button{margin:var(--sp-2) 0 0;background:var(--surface);color:var(--crit)}
 .people-company{min-width:0;font-size:var(--fs-14);color:var(--muted);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .people-tabs,.people-decisions{display:flex;gap:var(--sp-2);margin:var(--sp-3) 0}
 .people-tabs button,.people-decisions button{flex:1;min-width:0;margin:0;background:var(--accent-weak);color:var(--muted)}
-.people-tabs .active,.people-decisions .active{background:var(--accent);color:#FFF}
+.people-tabs .active,.people-decisions .active{background:var(--accent-strong);color:#FFF}
 .people-search{display:flex;gap:var(--sp-2);align-items:center;margin:var(--sp-3) 0}
 .people-search input{flex:1;min-width:0;background:var(--surface);border:1rpx solid var(--line);border-radius:var(--r-sm);padding:var(--sp-2);min-height:88rpx;font-size:var(--fs-14)}
 .people-search button{flex:0 0 auto;width:auto;min-width:160rpx}
@@ -15,7 +16,7 @@
 .people-name{font-size:var(--fs-16);font-weight:600;color:var(--ink);overflow-wrap:anywhere}
 .people-meta{font-size:var(--fs-13);color:var(--muted);margin:var(--sp-1) 0;overflow-wrap:anywhere}
 .people-note{margin:var(--sp-2) 0;white-space:pre-wrap;overflow-wrap:anywhere}
-.people-page button.people-open{flex:0 0 auto;width:auto;min-width:160rpx;color:var(--accent);background:var(--surface);border:1rpx solid var(--line)}
+.people-page button.people-open{flex:0 0 auto;width:auto;min-width:160rpx;color:var(--accent-strong);background:var(--surface);border:1rpx solid var(--line)}
 .people-detail{border-top:6rpx solid var(--accent)}
 .people-detail-head{display:flex;justify-content:space-between;gap:var(--sp-2);align-items:center;min-width:0}
 .people-detail-head .people-name{flex:1;min-width:0}
@@ -26,10 +27,10 @@
 .people-submit{margin-top:var(--sp-4)}
 .people-scope{padding:var(--sp-1) 0;overflow-wrap:anywhere}
 .people-permissions{display:flex;gap:var(--sp-2);flex-wrap:wrap}
-.people-permissions text{max-width:100%;font-size:var(--fs-13);color:var(--accent);background:var(--accent-weak);border-radius:var(--r-sm);padding:var(--sp-1) var(--sp-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.people-permissions text{max-width:100%;font-size:var(--fs-13);color:var(--accent-strong);background:var(--accent-weak);border-radius:var(--r-sm);padding:var(--sp-1) var(--sp-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .people-admin-actions{border-top:1rpx solid var(--line);margin-top:var(--sp-4);padding-top:var(--sp-2)}
 .people-page button.people-danger{color:var(--crit);background:rgba(211,38,28,.12)}
 .people-notice{padding:var(--sp-2) var(--sp-3);margin:var(--sp-2) 0;color:var(--ink);background:var(--accent-weak);border-left:6rpx solid var(--accent);overflow-wrap:anywhere}
 .people-footer{margin-top:var(--sp-5);border-top:1rpx solid var(--line);padding-top:var(--sp-2)}
-.people-recovery{border-color:var(--accent)}
+.people-recovery{border-color:var(--accent-strong)}
 .people-page textarea{width:100%;min-height:220rpx;font-size:var(--fs-14)}
