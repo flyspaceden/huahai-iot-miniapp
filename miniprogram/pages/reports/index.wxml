@@ -20,5 +20,5 @@
  <view wx:if="{{listError}}" class="error">{{listError}}<button class="ui-action" bindtap="retryReports">重新读取报告</button></view>
  <view wx:if="{{listLoading}}" class="empty">正在读取列表…</view>
  <button wx:for="{{reports}}" wx:key="report_id" class="report-list-row" data-id="{{item.report_id}}" bindtap="open"><view class="report-row-top"><view>{{item.title}}</view><text class="report-state {{item.pending_update?'attention':''}}">{{item.stateLabel}}</text></view><view class="report-row-period">{{item.periodLabel}}</view><view wx:if="{{item.comparison}}" class="report-notice">对比期：{{item.comparison.date_from}} 至 {{item.comparison.date_to}}</view><view class="report-row-bottom"><view>{{item.latest_version?'第'+item.latest_version+'版':item.awaiting_batch_completion?'首版待再次结批':'首次生成中'}}</view><image src="/assets/ui/arrow.png"/></view></button>
- <view wx:if="{{!reports.length && !listLoading && !listError && !loading && access.can_read}}" class="empty">暂无报告</view><button wx:if="{{hasMore}}" class="ui-action" bindtap="more" disabled="{{listLoading}}">加载更多报告</button>
+ <hh-empty wx:if="{{!reports.length && !listLoading && !listError && !loading && access.can_read}}" text="暂无报告"/><button wx:if="{{hasMore}}" class="ui-action" bindtap="more" disabled="{{listLoading}}">加载更多报告</button>
 </view>

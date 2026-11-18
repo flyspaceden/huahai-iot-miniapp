@@ -62,7 +62,7 @@
 <label class="label">现场说明</label><textarea value="{{note}}" data-field="note" bindinput="input" disabled="{{pendingCommandId || !(canCorrect && permissions['records.correct'])}}"/><label class="label">更正／撤销原因（必填）</label><textarea value="{{reason}}" data-field="reason" bindinput="input" placeholder="填写原因" disabled="{{pendingCommandId || !((canCorrect && permissions['records.correct']) || (canVoid && permissions['records.void']))}}"/><button wx:if="{{canCorrect && permissions['records.correct'] && !pendingCommandId}}" class="ui-action primary submit-action" bindtap="correct" loading="{{saving}}" disabled="{{saving || draftConflict}}">保存更正</button><button wx:if="{{canVoid && permissions['records.void'] && !pendingCommandId}}" class="ui-action danger void-action" bindtap="voidRecord" loading="{{saving}}" disabled="{{saving || draftConflict}}">撤销记录</button></view>
 <view class="reference-section" wx:if="{{!allocationMode}}">
 <view class="safe-note">参考值不计入实际账目。</view>
-<view wx:if="{{sourceContext.state==='NOT_RECORDED'}}" class="empty">本版本暂无来源与参考值</view>
+<hh-empty wx:if="{{sourceContext.state==='NOT_RECORDED'}}" text="本版本暂无来源与参考值"/>
 <view wx:if="{{sourceContext.business_date || sourceContext.business_timezone}}" class="small muted">{{sourceContext.business_date}}<text wx:if="{{sourceContext.business_date && sourceContext.business_timezone && sourceContext.business_timezone!=='Asia/Shanghai'}}"> · </text><timezone-label value="{{sourceContext.business_timezone}}"/></view>
 <view class="panel" wx:for="{{sourceIntakes}}" wx:key="intake_id">
 <view>{{item.arrival_business_date || '来源日期未知'}} · 第 {{item.age_days || '未知'}} 天</view>

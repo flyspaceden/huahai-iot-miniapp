@@ -1,7 +1,7 @@
 <view class="screen pond-maps-page">
   <view wx:if="{{failedCommands.length}}" class="warning"><view>保留的失败草稿</view><view wx:for="{{failedCommands}}" wx:key="command_id"><view>{{item.body.title || item.body.reason || '原请求'}}：{{item.error}}</view><button class="ui-action" bindtap="restoreFailed" data-id="{{item.body.client_command_id}}" disabled="{{pending || pendingKind || saving || mutationBusy || loading}}">恢复输入并核对</button></view></view>
   <view class="ui-page-head pond-map-head"><view class="ui-icon-plate"><image class="ui-icon" src="/assets/ui/pond.png" aria-hidden="true"/></view><view><view class="ui-page-title">基地地图</view><view class="ui-page-desc">{{session.company.name}}</view></view></view>
-  <view wx:if="{{unavailable}}" class="empty">基地地图暂未接入</view>
+  <hh-empty wx:if="{{unavailable}}" text="基地地图暂未接入"/>
   <view wx:if="{{error}}" class="error">{{error}}<button bindtap="reload" class="ui-action">重新读取地图</button></view>
   <view wx:if="{{loading}}" class="empty">正在读取基地地图…</view>
   <block wx:if="{{available}}">
@@ -20,7 +20,7 @@
     </view>
     <button class="map-base-picker" bindtap="openStationPicker" disabled="{{loading}}" aria-label="选择地图基地，当前{{stationOptions[stationIndex].name}}"><image class="map-base-icon" src="/assets/ui/company.png" aria-hidden="true"/><text class="map-base-name">{{stationOptions[stationIndex].name}}</text><view class="map-base-chevron" aria-hidden="true"/></button>
     <scroll-view class="map-library" scroll-x><button class="map-choice {{selectedMapId===item.map_id?'active':''}}" wx:for="{{filteredMaps}}" wx:key="map_id" data-id="{{item.map_id}}" bindtap="openMap"><view>{{item.title || '基地地图'}}</view><text>{{item.stationName}} · {{item.jobDisplay}}</text></button></scroll-view>
-    <view wx:if="{{!filteredMaps.length && !loading && !error}}" class="empty">{{hasMore?'暂未找到，请继续读取更多地图':stationId?'该基地尚未上传分布图':'当前公司尚未上传分布图'}}</view>
+    <hh-empty wx:if="{{!filteredMaps.length && !loading && !error}}" text="{{hasMore?'暂未找到，请继续读取更多地图':stationId?'该基地尚未上传分布图':'当前公司尚未上传分布图'}}"/>
     <button wx:if="{{hasMore}}" bindtap="more" loading="{{loadingMore}}" disabled="{{loadingMore || loading}}" class="ui-action">{{loadingMore?'正在读取…':'更多基地地图'}}</button>
     <view wx:if="{{detailLoading}}" class="empty">正在打开地图…</view>
     <block wx:if="{{currentMap}}">
@@ -30,7 +30,7 @@
       <view wx:if="{{canAnalyze && !providerConfigured}}" class="map-upload-hint">识别服务暂未接入，原图可正常保存和查看</view>
       <view class="map-search"><image src="/assets/ui/search.png" aria-hidden="true"/><input aria-label="搜索塘号" placeholder="输入塘号，如0034" value="{{search}}" bindinput="search"/></view>
       <view class="map-stage" wx:if="{{imageUrl && !imageFailed}}" aria-role="button" aria-label="放大基地地图原图" bindtap="preview"><image class="map-original" src="{{imageUrl}}" mode="widthFix" data-ticket="{{imageTicket}}" binderror="imageError"/><view wx:if="{{boxStyle}}" class="map-pond-box" style="{{boxStyle}}" aria-hidden="true"><text>{{selectedItem.codeDisplay}}</text></view></view>
-      <view wx:else class="empty">{{imageFailed?'原图加载失败，请重新读取':'原图暂不可用'}}</view>
+      <hh-empty wx:else text="{{imageFailed?'原图加载失败，请重新读取':'原图暂不可用'}}"/>
       <button class="ui-action map-enlarge" bindtap="preview" loading="{{previewLoading}}" disabled="{{previewLoading || detailLoading}}">{{previewLoading?'正在打开原图…':'放大原图'}}</button>
       <view wx:if="{{selectedItem}}" class="map-selection"><view class="selection-heading"><text>{{selectedItem.codeDisplay}}</text><text class="map-state">{{selectedItem.stateDisplay}}</text></view><view wx:if="{{selectedItem.originalCode}}" class="map-original-code">原识别编号 {{selectedItem.originalCode}}</view><view wx:if="{{selectedItem.registeredArea}}">档案面积 {{selectedItem.registeredArea}}</view><view wx:if="{{selectedItem.showOriginalArea}}" class="map-original-code">原识别面积 {{selectedItem.originalArea}}</view><view wx:if="{{!selectedItem.registeredArea && !selectedItem.originalArea}}">面积待核对</view><view wx:if="{{selectedItem.issueDisplay}}" class="map-review">{{selectedItem.issueDisplay}}</view><button wx:if="{{selectedItem.canOpen}}" class="ui-action primary" bindtap="openProduction">查看生产详情</button></view>
       <view wx:if="{{selectedItem}}" class="map-location-note">识别位置待核对</view>
@@ -49,7 +49,7 @@
       </view>
       <view class="ui-section-head"><view>塘号与面积</view></view>
       <button class="map-pond-row {{selectedItem.item_id===item.item_id?'active':''}}" wx:for="{{filteredItems}}" wx:key="item_id" data-id="{{item.item_id}}" bindtap="chooseItem" aria-label="定位{{item.codeDisplay}}，{{item.areaDisplay}}"><view class="pond-row-main"><text>{{item.codeDisplay}}</text><text>{{item.areaDisplay}}</text></view><view class="pond-row-state">{{item.stateDisplay}}</view></button>
-      <view wx:if="{{itemCount && !filteredItems.length}}" class="empty">未找到这个塘号</view>
+      <hh-empty wx:if="{{itemCount && !filteredItems.length}}" text="未找到这个塘号"/>
     </block>
   </block>
   <block wx:if="{{stationPickerOpen}}">
