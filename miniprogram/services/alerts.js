@@ -113,6 +113,13 @@ function timeline(logs = [], now = Date.now()) {
   }
   return out.map(({ names, ...rest }) => rest)
 }
+// 预警越过的线：后端 threshold_text 固定写成“低于 3 mg/L”“高于 32 ℃”“低于 3 或高于 5 mg/L”，从中取出数值画虚线。
+const LINE = /(低于|高于)\s*(-?\d+(?:\.\d+)?)/g
+function thresholdLines(text) {
+  const out = []
+  for (const m of String(text || '').matchAll(LINE)) { const v = Number(m[2]); if (Number.isFinite(v) && !out.includes(v)) out.push(v) }
+  return out
+}
 function detailView(data, now = Date.now()) {
   const view = rowView(data, now)
   const points = (data.series || []).map(p => Number(p.v)).filter(v => Number.isFinite(v))
@@ -120,6 +127,7 @@ function detailView(data, now = Date.now()) {
   return {
     ...view,
     seriesPoints: points,
+    seriesThresholds: thresholdLines(data.threshold_text),
     seriesText: points.length ? '近 2 小时 · ' + points.length + ' 个读数' : '近 2 小时暂无可用读数',
     timeline: timeline(data.logs, now),
     noChannelLines: (data.no_channel_users || []).filter(Boolean).map(name => name + '：没有可用通知方式'),
@@ -309,4 +317,4 @@ function openMonitor(f, detail = {}) {
   if (detail.unit_id && typeof wx !== 'undefined' && wx.showToast) wx.showToast({ title: detail.channel_id ? '当前账号没有监测数据查看权限' : '当前账号没有预警查看权限', icon: 'none' })
 }
 
-module.exports = { MEASURES, DEVICE_MEASURE_CODES, measuresFor, MEASURE_LABELS, UUID, clock, duration, rowView, detailView, timeline, settingsView, itemView, itemsPayload, channelsView, testResultsView, api, collectGrant, refreshChannels, commandIds, capturePhoto, registerPhoto, thresholdsFor, readingView, loadReadings, monitorUrl, openMonitor }
+module.exports = { MEASURES, DEVICE_MEASURE_CODES, measuresFor, MEASURE_LABELS, UUID, clock, duration, rowView, detailView, thresholdLines, timeline, settingsView, itemView, itemsPayload, channelsView, testResultsView, api, collectGrant, refreshChannels, commandIds, capturePhoto, registerPhoto, thresholdsFor, readingView, loadReadings, monitorUrl, openMonitor }

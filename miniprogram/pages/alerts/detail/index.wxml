@@ -17,7 +17,7 @@
         <view class="hero-why">{{alert.threshold_text ? alert.threshold_text + ' · ' : ''}}{{alert.whenText}}</view>
         <view wx:if="{{alert.peak_value && alert.peak_value!==alert.valueText}}" class="hero-why">最严重时 {{alert.peak_value}} {{alert.unitText}}</view>
         <block wx:if="{{alert.kind==='WATER'}}">
-          <view class="spark-wrap"><hh-sparkline points="{{alert.seriesPoints}}"/></view>
+          <view class="spark-wrap"><hh-sparkline points="{{alert.seriesPoints}}" thresholds="{{alert.seriesThresholds}}"/></view>
           <view class="hero-caption">{{alert.seriesText}}</view>
         </block>
       </view>

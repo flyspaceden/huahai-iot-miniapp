@@ -623,3 +623,18 @@ test('unclaimed alert detail is viewable without claiming first', async () => {
   assert.equal(page.data.formOpen, false)
   assert(!farm.calls.some(c => c.method === 'POST'))
 })
+
+test('detail sparkline draws the crossed threshold line from threshold_text', async () => {
+  const alerts = require('../miniprogram/services/alerts')
+  assert.deepEqual(alerts.thresholdLines('低于 3 mg/L'), [3])
+  assert.deepEqual(alerts.thresholdLines('低于 -1.5 或高于 32 ℃'), [-1.5, 32])
+  assert.deepEqual(alerts.thresholdLines(''), [])
+  assert.deepEqual(alerts.thresholdLines(null), [])
+  const farm = farmStub((method, p) => p === '/alerts/a1' ? { ...row('a1', { threshold_text: '低于 3 mg/L' }), logs: [], deliveries: [], no_channel_users: [], series: [{ t: '2026-11-18T19:00:00Z', v: '3.4' }, { t: '2026-11-18T19:10:00Z', v: '2.8' }] } : {})
+  const page = load('pages/alerts/detail/index', farm)
+  page.onLoad({ alert_id: 'a1' }); await page.onShow()
+  assert.deepEqual(page.data.alert.seriesPoints, [3.4, 2.8])
+  assert.deepEqual(page.data.alert.seriesThresholds, [3])
+  const wxml = fs.readFileSync(path.join(ROOT, 'pages/alerts/detail/index.wxml'), 'utf8')
+  assert.match(wxml, /<hh-sparkline points="\{\{alert\.seriesPoints\}\}" thresholds="\{\{alert\.seriesThresholds\}\}"\/>/)
+})
