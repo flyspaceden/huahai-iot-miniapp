@@ -262,9 +262,15 @@ async function registerPhoto(f, file, source, unitId) {
 
 // ---------------------------------------------------------------- 本塘 24 小时读数
 const READING_LIMIT = 8
+// 曲线上的提醒线：只画已开启提醒项填了的预警 / 严重上下限。
 function thresholdsFor(item) {
   if (!item || !item.enabled) return []
-  return ['warn_low', 'warn_high', 'crit_low', 'crit_high'].map(k => Number(item[k])).filter((v, i, all) => String(item[['warn_low', 'warn_high', 'crit_low', 'crit_high'][i]] || '').trim() !== '' && Number.isFinite(v))
+  const out = []
+  for (const field of ['warn_low', 'warn_high', 'crit_low', 'crit_high']) {
+    const raw = String(item[field] === null || item[field] === undefined ? '' : item[field]).trim()
+    if (raw && Number.isFinite(Number(raw))) out.push(Number(raw))
+  }
+  return out
 }
 function readingView(source, rows, error) {
   const label = (source.name || '指标 ' + source.metric_code) + (source.unit ? '（' + source.unit + '）' : '')

@@ -225,8 +225,8 @@ Page({
   },
   openUnit(e){const id=e.detail.unit_id;f.route('/pages/unit/index'+f.query({unit_id:id}))},
   monitor(e){const detail=e.detail||{};alerts.openMonitor(f,detail)},
-  openAlerts(){alerts.collectGrant(f);f.route('/pages/alerts/index')},
-  openAlert(e){const id=e.currentTarget.dataset.id;if(!id)return;alerts.collectGrant(f);f.route('/pages/alerts/detail/index'+f.query({alert_id:id,organization_id:f.session.snapshot().organizationId}))},
+  openAlerts(){f.route('/pages/alerts/index')},
+  openAlert(e){const id=e.currentTarget.dataset.id;if(!id)return;f.route('/pages/alerts/detail/index'+f.query({alert_id:id,organization_id:f.session.snapshot().organizationId}))},
   unitPhotos(e){f.route('/pages/unitGallery/day/index'+f.query({unit_id:e.detail.unit_id}))},
   go(e) { f.route(e.currentTarget.dataset.url) },
   async capture() {

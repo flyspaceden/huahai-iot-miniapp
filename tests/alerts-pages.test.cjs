@@ -99,7 +99,7 @@ test('list splits active and history', async () => {
 
   page.open({ currentTarget: { dataset: { id: 'a3' } } })
   assert.equal(farm.routes.pop(), '/pages/alerts/detail/index?alert_id=a3&organization_id=org1')
-  assert.equal(farm.grants.length, 1, '打开预警时顺带攒提醒次数')
+  assert.equal(farm.grants.length, 0, '纯跳转（打开预警）不弹订阅授权')
 })
 
 test('claim then handle posts measures', async () => {
@@ -489,11 +489,47 @@ test('app.json has no retired pages', () => {
 
 test('daily stocking tolerates retired species alert standards', async () => {
   const harness = require('./production-page-harness')
-  const h = harness.farm(url => url === '/species-alert-standards' ? { items: [], has_more: false, next_cursor: null, upgrade_required: true, message: '预警已升级，请更新小程序', reason_code: 'UPGRADE_REQUIRED' } : { items: [] })
+  const h = harness.farm(() => ({ items: [] }))
   h.f.session.save('bootstrap', { member: { permissions: ['production.stock'] }, species: [{ species_id: 'sp1', name: '草鱼' }, { species_id: 'sp2', name: '旧品种', status: 'INACTIVE' }] })
   const p = harness.page('daily', h.f)
   await p.loadAlertStandards(() => true)
   assert.equal(p.data.alertStagesRetired, true, '阶段字段隐藏')
   assert.equal(p.data.alertStageError, '', '不再提示“阶段标准尚未读取”')
   assert.deepEqual(Array.from(p.data.species, s => s.species_id), ['sp1'], '没有品种查看权限时用工作台资料里的品种')
+  assert(!h.requests.some(r => r.path.startsWith('/species-alert-standards')), '不再请求已停用的旧接口')
+})
+
+test('pond readings never show the previous scope or a failed load', async () => {
+  let scope = { userId: 'me', organizationId: 'org1', generation: 1 }, failReadings = false, holdReadings = null
+  const farm = telemetryFarm({ 'iot.telemetry.read': true, 'iot.alerts.read': true }, (method, p) => p === '/units/p3/alert-items' ? { unit_id: 'p3', version: 1, recipients_version: 1, items: [{ metric_code: 41206, name: '溶解氧', unit: 'mg/L', enabled: true, configured: true, warn_low: '4', warn_high: null, crit_low: null, crit_high: null, sustain_minutes: 5 }], recipients: [] } : {})
+  const base = farm.api.get
+  farm.api.get = p => {
+    if (p.startsWith('/units/p3/iot/channels')) {
+      if (failReadings) return Promise.reject(new Error('读数服务暂不可用'))
+      if (holdReadings) return holdReadings.then(() => base(p))
+    }
+    return base(p)
+  }
+  farm.session.snapshot = () => scope
+  const page = load('pages/alerts/pond/index', farm)
+  page.onLoad({ unit_id: 'p3' }); await page.onShow()
+  assert.equal(page.data.readings.length, 1)
+
+  // 换公司后重新读取：设置先回来、读数还在路上——不能把上一家公司的曲线再画出来。
+  let release; holdReadings = new Promise(r => { release = r })
+  scope = { userId: 'me', organizationId: 'org2', generation: 2 }
+  const pending = page.reload()
+  for (let i = 0; i < 10; i++) await Promise.resolve()
+  assert.equal(page.data.items.length, 1, '设置已到')
+  assert.deepEqual(page.data.readings, [], '读数未到前不显示旧曲线')
+  release(); await pending
+  holdReadings = null
+
+  // 读数读取失败：之后再收到设置也不能复活旧曲线。
+  failReadings = true
+  await page.reload()
+  assert.deepEqual(page.data.readings, [])
+  assert.equal(page.data.readingsError, '读数服务暂不可用')
+  page.apply({ unit_id: 'p3', version: 2, recipients_version: 1, items: [], recipients: [] })
+  assert.deepEqual(page.data.readings, [])
 })

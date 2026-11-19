@@ -89,7 +89,6 @@ Page({
   open(e) {
     const id = e.currentTarget.dataset.id
     if (!id) return
-    alerts.collectGrant(f)
     f.route('/pages/alerts/detail/index' + f.query({ alert_id: id, organization_id: f.session.snapshot().organizationId }))
   },
   // 列表上直接“我来处理”：认领成功后进详情填措施；被别人抢先就提示是谁，并刷新列表。

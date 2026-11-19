@@ -89,7 +89,6 @@ Page({
     const alert = this.data.alert
     if (!alert || alert.condition !== 'ACTIVE') return
     if (alert.handling === 'NONE') return this.claim()
-    alerts.collectGrant(f)
     this.setData({ formOpen: true, formError: '' })
   },
   async claim() {
