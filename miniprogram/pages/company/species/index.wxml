@@ -4,7 +4,7 @@
   <view wx:if="{{loading}}" class="empty">正在读取鱼种标准…</view>
   <button wx:if="{{pending && canManage}}" class="ui-action primary" bindtap="retry" loading="{{saving}}" disabled="{{loading || saving}}">继续确认原请求</button>
   <block wx:if="{{available}}">
-    <button wx:if="{{canManageSources && !formOpen}}" class="ui-action standard-link" bindtap="sourceStages" disabled="{{loading || saving || pending || formOpen}}">塘内来源与阶段</button>
+    
     <button wx:if="{{canManage && !formOpen}}" class="ui-action primary" bindtap="newStandard" disabled="{{loading || saving || pending}}">添加鱼种阶段标准</button>
     <hh-empty wx:if="{{!standards.length && !loading}}" text="尚未设置鱼种标准"/>
     <view wx:for="{{standards}}" wx:if="{{!formOpen}}" wx:key="standard_id" class="standard-card">

@@ -36,12 +36,8 @@ test('个人关注仅PUT本人清单带版本；失败保留草稿，不改变�
 })
 
 test('概览钻塘/传感器/照片不悄悄改作业对象；只监测身份不被生产失败挡住',async()=>{
- const h=setup(),home=page('home',h.f);h.f.setUnit(other);home.openUnit({detail:{unit_id:'pond-a'}});home.monitor({detail:{unit_id:'pond-a',gateway_id:'g1',channel_id:'c1'}});home.unitPhotos({detail:{unit_id:'pond-a'}});assert.equal(h.f.selectedUnit().unit_id,'pond-b');assert(h.routes[0].includes('unit_id=pond-a'));assert(h.routes[1].includes('gateway_id=g1'));assert(h.routes[2].includes('/unitGallery/day/'))
+ const h=setup(),home=page('home',h.f);h.f.setUnit(other);home.openUnit({detail:{unit_id:'pond-a'}});home.monitor({detail:{unit_id:'pond-a',gateway_id:'g1',channel_id:'c1'}});home.unitPhotos({detail:{unit_id:'pond-a'}});assert.equal(h.f.selectedUnit().unit_id,'pond-b');assert(h.routes[0].includes('unit_id=pond-a'));assert(h.routes[1].startsWith('/pages/alerts/pond/index')&&h.routes[1].includes('unit_id=pond-a'));assert(h.routes[2].includes('/unitGallery/day/'))
  h.permissions(['iot.telemetry.read','iot.alerts.read']);const detail=page('unit',h.f);detail.onLoad({unit_id:'pond-a'});await detail.reload();await flush();assert.equal(detail.data.overviewUnit.unit_id,'pond-a');assert.equal(detail.data.isCurrentWorkUnit,false);assert.equal(h.f.selectedUnit().unit_id,'pond-b');assert(!h.requests.some(x=>x.path.endsWith('/workspace')));detail.selectWorkUnit();assert.equal(h.f.selectedUnit().unit_id,'pond-a');assert.equal(detail.data.isCurrentWorkUnit,true)
-})
-
-test('带测点入口读准确通道趋势；基地预警不冒用当前塘且只GET',async()=>{
- const h=setup((url)=>url.endsWith('/iot/snapshot')?{items:[{gateway_id:'g1',channel_id:'c1',metric_code:41206}]}:{items:[]}),p=page('aiDetection',h.f);h.f.setUnit(other);p.onLoad({unit_id:'pond-a',gateway_id:'g1',channel_id:'c1'});await p.reload();assert.equal(p.data.unit.unit_id,'pond-a');assert.equal(p.data.selectedChannel,'g1:c1');assert(h.requests.some(x=>x.path.includes('/units/pond-a/iot/series?gateway_id=g1&channel_id=c1')));assert.equal(h.f.selectedUnit().unit_id,'pond-b');const station=page('aiDetection',h.f);station.onLoad({station_id:'station-a'});await station.reload();assert.equal(station.data.stationOnly,true);assert(h.requests.some(x=>x.path==='/stations/station-a/alerts'));assert(!h.requests.some(x=>x.path==='/stations/station-a/iot/snapshot'));assert(h.requests.every(x=>x.method==='GET'))
 })
 
 test('生产列表完整分页且重复cursor有限失败，不把未完成第一页当全量',async()=>{
@@ -73,7 +69,6 @@ test('403立即失效单塘和生产列表整轮，迟到兄弟200不能复活�
 
 test('首页生产403及监测allSettled单路403，不被同轮概览/读数成功覆盖',async()=>{
  const held=deferred(),h=setup(),p=page('home',h.f);h.f.setUnit(unit);h.respond(url=>url==='/bootstrap'?{member:{permissions:['production.read','iot.telemetry.read']}}:url.startsWith('/overview?')?held.promise:url.endsWith('/workspace')?Promise.reject(failure()):{items:[]});await p.reload();held.resolve(overview());await flush();assert.equal(p.data.overview,null);assert.equal(p.data.workspace,null);assert.equal(p.data.events.length,0);assert.equal(Object.keys(p.data.permissions).length,0)
- const late=deferred(),iot=setup(),m=page('aiDetection',iot.f);iot.f.setUnit(unit);iot.respond(url=>url.endsWith('/alerts')?Promise.reject(failure()):url.endsWith('/iot/snapshot')?late.promise:{items:[]});const pending=m.reload();await flush();assert.equal(m.data.loading,false);late.resolve({items:[{gateway_id:'g',channel_id:'c',value:777}]});await pending;assert.equal(m.data.channels.length,0);assert.equal(m.data.snapshot.items,undefined);assert.equal(Object.keys(m.data.permissions).length,0)
 })
 
 test('生产概况固定公司范围完整分页，保留筛选后切全部也能看到其他基地',async()=>{

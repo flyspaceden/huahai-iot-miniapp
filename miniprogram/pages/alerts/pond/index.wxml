@@ -1,0 +1,79 @@
+<view class="page pond-page">
+  <view class="card mine">
+    <view class="mine-main">
+      <view class="mine-label">我的微信提醒</view>
+      <view class="mine-count {{remainingLow?'is-low':''}}">{{remainingText || '读取中…'}}</view>
+      <view wx:if="{{oaText}}" class="mine-sub">{{oaText}} · {{smsText}}</view>
+    </view>
+    <button class="btn btn-ghost mine-btn" bindtap="moreGrants">多攒几次</button>
+  </view>
+
+  <view wx:if="{{error}}" class="error">{{error}}<button wx:if="{{canRead}}" class="ui-action" bindtap="reload">重试</button></view>
+  <view wx:if="{{loading && !items.length && !units.length}}" class="muted">读取中…</view>
+
+  <block wx:if="{{!unitId}}">
+    <view class="section-title">选一口塘设置提醒</view>
+    <hh-empty wx:if="{{!loading && !error && !units.length}}" text="没有可以设置提醒的塘"/>
+    <view wx:for="{{units}}" wx:key="unit_id" class="card unit-row" data-id="{{item.unit_id}}" bindtap="openUnit" aria-role="link">
+      <view class="unit-main">
+        <view class="unit-name">{{item.name || item.code || '未命名塘'}}<text wx:if="{{item.station_name}}" class="unit-station"> · {{item.station_name}}</text></view>
+        <view class="unit-summary">{{item.summary}}</view>
+        <view wx:if="{{item.problemText}}" class="unit-problem">{{item.problemText}}</view>
+      </view>
+      <text class="unit-arrow" aria-hidden="true">›</text>
+    </view>
+  </block>
+
+  <block wx:else>
+    <view class="section-head">
+      <view class="section-title">提醒项</view>
+      <view class="section-link" bindtap="alerts" aria-role="link">本塘预警 ›</view>
+    </view>
+    <view wx:if="{{!canConfigure && items.length}}" class="hint">只有公司负责人能修改提醒设置，你可以查看。</view>
+    <view wx:for="{{items}}" wx:key="metric_code" class="card item {{item.enabled?'on':''}}">
+      <view class="item-head">
+        <view class="item-name">{{item.name}}<text wx:if="{{item.unit}}" class="item-unit">（{{item.unit}}）</text></view>
+        <switch checked="{{item.enabled}}" data-index="{{index}}" bindchange="toggleItem" disabled="{{!canConfigure}}" color="#0B6E6F"/>
+      </view>
+      <view wx:if="{{item.probeText}}" class="item-probe {{item.probeWarn?'is-warn':''}}">{{item.probeText}}</view>
+      <view class="grid">
+        <view class="field"><text class="field-label">预警下限</text><input class="input" type="digit" value="{{item.warn_low}}" data-index="{{index}}" data-field="warn_low" bindinput="itemInput" disabled="{{!canConfigure}}" placeholder="不设"/></view>
+        <view class="field"><text class="field-label">预警上限</text><input class="input" type="digit" value="{{item.warn_high}}" data-index="{{index}}" data-field="warn_high" bindinput="itemInput" disabled="{{!canConfigure}}" placeholder="不设"/></view>
+        <view class="field"><text class="field-label">严重下限</text><input class="input" type="digit" value="{{item.crit_low}}" data-index="{{index}}" data-field="crit_low" bindinput="itemInput" disabled="{{!canConfigure}}" placeholder="不设"/></view>
+        <view class="field"><text class="field-label">严重上限</text><input class="input" type="digit" value="{{item.crit_high}}" data-index="{{index}}" data-field="crit_high" bindinput="itemInput" disabled="{{!canConfigure}}" placeholder="不设"/></view>
+        <view class="field"><text class="field-label">持续多久才提醒（分钟）</text><input class="input" type="number" value="{{item.sustain_minutes}}" data-index="{{index}}" data-field="sustain_minutes" bindinput="itemInput" disabled="{{!canConfigure}}"/></view>
+      </view>
+    </view>
+    <view wx:if="{{itemsError}}" class="error">{{itemsError}}</view>
+    <button wx:if="{{canConfigure && items.length}}" class="btn btn-primary save-btn" bindtap="saveItems" loading="{{saving==='items'}}" disabled="{{!!saving}}">保存提醒项</button>
+
+    <view class="section-title">接收人</view>
+    <view class="card">
+      <view wx:if="{{recipientsFallback}}" class="hint">这口塘没有负责人，预警会通知公司负责人。</view>
+      <view wx:if="{{!recipients.length}}" class="muted-line">还没有人会收到提醒</view>
+      <view wx:for="{{recipients}}" wx:key="user_id" class="person">
+        <view class="person-main">
+          <view class="person-name">{{item.name}}<text class="person-source"> · {{item.sourceText}}</text></view>
+          <view class="person-channels">{{item.channelText}}</view>
+        </view>
+        <view wx:if="{{canConfigure && item.manual}}" class="person-remove" data-id="{{item.user_id}}" bindtap="removeRecipient" aria-role="button">移除</view>
+      </view>
+      <view wx:if="{{recipientsError}}" class="error">{{recipientsError}}</view>
+      <block wx:if="{{canConfigure && canPickMembers}}">
+        <picker wx:if="{{members.length}}" range="{{members}}" range-key="name" value="{{memberIndex}}" bindchange="memberChange" disabled="{{!!saving}}"><view class="btn btn-ghost add-btn">选择要添加的人</view></picker>
+        <button wx:else class="btn btn-ghost add-btn" bindtap="loadMembers" disabled="{{!!saving}}">添加接收人</button>
+      </block>
+    </view>
+  </block>
+
+  <view class="section-title">测试提醒</view>
+  <view class="card">
+    <view class="hint">给我自己发一条【测试】消息，看看各通道能不能收到。</view>
+    <view wx:for="{{testResults}}" wx:key="channel" class="cell">
+      <text class="cell-label">{{item.label}}</text>
+      <view class="cell-value"><hh-pill tone="{{item.tone}}" text="{{item.text}}"/><view wx:if="{{item.reason}}" class="test-reason">{{item.reason}}</view></view>
+    </view>
+    <view wx:if="{{testError}}" class="error">{{testError}}</view>
+    <button class="btn btn-ghost" bindtap="sendTest" loading="{{saving==='test'}}" disabled="{{!!saving}}">发送测试提醒</button>
+  </view>
+</view>

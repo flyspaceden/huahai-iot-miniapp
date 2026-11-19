@@ -1,5 +1,6 @@
 // 我的塘：每口塘一张卡片，喂料 / 死鱼 / 拍照 一步到位；记录走原离线队列，没网也能先存。
 const f = require('../../services/farm')
+const { collectGrant } = require('../../services/alerts')
 
 const KIND_TITLES = { FEED: '喂料', MORTALITY: '记死鱼', STOCK: '放苗', OPENING: '期初建账' }
 const pad = n => String(n).padStart(2, '0')
@@ -64,6 +65,8 @@ Page({
   },
   openSheet(e) {
     const { kind, unit } = e.currentTarget.dataset
+    // 记录喂料 / 死鱼时顺带攒一次微信提醒次数；出错或被拒都不影响打开记录单。
+    if (kind === 'FEED' || kind === 'MORTALITY') collectGrant(f)
     const card = (this.all || []).find(c => c.unit_id === unit)
     if (!card) return
     const last = kind === 'FEED' ? f.session.load('pond-last-feed:' + unit, null) : null
@@ -117,6 +120,7 @@ Page({
   },
   async photo(e) {
     const unit = e.currentTarget.dataset.unit
+    collectGrant(f)
     try {
       await f.capturePhotos({ source: 'camera', category: 'NORMAL', unitId: unit })
       wx.showToast({ title: '照片已保存', icon: 'success' })

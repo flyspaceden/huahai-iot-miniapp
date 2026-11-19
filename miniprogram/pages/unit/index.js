@@ -1,6 +1,7 @@
 const {displayError,unitTypeNames}=require('../../services/labels')
 function showUnitTitle(unit){const type=unit&&Object.prototype.hasOwnProperty.call(unitTypeNames,unit.unit_type)?unitTypeNames[unit.unit_type]:'';if(typeof wx.setNavigationBarTitle==='function')wx.setNavigationBarTitle({title:type?type+'详情':'详情'})}
 const f=require('../../services/farm')
+const alerts=require('../../services/alerts')
 const {allItems}=require('../../services/pagination')
 const {batchView,timeView,cycleView}=require('../history/display')
 const {overviewView,readUnit,isForbidden}=require('../../services/overview')
@@ -40,7 +41,8 @@ Page({
  async loadOverview(unit,active,scope,sequence){try{const value=overviewView(await f.api.get('/overview'+f.query({scope:'COMPANY',unit_id:unit.unit_id,limit:1})));if(!active())return;const row=value.units.items.find(item=>item.unit_id===unit.unit_id);this.available(row?{...unit,...row}:unit);this.setData({overviewUnit:row||null})}catch(error){if(this.expired(error,scope,sequence,unit.unit_id))return;if(active()){if(isForbidden(error)){this.deny(error);return}if(this.inaccessible(error,unit))return;this.setData({overviewError:displayError(error),overviewOffline:error.reason_code==='NETWORK_ERROR'})}}finally{if(active())this.setData({overviewLoading:false})}},
  report(){const scope=f.session.snapshot();if(!this.hidden&&this.data.unit&&this.data.session&&this.data.session.generation===scope.generation&&f.permissions()['reports.read'])f.route('/pages/reports/index'+f.query({unit_id:this.data.unit.unit_id}))},
  materials(){const scope=f.session.snapshot();if(!this.hidden&&this.data.unit&&this.data.session&&this.data.session.generation===scope.generation&&(f.permissions()['lab.read']||f.permissions()['lab.edit']))f.route('/pages/reports/materials/index'+f.query({unit_id:this.data.unit.unit_id}))},
- monitor(e){const data=e.detail||{};f.route((data.channel_id?'/pages/alertResources/index':'/pages/aiDetection/index')+f.query({view:data.channel_id?'monitor':'',unit_id:this.data.unit.unit_id,gateway_id:data.gateway_id,channel_id:data.channel_id}))},
+ monitor(e){const data=e.detail||{};alerts.openMonitor(f,{unit_id:this.data.unit&&this.data.unit.unit_id,channel_id:data.channel_id})},
+ pondAlerts(){if(this.data.unit)f.route('/pages/alerts/pond/index'+f.query({unit_id:this.data.unit.unit_id}))},
  unitPhotos(){f.route('/pages/unitGallery/day/index'+f.query({unit_id:this.data.unit.unit_id}))},
  selectWorkUnit(){if(this.data.unit){const {unit_id,station_id,group_id,name,unit_type,code,path}=this.data.unit;f.setUnit({unit_id,station_id,group_id,name,unit_type,code,path});this.setData({isCurrentWorkUnit:true})}},
  showView(view){const boot=f.session.load('bootstrap',{}),directory=f.session.load('directory',{});this.setData({...view,totals:(view.totals||[]).map(item=>({...item,known_count:item.known_count===undefined?item.count:item.known_count,known_weight_kg:item.known_weight_kg===undefined?item.weight_kg:item.known_weight_kg})),sourceIntakes:((view.workspace||{}).source_intakes||[]).map(item=>({...item,...timeView(item.arrival_at,{...item,station_id:item.station_id||view.workspace.unit&&view.workspace.unit.station_id},boot,directory)})),workspace:{...view.workspace,source_batches:((view.workspace||{}).source_batches||[]).map(batchView)},events:(view.events||[]).map(x=>({...x,...timeView(x.occurred_at,x,boot,directory)})),cycles:(view.cycles||[]).map(x=>cycleView(x,boot,directory))})},

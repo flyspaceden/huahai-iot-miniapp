@@ -2,6 +2,8 @@ const { modeOf } = require('./admin-auth')
 const {displayError}=require('./labels')
 const { permissionState } = require('./permissions')
 const { time } = require('./overview')
+const { uuid } = require('./queue')
+const { rowView } = require('./alerts')
 const POLL_MS = 15000
 function alertView(row) {
   const code=String(row.pond_code||'').trim(),pond=code ? (/塘$/.test(code)?code:code+'号塘') : row.pond_name||'塘口待核对'
@@ -24,15 +26,18 @@ function healthText(health) {
   if(Number.isInteger(health.standard_conflict_units)&&health.standard_conflict_units>0)facts.push('混养标准冲突 '+health.standard_conflict_units+'塘')
   return facts.join('；')
 }
+// 工作台预警入口：前台时每 15 秒读一次“进行中（无人处理）”的前 3 条和计数，给红点与声音用。
 function createAlertCenter(platform,session,api,schedule={set:setTimeout,clear:clearTimeout}) {
-  let foreground=false,timer=null,sequence=0,audio=null,context='',seen=new Map(),muted=new Map(),listeners=new Set()
-  let state={state:'IDLE',items:[],health:null,location_context:null,healthText:'',error:'',errorStatus:0,soundEnabled:false,soundError:'',has_more:false}
+  let foreground=false,timer=null,sequence=0,audio=null,context='',seen=new Map(),listeners=new Set()
+  let grantConfig=null,grantLoading=null,granting=false
+  const EMPTY_COUNTS={active:0,handling:0,recovered_today:0}
+  let state={state:'IDLE',items:[],counts:EMPTY_COUNTS,signature:'',error:'',errorStatus:0,soundEnabled:false,soundError:''}
   const scopeKey=()=>{const s=session.snapshot();return [modeOf(s),s.userId,s.organizationId,s.generation].join(':')}
   const allowed=()=>{const s=session.snapshot();return !!s.userId&&!!s.organizationId&&(!session.companyReady||session.companyReady(s))&&permissionState(session.load('bootstrap',{}))['iot.alerts.read']===true}
   function emit(patch){state={...state,...patch};for(const listener of listeners){try{listener({...state})}catch(_){}}}
   function stopAudio(){const previous=audio;audio=null;if(previous){try{previous.stop();previous.destroy()}catch(_){}}}
   function stop(){foreground=false;sequence++;if(timer!==null)schedule.clear(timer);timer=null;stopAudio()}
-  function reset(){stop();context='';seen=new Map();muted=new Map();emit({state:'IDLE',items:[],health:null,location_context:null,healthText:'',error:'',errorStatus:0,soundEnabled:false,soundError:'',has_more:false})}
+  function reset(){stop();context='';seen=new Map();grantConfig=null;grantLoading=null;emit({state:'IDLE',items:[],counts:EMPTY_COUNTS,signature:'',error:'',errorStatus:0,soundEnabled:false,soundError:''})}
   function cue(){
     stopAudio()
     if(typeof platform.createInnerAudioContext!=='function'){emit({soundError:'当前环境不支持声音，请检查微信声音设置'});return}
@@ -42,13 +47,10 @@ function createAlertCenter(platform,session,api,schedule={set:setTimeout,clear:c
       player.play();if(platform.vibrateLong)platform.vibrateLong({fail:()=>{}})
     }catch(_){stopAudio();emit({soundError:'声音播放失败，请检查音量后重试'})}
   }
+  // 新出现的、或升级为严重的无人处理预警才响一次；已有人处理的不在这份列表里，不会再响。
   function ring(items){
     let fresh=false
-    for(const row of items){
-      if(!['ACTIVE','OPEN'].includes(row.status)||row.test_only||row.source_type==='TEST_GENERATOR')continue
-      const version=String(row.notification_generation||1)+':'+row.severity
-      if(seen.get(row.alert_id)!==version){seen.set(row.alert_id,version);if(row.muted!==true)fresh=true}
-    }
+    for(const row of items){const version=row.severity;if(seen.get(row.alert_id)!==version){seen.set(row.alert_id,version);fresh=true}}
     while(seen.size>1000)seen.delete(seen.keys().next().value)
     if(fresh&&state.soundEnabled)cue()
   }
@@ -56,50 +58,53 @@ function createAlertCenter(platform,session,api,schedule={set:setTimeout,clear:c
     if(!foreground||!allowed()){reset();return}
     if(timer!==null)schedule.clear(timer);timer=null
     const key=scopeKey(),request=++sequence
-    if(key!==context){context=key;seen=new Map();muted=new Map();stopAudio();emit({state:'LOADING',items:[],health:null,location_context:null,healthText:'',error:'',errorStatus:0,soundEnabled:session.load('alert-sound-enabled',false)===true,soundError:'',has_more:false})}
+    if(key!==context){context=key;seen=new Map();grantConfig=null;grantLoading=null;stopAudio();emit({state:'LOADING',items:[],counts:EMPTY_COUNTS,signature:'',error:'',errorStatus:0,soundEnabled:session.load('alert-sound-enabled',false)===true,soundError:''});prepareGrant().catch(()=>{})}
     try{
-      const result=await api.get('/alert-center?status=ACTIVE')
+      const result=await api.get('/alerts?status=active&limit=3')
       if(!foreground||request!==sequence||key!==scopeKey())return
-      if(!result||!Array.isArray(result.items)||!result.health)throw new Error('预警中心返回不完整，请重试')
-      const items=result.items.map(row=>alertView(muted.get(row.alert_id)===row.notification_generation?{...row,muted:true}:row));ring(items)
-      emit({state:'AVAILABLE',items,health:result.health,location_context:result.location_context||null,healthText:healthText(result.health),error:'',errorStatus:0,has_more:result.has_more===true})
+      if(!result||!Array.isArray(result.items)||!result.counts)throw new Error('预警读取不完整，请重试')
+      const items=result.items.map(row=>rowView(row)),counts={...EMPTY_COUNTS,...result.counts};ring(items)
+      emit({state:'AVAILABLE',items,counts,signature:[counts.active,counts.handling,counts.recovered_today,...items.map(row=>row.alert_id+':'+row.revision)].join('|'),error:'',errorStatus:0})
     }catch(error){
       if(!foreground||request!==sequence||key!==scopeKey())return
-      stopAudio();if(error.status===403)stop();emit({state:error.status===404?'NOT_CONFIGURED':'ERROR',items:[],health:null,location_context:null,healthText:'',errorStatus:error.status||0,error:error.status===404?'预警中心尚未配置':displayError(error,'预警读取失败，不能判断现场是否正常'),soundEnabled:error.status===403?false:state.soundEnabled,has_more:false})
+      stopAudio();if(error.status===403)stop();emit({state:'ERROR',items:[],counts:EMPTY_COUNTS,errorStatus:error.status||0,error:displayError(error,'预警读取失败，不能判断现场是否正常'),soundEnabled:error.status===403?false:state.soundEnabled})
     }finally{if(foreground&&request===sequence&&key===scopeKey())timer=schedule.set(()=>{timer=null;refresh()},POLL_MS)}
   }
   function start(){if(!allowed()){reset();return}if(foreground&&context===scopeKey())return;stop();foreground=true;return refresh()}
   function toggleSound(){if(!allowed())throw new Error('暂无预警查看权限');const enabled=!state.soundEnabled;session.save('alert-sound-enabled',enabled);emit({soundEnabled:enabled,soundError:''});if(enabled)cue();else stopAudio()}
   const canSubscribeMessages = () => modeOf(session.snapshot()) === 'WECHAT_BEARER'
-  async function subscribeMessages(commandId){
-    if (!canSubscribeMessages()) throw Object.assign(new Error('管理员未绑定微信身份，可在页面查看预警并开启声音'), { reason_code: 'WECHAT_IDENTITY_REQUIRED' })
-    if(!allowed())throw new Error('暂无预警查看权限')
-    const key=scopeKey(),config=await api.get('/alert-notifications/config')
-    if(key!==scopeKey())throw new Error('公司已切换，请重新开启通知')
-    const ids=config&&config.template_ids
-    if(!config||config.state!=='AVAILABLE')throw new Error(config&&config.reason||'微信预警通知尚未配置')
-    if(config.mode!=='SUBSCRIBE'||!Array.isArray(ids)||!ids.length||ids.length>3||new Set(ids).size!==ids.length||ids.some(id=>typeof id!=='string'||!id.trim()))throw new Error('微信通知模板配置需要核对')
-    if(typeof platform.requestSubscribeMessage!=='function')throw new Error('当前微信版本不支持消息授权，请升级微信')
-    const result=await new Promise((resolve,reject)=>platform.requestSubscribeMessage({tmplIds:ids,success:resolve,fail:()=>reject(new Error('未完成微信通知授权，请重试'))}))
-    if(key!==scopeKey())throw new Error('公司已切换，已丢弃旧授权结果')
-    const template_results={};for(const id of ids){if(!['accept','reject','ban'].includes(result[id]))throw new Error('微信未返回完整的模板授权结果');template_results[id]=result[id]}
-    const saved=await api.post('/alert-notifications/subscriptions',{template_results,client_command_id:commandId})
-    if(key!==scopeKey())throw new Error('公司已切换，请重新读取通知状态')
-    if(!saved||saved.saved!==true||saved.source!=='CLIENT_REPORTED'||!saved.template_results||Array.isArray(saved.template_results)||Object.keys(saved.template_results).length!==ids.length||ids.some(id=>saved.template_results[id]!==template_results[id]))throw new Error('通知授权保存结果未确认，请重新开启一次通知')
-    return Object.values(template_results).some(value=>value==='accept')?'已记录一次通知授权，实际发送由微信校验':'本次未开启微信通知'
+  // 预先读好订阅模板编号：微信要求在点击当下同步调起授权，不能先等网络。
+  function prepareGrant(){
+    if(!canSubscribeMessages()||!allowed())return Promise.resolve(null)
+    const key=scopeKey()
+    if(grantConfig&&grantConfig.key===key)return Promise.resolve(grantConfig)
+    if(grantLoading&&grantLoading.key===key)return grantLoading.promise
+    const promise=api.get('/alert-notifications/config').then(config=>{
+      const ids=config&&config.state==='AVAILABLE'&&config.mode==='SUBSCRIBE'&&Array.isArray(config.template_ids)?config.template_ids.filter(id=>typeof id==='string'&&id.trim()).slice(0,3):[]
+      if(key!==scopeKey())return null
+      grantConfig={key,ids};return grantConfig
+    }).catch(()=>null).finally(()=>{if(grantLoading&&grantLoading.promise===promise)grantLoading=null})
+    grantLoading={key,promise};return promise
   }
-  async function mute(row,commandId){
-    if(!allowed())throw new Error('暂无预警查看权限')
-    if(!row||!row.alert_id||!Number.isSafeInteger(row.notification_generation)||row.notification_generation<1)throw new Error('预警版本不完整，请重新读取')
-    const key=scopeKey();stopAudio()
-    const result=await api.post('/alert-center/'+encodeURIComponent(row.alert_id)+'/mute',{client_command_id:commandId,notification_generation:row.notification_generation})
-    if(key!==scopeKey())throw new Error('公司已切换，已丢弃旧提醒设置')
-    if(!result||result.alert_id!==row.alert_id||result.notification_generation!==row.notification_generation||result.muted!==true)throw new Error('停止提醒结果未确认，请重新读取')
-    muted.set(row.alert_id,row.notification_generation)
-    emit({items:state.items.map(item=>item.alert_id===row.alert_id&&item.notification_generation===row.notification_generation?{...item,muted:true}:item)})
-    return result
+  // 按钮点击时顺带攒一次提醒次数：同步调起微信授权，结果在后台登记；失败、拒绝、未配置一律静默，绝不抛出。
+  function collectGrant(){
+    try{
+      if(granting||!canSubscribeMessages()||!allowed())return Promise.resolve(null)
+      const key=scopeKey(),config=grantConfig&&grantConfig.key===key?grantConfig:null
+      if(!config){prepareGrant().catch(()=>{});return Promise.resolve(null)}
+      if(!config.ids.length||typeof platform.requestSubscribeMessage!=='function')return Promise.resolve(null)
+      granting=true
+      const asked=new Promise(resolve=>{try{platform.requestSubscribeMessage({tmplIds:config.ids,success:resolve,fail:()=>resolve(null)})}catch(_){resolve(null)}})
+      return asked.then(result=>{
+        if(!result||key!==scopeKey())return null
+        const template_results={}
+        for(const id of config.ids)if(['accept','reject','ban','filter'].includes(result[id]))template_results[id]=result[id]
+        if(!Object.keys(template_results).length)return null
+        return api.post('/alert-notifications/subscriptions',{template_results,client_command_id:uuid()}).then(()=>Object.values(template_results).includes('accept')?'ACCEPTED':'DECLINED')
+      }).catch(()=>null).finally(()=>{granting=false})
+    }catch(_){granting=false;return Promise.resolve(null)}
   }
   if(session.subscribe)session.subscribe(reset)
-  return {start,stop,refresh,reset,stopAudio,toggleSound,canSubscribeMessages,subscribeMessages,mute,snapshot:()=>({...state}),subscribe(listener){listeners.add(listener);listener({...state});return()=>listeners.delete(listener)}}
+  return {start,stop,refresh,reset,stopAudio,toggleSound,canSubscribeMessages,prepareGrant,collectGrant,snapshot:()=>({...state}),subscribe(listener){listeners.add(listener);listener({...state});return()=>listeners.delete(listener)}}
 }
 module.exports={createAlertCenter,alertView,healthText,POLL_MS}

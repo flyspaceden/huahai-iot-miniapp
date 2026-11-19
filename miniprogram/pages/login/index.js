@@ -416,7 +416,7 @@ Page({
       f.session.select(result, company)
       selectedScope = f.session.snapshot(); const bootstrap = await f.api.get('/bootstrap')
       if (!visible(this, selectedScope, epoch)) return
-      f.session.save('bootstrap', bootstrap); f.route(this.alertCompany===company.organization_id?'/pages/aiDetection/index'+f.query({unit_id:this.alertUnit,organization_id:this.alertCompany,alert_id:this.alertId,alert_status:this.alertStatus}):'/pages/home/index')
+      f.session.save('bootstrap', bootstrap); f.route(this.alertCompany===company.organization_id?(this.alertId?'/pages/alerts/detail/index'+f.query({alert_id:this.alertId,organization_id:this.alertCompany}):'/pages/alerts/index'+f.query({organization_id:this.alertCompany})):'/pages/home/index')
     } catch (error) { if (visible(this, selectedScope || scope, epoch)) { if (error.status !== 401 && this.ensureRoot(error)) return; this.setData({ loading: false, error: f.displayError(error) }) } }
     finally { if (epoch === (this.actionEpoch || 0)) { this.actionBusy = false; if (!this.hidden) this.setData({ loading: false, session: f.session.publicSnapshot() }) } }
   },

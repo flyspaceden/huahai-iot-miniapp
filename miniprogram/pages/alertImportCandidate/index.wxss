@@ -1,2 +1,0 @@
-@import "../../styles/rule-center.wxss";
-.rc-quote{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75}.rc-rule-preview{margin:12px 0}

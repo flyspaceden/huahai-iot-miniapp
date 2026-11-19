@@ -58,3 +58,24 @@ button.capture-card{background:var(--accent-strong);border-color:var(--accent-st
 .home-screen button.capture-card:active{background:var(--accent-deep)}
 .home-screen .company-name,.home-screen .work-unit-path,.home-screen .recent-type{min-width:0;overflow-wrap:anywhere}
 .home-screen .stat-value,.home-screen .stat-unit{font-variant-numeric:tabular-nums}
+
+/* ===== 预警入口（新版预警） ===== */
+.home-alerts{margin:var(--sp-2) 0;background:var(--surface);border:1rpx solid var(--line);border-top:6rpx solid var(--line);border-radius:var(--r-lg);padding:var(--sp-2) var(--sp-3);box-shadow:var(--shadow-1)}
+.home-alerts-critical{border-top-color:var(--crit)}.home-alerts-warning{border-top-color:var(--warn)}.home-alerts-clear{border-top-color:var(--ok)}
+.home-alerts-head{display:flex;align-items:center;gap:var(--sp-2);min-height:88rpx}
+.home-alerts-title{flex:0 0 auto;display:flex;align-items:center;gap:8rpx;font-size:var(--fs-16);font-weight:700;color:var(--ink);white-space:nowrap}
+.home-alerts-dot{width:16rpx;height:16rpx;border-radius:50%;background:var(--crit)}
+.home-alerts-count{flex:1;min-width:0;text-align:right;font-size:var(--fs-14);color:var(--muted);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.home-alerts-critical .home-alerts-count,.home-alerts-warning .home-alerts-count{color:var(--ink);font-weight:600}
+.home-alerts-arrow{flex:0 0 auto;color:var(--muted);font-size:var(--fs-20)}
+.home-alerts-error{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);padding:var(--sp-1) 0}
+.home-alerts-error-text{flex:1 1 300rpx;min-width:0;font-size:var(--fs-13);color:var(--crit);overflow-wrap:anywhere}
+.home-alerts-retry{flex:0 0 auto}
+.home-alert-row{display:flex;align-items:center;gap:var(--sp-2);min-height:96rpx;padding:var(--sp-1) 0 var(--sp-1) var(--sp-2);border-top:1rpx solid var(--line);border-left:6rpx solid var(--line)}
+.home-alert-row-crit{border-left-color:var(--crit)}.home-alert-row-warn{border-left-color:var(--warn)}
+.home-alert-row-main{flex:1;min-width:0}
+.home-alert-row-title{font-size:var(--fs-14);font-weight:600;color:var(--ink);overflow-wrap:anywhere}
+.home-alert-row-when{font-size:var(--fs-12);color:var(--muted);overflow-wrap:anywhere}
+.home-alert-row-value{flex:0 0 auto;max-width:45%;text-align:right;font-size:var(--fs-20);overflow-wrap:anywhere}
+.home-alert-row-unit{font-size:var(--fs-12);color:var(--muted);font-weight:400}
+.home-alerts button.home-alerts-retry{width:auto;margin:0}

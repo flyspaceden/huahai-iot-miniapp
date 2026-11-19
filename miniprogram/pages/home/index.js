@@ -1,6 +1,7 @@
 const {locate}=require('../../services/current-location')
 const {displayError}=require('../../services/labels')
 const f = require('../../services/farm')
+const alerts = require('../../services/alerts')
 const { timeView } = require('../history/display')
 const {overviewView,overviewUnits,isForbidden}=require('../../services/overview')
 const {allItems}=require('../../services/pagination')
@@ -9,24 +10,18 @@ const recordActions = ['stock', 'supplement', 'transfer', 'harvest', 'mortality'
 const same = scope => { const now = f.session.snapshot(); return now.userId === scope.userId && now.organizationId === scope.organizationId && now.generation === scope.generation }
 const validFollows=result=>result&&Number.isSafeInteger(result.version)&&result.version>=0&&Array.isArray(result.unit_ids)&&result.unit_ids.every(id=>typeof id==='string'&&id.trim())&&new Set(result.unit_ids).size===result.unit_ids.length
 const sameIds=(a,b)=>a.length===b.length&&a.every(id=>b.includes(id))
+// 工作台预警入口：红点 = 有无人处理的预警；最多列 3 条，点开进详情。
 function alertSummary(value){
-  const health=value.health||{},facts=[],known=count=>Number.isSafeInteger(count)&&count>=0
-  if(health.evaluation_state!=='RUNNING')facts.push({key:'evaluation',label:'持续监测',value:health.authorized_unit_count===0||health.evaluation_state==='NO_SCOPE'?'未分配塘口':health.evaluation_state==='NOT_STARTED'?'未启动':health.evaluation_state==='STALE'?'已中断':'待核实'})
-  for(const [key,label,required] of [['units_without_sensors','未接探头',true],['stale_units','数据未更新',true],['unconfigured_units','基础预警未配置',true],['unknown_sensor_units','监测待核实',true],['standard_incomplete_units','标准未齐',false],['standard_conflict_units','标准冲突',false]]){
-    if(known(health[key])&&health[key]>0)facts.push({key,label,value:health[key]+'塘'})
-    else if(required&&!known(health[key]))facts.push({key,label,value:'待核实'})
-  }
-  if(value.healthText&&!facts.length)facts.push({key:'other',label:'监测状态',value:'待核对'})
-  const ranks={CRITICAL:0,HIGH:1,WARNING:2,MEDIUM:2,LOW:3},rank=item=>ranks[item.severity]===undefined?2:ranks[item.severity]
-  const items=value.items.slice().sort((a,b)=>rank(a)-rank(b)).slice(0,3)
-  const tone=value.error?'unknown':value.state!=='AVAILABLE'?['IDLE','LOADING'].includes(value.state)?'loading':'unknown':items.length?rank(items[0])<2?'critical':'warning':facts.length?'unknown':'clear'
-  return {...value,tone,statusSymbol:({critical:'!',warning:'!',clear:'✓',unknown:'?',loading:'…'})[tone],panelTitle:tone==='critical'?(items[0].severity==='CRITICAL'?'紧急预警':'严重预警'):'塘口预警',showEmptyState:value.state==='AVAILABLE' && value.items.length===0,errorText:value.error?displayError(value.error):'',items,healthUnready:facts.length>0,healthTitle:value.state!=='AVAILABLE'?'塘口预警':health.authorized_unit_count===0||health.evaluation_state==='NO_SCOPE'?'尚未分配监测塘口':health.evaluation_state!=='RUNNING'?'监测未就绪':facts.length?'部分监测待核对':'暂无进行中预警',healthFacts:facts.slice(0,2),healthAllFacts:facts}
+  const counts=value.counts||{},active=counts.active||0,handling=counts.handling||0
+  const tone=value.error?'unknown':value.state!=='AVAILABLE'?'loading':active?(value.items.some(item=>item.severity==='CRITICAL')?'critical':'warning'):'clear'
+  const countText=value.error?'':value.state!=='AVAILABLE'?'正在读取预警…':(active?active+' 条无人处理':'暂无无人处理的预警')+(handling?' · '+handling+' 条处理中':'')
+  return {state:value.state,items:value.items||[],counts,tone,dot:value.state==='AVAILABLE'&&active>0,countText,error:value.error?displayError(value.error):'',soundError:value.soundError||''}
 }
 Page({
-  data: { currentLocation:null,locationBusy:false,locationError:'',alertCenter:null,alertRetrying:false,alertHealthOpen:false,overviewIssuesOpen:false,alertNotice:'',alertMuting:'',weatherReadable:false,weatherStations:[],weatherStationId:'',weatherStationIndex:0,weather:null,weatherLoading:false,weatherError:'',overview:null,overviewError:'',overviewLoading:false,overviewMore:false,scopeMode:'COMPANY',followOpen:false,followUnits:[],followDraft:[],followVersion:0,followLoading:false,followError:'',followPending:false, session: {}, unit: null, events: [], pending: 0, error: '', loading: false, recordsReadable: false, canRecord: false },
+  data: { currentLocation:null,locationBusy:false,locationError:'',alertCenter:null,alertRetrying:false,overviewIssuesOpen:false,weatherReadable:false,weatherStations:[],weatherStationId:'',weatherStationIndex:0,weather:null,weatherLoading:false,weatherError:'',overview:null,overviewError:'',overviewLoading:false,overviewMore:false,scopeMode:'COMPANY',followOpen:false,followUnits:[],followDraft:[],followVersion:0,followLoading:false,followError:'',followPending:false, session: {}, unit: null, events: [], pending: 0, error: '', loading: false, recordsReadable: false, canRecord: false },
   onShow() { this.hidden = false; this.overviewReady=false;this.alertContext=f.session.snapshot();this.setData({followOpen:false,followLoading:false}); if(f.alerts)this.alertUnsubscribe=f.alerts.subscribe(value=>{if(this.hidden)return;if(!same(this.alertContext)||value.errorStatus===401||value.errorStatus===403){this.deny(new Error(value.error||'登录或公司已切换，请重新读取'));this.setData({alertCenter:null});return}if(this.alertReadDenied)return;this.setData({alertCenter:alertSummary(value)});return this.syncOverviewAlerts(value)}); f.tab(this, 0); return this.reload() },
   onHide() { this.hidden = true; this.locationSequence=(this.locationSequence||0)+1;this.setData({locationBusy:false});if(this.unsubscribeQueue){this.unsubscribeQueue();this.unsubscribeQueue=null}this.overviewReady=false;this.overviewRefreshPending=false; if(this.alertUnsubscribe){this.alertUnsubscribe();this.alertUnsubscribe=null} this.sequence = (this.sequence || 0) + 1 },
-  onUnload() { this.unloaded = true; this.muteAttempt = null; this.onHide() },
+  onUnload() { this.unloaded = true; this.onHide() },
   async locateCurrent() {
     if(this.data.locationBusy)return
     const scope=f.session.snapshot(),sequence=this.locationSequence=(this.locationSequence||0)+1
@@ -49,7 +44,7 @@ Page({
     const scope = f.session.snapshot(), unit = f.selectedUnit(), cachedPermissions = f.permissions()
     const active = () => !this.hidden && sequence === this.sequence && same(scope) && (f.selectedUnit() || {}).unit_id === (unit || {}).unit_id
     const remembered=f.session.load('overview-scope','COMPANY'),scopeMode=['COMPANY','RESPONSIBLE','FOLLOWING'].includes(remembered)?remembered:'COMPANY'
-    this.setData({weatherReadable:false,weatherStations:[],weatherStationId:'',weather:null,weatherLoading:false,weatherError:'',scopeMode,overview:null,overviewError:'',overviewLoading:true,overviewMore:false,alertHealthOpen:false,overviewIssuesOpen:false})
+    this.setData({weatherReadable:false,weatherStations:[],weatherStationId:'',weather:null,weatherLoading:false,weatherError:'',scopeMode,overview:null,overviewError:'',overviewLoading:true,overviewMore:false,overviewIssuesOpen:false})
     this.setData({ unit, workspace: null, events: [], error: '', loading: true, recordsReadable: false, canRecord: recordActions.some(action => cachedPermissions['production.' + action]) })
     if(!this.hidden)this.unsubscribeQueue=f.queue.subscribe(()=>this.refreshPending(scope))
     this.refreshPending(scope)
@@ -98,15 +93,15 @@ Page({
   },
   syncOverviewAlerts(value) {
     if(this.overviewReady&&!this.data.permissions['iot.alerts.read'])return
-    if(['ERROR','NOT_CONFIGURED'].includes(value.state)){
+    if(value.state==='ERROR'){
       const failure=value.state+':'+value.errorStatus+':'+value.error
       if(failure===this.overviewAlertFailure)return
-      this.overviewAlertFailure=failure;this.overviewAlertHealth=null;this.alertOverviewRevision=(this.alertOverviewRevision||0)+1;this.overviewRefreshPending=false
+      this.overviewAlertFailure=failure;this.overviewAlertSignature='';this.alertOverviewRevision=(this.alertOverviewRevision||0)+1;this.overviewRefreshPending=false
       this.markOverviewAlerts('ERROR','预警状态待核实');return
     }
-    // 中心每次HTTP读取都会产生新health对象；声音和本人静音仅复用该快照。
-    if(value.state!=='AVAILABLE'||!value.health||value.health===this.overviewAlertHealth)return
-    this.overviewAlertFailure='';this.overviewAlertHealth=value.health;this.alertOverviewRevision=(this.alertOverviewRevision||0)+1
+    // 只有预警计数或前几条变了才刷新塘口概览里的预警角标，不随每次轮询重读概览。
+    if(value.state!=='AVAILABLE'||!value.signature||value.signature===this.overviewAlertSignature)return
+    this.overviewAlertFailure='';this.overviewAlertSignature=value.signature;this.alertOverviewRevision=(this.alertOverviewRevision||0)+1
     if(!this.overviewReady||this.hidden||!same(this.alertContext)||!this.data.permissions['iot.alerts.read'])return
     this.overviewRefreshPending=true
     this.overviewRefreshSize=Math.max(this.overviewRefreshSize||0,(this.data.overview&&this.data.overview.units.items.length)||0,(this.overviewRequest&&this.overviewRequest.target)||0)
@@ -187,7 +182,6 @@ Page({
     finally{if(active())this.setData({weatherLoading:false})}
   },
   retryOverview(){return this.loadOverview()},
-  toggleAlertHealth(){this.setData({alertHealthOpen:!this.data.alertHealthOpen})},
   toggleOverviewIssues(){this.setData({overviewIssuesOpen:!this.data.overviewIssuesOpen})},
   scope(e){const value=e.currentTarget.dataset.scope;if(!['COMPANY','RESPONSIBLE','FOLLOWING'].includes(value)||value===this.data.scopeMode)return;f.session.save('overview-scope',value);this.setData({scopeMode:value,followOpen:false});return this.reload()},
   more(){if(this.data.overviewMore||!this.data.overview||!this.data.overview.units.has_more)return;return this.loadOverview(this.sequence,f.session.snapshot(),this.data.overview.units.next_cursor)},
@@ -230,10 +224,9 @@ Page({
     }}finally{if(same(scope)&&!this.hidden)this.setData({followLoading:false})}
   },
   openUnit(e){const id=e.detail.unit_id;f.route('/pages/unit/index'+f.query({unit_id:id}))},
-  monitor(e){const detail=e.detail||{},row=e.currentTarget&&e.currentTarget.dataset||{};f.route((detail.channel_id?'/pages/alertResources/index':'/pages/aiDetection/index')+f.query({view:detail.channel_id?'monitor':'',unit_id:detail.unit_id||row.unit||'',station_id:(detail.unit_id||row.unit)?'':row.station||'',gateway_id:detail.gateway_id,channel_id:detail.channel_id}))},
-  alertSound(){try{f.alerts.toggleSound();this.setData({alertNotice:''})}catch(error){this.setData({alertNotice:displayError(error)})}},
-  async subscribeAlerts(){if(!f.alerts.canSubscribeMessages()||this.subscribingAlerts)return;const scope=f.session.snapshot();this.subscribingAlerts=true;this.setData({alertNotice:''});try{const message=await f.alerts.subscribeMessages(f.uuid());if(same(scope)&&!this.hidden)this.setData({alertNotice:message})}catch(error){if(same(scope)&&!this.hidden)this.setData({alertNotice:displayError(error)})}finally{this.subscribingAlerts=false}},
-  async muteAlert(e){const row=this.data.alertCenter&&this.data.alertCenter.items.find(item=>item.alert_id===e.currentTarget.dataset.id);if(!row||this.data.alertMuting)return;const scope=f.session.snapshot(),attempt={};this.muteAttempt=attempt;this.setData({alertMuting:row.alert_id,alertNotice:''});try{await f.alerts.mute(row,f.uuid())}catch(error){if(same(scope)&&!this.unloaded)this.setData({alertNotice:displayError(error)})}finally{if(this.muteAttempt===attempt&&!this.unloaded){this.muteAttempt=null;this.setData({alertMuting:''})}}},
+  monitor(e){const detail=e.detail||{};alerts.openMonitor(f,detail)},
+  openAlerts(){alerts.collectGrant(f);f.route('/pages/alerts/index')},
+  openAlert(e){const id=e.currentTarget.dataset.id;if(!id)return;alerts.collectGrant(f);f.route('/pages/alerts/detail/index'+f.query({alert_id:id,organization_id:f.session.snapshot().organizationId}))},
   unitPhotos(e){f.route('/pages/unitGallery/day/index'+f.query({unit_id:e.detail.unit_id}))},
   go(e) { f.route(e.currentTarget.dataset.url) },
   async capture() {

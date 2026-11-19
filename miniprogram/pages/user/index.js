@@ -1,10 +1,11 @@
 const {displayError}=require('../../services/labels')
 const f = require('../../services/farm')
 const { platformUser } = require('../../services/admin-auth')
+const alerts = require('../../services/alerts')
 const same = scope => { const now = f.session.snapshot(); return now.userId === scope.userId && now.organizationId === scope.organizationId && now.generation === scope.generation }
 const expiredScope = (error, scope) => f.sessionExpired(error, scope) || error.status === 403 && error.reason_code === 'ADMIN_PLATFORM_REQUIRED' && f.sessionExpired({ status: 401 }, scope)
 Page({
-  data: { session: {}, me: {}, nickname: '', pending: 0, error: '', loading: false, saving: false, profileReady: false, permissions: {}, companyManage: false, isCompanyOwner: false, profileConflict:false, profileConflictReady:false, profileConflictReading:false, profileRemoteName:'', profileRemoteVersion:0, platformReady: false, logoutIncomplete: false },
+  data: { session: {}, me: {}, nickname: '', pending: 0, error: '', loading: false, saving: false, profileReady: false, permissions: {}, companyManage: false, isCompanyOwner: false, profileConflict:false, profileConflictReady:false, profileConflictReading:false, profileRemoteName:'', profileRemoteVersion:0, platformReady: false, logoutIncomplete: false, alertChannels: {} },
   onShow() { this.hidden = false; f.tab(this, 3); return this.reload() },
   onHide() { this.hidden = true; if(this.unsubscribeQueue){this.unsubscribeQueue();this.unsubscribeQueue=null} this.sequence = (this.sequence || 0) + 1 },
   onUnload() { this.onHide() },
@@ -29,6 +30,7 @@ Page({
     if(this.latestProfileScope&&!same(this.latestProfileScope)){this.latestProfile=null;this.latestProfileScope=null;this.setData({profileConflictReady:false,profileRemoteName:'',profileRemoteVersion:0})}
     const previous=this.data.session||{},pending=previous.userId===scope.userId&&previous.organizationId===scope.organizationId?this.data.pending:0,editing=this.profileDirty&&this.data.profileReady,permissions=scope.organizationId?f.permissions():{}
     this.setData({ session: f.session.publicSnapshot(), error: '', ...(editing?{}:{me:{},nickname:''}), pending, loading: !!scope.userId&&!editing, profileReady: !!editing, saving: false, profileConflictReading:false, permissions, isCompanyOwner:!!(scope.organizationId&&f.session.load('bootstrap',{}).member&&f.session.load('bootstrap',{}).member.is_company_permission_owner===true), companyManage: !!(permissions['members.read']||permissions['company.directory.read']) })
+    if(scope.organizationId&&permissions['iot.alerts.read'])this.loadAlertChannels(scope);else this.setData({alertChannels:{}})
     if(!this.hidden&&scope.userId&&scope.organizationId)this.unsubscribeQueue=f.queue.subscribe(()=>this.refreshPending(scope))
     this.refreshPending(scope)
     if (!scope.userId) return
@@ -68,6 +70,12 @@ Page({
   },
   confirmProfileConflict(){if(this.hidden||!this.data.profileConflictReady||!this.latestProfile||!same(this.latestProfileScope))return;this.setData({me:this.latestProfile,profileConflict:false,profileConflictReady:false,profileRemoteName:'',profileRemoteVersion:0,error:''});this.latestProfile=null;this.latestProfileScope=null},
   discardProfileDraft(){if(this.data.saving||this.data.profileConflictReading)return;this.clearEditor();return this.reload()},
+  // “我的”页显示还能收几条微信提醒；点一下顺带攒一次（微信授权弹窗），登记后刷新次数。
+  async loadAlertChannels(scope = f.session.snapshot()) {
+    try { const value = await alerts.api.channels(f); if (!this.hidden && same(scope)) this.setData({ alertChannels: alerts.channelsView(value) }) }
+    catch (_) { if (!this.hidden && same(scope)) this.setData({ alertChannels: { remainingText: '提醒次数暂时读不到' } }) }
+  },
+  moreGrants() { const scope = f.session.snapshot(); alerts.collectGrant(f).then(result => { if (result && !this.hidden && same(scope)) this.loadAlertChannels(scope) }) },
   copy() { if (this.data.session.userId) wx.setClipboardData({ data: this.data.session.userId }) },
   go(e) { const url=e.currentTarget.dataset.url;if(url==='/pages/company/index'&&!this.data.companyManage){wx.showToast({title:'当前账号没有公司管理权限',icon:'none'});return}f.route(url) },
   openPlatform() { const scope = f.session.snapshot(); if (this.data.platformReady && scope.authMode === 'IAM_COOKIE' && scope.authVerified && platformUser(scope.adminUser)) f.route('/platform/home/index') },

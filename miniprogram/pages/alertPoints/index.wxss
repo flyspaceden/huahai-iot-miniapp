@@ -1,2 +1,0 @@
-@import "../../styles/rule-center.wxss";
-.point-profile-value{font-size:22px;font-weight:650;color:#19764F}.point-history{padding:16px 0;border-bottom:1px solid #C7DCD0}.point-timing{font-size:14px;color:#526C62;overflow-wrap:anywhere}

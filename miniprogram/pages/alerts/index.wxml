@@ -1,0 +1,46 @@
+<view class="page alerts-page">
+  <view wx:if="{{otherCompany}}" class="card notice">
+    <view class="notice-title">这条提醒属于其他公司</view>
+    <view class="notice-copy">请先切换到该公司，再查看预警。</view>
+    <button class="btn btn-primary notice-action" bindtap="switchCompany">切换公司查看</button>
+  </view>
+  <block wx:else>
+    <view class="kpis">
+      <view class="kpi"><text class="kpi-label">进行中</text><text class="kpi-value {{counts.active>0?'is-crit':''}}">{{counts.active}}</text></view>
+      <view class="kpi"><text class="kpi-label">处理中</text><text class="kpi-value">{{counts.handling}}</text></view>
+      <view class="kpi"><text class="kpi-label">今天已恢复</text><text class="kpi-value">{{counts.recovered_today}}</text></view>
+    </view>
+
+    <view class="seg" role="tablist">
+      <view class="seg-item {{tab==='current'?'on':''}}" data-tab="current" bindtap="switchTab" aria-role="tab" aria-selected="{{tab==='current'}}">进行中</view>
+      <view class="seg-item {{tab==='history'?'on':''}}" data-tab="history" bindtap="switchTab" aria-role="tab" aria-selected="{{tab==='history'}}">历史</view>
+    </view>
+
+    <view class="tools">
+      <view wx:if="{{unitName}}" class="filter"><text class="filter-text">只看 {{unitName}}</text><text class="filter-clear" bindtap="allUnits" aria-role="button">看全部</text></view>
+      <view class="tool-actions">
+        <view class="tool" bindtap="toggleSound" aria-role="button">{{soundEnabled?'声音提醒：开':'声音提醒：关'}}</view>
+        <view class="tool" bindtap="settings" aria-role="button">提醒设置</view>
+      </view>
+    </view>
+
+    <view wx:if="{{error}}" class="error">{{error}}<button wx:if="{{canRead}}" class="ui-action" bindtap="reload">重试</button></view>
+    <view wx:if="{{loading && !items.length}}" class="muted">读取中…</view>
+    <hh-empty wx:if="{{!loading && !error && !items.length}}" text="{{tab==='current'?'没有进行中的预警':'还没有历史预警'}}" hint="{{tab==='current'?'各塘读数正常。出现异常会在这里显示并通知接收人。':''}}"/>
+
+    <view wx:for="{{items}}" wx:key="alert_id" class="row row-{{item.tone}}">
+      <view class="row-main" data-id="{{item.alert_id}}" bindtap="open" aria-role="link">
+        <view class="row-title">{{item.titleText}}</view>
+        <view class="row-place">{{item.placeText}}</view>
+        <view class="row-value"><text wx:if="{{item.valueText}}" class="num row-num">{{item.valueText}}</text><text class="row-unit">{{item.unitText}}<text wx:if="{{item.threshold_text}}"> · {{item.threshold_text}}</text></text></view>
+        <view class="row-when">{{item.whenText}}</view>
+      </view>
+      <view class="row-side">
+        <hh-pill tone="{{item.tone}}" text="{{item.pillText}}"/>
+        <button class="btn row-btn {{item.canClaim?'btn-primary':'btn-ghost'}}" data-id="{{item.alert_id}}" bindtap="claim" loading="{{claiming===item.alert_id}}" disabled="{{!!claiming}}">{{item.primaryText}}</button>
+      </view>
+    </view>
+
+    <view wx:if="{{hasMore}}" class="more" bindtap="more" aria-role="button">{{loadingMore?'读取中…':'加载更早的记录'}}</view>
+  </block>
+</view>

@@ -5,3 +5,5 @@
 .account-link{min-height:96rpx}.account-link-text{min-width:0;overflow-wrap:anywhere}
 .identity-state{flex:0 0 auto;white-space:nowrap}.pending-count{font-variant-numeric:tabular-nums}
 .account-signout{min-height:88rpx}
+.alert-remaining{font-size:var(--fs-13);color:var(--muted);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.alert-remaining.is-low{color:var(--warn-strong)}
+.alert-more{flex:0 0 auto;font-size:var(--fs-13);color:var(--accent-strong);white-space:nowrap}
