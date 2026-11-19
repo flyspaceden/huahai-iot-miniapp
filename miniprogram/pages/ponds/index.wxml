@@ -4,7 +4,7 @@
     <view wx:if="{{pending>0}}" class="pending" bindtap="openSync" aria-role="button">{{pending}} 条待上传，点这里查看</view>
   </view>
   <view wx:if="{{error}}" class="error">{{error}}</view>
-  <view wx:if="{{loading && !cards.length}}" class="muted">读取中…</view>
+  <view wx:if="{{loading && !cards.length}}" class="ui-loading" role="status">读取中…</view>
   <hh-empty wx:if="{{!loading && !error && !cards.length}}" text="还没有可以查看的塘。请让公司负责人给你分配塘。"/>
 
   <view wx:for="{{cards}}" wx:key="unit_id" class="card {{item.stocked?'stocked':'empty-card'}}">
@@ -13,13 +13,13 @@
     <view wx:if="{{item.stocked}}" class="stock">{{item.stock}}</view>
     <view wx:if="{{item.stocked}}" class="today">{{item.today}}</view>
     <view class="actions" wx:if="{{item.stocked}}">
-      <button class="primary" data-kind="FEED" data-unit="{{item.unit_id}}" bindtap="openSheet" disabled="{{!permissions['production.feed']}}">喂料</button>
-      <button class="secondary" data-kind="MORTALITY" data-unit="{{item.unit_id}}" bindtap="openSheet" disabled="{{!permissions['production.mortality']}}">死鱼</button>
-      <button class="secondary" data-unit="{{item.unit_id}}" bindtap="photo" disabled="{{!permissions['photos.submit']}}">拍照</button>
+      <button class="btn btn-primary" data-kind="FEED" data-unit="{{item.unit_id}}" bindtap="openSheet" disabled="{{!permissions['production.feed']}}">喂料</button>
+      <button class="btn btn-ghost" data-kind="MORTALITY" data-unit="{{item.unit_id}}" bindtap="openSheet" disabled="{{!permissions['production.mortality']}}">死鱼</button>
+      <button class="btn btn-ghost" data-unit="{{item.unit_id}}" bindtap="photo" disabled="{{!permissions['photos.submit']}}">拍照</button>
     </view>
     <view class="actions" wx:else>
-      <button class="primary" data-kind="STOCK" data-unit="{{item.unit_id}}" bindtap="openSheet" disabled="{{!permissions['production.stock']}}">放苗</button>
-      <button class="secondary" data-kind="OPENING" data-unit="{{item.unit_id}}" bindtap="openSheet" disabled="{{!permissions['production.stock']}}">已在养，期初建账</button>
+      <button class="btn btn-primary" data-kind="STOCK" data-unit="{{item.unit_id}}" bindtap="openSheet" disabled="{{!permissions['production.stock']}}">放苗</button>
+      <button class="btn btn-ghost" data-kind="OPENING" data-unit="{{item.unit_id}}" bindtap="openSheet" disabled="{{!permissions['production.stock']}}">已在养，期初建账</button>
     </view>
   </view>
 
@@ -56,8 +56,8 @@
       </block>
       <view wx:if="{{sheetError}}" class="error">{{sheetError}}</view>
       <view class="sheet-actions">
-        <button class="primary" bindtap="save" disabled="{{saving}}">{{saving?'保存中…':'保存'}}</button>
-        <button class="secondary" bindtap="closeSheet" disabled="{{saving}}">取消</button>
+        <button class="btn btn-primary" bindtap="save" disabled="{{saving}}">{{saving?'保存中…':'保存'}}</button>
+        <button class="btn btn-ghost" bindtap="closeSheet" disabled="{{saving}}">取消</button>
       </view>
     </view>
   </view>

@@ -1,6 +1,6 @@
 /* 预警详情：白底大数字 + 顶部状态色线（方向 B）；底部操作栏固定，内容给它留出高度。 */
 .page{padding:var(--sp-3) var(--sp-3) calc(var(--sp-6) + env(safe-area-inset-bottom));background:var(--bg);min-height:100vh;box-sizing:border-box;color:var(--ink)}
-.page.has-bar{padding-bottom:calc(200rpx + env(safe-area-inset-bottom))}
+.page.has-bar{padding-bottom:calc(var(--sp-10) * 2 + var(--sp-5) + env(safe-area-inset-bottom))}
 .hero{background:var(--surface);border:1rpx solid var(--line);border-top:6rpx solid var(--line);border-radius:var(--r-lg);padding:var(--sp-4) var(--sp-3) var(--sp-3);box-shadow:var(--shadow-1)}
 .hero-crit{border-top-color:var(--crit)}.hero-warn{border-top-color:var(--warn)}.hero-ok{border-top-color:var(--ok)}
 .hero-where{margin-top:var(--sp-2);font-size:var(--fs-13);color:var(--muted);overflow-wrap:anywhere}
@@ -48,7 +48,7 @@
 .photo-img{width:160rpx;height:160rpx;display:block}
 .photo-state{position:absolute;left:0;right:0;bottom:0;padding:4rpx 0;text-align:center;font-size:var(--fs-12);color:#FFF;background:rgba(15,27,35,.55);white-space:nowrap}
 .photo-failed{background:rgba(211,38,28,.85)}
-.photo-remove{position:absolute;top:0;right:0;width:88rpx;height:88rpx;line-height:56rpx;text-align:right;padding-right:12rpx;box-sizing:border-box;color:#FFF;font-size:var(--fs-20);text-shadow:0 0 6rpx rgba(0,0,0,.6)}
+.photo-remove{position:absolute;top:0;right:0;width:88rpx;height:88rpx;line-height:56rpx;text-align:right;padding-right:var(--sp-1);box-sizing:border-box;color:#FFF;font-size:var(--fs-20);text-shadow:0 0 6rpx rgba(0,0,0,.6)}
 .photo-add{width:160rpx;height:160rpx;display:flex;align-items:center;justify-content:center;border:2rpx dashed var(--line);border-radius:var(--r-sm);font-size:var(--fs-14);color:var(--accent-strong);background:var(--surface)}
 .photo-error{font-size:var(--fs-13);color:var(--crit);margin-top:var(--sp-1);overflow-wrap:anywhere}
 .order-warn{border-color:rgba(184,110,0,.4)}.order-warn .card-copy{color:var(--warn-strong)}

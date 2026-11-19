@@ -182,3 +182,22 @@ test('equipment/pondMaps: loading lines are not empty boxes; button labels never
     }
   }
 })
+
+// 改造分组（我的塘 / 预警三页 / 公司人员）的按钮都在共用 .btn 上，间距只用 --sp-* 令牌（≤6rpx 的细线留白除外）。
+test('redesign group pages: buttons on shared .btn and spacing on --sp tokens', () => {
+  const fs = require('node:fs')
+  const pages = `${__dirname}/../miniprogram/pages`
+  for (const page of ['ponds/index', 'alerts/index', 'alerts/detail/index', 'alerts/pond/index', 'company/people/index']) {
+    const wxml = fs.readFileSync(`${pages}/${page}.wxml`, 'utf8')
+    for (const tag of wxml.match(/<button\b[^>]*>/g) || []) {
+      const cls = (tag.match(/class="([^"]*)"/) || [, ''])[1]
+      assert.match(cls, /^(btn\b|ui-action\b|ui-inline-action\b)/, `${page}: ${tag}`)
+    }
+    const css = fs.readFileSync(`${pages}/${page}.wxss`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    for (const m of css.matchAll(/(?:^|[;{])\s*((?:padding|margin|gap)[a-z-]*)\s*:([^;}]*)/g)) {
+      for (const n of m[2].match(/\d+rpx/g) || []) {
+        assert.ok(parseInt(n, 10) <= 6, `${page}: ${m[1]}:${m[2]} 请用 --sp-* 令牌`)
+      }
+    }
+  }
+})

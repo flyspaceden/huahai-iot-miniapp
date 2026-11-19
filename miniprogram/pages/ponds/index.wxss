@@ -1,36 +1,26 @@
-.page {padding:var(--sp-3) var(--sp-3) 200rpx;background: var(--bg);min-height: 100vh;box-sizing: border-box; }
-.topbar {display: flex;flex-wrap: wrap;gap:var(--sp-2);margin-bottom: 20rpx; }
-.switch {padding:12rpx var(--sp-3);border-radius:999rpx;background: var(--surface);border: 2rpx solid var(--line);color: var(--ink);font-size:var(--fs-14); }
-.switch.on {background: var(--ink);color: var(--surface);border-color: var(--accent-strong); }
-.pending {padding:12rpx var(--sp-3);border-radius:999rpx;background: rgba(184,110,0,.12);color: var(--warn-strong);font-size:var(--fs-14); }
-.error {color: var(--crit);font-size:var(--fs-14);margin:var(--sp-2) 0; }
-.muted, .empty {color: var(--muted);font-size:var(--fs-14);padding:var(--sp-4) var(--sp-1); }
-.card {border: none;box-shadow: none;margin-top: 0;background: var(--surface);border-radius:var(--r-md);padding:28rpx;margin-bottom: 24rpx;border-top: 8rpx solid var(--line); }
-.card.stocked {border-top-color: var(--accent-strong); }
-.title {font-size:var(--fs-16);font-weight: 700;color: var(--ink);display: flex;align-items: center;gap:12rpx; }
-.chip {font-size:var(--fs-12);font-weight: 600;padding:4rpx 14rpx;border-radius:999rpx;background: var(--accent-weak);color: var(--accent-strong); }
-.line {color: var(--muted);font-size:var(--fs-14);margin-top: 8rpx; }
-.stock {font-size:var(--fs-20);font-weight: 750;color: var(--ink);margin-top: 12rpx; }
-.today {font-size:var(--fs-14);color: var(--muted);margin-top: 8rpx; }
-.actions {display: flex;gap:var(--sp-2);margin-top: 24rpx; }
-.actions button, .sheet-actions button {flex: 1;margin:0;font-size:var(--fs-16);line-height: 88rpx;height: 88rpx;padding:0;border-radius:var(--r-sm); }
-.primary {background: var(--accent-strong) !important;color: var(--surface) !important; }
-.secondary {background: var(--surface) !important;color: var(--ink) !important;border: 2rpx solid var(--line); }
-.more {text-align: center;color: var(--accent-strong);font-size:var(--fs-14);padding:var(--sp-3); }
-.mask {position: fixed;left: 0;right: 0;top: 0;bottom: 0;background: rgba(15,35,30,.4);z-index: 100;display: flex;align-items: flex-end; }
-.sheet {width: 100%;background: var(--surface);border-radius:var(--r-lg) var(--r-lg) 0 0;padding: 32rpx 32rpx calc(32rpx + env(safe-area-inset-bottom));box-sizing: border-box; }
-.sheet-title {font-size:var(--fs-16);font-weight: 700;color: var(--ink);margin-bottom: 16rpx; }
-.label {font-size:var(--fs-14);color: var(--muted);font-weight: 600;margin:20rpx 0 10rpx; }
-.input {border: 2rpx solid var(--line);border-radius:var(--r-sm);height: 88rpx;padding:0 var(--sp-3);font-size:var(--fs-16);background: var(--surface); }
-.picker {line-height: 88rpx; }
-.row {display: flex;gap:var(--sp-2); }
-.col {flex: 1; }
-.sheet-actions {display: flex;gap:var(--sp-2);margin-top: 32rpx; }
-
-/* ===== 清透数据收尾 ===== */
-.switch.on{background:var(--accent-strong);border-color:var(--accent-strong)}
-.title{min-width:0;overflow-wrap:anywhere}.line,.today{overflow-wrap:anywhere}
-.stock{font-variant-numeric:tabular-nums}
-.actions button,.sheet-actions button{min-width:0;height:auto;min-height:88rpx;line-height:1.35;padding:12rpx 8rpx;white-space:normal;overflow-wrap:anywhere}
-.primary:active{background:var(--accent-deep) !important}
-.input{min-width:0}
+/* 我的塘：清透数据令牌；按钮统一用 app.wxss 的 .btn（主）/ .btn-ghost（次），间距只用 --sp-*。 */
+.page{padding:var(--sp-3) var(--sp-3) calc(var(--sp-10) * 2 + var(--sp-5) + env(safe-area-inset-bottom));background:var(--bg);min-height:100vh;box-sizing:border-box}
+.topbar{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-bottom:var(--sp-3)}
+.switch{padding:var(--sp-1) var(--sp-3);border-radius:999rpx;background:var(--surface);border:2rpx solid var(--line);color:var(--ink);font-size:var(--fs-14)}
+.switch.on{background:var(--accent-strong);border-color:var(--accent-strong);color:var(--surface)}
+.pending{padding:var(--sp-1) var(--sp-3);border-radius:999rpx;background:rgba(184,110,0,.12);color:var(--warn-strong);font-size:var(--fs-14)}
+.error{color:var(--crit);font-size:var(--fs-14);margin:var(--sp-2) 0;overflow-wrap:anywhere}
+.card{border:none;box-shadow:none;margin:0 0 var(--sp-3);background:var(--surface);border-radius:var(--r-md);padding:var(--sp-3);border-top:8rpx solid var(--line)}
+.card.stocked{border-top-color:var(--accent-strong)}
+.title{font-size:var(--fs-16);font-weight:700;color:var(--ink);display:flex;align-items:center;gap:var(--sp-2);min-width:0;overflow-wrap:anywhere}
+.chip{font-size:var(--fs-12);font-weight:600;padding:4rpx var(--sp-2);border-radius:999rpx;background:var(--accent-weak);color:var(--accent-strong);white-space:nowrap}
+.line,.today{color:var(--muted);font-size:var(--fs-14);margin-top:var(--sp-1);overflow-wrap:anywhere}
+.stock{font-size:var(--fs-20);font-weight:750;color:var(--ink);margin-top:var(--sp-2);font-variant-numeric:tabular-nums}
+.actions,.sheet-actions{display:flex;gap:var(--sp-2);margin-top:var(--sp-3)}
+.sheet-actions{margin-top:var(--sp-4)}
+/* 按钮文字是固定短词，但“已在养，期初建账”在 375 宽下放不下时换行而不是省略。 */
+.page .actions .btn,.page .sheet-actions .btn{flex:1;min-width:0;width:auto;margin:0;padding:var(--sp-1);font-size:var(--fs-16);border-radius:var(--r-sm);white-space:normal;overflow-wrap:anywhere;text-overflow:clip;line-height:1.35}
+.more{text-align:center;color:var(--accent-strong);font-size:var(--fs-14);padding:var(--sp-3)}
+.mask{position:fixed;left:0;right:0;top:0;bottom:0;background:rgba(15,35,30,.4);z-index:100;display:flex;align-items:flex-end}
+.sheet{width:100%;background:var(--surface);border-radius:var(--r-lg) var(--r-lg) 0 0;padding:var(--sp-4) var(--sp-4) calc(var(--sp-4) + env(safe-area-inset-bottom));box-sizing:border-box}
+.sheet-title{font-size:var(--fs-16);font-weight:700;color:var(--ink);margin-bottom:var(--sp-2);overflow-wrap:anywhere}
+.label{font-size:var(--fs-14);color:var(--muted);font-weight:600;margin:var(--sp-2) 0 var(--sp-1)}
+.input{border:2rpx solid var(--line);border-radius:var(--r-sm);height:88rpx;padding:0 var(--sp-3);font-size:var(--fs-16);background:var(--surface);min-width:0}
+.picker{line-height:88rpx}
+.row{display:flex;gap:var(--sp-2)}
+.col{flex:1;min-width:0}
