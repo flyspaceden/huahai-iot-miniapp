@@ -72,10 +72,10 @@ Page({
   discardProfileDraft(){if(this.data.saving||this.data.profileConflictReading)return;this.clearEditor();return this.reload()},
   // “我的”页显示还能收几条微信提醒；点一下顺带攒一次（微信授权弹窗），登记后刷新次数。
   async loadAlertChannels(scope = f.session.snapshot()) {
-    try { const value = await alerts.api.channels(f); if (!this.hidden && same(scope)) this.setData({ alertChannels: alerts.channelsView(value) }) }
-    catch (_) { if (!this.hidden && same(scope)) this.setData({ alertChannels: { remainingText: '提醒次数暂时读不到' } }) }
+    const value = await alerts.refreshChannels(f)
+    if (!this.hidden && same(scope)) this.setData({ alertChannels: value ? alerts.channelsView(value) : { remainingText: '提醒次数暂时读不到' } })
   },
-  moreGrants() { const scope = f.session.snapshot(); alerts.collectGrant(f).then(result => { if (result && !this.hidden && same(scope)) this.loadAlertChannels(scope) }) },
+  moreGrants() { const scope = f.session.snapshot(); alerts.collectGrant(f, { force: true }).then(result => { if (result && !this.hidden && same(scope)) this.loadAlertChannels(scope) }) },
   copy() { if (this.data.session.userId) wx.setClipboardData({ data: this.data.session.userId }) },
   go(e) { const url=e.currentTarget.dataset.url;if(url==='/pages/company/index'&&!this.data.companyManage){wx.showToast({title:'当前账号没有公司管理权限',icon:'none'});return}f.route(url) },
   openPlatform() { const scope = f.session.snapshot(); if (this.data.platformReady && scope.authMode === 'IAM_COOKIE' && scope.authVerified && platformUser(scope.adminUser)) f.route('/platform/home/index') },

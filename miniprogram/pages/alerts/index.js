@@ -21,6 +21,7 @@ Page({
     const unit = this.unitId ? units.find(u => u.unit_id === this.unitId) : null
     this.setData({ otherCompany: false, canRead: permissions['iot.alerts.read'] === true, canConfigure: permissions['iot.alerts.configure'] === true, unitId: this.unitId, unitName: unit ? unit.name : this.unitId ? '这口塘' : '', soundEnabled: !!(f.alerts && f.alerts.snapshot && f.alerts.snapshot().soundEnabled) })
     if (permissions['iot.alerts.read'] !== true) { this.setData({ items: [], error: '当前账号没有预警查看权限，请联系公司负责人' }); return }
+    alerts.refreshChannels(f)
     return this.reload()
   },
   onHide() { this.sequence = (this.sequence || 0) + 1 },
@@ -33,10 +34,10 @@ Page({
     try {
       const unit_id = this.unitId || undefined
       if (tab === 'current') {
-        const [open, handling] = await Promise.all([alerts.api.list(f, 'active', { unit_id }), alerts.api.list(f, 'handling', { unit_id })])
+        const [open, handling] = await Promise.all([this.readAll('active', unit_id), this.readAll('handling', unit_id)])
         if (!active()) return
         this.cursor = null
-        this.setData({ items: [...(open.items || []), ...(handling.items || [])].map(row => alerts.rowView(row)), counts: { ...EMPTY_COUNTS, ...(open.counts || handling.counts) } })
+        this.setData({ items: [...open.items, ...handling.items].map(row => alerts.rowView(row)), counts: { ...EMPTY_COUNTS, ...(open.counts || handling.counts) } })
       } else {
         const ended = await alerts.api.list(f, 'ended', { unit_id })
         if (!active()) return
@@ -48,6 +49,19 @@ Page({
     } finally {
       if (active()) this.setData({ loading: false })
     }
+  },
+  // 进行中两段都跟着 next_cursor 读完（最多 10 页），超过 50 条也不会漏掉。
+  async readAll(status, unit_id) {
+    const items = [], seen = new Set()
+    let cursor, counts = null
+    for (let page = 0; page < 10; page++) {
+      const result = await alerts.api.list(f, status, { unit_id, cursor })
+      counts = counts || result.counts
+      for (const row of result.items || []) if (!seen.has(row.alert_id)) { seen.add(row.alert_id); items.push(row) }
+      if (!result.next_cursor || result.next_cursor === cursor) break
+      cursor = result.next_cursor
+    }
+    return { items, counts }
   },
   async more() {
     if (this.data.tab !== 'history' || !this.cursor || this.data.loadingMore) return
@@ -89,7 +103,7 @@ Page({
     try {
       await alerts.api.claim(f, row.alert_id, { client_command_id: f.uuid(), revision: row.revision })
       if (!sameScope(scope)) return
-      f.route('/pages/alerts/detail/index' + f.query({ alert_id: row.alert_id, organization_id: scope.organizationId }))
+      f.route('/pages/alerts/detail/index' + f.query({ alert_id: row.alert_id, organization_id: scope.organizationId, form: 1 }))
     } catch (error) {
       if (!sameScope(scope)) return
       wx.showToast({ title: f.displayError(error), icon: 'none' })

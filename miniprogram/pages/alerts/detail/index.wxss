@@ -42,3 +42,13 @@
 .page button.btn{width:auto}
 .page button.notice-action,.page button.note-btn{width:100%}
 .page .error button{display:inline-flex;width:auto;margin:var(--sp-1) var(--sp-2) 0 0;min-height:88rpx}
+.takeover{font-size:var(--fs-14);font-weight:600;color:var(--warn-strong);background:rgba(184,110,0,.08);border-radius:var(--r-sm);padding:var(--sp-2);margin-bottom:var(--sp-2);overflow-wrap:anywhere}
+.photos{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+.photo-cell{position:relative;width:160rpx;height:160rpx;border-radius:var(--r-sm);overflow:hidden;background:var(--line)}
+.photo-img{width:160rpx;height:160rpx;display:block}
+.photo-state{position:absolute;left:0;right:0;bottom:0;padding:4rpx 0;text-align:center;font-size:var(--fs-12);color:#FFF;background:rgba(15,27,35,.55);white-space:nowrap}
+.photo-failed{background:rgba(211,38,28,.85)}
+.photo-remove{position:absolute;top:0;right:0;width:88rpx;height:88rpx;line-height:56rpx;text-align:right;padding-right:12rpx;box-sizing:border-box;color:#FFF;font-size:var(--fs-20);text-shadow:0 0 6rpx rgba(0,0,0,.6)}
+.photo-add{width:160rpx;height:160rpx;display:flex;align-items:center;justify-content:center;border:2rpx dashed var(--line);border-radius:var(--r-sm);font-size:var(--fs-14);color:var(--accent-strong);background:var(--surface)}
+.photo-error{font-size:var(--fs-13);color:var(--crit);margin-top:var(--sp-1);overflow-wrap:anywhere}
+.order-warn{border-color:rgba(184,110,0,.4)}.order-warn .card-copy{color:var(--warn-strong)}

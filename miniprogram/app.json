@@ -10,7 +10,6 @@
     "pages/unitGallery/day/index",
     "pages/company/index",
     "pages/company/people/index",
-    "pages/company/species/index",
     "pages/company/species-config/index",
     "pages/company/structure/index",
     "pages/admin/index",

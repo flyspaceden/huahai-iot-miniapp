@@ -120,7 +120,7 @@ Page({
   },
   async photo(e) {
     const unit = e.currentTarget.dataset.unit
-    collectGrant(f)
+    // 拍照不顺带攒提醒次数：授权框与相机同时弹出可能打断拍照。
     try {
       await f.capturePhotos({ source: 'camera', category: 'NORMAL', unitId: unit })
       wx.showToast({ title: '照片已保存', icon: 'success' })

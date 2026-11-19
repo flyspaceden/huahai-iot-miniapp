@@ -12,6 +12,7 @@ const MEASURES = [
 ]
 const MEASURE_LABELS = MEASURES.reduce((all, m) => { all[m.code] = m.label; return all }, {})
 const CHANNEL_LABELS = { MINIAPP: '小程序', WECHAT_OA: '服务号', SMS: '短信' }
+const telemetry = require('./telemetry-sources')
 const SOURCE_LABELS = { RESPONSIBLE: '塘负责人', MANUAL: '手动添加', MANAGER: '公司负责人' }
 const NUMBER = /^-?(?:0|[1-9]\d{0,17})(?:\.\d{1,12})?$/
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -143,22 +144,23 @@ function itemView(item) {
     probe_state: item.probe_state || '', probeText: probeText(item), probeWarn: item.probe_state === 'UNBOUND' || item.probe_state === 'NO_DATA',
   }
 }
-function recipientView(r) {
+// 别人的小程序剩余次数只有有配置权的人能看到；看不到时不显示数字（避免误显示“0 条”）。
+function recipientView(r, { reveal = true, me = '' } = {}) {
   const c = r.channels || {}
-  const remaining = Number.isInteger(c.miniapp_remaining) ? '小程序还能收 ' + c.miniapp_remaining + ' 条' : '小程序次数未知'
+  const show = (reveal || r.user_id === me) && Number.isInteger(c.miniapp_remaining)
   return {
     user_id: r.user_id, name: r.name || '未命名成员', source: r.source, sourceText: SOURCE_LABELS[r.source] || '接收人',
     manual: r.source === 'MANUAL',
-    channelText: [remaining, c.oa_bound ? '服务号已绑定' : '服务号未绑定', c.sms ? '可收短信' : '不能收短信'].join(' · '),
+    channelText: [show ? '小程序还能收 ' + c.miniapp_remaining + ' 条' : '', c.oa_bound ? '服务号已绑定' : '服务号未绑定', c.sms ? '可收短信' : '不能收短信'].filter(Boolean).join(' · '),
   }
 }
-function settingsView(data) {
+function settingsView(data, options = {}) {
   return {
     version: Number.isInteger(data.version) ? data.version : 0,
     recipientsVersion: Number.isInteger(data.recipients_version) ? data.recipients_version : 0,
     recipientsFallback: data.recipients_fallback === true,
     items: (data.items || []).map(itemView),
-    recipients: (data.recipients || []).map(recipientView),
+    recipients: (data.recipients || []).map(r => recipientView(r, options)),
   }
 }
 // 只提交“开着的”或“已经配置过的”指标；没配置也没开的不进列表（保存的列表就是这口塘的全部提醒项）。
@@ -214,23 +216,88 @@ const api = {
 
 // 按钮点击时顺带请求微信订阅授权；任何异常都吞掉，绝不影响点击本来要做的事。
 // 返回的 Promise 只在需要刷新“还能收 N 条”时使用，永不 reject；主操作不要等它。
-function collectGrant(f) {
+// options.force：用户主动点“多攒几次”时跳过节流。
+function collectGrant(f, options) {
   try {
     if (!f || !f.alerts || typeof f.alerts.collectGrant !== 'function') return Promise.resolve(null)
-    return Promise.resolve(f.alerts.collectGrant()).catch(() => null)
+    return Promise.resolve(f.alerts.collectGrant(options)).catch(() => null)
   } catch (_) { return Promise.resolve(null) /* 攒次数失败不打断主操作 */ }
 }
-// 点读数 / 点塘的预警角标：有预警查看权限时去本塘预警（点读数去本塘提醒，可看各指标最新值）。
+// 读本人通知通道，并把剩余次数交给预警中心做节流；读不到时返回 null。
+async function refreshChannels(f) {
+  try {
+    const value = await api.channels(f)
+    try { if (f.alerts && typeof f.alerts.noteChannels === 'function') f.alerts.noteChannels(value) } catch (_) {}
+    return value
+  } catch (_) { return null }
+}
+
+// 同一动作、同样内容重试时沿用同一个命令号（网络断了重点不会重复登记）；内容变了、成功或明确被拒后换新号。
+function commandIds(uuid) {
+  const held = {}
+  return {
+    body(kind, body) { const key = JSON.stringify(body), old = held[kind]; const id = old && old.key === key ? old.id : uuid(); held[kind] = { key, id }; return { client_command_id: id, ...body } },
+    settle(kind) { delete held[kind] },
+    failed(kind, error) { if (error && error.status && error.status < 500 && error.status !== 408) delete held[kind] },
+  }
+}
+
+// ---------------------------------------------------------------- 处理照片（在线直传，拿到 photo_id）
+async function capturePhoto(f, source) {
+  const files = await f.files.capture([source === 'album' ? 'album' : 'camera'], ['image'], 1)
+  if (!Array.isArray(files) || !files[0] || !files[0].local_path) throw new Error('没有拿到照片，请重试')
+  return files[0]
+}
+async function registerPhoto(f, file, source, unitId) {
+  const asset = await f.files.upload(file, 'photo')
+  const captureAt = source === 'album' ? null : file.device_capture_at || null
+  const result = await f.api.post('/photos', {
+    client_command_id: f.uuid(), asset_id: asset.asset_id, capture_kind: source === 'album' ? 'ALBUM' : 'CAMERA',
+    capture_at: captureAt, time_source: captureAt ? 'DEVICE' : 'UNKNOWN', category_code: 'ABNORMAL', note: '预警处理照片',
+    ...(unitId ? { unit_id: unitId } : {}),
+  })
+  if (!result || typeof result.photo_id !== 'string' || !result.photo_id) throw new Error('照片登记结果不完整，请重试')
+  return result.photo_id
+}
+
+// ---------------------------------------------------------------- 本塘 24 小时读数
+const READING_LIMIT = 8
+function thresholdsFor(item) {
+  if (!item || !item.enabled) return []
+  return ['warn_low', 'warn_high', 'crit_low', 'crit_high'].map(k => Number(item[k])).filter((v, i, all) => String(item[['warn_low', 'warn_high', 'crit_low', 'crit_high'][i]] || '').trim() !== '' && Number.isFinite(v))
+}
+function readingView(source, rows, error) {
+  const label = (source.name || '指标 ' + source.metric_code) + (source.unit ? '（' + source.unit + '）' : '')
+  if (error) return { key: telemetry.key(source), metric_code: source.metric_code, label, place: source.point_name || '', points: [], latestText: '', timeText: '', error: error.message || '读数读取失败' }
+  const valued = (rows || []).filter(r => r.value !== null && r.value !== undefined && Number.isFinite(Number(r.value)))
+  const last = valued[valued.length - 1]
+  return {
+    key: telemetry.key(source), metric_code: source.metric_code, gateway_id: source.gateway_id, channel_id: source.channel_id, label, place: source.point_name || '',
+    points: valued.map(r => Number(r.value)), latestText: last ? String(last.value) : '', timeText: last ? clock(last.observed_at) : '', error: valued.length ? '' : '近 24 小时没有读数',
+  }
+}
+async function loadReadings(f, unit, focus = {}) {
+  const end = Date.now(), window = { time_from: new Date(end - 24 * 3600000).toISOString(), time_to: new Date(end).toISOString() }
+  const value = await f.api.get('/units/' + enc(unit.unit_id) + '/iot/channels' + f.query(window))
+  const scoped = telemetry.unitContext(value, unit)
+  let list = telemetry.catalog(value, scoped, null)
+  if (focus.gateway_id && focus.channel_id) list = list.filter(s => s.gateway_id === focus.gateway_id && s.channel_id === focus.channel_id).concat(list.filter(s => !(s.gateway_id === focus.gateway_id && s.channel_id === focus.channel_id)))
+  list = list.slice(0, READING_LIMIT)
+  return Promise.all(list.map(source => f.api.get('/units/' + enc(unit.unit_id) + '/iot/series' + f.query({ ...telemetry.query(source), ...window, buckets: 48 }))
+    .then(series => readingView(source, telemetry.readings(series, scoped, source)), error => readingView(source, null, error))))
+}
+
+// 点读数：去本塘读数与提醒页（有监测或预警查看权限即可）；点塘的预警角标：去本塘预警列表（要预警查看权限）。
 function monitorUrl(f, detail = {}) {
   const permissions = f.permissions ? f.permissions() : {}
-  if (!permissions['iot.alerts.read'] || !detail.unit_id) return ''
-  return (detail.channel_id ? '/pages/alerts/pond/index' : '/pages/alerts/index') + f.query({ unit_id: detail.unit_id })
+  if (!detail.unit_id) return ''
+  if (detail.channel_id) return permissions['iot.telemetry.read'] || permissions['iot.alerts.read'] ? '/pages/alerts/pond/index' + f.query({ unit_id: detail.unit_id, gateway_id: detail.gateway_id, channel_id: detail.channel_id }) : ''
+  return permissions['iot.alerts.read'] ? '/pages/alerts/index' + f.query({ unit_id: detail.unit_id }) : ''
 }
 function openMonitor(f, detail = {}) {
   const url = monitorUrl(f, detail)
   if (url) return f.route(url)
-  const permissions = f.permissions ? f.permissions() : {}
-  if (!permissions['iot.alerts.read'] && typeof wx !== 'undefined' && wx.showToast) wx.showToast({ title: '监测读数与预警需要预警查看权限，请联系公司负责人', icon: 'none' })
+  if (detail.unit_id && typeof wx !== 'undefined' && wx.showToast) wx.showToast({ title: detail.channel_id ? '当前账号没有监测数据查看权限' : '当前账号没有预警查看权限', icon: 'none' })
 }
 
-module.exports = { MEASURES, MEASURE_LABELS, UUID, clock, duration, rowView, detailView, timeline, settingsView, itemView, itemsPayload, channelsView, testResultsView, api, collectGrant, monitorUrl, openMonitor }
+module.exports = { MEASURES, MEASURE_LABELS, UUID, clock, duration, rowView, detailView, timeline, settingsView, itemView, itemsPayload, channelsView, testResultsView, api, collectGrant, refreshChannels, commandIds, capturePhoto, registerPhoto, thresholdsFor, readingView, loadReadings, monitorUrl, openMonitor }

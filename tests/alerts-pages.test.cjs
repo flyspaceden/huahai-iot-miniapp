@@ -132,7 +132,7 @@ test('claim then handle posts measures', async () => {
   page.noteInput({ detail: { value: ' 开了两台 ' } })
   await page.handle()
   const handle = farm.calls.find(c => c.path === '/alerts/a1/handle')
-  assert.deepEqual(handle.data, { client_command_id: handle.data.client_command_id, revision: 4, measures: ['AERATOR_ON', 'STOP_FEED'], note: '开了两台', create_work_order: false })
+  assert.deepEqual(handle.data, { client_command_id: handle.data.client_command_id, revision: 4, measures: ['AERATOR_ON', 'STOP_FEED'], note: '开了两台', photo_ids: [], create_work_order: false })
   assert.equal(page.data.alert.display_state, 'HANDLED')
   assert.equal(page.data.formOpen, false)
   assert.equal(farm.grants.length, 2, '认领、处理都顺带攒提醒次数')
@@ -148,14 +148,14 @@ test('claim conflict shows who took it and reloads', async () => {
   await page.onShow()
   await page.claim()
   assert.equal(page.data.actionError, '已由李工处理')
-  assert.equal(farm.calls.filter(c => c.method === 'GET').length, 2, '冲突后重新读取')
+  assert.equal(farm.calls.filter(c => c.method === 'GET' && c.path === '/alerts/a1').length, 2, '冲突后重新读取')
 })
 
 test('collectGrant never blocks primary action', async () => {
   const { createAlertCenter } = require('../miniprogram/services/alert-center')
   const session = { snapshot: () => ({ userId: 'me', organizationId: 'org1', generation: 1 }), load: () => ({ member: { permissions: ['iot.alerts.read'] } }), companyReady: () => true }
   const posted = []
-  const api = { get: async () => ({ state: 'AVAILABLE', mode: 'SUBSCRIBE', template_ids: ['tpl'] }), post: async (p, data) => { posted.push({ p, data }); return { saved: true } } }
+  const api = { get: async p => p === '/me/alert-channels' ? { miniapp: { configured: true, remaining: 1 } } : { state: 'AVAILABLE', mode: 'SUBSCRIBE', template_ids: ['tpl'] }, post: async (p, data) => { posted.push({ p, data }); return { saved: true } } }
 
   // 微信接口直接抛错：collectGrant 不抛出、不等待。
   let asked = 0
@@ -202,7 +202,7 @@ test('collectGrant never blocks primary action', async () => {
   assert.equal(ponds.data.sheet.kind, 'FEED')
   await ponds.photo({ currentTarget: { dataset: { unit: 'u1' } } })
   assert.equal(photos.length, 1)
-  assert.equal(attempts, 2, '喂料、拍照点击时都尝试攒次数')
+  assert.equal(attempts, 1, '只有喂料点击尝试攒次数；拍照不弹授权，免得打断相机')
 })
 
 test('pond settings saves items with version', async () => {
@@ -256,6 +256,199 @@ test('pond settings saves items with version', async () => {
   assert.equal(page.data.recipientsVersion, 99)
 })
 
+const detailOf = (extra = {}) => ({ ...row('a1', extra), logs: [], deliveries: [], no_channel_users: [], series: [], suggestion: '' })
+
+test('collectGrant throttles by remaining count and interval', async () => {
+  const { createAlertCenter, GRANT_INTERVAL_MS } = require('../miniprogram/services/alert-center')
+  const session = { snapshot: () => ({ userId: 'me', organizationId: 'org1', generation: 1 }), load: () => ({ member: { permissions: ['iot.alerts.read'] } }), companyReady: () => true }
+  let remaining = 25, clock = 1000, asked = 0
+  const api = { get: async p => p === '/me/alert-channels' ? { miniapp: { configured: true, remaining } } : { state: 'AVAILABLE', mode: 'SUBSCRIBE', template_ids: ['tpl'] }, post: async () => ({ saved: true }) }
+  const center = createAlertCenter({ requestSubscribeMessage(o) { asked++; o.success({ tpl: 'accept' }) } }, session, api, undefined, () => clock)
+  await center.prepareGrant(); await new Promise(r => setImmediate(r))
+  await center.collectGrant()
+  assert.equal(asked, 0, '还剩 ≥20 条不弹')
+  center.noteChannels({ miniapp: { remaining: 3 } })
+  await center.collectGrant()
+  assert.equal(asked, 1, '少于 20 条时弹')
+  clock += GRANT_INTERVAL_MS - 1
+  await center.collectGrant()
+  assert.equal(asked, 1, '2 分钟内不再弹')
+  await center.collectGrant({ force: true })
+  assert.equal(asked, 2, '用户主动“多攒几次”不受节流')
+  clock += GRANT_INTERVAL_MS
+  await center.collectGrant()
+  assert.equal(asked, 3, '过了 2 分钟可以再弹')
+  center.noteChannels({ miniapp: { remaining: 20 } })
+  clock += GRANT_INTERVAL_MS
+  await center.collectGrant()
+  assert.equal(asked, 3)
+})
+
+test('handle form uploads photos online and never blocks without them', async () => {
+  let failUpload = false
+  const farm = farmStub((method, p, data) => {
+    if (method === 'GET' && p === '/alerts/a1') return detailOf({ handling: 'CLAIMED', display_state: 'CLAIMED', claimed_by_name: '我', claimed_by_me: true, revision: 4 })
+    if (method === 'POST' && p === '/photos') return { photo_id: 'ph-' + data.asset_id, record_id: 'r', revision_id: 'v', revision: 1, assignment_version: 1, assignment_state: 'UNIT_ONLY' }
+    if (method === 'POST' && p === '/alerts/a1/handle') return detailOf({ handling: 'HANDLED', display_state: 'HANDLED', revision: 5 })
+    if (p === '/me/alert-channels') return {}
+    throw new Error('unexpected ' + method + ' ' + p)
+  }, { 'iot.alerts.read': true, 'photos.submit': true })
+  let n = 0
+  farm.files = {
+    capture: async (source) => [{ local_path: '/tmp/p' + (++n) + '.jpg', client_asset_id: 'ca' + n, device_capture_at: '2026-11-18T19:40:00Z' }],
+    upload: async file => { if (failUpload) throw new Error('网络不可用'); return { asset_id: 'as-' + file.client_asset_id } },
+  }
+  const page = load('pages/alerts/detail/index', farm)
+  page.onLoad({ alert_id: 'a1', organization_id: 'org1' })
+  await page.onShow()
+  assert.equal(page.data.takeoverText, '', '自己认领的不提示接手')
+  await page.primary()
+  await page.addPhoto({ currentTarget: { dataset: { source: 'camera' } } })
+  assert.equal(page.data.photos[0].state, 'done')
+  const photo = farm.calls.find(c => c.path === '/photos')
+  assert.equal(photo.data.asset_id, 'as-ca1')
+  assert.equal(photo.data.unit_id, 'p3')
+  assert.equal(photo.data.capture_kind, 'CAMERA')
+  failUpload = true
+  await page.addPhoto({ currentTarget: { dataset: { source: 'album' } } })
+  assert.equal(page.data.photos[1].state, 'failed')
+  assert.match(page.data.photoError, /照片上传失败：网络不可用/)
+  page.toggleMeasure({ currentTarget: { dataset: { code: 'AERATOR_ON' } } })
+  await page.handle()
+  const handle = farm.calls.find(c => c.path === '/alerts/a1/handle')
+  assert.deepEqual(handle.data.photo_ids, ['ph-as-ca1'], '只带上传成功的照片，失败的不挡提交')
+  assert.equal(page.data.photos.length, 0)
+})
+
+test('takeover notice uses claimed_by_me with name fallback', async () => {
+  let extra = { handling: 'CLAIMED', display_state: 'CLAIMED', claimed_by_name: '李工', claimed_by_me: false }
+  const farm = farmStub((method, p) => p === '/alerts/a1' ? detailOf(extra) : {})
+  const open = async () => { const page = load('pages/alerts/detail/index', farm); page.onLoad({ alert_id: 'a1' }); await page.onShow(); return page }
+  assert.equal((await open()).data.takeoverText, '由李工处理中，提交将改由你处理')
+  extra = { ...extra, claimed_by_me: true }
+  assert.equal((await open()).data.takeoverText, '')
+  extra = { handling: 'CLAIMED', display_state: 'CLAIMED', claimed_by_name: '我自己' }
+  farm.session.snapshot = () => ({ userId: 'me', organizationId: 'org1', generation: 1, user: { display_name: '我自己' } })
+  assert.equal((await open()).data.takeoverText, '', '旧后端无 claimed_by_me：按姓名判断')
+  extra = { ...extra, claimed_by_name: '李工' }
+  assert.equal((await open()).data.takeoverText, '由李工处理中，提交将改由你处理')
+})
+
+test('work order failure reason is shown inline', async () => {
+  const farm = farmStub((method, p) => {
+    if (method === 'GET' && p === '/alerts/a1') return detailOf({ kind: 'DEVICE', metric_name: '设备离线', unit: null, last_value: null, handling: 'CLAIMED', display_state: 'CLAIMED', claimed_by_me: true, revision: 4 })
+    if (p === '/alerts/a1/handle') return { ...detailOf({ kind: 'DEVICE', handling: 'HANDLED', display_state: 'HANDLED', revision: 5 }), work_order: { created: false, reason: '无权限创建报修单，请联系设备负责人' } }
+    return {}
+  })
+  const page = load('pages/alerts/detail/index', farm)
+  page.onLoad({ alert_id: 'a1' }); await page.onShow()
+  page.toggleMeasure({ currentTarget: { dataset: { code: 'DEVICE_REPAIR' } } })
+  await page.handle()
+  assert.equal(farm.calls.find(c => c.path === '/alerts/a1/handle').data.create_work_order, true)
+  assert.equal(page.data.workOrderNotice, '未生成报修单：无权限创建报修单，请联系设备负责人')
+  assert.equal(page.data.workOrderTone, 'warn')
+})
+
+test('claim result is not overwritten by an older in-flight reload', async () => {
+  let release
+  const farm = farmStub((method, p) => {
+    if (method === 'GET' && p === '/alerts/a1') { if (release === null) return new Promise(r => { release = () => r(detailOf()) }); return detailOf() }
+    if (p === '/alerts/a1/claim') return detailOf({ handling: 'CLAIMED', display_state: 'CLAIMED', claimed_by_me: true, revision: 4 })
+    return {}
+  })
+  const page = load('pages/alerts/detail/index', farm)
+  page.onLoad({ alert_id: 'a1' }); await page.onShow()
+  release = null
+  const stale = page.reload()
+  await page.claim()
+  release()
+  await stale
+  assert.equal(page.data.alert.display_state, 'CLAIMED', '旧读取结果不能把页面翻回“我来处理”')
+  assert.equal(page.data.loading, false)
+})
+
+test('claim from list opens the handle form', async () => {
+  const farm = farmStub((method, p) => {
+    if (p.startsWith('/alerts?')) return { items: p.includes('status=active') ? [row('a1')] : [], counts, next_cursor: null }
+    if (p === '/alerts/a1/claim') return detailOf({ handling: 'CLAIMED', display_state: 'CLAIMED', revision: 4 })
+    if (p === '/alerts/a1') return detailOf({ handling: 'CLAIMED', display_state: 'CLAIMED', claimed_by_me: true, revision: 4 })
+    return {}
+  })
+  const list = load('pages/alerts/index', farm)
+  list.onLoad({}); await list.onShow()
+  await list.claim({ currentTarget: { dataset: { id: 'a1' } } })
+  const url = farm.routes.pop()
+  assert.equal(url, '/pages/alerts/detail/index?alert_id=a1&organization_id=org1&form=1')
+  const detail = load('pages/alerts/detail/index', farm)
+  detail.onLoad({ alert_id: 'a1', organization_id: 'org1', form: '1' }); await detail.onShow()
+  assert.equal(detail.data.formOpen, true)
+})
+
+test('current tab follows next_cursor for active and handling', async () => {
+  const farm = farmStub((method, p) => {
+    if (p.startsWith('/alerts?status=active') && !p.includes('cursor')) return { items: [row('a1')], counts, next_cursor: 'n1' }
+    if (p.startsWith('/alerts?status=active') && p.includes('cursor=n1')) return { items: [row('a2')], counts, next_cursor: null }
+    if (p.startsWith('/alerts?status=handling') && !p.includes('cursor')) return { items: [row('h1', { handling: 'CLAIMED', display_state: 'CLAIMED' })], counts, next_cursor: 'm1' }
+    if (p.startsWith('/alerts?status=handling') && p.includes('cursor=m1')) return { items: [row('h2', { handling: 'CLAIMED', display_state: 'CLAIMED' })], counts, next_cursor: null }
+    return {}
+  })
+  const page = load('pages/alerts/index', farm)
+  page.onLoad({}); await page.onShow()
+  assert.deepEqual(page.data.items.map(x => x.alert_id), ['a1', 'a2', 'h1', 'h2'])
+})
+
+const telemetrySource = { gateway_id: 'g1', channel_id: 'c1', point_id: null, metric_code: 41206, physical_asset_id: null, asset_id: null, unit: 'mg/L' }
+function telemetryFarm(permissions, extraHandler = () => ({})) {
+  return farmStub((method, p, data) => {
+    if (p.startsWith('/units/p3/iot/channels')) return { unit_id: 'p3', station_id: 's1', read_only: true, complete: true, items: [{ ...telemetrySource, read_only: true, name: '溶解氧', first_observed_at: '2026-11-18T00:00:00Z', last_observed_at: '2026-11-18T19:00:00Z' }] }
+    if (p.startsWith('/units/p3/iot/series')) return { unit_id: 'p3', station_id: 's1', read_only: true, sampling: 'LAST_OBSERVATION_PER_BUCKET', truncated: false, items: [{ ...telemetrySource, value: '5.6', observed_at: '2026-11-18T18:00:00Z' }, { ...telemetrySource, value: null, observed_at: '2026-11-18T18:30:00Z' }, { ...telemetrySource, value: '4.8', observed_at: '2026-11-18T19:00:00Z' }] }
+    return extraHandler(method, p, data)
+  }, permissions)
+}
+
+test('pond page shows 24h readings for telemetry-only users with threshold lines for others', async () => {
+  const only = telemetryFarm({ 'iot.telemetry.read': true })
+  const page = load('pages/alerts/pond/index', only)
+  page.onLoad({ unit_id: 'p3', gateway_id: 'g1', channel_id: 'c1' }); await page.onShow()
+  assert.equal(page.data.canRead, false)
+  assert.equal(page.data.readings.length, 1)
+  assert.deepEqual(page.data.readings[0].points, [5.6, 4.8])
+  assert.equal(page.data.readings[0].latestText, '4.8')
+  assert(!only.calls.some(c => c.path.includes('alert-items') || c.path.includes('alert-channels')), '只有监测权限时不读提醒设置')
+  const series = only.calls.find(c => c.path.startsWith('/units/p3/iot/series'))
+  assert.match(series.path, /buckets=48/)
+
+  const both = telemetryFarm({ 'iot.telemetry.read': true, 'iot.alerts.read': true }, (method, p) => p === '/units/p3/alert-items' ? { unit_id: 'p3', version: 1, recipients_version: 1, items: [{ metric_code: 41206, name: '溶解氧', unit: 'mg/L', enabled: true, configured: true, warn_low: '4', warn_high: null, crit_low: '-0.5', crit_high: null, sustain_minutes: 5 }], recipients: [] } : {})
+  const full = load('pages/alerts/pond/index', both)
+  full.onLoad({ unit_id: 'p3' }); await full.onShow()
+  assert.deepEqual(full.data.readings[0].thresholds, [4, -0.5])
+
+  // 读数点按：只有监测权限也能去本塘读数页；无权限给提示。
+  const { monitorUrl } = require('../miniprogram/services/alerts')
+  assert.equal(monitorUrl(only, { unit_id: 'p3', gateway_id: 'g1', channel_id: 'c1' }), '/pages/alerts/pond/index?unit_id=p3&gateway_id=g1&channel_id=c1')
+  assert.equal(monitorUrl(only, { unit_id: 'p3' }), '', '预警角标仍需预警查看权限')
+})
+
+test('pond save retries keep the same command id until success or 4xx', async () => {
+  const settings = { unit_id: 'p3', version: 7, recipients_version: 5, items: [{ metric_code: 41206, name: '溶解氧', unit: 'mg/L', enabled: true, configured: true, warn_low: '4', warn_high: null, crit_low: null, crit_high: null, sustain_minutes: 5 }], recipients: [{ user_id: 'u-li', name: '李工', source: 'MANUAL', channels: { miniapp_remaining: 0, oa_bound: false, sms: false } }, { user_id: 'me', name: '我', source: 'RESPONSIBLE', channels: { miniapp_remaining: 6, oa_bound: false, sms: true } }] }
+  const outcomes = [Object.assign(new Error('网络不可用'), { reason_code: 'NETWORK_ERROR' }), Object.assign(new Error('填写内容有误'), { status: 422 }), null]
+  const farm = farmStub((method, p) => {
+    if (method === 'GET' && p === '/units/p3/alert-items') return settings
+    if (method === 'PUT' && p === '/units/p3/alert-items') { const o = outcomes.shift(); if (o) throw o; return { ...settings, version: 8 } }
+    return {}
+  }, { 'iot.alerts.read': true })
+  const page = load('pages/alerts/pond/index', farm)
+  page.onLoad({ unit_id: 'p3' }); await page.onShow()
+  assert.match(page.data.recipients[0].channelText, /^服务号未绑定/, '没有配置权时不显示别人的剩余次数')
+  assert.match(page.data.recipients[1].channelText, /^小程序还能收 6 条/, '自己的次数照常显示')
+  page.setData({ canConfigure: true })
+  await page.saveItems(); await page.saveItems(); await page.saveItems()
+  const ids = farm.calls.filter(c => c.method === 'PUT').map(c => c.data.client_command_id)
+  assert.equal(ids[0], ids[1], '网络失败后重试沿用同一命令号')
+  assert.notEqual(ids[1], ids[2], '明确被拒（4xx）后换新号')
+  assert.equal(page.data.version, 8)
+})
+
 test('app.json has no retired pages', () => {
   const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8'))
   const retired = ['alertResources', 'alertSettings', 'alertRules', 'alertRuleEdit', 'alertPlan', 'alertExplanation', 'alertSimulation', 'alertSources', 'alertBaselineEdit', 'alertWeatherEdit', 'alertImports', 'alertImportDetail', 'alertImportCandidate', 'sourceStages', 'alertPoints', 'pondStandards']
@@ -263,21 +456,44 @@ test('app.json has no retired pages', () => {
     assert(!app.pages.includes('pages/' + name + '/index'), name + ' 仍在 app.json')
     assert(!fs.existsSync(path.join(ROOT, 'pages', name)), name + ' 目录仍在')
   }
+  assert(!app.pages.includes('pages/company/species/index'), 'company/species 仍在 app.json')
+  assert(!fs.existsSync(path.join(ROOT, 'pages/company/species')))
+  assert(app.pages.includes('pages/company/species-config/index'), '物种模板说明页不属于预警，保留')
   const platform = app.subPackages.find(p => p.root === 'platform')
   assert(!platform.pages.includes('alerts/index'), 'platform/alerts 仍在分包')
   assert(!fs.existsSync(path.join(ROOT, 'platform/alerts')))
   for (const route of ['pages/alerts/index', 'pages/alerts/detail/index', 'pages/alerts/pond/index']) assert(app.pages.includes(route), route + ' 未注册')
 
-  // 没有任何代码再跳到已下线的页面。
-  const pattern = new RegExp('(' + retired.join('|') + ')/index|platform/alerts/index')
+  // 没有任何代码再跳到已下线的页面：按“路径片段”找，拼接出来的路径（'/platform/'+x+'/index'、data-page="alerts"）也算。
+  const tokens = [
+    new RegExp('\\b(' + retired.join('|') + ')\\b'),
+    /company\/species(?![-\w])/,
+    /\/species\/index/,
+    /platform\/alerts\b/,
+  ]
+  const platformTokens = [/['"]alerts['"]/, /data-page="alerts"/]
   const offenders = []
   const walk = dir => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name)
-      if (entry.isDirectory()) walk(full)
-      else if (/\.(js|wxml|json)$/.test(entry.name) && pattern.test(fs.readFileSync(full, 'utf8'))) offenders.push(path.relative(ROOT, full))
+      if (entry.isDirectory()) { walk(full); continue }
+      if (!/\.(js|wxml|json)$/.test(entry.name)) continue
+      const text = fs.readFileSync(full, 'utf8'), rel = path.relative(ROOT, full)
+      const hits = tokens.filter(t => t.test(text)).concat(rel.startsWith('platform' + path.sep) ? platformTokens.filter(t => t.test(text)) : [])
+      if (hits.length) offenders.push(rel + ' ' + hits.map(String).join(','))
     }
   }
   walk(ROOT)
   assert.deepEqual(offenders, [])
+})
+
+test('daily stocking tolerates retired species alert standards', async () => {
+  const harness = require('./production-page-harness')
+  const h = harness.farm(url => url === '/species-alert-standards' ? { items: [], has_more: false, next_cursor: null, upgrade_required: true, message: '预警已升级，请更新小程序', reason_code: 'UPGRADE_REQUIRED' } : { items: [] })
+  h.f.session.save('bootstrap', { member: { permissions: ['production.stock'] }, species: [{ species_id: 'sp1', name: '草鱼' }, { species_id: 'sp2', name: '旧品种', status: 'INACTIVE' }] })
+  const p = harness.page('daily', h.f)
+  await p.loadAlertStandards(() => true)
+  assert.equal(p.data.alertStagesRetired, true, '阶段字段隐藏')
+  assert.equal(p.data.alertStageError, '', '不再提示“阶段标准尚未读取”')
+  assert.deepEqual(Array.from(p.data.species, s => s.species_id), ['sp1'], '没有品种查看权限时用工作台资料里的品种')
 })

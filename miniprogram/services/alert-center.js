@@ -5,6 +5,7 @@ const { time } = require('./overview')
 const { uuid } = require('./queue')
 const { rowView } = require('./alerts')
 const POLL_MS = 15000
+const GRANT_ENOUGH = 20, GRANT_INTERVAL_MS = 2 * 60 * 1000
 function alertView(row) {
   const code=String(row.pond_code||'').trim(),pond=code ? (/塘$/.test(code)?code:code+'号塘') : row.pond_name||'塘口待核对'
   const isForecast=row.alert_type==='FORECAST'||row.source_type==='WEATHER_FORECAST',label=row.type_label||'预警类型待核对',typeText=row.metric_label&&!label.includes(row.metric_label)?row.metric_label+' · '+label:label
@@ -27,9 +28,9 @@ function healthText(health) {
   return facts.join('；')
 }
 // 工作台预警入口：前台时每 15 秒读一次“进行中（无人处理）”的前 3 条和计数，给红点与声音用。
-function createAlertCenter(platform,session,api,schedule={set:setTimeout,clear:clearTimeout}) {
+function createAlertCenter(platform,session,api,schedule={set:setTimeout,clear:clearTimeout},now=()=>Date.now()) {
   let foreground=false,timer=null,sequence=0,audio=null,context='',seen=new Map(),listeners=new Set()
-  let grantConfig=null,grantLoading=null,granting=false
+  let grantConfig=null,grantLoading=null,granting=false,channels=null,lastPromptAt=null
   const EMPTY_COUNTS={active:0,handling:0,recovered_today:0}
   let state={state:'IDLE',items:[],counts:EMPTY_COUNTS,signature:'',error:'',errorStatus:0,soundEnabled:false,soundError:''}
   const scopeKey=()=>{const s=session.snapshot();return [modeOf(s),s.userId,s.organizationId,s.generation].join(':')}
@@ -37,7 +38,7 @@ function createAlertCenter(platform,session,api,schedule={set:setTimeout,clear:c
   function emit(patch){state={...state,...patch};for(const listener of listeners){try{listener({...state})}catch(_){}}}
   function stopAudio(){const previous=audio;audio=null;if(previous){try{previous.stop();previous.destroy()}catch(_){}}}
   function stop(){foreground=false;sequence++;if(timer!==null)schedule.clear(timer);timer=null;stopAudio()}
-  function reset(){stop();context='';seen=new Map();grantConfig=null;grantLoading=null;emit({state:'IDLE',items:[],counts:EMPTY_COUNTS,signature:'',error:'',errorStatus:0,soundEnabled:false,soundError:''})}
+  function reset(){stop();context='';seen=new Map();grantConfig=null;grantLoading=null;channels=null;lastPromptAt=null;emit({state:'IDLE',items:[],counts:EMPTY_COUNTS,signature:'',error:'',errorStatus:0,soundEnabled:false,soundError:''})}
   function cue(){
     stopAudio()
     if(typeof platform.createInnerAudioContext!=='function'){emit({soundError:'当前环境不支持声音，请检查微信声音设置'});return}
@@ -58,7 +59,7 @@ function createAlertCenter(platform,session,api,schedule={set:setTimeout,clear:c
     if(!foreground||!allowed()){reset();return}
     if(timer!==null)schedule.clear(timer);timer=null
     const key=scopeKey(),request=++sequence
-    if(key!==context){context=key;seen=new Map();grantConfig=null;grantLoading=null;stopAudio();emit({state:'LOADING',items:[],counts:EMPTY_COUNTS,signature:'',error:'',errorStatus:0,soundEnabled:session.load('alert-sound-enabled',false)===true,soundError:''});prepareGrant().catch(()=>{})}
+    if(key!==context){context=key;seen=new Map();grantConfig=null;grantLoading=null;channels=null;lastPromptAt=null;stopAudio();emit({state:'LOADING',items:[],counts:EMPTY_COUNTS,signature:'',error:'',errorStatus:0,soundEnabled:session.load('alert-sound-enabled',false)===true,soundError:''});prepareGrant().catch(()=>{})}
     try{
       const result=await api.get('/alerts?status=active&limit=3')
       if(!foreground||request!==sequence||key!==scopeKey())return
@@ -73,10 +74,14 @@ function createAlertCenter(platform,session,api,schedule={set:setTimeout,clear:c
   function start(){if(!allowed()){reset();return}if(foreground&&context===scopeKey())return;stop();foreground=true;return refresh()}
   function toggleSound(){if(!allowed())throw new Error('暂无预警查看权限');const enabled=!state.soundEnabled;session.save('alert-sound-enabled',enabled);emit({soundEnabled:enabled,soundError:''});if(enabled)cue();else stopAudio()}
   const canSubscribeMessages = () => modeOf(session.snapshot()) === 'WECHAT_BEARER'
-  // 预先读好订阅模板编号：微信要求在点击当下同步调起授权，不能先等网络。
+  // 本人剩余提醒次数缓存（本次登录内有效）：“我的”页和预警页每次打开都会刷新。
+  function noteChannels(value){const remaining=value&&value.miniapp&&Number.isSafeInteger(value.miniapp.remaining)?value.miniapp.remaining:null;channels={key:scopeKey(),remaining};return remaining}
+  function knownRemaining(){return channels&&channels.key===scopeKey()?channels.remaining:null}
+  // 预先读好订阅模板编号和剩余次数：微信要求在点击当下同步调起授权，不能先等网络。
   function prepareGrant(){
     if(!canSubscribeMessages()||!allowed())return Promise.resolve(null)
     const key=scopeKey()
+    if(channels===null||channels.key!==key)api.get('/me/alert-channels').then(value=>{if(key===scopeKey())noteChannels(value)}).catch(()=>{})
     if(grantConfig&&grantConfig.key===key)return Promise.resolve(grantConfig)
     if(grantLoading&&grantLoading.key===key)return grantLoading.promise
     const promise=api.get('/alert-notifications/config').then(config=>{
@@ -86,25 +91,32 @@ function createAlertCenter(platform,session,api,schedule={set:setTimeout,clear:c
     }).catch(()=>null).finally(()=>{if(grantLoading&&grantLoading.promise===promise)grantLoading=null})
     grantLoading={key,promise};return promise
   }
+  // 顺带攒次数的节流：还剩 ≥20 条不弹；两次弹窗至少隔 2 分钟。用户在“多攒几次”上主动点击时 force 跳过节流。
+  function throttled(){const remaining=knownRemaining();if(remaining!==null&&remaining>=GRANT_ENOUGH)return true;return lastPromptAt!==null&&now()-lastPromptAt<GRANT_INTERVAL_MS}
   // 按钮点击时顺带攒一次提醒次数：同步调起微信授权，结果在后台登记；失败、拒绝、未配置一律静默，绝不抛出。
-  function collectGrant(){
+  function collectGrant(options={}){
     try{
       if(granting||!canSubscribeMessages()||!allowed())return Promise.resolve(null)
       const key=scopeKey(),config=grantConfig&&grantConfig.key===key?grantConfig:null
       if(!config){prepareGrant().catch(()=>{});return Promise.resolve(null)}
       if(!config.ids.length||typeof platform.requestSubscribeMessage!=='function')return Promise.resolve(null)
-      granting=true
+      if(!(options&&options.force)&&throttled())return Promise.resolve(null)
+      granting=true;lastPromptAt=now()
       const asked=new Promise(resolve=>{try{platform.requestSubscribeMessage({tmplIds:config.ids,success:resolve,fail:()=>resolve(null)})}catch(_){resolve(null)}})
       return asked.then(result=>{
         if(!result||key!==scopeKey())return null
         const template_results={}
         for(const id of config.ids)if(['accept','reject','ban','filter'].includes(result[id]))template_results[id]=result[id]
         if(!Object.keys(template_results).length)return null
-        return api.post('/alert-notifications/subscriptions',{template_results,client_command_id:uuid()}).then(()=>Object.values(template_results).includes('accept')?'ACCEPTED':'DECLINED')
+        return api.post('/alert-notifications/subscriptions',{template_results,client_command_id:uuid()}).then(()=>{
+          const accepted=Object.values(template_results).includes('accept')
+          if(accepted&&knownRemaining()!==null&&key===scopeKey())channels={key,remaining:channels.remaining+1}
+          return accepted?'ACCEPTED':'DECLINED'
+        })
       }).catch(()=>null).finally(()=>{granting=false})
     }catch(_){granting=false;return Promise.resolve(null)}
   }
   if(session.subscribe)session.subscribe(reset)
-  return {start,stop,refresh,reset,stopAudio,toggleSound,canSubscribeMessages,prepareGrant,collectGrant,snapshot:()=>({...state}),subscribe(listener){listeners.add(listener);listener({...state});return()=>listeners.delete(listener)}}
+  return {start,stop,refresh,reset,stopAudio,toggleSound,canSubscribeMessages,prepareGrant,collectGrant,noteChannels,snapshot:()=>({...state}),subscribe(listener){listeners.add(listener);listener({...state});return()=>listeners.delete(listener)}}
 }
-module.exports={createAlertCenter,alertView,healthText,POLL_MS}
+module.exports={createAlertCenter,alertView,healthText,POLL_MS,GRANT_ENOUGH,GRANT_INTERVAL_MS}

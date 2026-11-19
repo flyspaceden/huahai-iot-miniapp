@@ -3,6 +3,8 @@ Component({
   properties: {
     points: { type: Array, value: [], observer() { this.draw() } },
     threshold: { type: Number, value: null, observer() { this.draw() } },
+    // 多条提醒线（预警 / 严重的上下限），与 threshold 合并画虚线。
+    thresholds: { type: Array, value: [], observer() { this.draw() } },
   },
   lifetimes: { ready() { this.draw() } },
   methods: {
@@ -16,11 +18,12 @@ Component({
         canvas.height = hit.height * dpr
         ctx.scale(dpr, dpr)
         ctx.clearRect(0, 0, hit.width, hit.height)
-        const th = typeof this.data.threshold === 'number' ? this.data.threshold : undefined
-        const { points, thresholdY } = scalePoints(this.data.points, hit.width, hit.height, th)
-        if (thresholdY != null) {
+        const lines = (this.data.thresholds || []).concat(typeof this.data.threshold === 'number' ? [this.data.threshold] : [])
+        const { points, thresholdYs } = scalePoints(this.data.points, hit.width, hit.height, lines)
+        if (thresholdYs.length) {
           ctx.strokeStyle = '#D3261C'; ctx.lineWidth = 1; ctx.setLineDash([4, 3])
-          ctx.beginPath(); ctx.moveTo(0, thresholdY); ctx.lineTo(hit.width, thresholdY); ctx.stroke(); ctx.setLineDash([])
+          for (const ty of thresholdYs) { ctx.beginPath(); ctx.moveTo(0, ty); ctx.lineTo(hit.width, ty); ctx.stroke() }
+          ctx.setLineDash([])
         }
         if (!points.length) return
         ctx.strokeStyle = '#0E8586'; ctx.lineWidth = 2; ctx.lineJoin = 'round'

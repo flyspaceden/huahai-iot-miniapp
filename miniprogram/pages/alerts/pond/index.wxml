@@ -1,5 +1,5 @@
 <view class="page pond-page">
-  <view class="card mine">
+  <view wx:if="{{canRead}}" class="card mine">
     <view class="mine-main">
       <view class="mine-label">我的微信提醒</view>
       <view class="mine-count {{remainingLow?'is-low':''}}">{{remainingText || '读取中…'}}</view>
@@ -25,6 +25,22 @@
   </block>
 
   <block wx:else>
+    <block wx:if="{{canTelemetry}}">
+      <view class="section-title">近 24 小时读数</view>
+      <view wx:if="{{readingsLoading && !readings.length}}" class="muted-line">正在读取读数…</view>
+      <view wx:if="{{readingsError}}" class="error">{{readingsError}}</view>
+      <hh-empty wx:if="{{!readingsLoading && !readingsError && !readings.length}}" text="近 24 小时没有探头读数"/>
+      <view wx:for="{{readings}}" wx:key="key" class="card reading">
+        <view class="reading-head">
+          <view class="reading-label">{{item.label}}</view>
+          <view wx:if="{{item.latestText}}" class="reading-value num">{{item.latestText}}</view>
+        </view>
+        <view class="reading-sub">{{item.place}}<text wx:if="{{item.timeText}}">{{item.place ? ' · ' : ''}}最新 {{item.timeText}}</text></view>
+        <view wx:if="{{item.points.length}}" class="reading-spark"><hh-sparkline points="{{item.points}}" thresholds="{{item.thresholds}}"/></view>
+        <view wx:if="{{item.error}}" class="reading-error">{{item.error}}</view>
+      </view>
+    </block>
+    <block wx:if="{{canRead}}">
     <view class="section-head">
       <view class="section-title">提醒项</view>
       <view class="section-link" bindtap="alerts" aria-role="link">本塘预警 ›</view>
@@ -37,10 +53,10 @@
       </view>
       <view wx:if="{{item.probeText}}" class="item-probe {{item.probeWarn?'is-warn':''}}">{{item.probeText}}</view>
       <view class="grid">
-        <view class="field"><text class="field-label">预警下限</text><input class="input" type="digit" value="{{item.warn_low}}" data-index="{{index}}" data-field="warn_low" bindinput="itemInput" disabled="{{!canConfigure}}" placeholder="不设"/></view>
-        <view class="field"><text class="field-label">预警上限</text><input class="input" type="digit" value="{{item.warn_high}}" data-index="{{index}}" data-field="warn_high" bindinput="itemInput" disabled="{{!canConfigure}}" placeholder="不设"/></view>
-        <view class="field"><text class="field-label">严重下限</text><input class="input" type="digit" value="{{item.crit_low}}" data-index="{{index}}" data-field="crit_low" bindinput="itemInput" disabled="{{!canConfigure}}" placeholder="不设"/></view>
-        <view class="field"><text class="field-label">严重上限</text><input class="input" type="digit" value="{{item.crit_high}}" data-index="{{index}}" data-field="crit_high" bindinput="itemInput" disabled="{{!canConfigure}}" placeholder="不设"/></view>
+        <view class="field"><text class="field-label">预警下限</text><input class="input" type="text" value="{{item.warn_low}}" data-index="{{index}}" data-field="warn_low" bindinput="itemInput" disabled="{{!canConfigure}}" placeholder="不设"/></view>
+        <view class="field"><text class="field-label">预警上限</text><input class="input" type="text" value="{{item.warn_high}}" data-index="{{index}}" data-field="warn_high" bindinput="itemInput" disabled="{{!canConfigure}}" placeholder="不设"/></view>
+        <view class="field"><text class="field-label">严重下限</text><input class="input" type="text" value="{{item.crit_low}}" data-index="{{index}}" data-field="crit_low" bindinput="itemInput" disabled="{{!canConfigure}}" placeholder="不设"/></view>
+        <view class="field"><text class="field-label">严重上限</text><input class="input" type="text" value="{{item.crit_high}}" data-index="{{index}}" data-field="crit_high" bindinput="itemInput" disabled="{{!canConfigure}}" placeholder="不设"/></view>
         <view class="field"><text class="field-label">持续多久才提醒（分钟）</text><input class="input" type="number" value="{{item.sustain_minutes}}" data-index="{{index}}" data-field="sustain_minutes" bindinput="itemInput" disabled="{{!canConfigure}}"/></view>
       </view>
     </view>
@@ -64,10 +80,11 @@
         <button wx:else class="btn btn-ghost add-btn" bindtap="loadMembers" disabled="{{!!saving}}">添加接收人</button>
       </block>
     </view>
+    </block>
   </block>
 
-  <view class="section-title">测试提醒</view>
-  <view class="card">
+  <view wx:if="{{canRead}}" class="section-title">测试提醒</view>
+  <view wx:if="{{canRead}}" class="card">
     <view class="hint">给我自己发一条【测试】消息，看看各通道能不能收到。</view>
     <view wx:for="{{testResults}}" wx:key="channel" class="cell">
       <text class="cell-label">{{item.label}}</text>

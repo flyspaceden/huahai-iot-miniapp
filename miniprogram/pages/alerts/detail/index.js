@@ -1,25 +1,30 @@
-// 预警详情：数值大字、近 2 小时曲线、时间线、“我来处理”与处理表单、补充备注。
-// 微信通知点开即到这里：?alert_id=&organization_id=（不是当前公司时先请用户切换公司）。
+// 预警详情：数值大字、近 2 小时曲线、时间线、“我来处理”与处理表单（措施 + 备注 + 照片）、补充备注。
+// 微信通知点开即到这里：?alert_id=&organization_id=（不是当前公司时先请用户切换公司）；列表上认领后带 form=1 直接展开表单。
 const f = require('../../../services/farm')
 const alerts = require('../../../services/alerts')
 
 const sameScope = scope => { const now = f.session.snapshot(); return now.userId === scope.userId && now.organizationId === scope.organizationId && now.generation === scope.generation }
 const MEASURE_OPTIONS = alerts.MEASURES.map(m => ({ ...m, on: false }))
+const MAX_PHOTOS = 6
 
 Page({
-  data: { alert: null, loading: false, error: '', otherCompany: false, canRead: true, busy: '', actionError: '', formOpen: false, measures: MEASURE_OPTIONS, note: '', workOrder: true, formError: '', extraNote: '' },
+  data: { alert: null, loading: false, error: '', otherCompany: false, canRead: true, canPhoto: false, busy: '', actionError: '', formOpen: false, measures: MEASURE_OPTIONS, note: '', workOrder: true, formError: '', extraNote: '', photos: [], photoError: '', takeoverText: '', workOrderNotice: '', workOrderTone: '' },
   onLoad(options = {}) {
     this.alertId = options.alert_id || ''
     this.targetCompany = options.organization_id || ''
-    this.commands = {}
+    this.openForm = options.form === '1' || options.form === 1
+    this.commands = alerts.commandIds(() => f.uuid())
+    this.mine = false
   },
   onShow() {
     if (!f.requireCompany(this)) return
     const scope = f.session.snapshot()
     if (this.targetCompany && this.targetCompany !== scope.organizationId) { this.setData({ otherCompany: true, alert: null, loading: false }); return }
     if (!this.alertId) { this.setData({ error: '通知里的预警信息不完整，请到预警列表查看' }); return }
-    if (f.permissions()['iot.alerts.read'] !== true) { this.setData({ canRead: false, alert: null, error: '当前账号没有预警查看权限，请联系公司负责人' }); return }
-    this.setData({ otherCompany: false, canRead: true })
+    const permissions = f.permissions()
+    if (permissions['iot.alerts.read'] !== true) { this.setData({ canRead: false, alert: null, error: '当前账号没有预警查看权限，请联系公司负责人' }); return }
+    this.setData({ otherCompany: false, canRead: true, canPhoto: permissions['photos.submit'] === true })
+    alerts.refreshChannels(f)
     return this.reload()
   },
   onHide() { this.sequence = (this.sequence || 0) + 1 },
@@ -40,29 +45,38 @@ Page({
   },
   show(data) {
     const alert = alerts.detailView(data)
-    this.setData({ alert, formOpen: this.data.formOpen && alert.condition === 'ACTIVE' })
+    let formOpen = this.data.formOpen
+    if (this.openForm && alert.condition === 'ACTIVE') { formOpen = true; this.openForm = false }
+    this.setData({ alert, formOpen: formOpen && alert.condition === 'ACTIVE', takeoverText: this.takeover(alert) })
   },
-  // 同一个动作、同样内容重试时沿用同一个命令号（网络断了重点不会重复登记）；内容变了换新号。
-  command(kind, body) {
-    const key = JSON.stringify(body), held = this.commands[kind]
-    const id = held && held.key === key ? held.id : f.uuid()
-    this.commands[kind] = { key, id }
-    return { client_command_id: id, ...body }
+  // 别人正在处理：提交前先说清楚“提交后改由你处理”（后端允许接手并留记录）。
+  // 优先用后端的 claimed_by_me / handled_by_me；旧后端没有这两个字段时按姓名比较，本页刚认领过的算自己。
+  takeover(alert) {
+    if (alert.condition !== 'ACTIVE' || alert.handling === 'NONE' || this.mine) return ''
+    const who = alert.handling === 'HANDLED' ? alert.handled_by_name || alert.claimed_by_name : alert.claimed_by_name
+    if (typeof alert.claimed_by_me === 'boolean') {
+      if (alert.claimed_by_me || alert.handled_by_me === true) return ''
+      return '由' + (who || '其他人') + '处理中，提交将改由你处理'
+    }
+    const me = (f.session.snapshot().user || {}).display_name
+    if (!who || (me && who === me)) return ''
+    return '由' + who + '处理中，提交将改由你处理'
   },
-  settle(kind) { delete this.commands[kind] },
   async run(kind, send) {
     if (this.data.busy) return false
     const scope = f.session.snapshot()
-    this.setData({ busy: kind, actionError: '', formError: '' })
+    // 动作开始就让之前还在路上的读取作废，避免旧结果盖掉动作结果。
+    this.sequence = (this.sequence || 0) + 1
+    this.setData({ busy: kind, actionError: '', formError: '', loading: false })
     try {
       const data = await send()
       if (!sameScope(scope)) return false
-      this.settle(kind)
+      this.commands.settle(kind)
       this.show(data)
       return data
     } catch (error) {
       if (!sameScope(scope)) return false
-      if (error.status && error.status < 500 && error.status !== 408) this.settle(kind)
+      this.commands.failed(kind, error)
       this.setData({ actionError: f.displayError(error) })
       // 别人先处理了 / 预警刚升级或已结束：重新读一次，让页面显示最新状态。
       if (error.status === 409) await this.reload()
@@ -82,9 +96,9 @@ Page({
     const alert = this.data.alert
     if (!alert || !alert.canClaim) return
     alerts.collectGrant(f)
-    const body = this.command('claim', { revision: alert.revision })
+    const body = this.commands.body('claim', { revision: alert.revision })
     const done = await this.run('claim', () => alerts.api.claim(f, alert.alert_id, body))
-    if (done) this.setData({ formOpen: true })
+    if (done) { this.mine = true; this.setData({ formOpen: true, takeoverText: '' }) }
   },
   toggleMeasure(e) {
     const code = e.currentTarget.dataset.code
@@ -93,6 +107,34 @@ Page({
   noteInput(e) { this.setData({ note: e.detail.value }) },
   workOrderChange() { this.setData({ workOrder: !this.data.workOrder }) },
   closeForm() { if (!this.data.busy) this.setData({ formOpen: false, formError: '' }) },
+  // 照片在线直传：先上传原图拿到照片编号，再随“已处理”提交。失败就在表单里说明，不影响不带照片提交。
+  async addPhoto(e) {
+    const alert = this.data.alert
+    if (!alert || !this.data.canPhoto || this.data.photos.length >= MAX_PHOTOS) return
+    const source = e.currentTarget.dataset.source === 'album' ? 'album' : 'camera'
+    const scope = f.session.snapshot()
+    let file
+    try { file = await alerts.capturePhoto(f, source) } catch (error) {
+      if (!sameScope(scope) || /cancel/i.test(String(error && (error.errMsg || error.message) || ''))) return
+      this.setData({ photoError: '照片没有拍成：' + f.displayError(error) + '。可以不带照片直接提交。' })
+      return
+    }
+    if (!sameScope(scope)) return
+    const key = file.client_asset_id || String(Date.now())
+    this.setData({ photoError: '', photos: this.data.photos.concat({ key, path: file.local_path, state: 'uploading', photo_id: '' }) })
+    const patch = values => { if (sameScope(scope) && this.data.photos.some(p => p.key === key)) this.setData({ photos: this.data.photos.map(p => p.key === key ? { ...p, ...values } : p) }) }
+    try {
+      const photoId = await alerts.registerPhoto(f, file, source, alert.unit_id)
+      patch({ state: 'done', photo_id: photoId })
+    } catch (error) {
+      patch({ state: 'failed' })
+      if (sameScope(scope)) this.setData({ photoError: '照片上传失败：' + f.displayError(error) + '。可以移除后不带照片提交。' })
+    }
+  },
+  removePhoto(e) {
+    const key = e.currentTarget.dataset.key
+    this.setData({ photos: this.data.photos.filter(p => p.key !== key), photoError: '' })
+  },
   async handle() {
     const alert = this.data.alert
     if (!alert || alert.condition !== 'ACTIVE') return
@@ -102,12 +144,16 @@ Page({
     if (note.length > 500) { this.setData({ formError: '备注最多 500 字' }); return }
     alerts.collectGrant(f)
     const repair = alert.kind === 'DEVICE' && measures.includes('DEVICE_REPAIR') && this.data.workOrder
-    const body = this.command('handle', { revision: alert.revision, measures, note: note || null, create_work_order: repair })
+    const photoIds = this.data.photos.filter(p => p.state === 'done' && p.photo_id).map(p => p.photo_id)
+    const skipped = this.data.photos.filter(p => p.state !== 'done').length
+    const body = this.commands.body('handle', { revision: alert.revision, measures, note: note || null, photo_ids: photoIds, create_work_order: repair })
     const done = await this.run('handle', () => alerts.api.handle(f, alert.alert_id, body))
     if (!done) return
-    this.setData({ formOpen: false, note: '', measures: MEASURE_OPTIONS })
+    this.mine = true
     const order = done.work_order
-    wx.showToast({ title: order ? (order.created ? '已记录，并生成报修单' : order.reused ? '已记录，沿用未完成的报修单' : order.reason || '已记录') : '已记录处理', icon: 'none' })
+    const notice = order ? (order.created ? '已生成报修单' : order.reused ? '沿用了这台网关未完成的报修单' : '未生成报修单：' + (order.reason || '原因未知')) : ''
+    this.setData({ formOpen: false, note: '', measures: MEASURE_OPTIONS, photos: [], photoError: '', takeoverText: '', workOrderNotice: notice, workOrderTone: order && !order.created && !order.reused ? 'warn' : 'ok' })
+    wx.showToast({ title: skipped ? '已记录；' + skipped + ' 张未上传成功的照片没有附上' : '已记录处理', icon: 'none' })
   },
   extraInput(e) { this.setData({ extraNote: e.detail.value }) },
   async addNote() {
@@ -115,7 +161,7 @@ Page({
     if (!alert || !note) return
     if (note.length > 500) { this.setData({ actionError: '备注最多 500 字' }); return }
     alerts.collectGrant(f)
-    const body = this.command('note', { note })
+    const body = this.commands.body('note', { note })
     const done = await this.run('note', () => alerts.api.note(f, alert.alert_id, body))
     if (done) this.setData({ extraNote: '' })
   },
