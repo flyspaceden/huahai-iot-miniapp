@@ -304,6 +304,22 @@ async function loadReadings(f, unit, focus = {}) {
     .then(series => readingView(source, telemetry.readings(series, scoped, source)), error => readingView(source, null, error))))
 }
 
+// 上线前发出的旧预警通知只带 塘 + 旧预警编号（旧编号在新预警里查不到，后端也没有新旧对照）。
+// 落到本塘预警列表后尝试定位到对应的新预警：按 塘 → 指标（链接里有才用）→ 时间（有才用，取开始时间最近且相差不超过 6 小时的一条）筛选；
+// 没有指标和时间时，只有这口塘恰好一条进行中的预警才算匹配，否则留在列表让人自己选。
+const LEGACY_WINDOW_MS = 6 * 3600000
+function legacyMatch(rows, { unit_id, metric_code, at } = {}) {
+  if (!unit_id) return null
+  let pool = (rows || []).filter(r => r && r.alert_id && r.unit_id === unit_id && r.condition === 'ACTIVE')
+  if (metric_code !== undefined && metric_code !== '' && metric_code !== null) pool = pool.filter(r => String(r.metric_code) === String(metric_code))
+  const t = Date.parse(at)
+  if (Number.isFinite(t)) {
+    const scored = pool.map(r => ({ r, d: Math.abs(Date.parse(r.opened_at) - t) })).filter(x => Number.isFinite(x.d) && x.d <= LEGACY_WINDOW_MS).sort((a, b) => a.d - b.d)
+    return scored.length ? scored[0].r : null
+  }
+  return pool.length === 1 ? pool[0] : null
+}
+
 // 点读数：去本塘读数与提醒页（有监测或预警查看权限即可）；点塘的预警角标：去本塘预警列表（要预警查看权限）。
 function monitorUrl(f, detail = {}) {
   const permissions = f.permissions ? f.permissions() : {}
@@ -317,4 +333,4 @@ function openMonitor(f, detail = {}) {
   if (detail.unit_id && typeof wx !== 'undefined' && wx.showToast) wx.showToast({ title: detail.channel_id ? '当前账号没有监测数据查看权限' : '当前账号没有预警查看权限', icon: 'none' })
 }
 
-module.exports = { MEASURES, DEVICE_MEASURE_CODES, measuresFor, MEASURE_LABELS, UUID, clock, duration, rowView, detailView, thresholdLines, timeline, settingsView, itemView, itemsPayload, channelsView, testResultsView, api, collectGrant, refreshChannels, commandIds, capturePhoto, registerPhoto, thresholdsFor, readingView, loadReadings, monitorUrl, openMonitor }
+module.exports = { MEASURES, DEVICE_MEASURE_CODES, measuresFor, MEASURE_LABELS, UUID, clock, duration, rowView, detailView, thresholdLines, timeline, settingsView, itemView, itemsPayload, channelsView, testResultsView, api, collectGrant, refreshChannels, commandIds, capturePhoto, registerPhoto, thresholdsFor, readingView, loadReadings, monitorUrl, openMonitor, legacyMatch }

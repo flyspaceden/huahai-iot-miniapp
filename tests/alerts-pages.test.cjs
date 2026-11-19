@@ -546,8 +546,8 @@ test('通知落地页 aiDetection：带 alert_id 转预警详情，否则转预�
   assert.deepEqual(run({ alert_id: 'a1' }), ['/pages/alerts/detail/index?alert_id=a1'])
   assert.deepEqual(run({ organization_id: 'org1' }), ['/pages/alerts/index?organization_id=org1'])
   assert.deepEqual(run({ unit_id: 'p3', organization_id: 'org1' }), ['/pages/alerts/index?unit_id=p3&organization_id=org1'])
-  // 上线前发出的旧通知（带 alert_status，id 属于旧预警表）：仍按塘进预警列表，不进查不到的详情
-  assert.deepEqual(run({ unit_id: 'p3', organization_id: 'org1', alert_id: 'old1', alert_status: 'ALL' }), ['/pages/alerts/index?unit_id=p3&organization_id=org1'])
+  // 上线前发出的旧通知（带 alert_status，id 属于旧预警表）：按塘进预警列表并带 legacy=1，由列表定位，不进查不到的详情
+  assert.deepEqual(run({ unit_id: 'p3', organization_id: 'org1', alert_id: 'old1', alert_status: 'ALL' }), ['/pages/alerts/index?unit_id=p3&organization_id=org1&legacy=1'])
   // redirectTo 失败（页面栈满等）时改用 reLaunch
   const relaunched = []
   const page = load('pages/aiDetection/index', farmStub(() => ({})), { redirectTo: o => o.fail(), reLaunch: o => relaunched.push(o.url) })
@@ -687,4 +687,39 @@ test('pond pull-to-refresh keeps the current curves until new readings arrive', 
   release(); await pending
   assert.equal(page.data.readings.length, 1)
   assert.equal(page.data.readingsLoading, false)
+})
+
+test('legacy notification lands on the matching new alert, else stays on the pond list', async () => {
+  const alerts = require('../miniprogram/services/alerts')
+  const a = row('a1', { metric_code: 41206, opened_at: '2026-11-18T19:00:00Z' })
+  const b = row('a2', { metric_code: 41201, opened_at: '2026-11-18T10:00:00Z' })
+  const other = row('x1', { unit_id: 'p9' })
+  assert.equal(alerts.legacyMatch([a, other], { unit_id: 'p3' }).alert_id, 'a1', '本塘只有一条进行中')
+  assert.equal(alerts.legacyMatch([a, b], { unit_id: 'p3' }), null, '多条且无指标/时间：不猜')
+  assert.equal(alerts.legacyMatch([a, b], { unit_id: 'p3', metric_code: '41201' }).alert_id, 'a2', '按指标')
+  assert.equal(alerts.legacyMatch([a, b], { unit_id: 'p3', at: '2026-11-18T18:30:00Z' }).alert_id, 'a1', '按时间取最近')
+  assert.equal(alerts.legacyMatch([a, b], { unit_id: 'p3', at: '2026-11-17T00:00:00Z' }), null, '超过 6 小时不算')
+  assert.equal(alerts.legacyMatch([row('r1', { condition: 'RECOVERED' })], { unit_id: 'p3' }), null, '已结束的不算')
+  assert.equal(alerts.legacyMatch([a], {}), null)
+
+  const open = (rows, options) => {
+    const redirects = []
+    const farm = farmStub((method, p) => {
+      if (p.startsWith('/alerts?status=active')) return { items: rows, counts, next_cursor: null }
+      if (p.startsWith('/alerts?status=handling')) return { items: [], counts, next_cursor: null }
+      return {}
+    })
+    const page = load('pages/alerts/index', farm, { redirectTo: o => redirects.push(o.url) })
+    page.onLoad(options)
+    return page.onShow().then(() => ({ page, redirects }))
+  }
+  let r = await open([a], { unit_id: 'p3', organization_id: 'org1', legacy: '1' })
+  assert.deepEqual(r.redirects, ['/pages/alerts/detail/index?alert_id=a1&organization_id=org1'])
+  await r.page.reload()
+  assert.equal(r.redirects.length, 1, '只定位一次，之后刷新不再跳走')
+  r = await open([a, b], { unit_id: 'p3', organization_id: 'org1', legacy: '1' })
+  assert.deepEqual(r.redirects, [])
+  assert.equal(r.page.data.items.length, 2, '匹配不到退回塘列表')
+  r = await open([a], { unit_id: 'p3', organization_id: 'org1' })
+  assert.deepEqual(r.redirects, [], '新通知 / 普通打开不自动跳转')
 })

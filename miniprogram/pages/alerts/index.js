@@ -11,6 +11,8 @@ Page({
   onLoad(options = {}) {
     this.unitId = options.unit_id || ''
     this.targetCompany = options.organization_id || ''
+    // 旧通知落地：第一次读到进行中预警后尝试定位到具体预警（只试一次）。
+    this.legacy = options.legacy === '1' || options.legacy === 1 ? { unit_id: this.unitId, metric_code: options.metric_code || '', at: options.at || '' } : null
   },
   onShow() {
     if (!f.requireCompany(this)) return
@@ -37,6 +39,14 @@ Page({
         const [open, handling] = await Promise.all([this.readAll('active', unit_id), this.readAll('handling', unit_id)])
         if (!active()) return
         this.cursor = null
+        if (this.legacy) {
+          const match = alerts.legacyMatch([...open.items, ...handling.items], this.legacy)
+          this.legacy = null
+          if (match) {
+            const url = '/pages/alerts/detail/index' + f.query({ alert_id: match.alert_id, organization_id: scope.organizationId })
+            wx.redirectTo({ url, fail: () => f.route(url) })
+          }
+        }
         this.setData({ items: [...open.items, ...handling.items].map(row => alerts.rowView(row)), counts: { ...EMPTY_COUNTS, ...(open.counts || handling.counts) } })
       } else {
         const ended = await alerts.api.list(f, 'ended', { unit_id })
