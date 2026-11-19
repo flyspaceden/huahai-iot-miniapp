@@ -1,0 +1,38 @@
+/* 设备与报修：清透数据令牌；设备名/塘名/说明等数据换行，按钮文字固定。 */
+.page{padding:var(--sp-3) var(--sp-3) calc(var(--sp-8) + env(safe-area-inset-bottom));background:var(--bg);min-height:100vh;box-sizing:border-box;color:var(--ink)}
+.filter{display:flex;align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-2)}
+.filter-text{flex:1;min-width:0;font-size:var(--fs-14);color:var(--muted);overflow-wrap:anywhere}
+.filter-clear{flex:0 0 auto;min-height:88rpx;display:flex;align-items:center;padding:0 var(--sp-1);color:var(--accent-strong);font-size:var(--fs-14)}
+.error{color:var(--crit);font-size:var(--fs-14);margin:var(--sp-2) 0;overflow-wrap:anywhere}
+.page .error button{display:inline-flex;width:auto;margin:var(--sp-1) var(--sp-2) 0 0;min-height:88rpx}
+.section-title{font-size:var(--fs-16);font-weight:700;margin:var(--sp-4) 0 var(--sp-1)}
+.device{border-left:6rpx solid var(--line)}
+.device.is-problem{border-left-color:var(--crit)}
+.device-head{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--sp-2)}
+.device-name{flex:1;min-width:0;font-size:var(--fs-16);font-weight:700;overflow-wrap:anywhere}
+.device-kind{font-weight:400;color:var(--muted);font-size:var(--fs-13)}
+.device-sub{font-size:var(--fs-13);color:var(--muted);margin-top:var(--sp-1);overflow-wrap:anywhere}
+.device-foot{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-2)}
+.page .repair-btn{flex:0 0 auto;width:auto;min-width:200rpx}
+.record{padding:var(--sp-2) 0;border-bottom:1rpx solid var(--line)}
+.record:last-child{border-bottom:0}
+.record-head{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--sp-2)}
+.record-title{flex:1;min-width:0;font-size:var(--fs-14);font-weight:600;overflow-wrap:anywhere}
+.record-sub,.record-detail{font-size:var(--fs-13);color:var(--muted);margin-top:var(--sp-1);overflow-wrap:anywhere;white-space:pre-wrap}
+.mask{position:fixed;left:0;right:0;top:0;bottom:0;background:rgba(15,35,30,.4);z-index:100;display:flex;align-items:flex-end}
+.sheet{width:100%;max-height:90vh;overflow-y:auto;background:var(--surface);border-radius:var(--r-lg) var(--r-lg) 0 0;padding:var(--sp-4) var(--sp-4) calc(var(--sp-4) + env(safe-area-inset-bottom));box-sizing:border-box}
+.sheet-title{font-size:var(--fs-16);font-weight:700;overflow-wrap:anywhere}
+.sheet-sub{font-size:var(--fs-13);color:var(--muted);margin-top:var(--sp-1);overflow-wrap:anywhere}
+.label{font-size:var(--fs-14);color:var(--muted);font-weight:600;margin:var(--sp-3) 0 var(--sp-1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.input{height:88rpx;padding:0 var(--sp-3);border:2rpx solid var(--line);border-radius:var(--r-sm);background:var(--surface);font-size:var(--fs-16);box-sizing:border-box;width:100%;min-width:0}
+.textarea{width:100%;min-height:140rpx;box-sizing:border-box;padding:var(--sp-2);border:2rpx solid var(--line);border-radius:var(--r-sm);background:var(--surface);font-size:var(--fs-14);line-height:1.5}
+.photos{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+.photo-cell,.photo-add{position:relative;width:160rpx;height:160rpx;border-radius:var(--r-sm);overflow:hidden}
+.photo-img{width:100%;height:100%;display:block}
+.photo-state{position:absolute;left:0;right:0;bottom:0;padding:4rpx 0;text-align:center;font-size:var(--fs-12);color:var(--surface);background:rgba(15,27,35,.55);white-space:nowrap}
+.photo-remove{position:absolute;top:0;right:0;width:88rpx;height:88rpx;line-height:56rpx;text-align:right;padding-right:var(--sp-1);box-sizing:border-box;color:var(--surface);font-size:var(--fs-20);text-shadow:0 0 6rpx rgba(0,0,0,.6)}
+.photo-add{display:flex;align-items:center;justify-content:center;border:2rpx dashed var(--line);background:var(--bg);color:var(--accent-strong);font-size:var(--fs-14)}
+.photo-add.is-disabled{opacity:.46;pointer-events:none}
+.photo-error{font-size:var(--fs-13);color:var(--warn-strong);margin-top:var(--sp-1);overflow-wrap:anywhere}
+.sheet-actions{display:flex;gap:var(--sp-2);margin-top:var(--sp-4)}
+.page .sheet-actions .btn{flex:1;min-width:0;width:auto}

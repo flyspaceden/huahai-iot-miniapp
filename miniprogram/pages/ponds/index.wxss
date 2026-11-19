@@ -24,3 +24,5 @@
 .picker{line-height:88rpx}
 .row{display:flex;gap:var(--sp-2)}
 .col{flex:1;min-width:0}
+.device-line{display:flex;align-items:center;min-height:88rpx;margin-top:var(--sp-1);color:var(--accent-strong);font-size:var(--fs-14);overflow-wrap:anywhere}
+.device-line.is-warn{color:var(--warn-strong);font-weight:600}

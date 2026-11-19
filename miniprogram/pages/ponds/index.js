@@ -1,6 +1,7 @@
 // 我的塘：每口塘一张卡片，喂料 / 死鱼 / 拍照 一步到位；记录走原离线队列，没网也能先存。
 const f = require('../../services/farm')
 const { collectGrant } = require('../../services/alerts')
+const devices = require('../../services/devices')
 
 const KIND_TITLES = { FEED: '喂料', MORTALITY: '记死鱼', STOCK: '放苗', OPENING: '期初建账' }
 const pad = n => String(n).padStart(2, '0')
@@ -30,7 +31,7 @@ function cardView(item) {
 }
 
 Page({
-  data: { cards: [], mine: true, hasMine: false, loading: false, error: '', pending: 0, sheet: null, form: {}, species: [], speciesIndex: 0, saving: false, sheetError: '', permissions: {} },
+  data: { cards: [], mine: true, hasMine: false, loading: false, error: '', pending: 0, sheet: null, form: {}, species: [], speciesIndex: 0, saving: false, sheetError: '', permissions: {}, devices: {}, devicesReady: false },
   onShow() {
     f.tab(this, 1)
     if (!f.requireCompany(this)) return
@@ -38,6 +39,7 @@ Page({
     this.setData({ species: (bootstrap.species || []).filter(s => s.status !== 'INACTIVE'), permissions: f.permissions() })
     this.unsubscribe = this.unsubscribe || f.queue.subscribe(() => this.countPending())
     this.countPending()
+    this.loadDevices()
     return this.reload()
   },
   onUnload() { if (this.unsubscribe) this.unsubscribe() },
@@ -62,6 +64,22 @@ Page({
     } finally {
       if (active()) this.setData({ loading: false })
     }
+  },
+  // 设备摘要（每口塘几台异常、几台已报修）：有设备查看权限才读；读不到就不显示，不影响记录。
+  async loadDevices() {
+    const sequence = this.deviceSequence = (this.deviceSequence || 0) + 1
+    if (!devices.canView(f.permissions())) { this.setData({ devices: {}, devicesReady: false }); return }
+    try {
+      const [board, orders] = await Promise.all([devices.api.board(f), devices.api.orders(f, { status: 'ACTIVE' })])
+      if (sequence !== this.deviceSequence) return
+      this.setData({ devices: devices.pondSummaries(board, f.items ? f.items(orders) : (orders && orders.items) || []), devicesReady: true })
+    } catch (_) {
+      if (sequence === this.deviceSequence) this.setData({ devices: {}, devicesReady: false })
+    }
+  },
+  openDevices(e) {
+    const unit = e.currentTarget.dataset.unit
+    wx.navigateTo({ url: '/pages/devices/index' + (unit ? '?unit_id=' + encodeURIComponent(unit) : '') })
   },
   toggleMine() {
     const mine = !this.data.mine

@@ -12,6 +12,7 @@
     <view class="line">{{item.line}}</view>
     <view wx:if="{{item.stocked}}" class="stock">{{item.stock}}</view>
     <view wx:if="{{item.stocked}}" class="today">{{item.today}}</view>
+    <view wx:if="{{devices[item.unit_id]}}" class="device-line {{devices[item.unit_id].tone==='warn'?'is-warn':''}}" data-unit="{{item.unit_id}}" bindtap="openDevices" aria-role="link">{{devices[item.unit_id].text}} ›</view>
     <view class="actions" wx:if="{{item.stocked}}">
       <button class="btn btn-primary" data-kind="FEED" data-unit="{{item.unit_id}}" bindtap="openSheet" disabled="{{!permissions['production.feed']}}">喂料</button>
       <button class="btn btn-ghost" data-kind="MORTALITY" data-unit="{{item.unit_id}}" bindtap="openSheet" disabled="{{!permissions['production.mortality']}}">死鱼</button>
@@ -23,6 +24,7 @@
     </view>
   </view>
 
+  <view wx:if="{{devicesReady}}" class="more" bindtap="openDevices" aria-role="link">全部设备与报修 ›</view>
   <view class="more" bindtap="openAllUnits" aria-role="button">捕捞、转塘等更多操作 ›</view>
 
   <view wx:if="{{sheet}}" class="mask" catchtap="closeSheet">
