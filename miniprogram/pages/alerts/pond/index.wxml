@@ -76,7 +76,7 @@
       </view>
       <view wx:if="{{recipientsError}}" class="error">{{recipientsError}}</view>
       <block wx:if="{{canConfigure && canPickMembers}}">
-        <picker wx:if="{{members.length}}" range="{{members}}" range-key="name" value="{{memberIndex}}" bindchange="memberChange" disabled="{{!!saving}}"><view class="btn btn-ghost add-btn">选择要添加的人</view></picker>
+        <picker wx:if="{{members.length}}" range="{{members}}" range-key="name" value="{{memberIndex}}" bindchange="memberChange" disabled="{{!!saving}}"><view class="btn btn-ghost add-btn {{saving?'is-disabled':''}}" aria-disabled="{{!!saving}}">选择要添加的人</view></picker>
         <button wx:else class="btn btn-ghost add-btn" bindtap="loadMembers" disabled="{{!!saving}}">添加接收人</button>
       </block>
     </view>

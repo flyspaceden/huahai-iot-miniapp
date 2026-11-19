@@ -75,3 +75,33 @@ test('sparkline/empty use design tokens instead of literal colours', () => {
   assert.doesNotMatch(fs.readFileSync(`${dir}/components/hh-sparkline/index.js`, 'utf8'), hex)
   assert.doesNotMatch(fs.readFileSync(`${dir}/components/hh-sparkline/index.wxss`, 'utf8'), hex)
 })
+
+// 递归列出小程序里某类文件（跳过 node_modules）。
+function walk(dir, ext, out = []) {
+  const fs = require('node:fs'), p = require('node:path')
+  for (const name of fs.readdirSync(dir)) {
+    if (name === 'node_modules') continue
+    const full = p.join(dir, name), stat = fs.statSync(full)
+    if (stat.isDirectory()) walk(full, ext, out)
+    else if (full.endsWith(ext)) out.push(full)
+  }
+  return out
+}
+
+test('.btn: no duplicated primary rule; non-button .btn uses is-disabled, never disabled attribute', () => {
+  const fs = require('node:fs')
+  const root = `${__dirname}/../miniprogram`
+  const css = fs.readFileSync(`${root}/app.wxss`, 'utf8')
+  assert.doesNotMatch(css, /\.btn\.btn-primary/, '.btn 已是主按钮，不要再写 .btn.btn-primary')
+  assert.match(css, /\.btn\.is-disabled\{[^}]*pointer-events:none/)
+  assert.match(css, /\.btn\[disabled\],\.btn\.is-disabled\{opacity/)
+  // 幽灵按钮的按下反馈必须写在幽灵底色之后，否则被覆盖
+  assert.ok(css.indexOf('.btn.btn-ghost:active') > css.indexOf('.btn.btn-ghost{'))
+  for (const file of walk(root, '.wxml')) {
+    const src = fs.readFileSync(file, 'utf8')
+    for (const tag of src.match(/<(view|text|label|navigator)\b[^>]*>/g) || []) {
+      if (!/class="[^"]*\bbtn\b/.test(tag)) continue
+      assert.doesNotMatch(tag, /\sdisabled=/, `${file}: view 上的 disabled 无效，改用 is-disabled 类：${tag}`)
+    }
+  }
+})

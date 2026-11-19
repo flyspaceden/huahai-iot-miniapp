@@ -95,11 +95,13 @@ textarea{min-height:170rpx;height:190rpx}
 /* ===== 清透数据通用类（新页面使用；旧页面逐步迁移） ===== */
 .num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum";font-weight:700;color:var(--ink)}
 .btn{display:flex;align-items:center;justify-content:center;min-height:88rpx;margin:0;padding:0 32rpx;border-radius:var(--r-md);font-size:var(--fs-16);font-weight:600;line-height:1.3;background:var(--accent-strong);color:#FFF;border:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.btn.btn-primary,.btn-primary{background:var(--accent-strong);color:#FFF}
-.btn:active,.btn-primary:active{background:var(--accent-deep)}
-.btn-ghost:active{background:var(--accent-weak)}
-.btn.btn-ghost,.btn-ghost{background:transparent;color:var(--ink);border:1rpx solid var(--line)}
-.btn[disabled]{opacity:.46}
+/* .btn 本身就是主按钮（accent-strong 底白字）；btn-primary 只是语义标注，不再重复声明颜色。 */
+.btn:active{background:var(--accent-deep)}
+.btn.btn-ghost{background:transparent;color:var(--ink);border:1rpx solid var(--line)}
+.btn.btn-ghost:active{background:var(--accent-weak)}
+/* 原生 button 用 disabled 属性；view/picker 里的 .btn 没有 disabled，用 is-disabled 类表示不可点。 */
+.btn[disabled],.btn.is-disabled{opacity:.46}
+.btn.is-disabled{pointer-events:none}
 .card{background:var(--surface);border:1rpx solid var(--line);border-radius:var(--r-lg);padding:var(--sp-3);margin:var(--sp-2) 0;box-shadow:var(--shadow-1)}
 .cell{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);min-height:96rpx;padding:var(--sp-2) 0;border-bottom:1rpx solid var(--line);font-size:var(--fs-14)}
 .cell:last-child{border-bottom:0}
