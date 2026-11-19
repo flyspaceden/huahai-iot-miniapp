@@ -1,0 +1,8 @@
+// 画布（canvas 2d）读不到 CSS 变量，只能在 JS 里用颜色值：这里与 app.wxss 的同名令牌逐一对应，
+// 由 tests/design-components.test.cjs 校验两边一致，改色时只需两处同改。
+module.exports = {
+  accent: '#0E8586',
+  crit: '#D3261C',
+  muted: '#5A6A75',
+  line: '#E2E7EA',
+}

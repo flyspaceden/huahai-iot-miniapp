@@ -1,4 +1,5 @@
 const { scalePoints } = require('./scale')
+const tokens = require('../../styles/tokens')
 Component({
   properties: {
     points: { type: Array, value: [], observer() { this.draw() } },
@@ -21,12 +22,12 @@ Component({
         const lines = (this.data.thresholds || []).concat(typeof this.data.threshold === 'number' ? [this.data.threshold] : [])
         const { points, thresholdYs } = scalePoints(this.data.points, hit.width, hit.height, lines)
         if (thresholdYs.length) {
-          ctx.strokeStyle = '#D3261C'; ctx.lineWidth = 1; ctx.setLineDash([4, 3])
+          ctx.strokeStyle = tokens.crit; ctx.lineWidth = 1; ctx.setLineDash([4, 3])
           for (const ty of thresholdYs) { ctx.beginPath(); ctx.moveTo(0, ty); ctx.lineTo(hit.width, ty); ctx.stroke() }
           ctx.setLineDash([])
         }
         if (!points.length) return
-        ctx.strokeStyle = '#0E8586'; ctx.lineWidth = 2; ctx.lineJoin = 'round'
+        ctx.strokeStyle = tokens.accent; ctx.lineWidth = 2; ctx.lineJoin = 'round'
         ctx.beginPath()
         points.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)))
         ctx.stroke()

@@ -59,3 +59,19 @@ test('accent contrast: white on --accent-strong >= 4.5, white on --accent < 4.5'
   assert.ok(ratio('#FFFFFF', tok('warn-strong')) >= 4.5) // 警示色白字/白底文字
   assert.ok(ratio(tok('warn-strong'), '#FFFFFF') >= 4.5)
 })
+
+test('sparkline/empty use design tokens instead of literal colours', () => {
+  const fs = require('node:fs')
+  const dir = `${__dirname}/../miniprogram`
+  const css = fs.readFileSync(`${dir}/app.wxss`, 'utf8')
+  const tokens = require('../miniprogram/styles/tokens')
+  for (const [name, value] of Object.entries(tokens)) {
+    const m = css.match(new RegExp(`--${name}:(#[0-9A-Fa-f]{6})`))
+    assert.ok(m, `app.wxss 缺少令牌 --${name}`)
+    assert.equal(value.toUpperCase(), m[1].toUpperCase(), `styles/tokens.js 的 ${name} 与 app.wxss 不一致`)
+  }
+  const hex = /#[0-9A-Fa-f]{3,8}\b/
+  assert.doesNotMatch(fs.readFileSync(`${dir}/components/hh-empty/index.wxss`, 'utf8'), hex)
+  assert.doesNotMatch(fs.readFileSync(`${dir}/components/hh-sparkline/index.js`, 'utf8'), hex)
+  assert.doesNotMatch(fs.readFileSync(`${dir}/components/hh-sparkline/index.wxss`, 'utf8'), hex)
+})
