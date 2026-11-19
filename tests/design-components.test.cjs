@@ -161,3 +161,24 @@ test('people page: buttons on shared .btn, no legacy primary class, company name
   assert.doesNotMatch(company, /nowrap|ellipsis/)
   assert.match(company, /overflow-wrap:anywhere/)
 })
+
+test('equipment/pondMaps: loading lines are not empty boxes; button labels never ellipsize at 375', () => {
+  const fs = require('node:fs')
+  const pages = `${__dirname}/../miniprogram/pages`
+  const app = fs.readFileSync(`${__dirname}/../miniprogram/app.wxss`, 'utf8')
+  assert.match(app, /\.ui-loading\{/)
+  const equipment = fs.readFileSync(`${pages}/equipment/index.wxml`, 'utf8')
+  for (const m of equipment.matchAll(/<view[^>]*>正在读取[^<]*<\/view>/g)) {
+    assert.match(m[0], /class="ui-loading\b/, m[0])
+    assert.doesNotMatch(m[0], /\bempty\b/, m[0])
+  }
+  assert.doesNotMatch(fs.readFileSync(`${pages}/company/people/index.wxml`, 'utf8'), /class="empty"/)
+  for (const file of ['equipment/index.wxss', 'pondMaps/index.wxss']) {
+    const css = fs.readFileSync(`${pages}/${file}`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      if (/button|equipment-tab|equipment-refresh|map-(save-upload|analyze|review-action|confirm-command|enlarge|upload-entry|state)/.test(m[1])) {
+        assert.doesNotMatch(m[2], /text-overflow:ellipsis|white-space:nowrap/, `${file}: ${m[1].trim()}`)
+      }
+    }
+  }
+})

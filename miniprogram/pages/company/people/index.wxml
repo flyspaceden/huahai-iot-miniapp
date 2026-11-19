@@ -4,7 +4,7 @@
   <view wx:if="{{notice}}" class="people-notice" role="status">{{notice}}</view>
   <view wx:if="{{hasDraft && available && !pending}}" class="people-notice"><text>{{draftConflict?'草稿版本或范围需要核对':draftStored?'未保存修改保留在本机':'未保存修改仍在当前页面，尚未保存在本机'}}</text><button class="btn btn-ghost" bindtap="discardDraft" disabled="{{loading || saving}}">放弃草稿并重读</button></view>
   <view wx:if="{{pending && available}}" class="ui-card people-recovery"><text>原人员操作已保留</text><button class="btn btn-primary" bindtap="retryCommand" disabled="{{saving || loading}}" loading="{{saving}}">核对原操作</button></view>
-  <view wx:if="{{loading}}" class="empty" role="status">正在读取人员…</view>
+  <view wx:if="{{loading}}" class="ui-loading" role="status">正在读取人员…</view>
   <block wx:if="{{available}}">
     <view class="people-tabs"><button class="btn btn-ghost {{tab==='pending'?'active':''}}" data-tab="pending" bindtap="switchTab" disabled="{{saving || loading}}">加入待办</button><button class="btn btn-ghost {{tab==='members'?'active':''}}" data-tab="members" bindtap="switchTab" disabled="{{saving || loading}}">公司成员</button></view>
     <view wx:if="{{!selected}}">

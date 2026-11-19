@@ -117,3 +117,5 @@ textarea{min-height:170rpx;height:190rpx}
 .kpi-value{display:block;font-size:var(--fs-28);line-height:1.2;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
 .bottom-bar{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;gap:var(--sp-2);padding:var(--sp-2) var(--sp-4) calc(var(--sp-2) + env(safe-area-inset-bottom));background:var(--surface);border-top:1rpx solid var(--line);box-shadow:0 -4rpx 16rpx rgba(15,27,35,.06)}
 .bottom-bar .btn{flex:1;min-width:0}
+/* 读取中提示：一行弱化文字，不画空态框（.empty / hh-empty 只用于“确实没有内容”）。 */
+.ui-loading{padding:var(--sp-3) 0;color:var(--muted);font-size:var(--fs-14);line-height:1.6;overflow-wrap:anywhere}
