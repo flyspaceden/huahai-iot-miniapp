@@ -30,18 +30,38 @@ test('pill and empty components share app.wxss styles', () => {
   }
 })
 
+// 临时装上小程序全局（Component / wx），用完原样恢复，不影响同进程的其他测试文件。
+function withGlobals(values, run) {
+  const saved = Object.keys(values).map(key => [key, Object.getOwnPropertyDescriptor(global, key)])
+  Object.assign(global, values)
+  try { return run() } finally {
+    for (const [key, descriptor] of saved) {
+      if (descriptor) Object.defineProperty(global, key, descriptor)
+      else delete global[key]
+    }
+  }
+}
+
 test('pill tap shows full text only when long', () => {
   let def
-  global.Component = d => { def = d }
-  delete require.cache[require.resolve('../miniprogram/components/hh-pill/index.js')]
-  require('../miniprogram/components/hh-pill/index.js')
   const toasts = []
-  global.wx = { showToast: o => toasts.push(o) }
-  def.methods.onTap.call({ data: { text: '短文字' } })
-  assert.equal(toasts.length, 0)
-  const long = '这是一个很长很长的状态文字'
-  def.methods.onTap.call({ data: { text: long } })
-  assert.deepEqual(toasts, [{ title: long, icon: 'none' }])
+  withGlobals({ Component: d => { def = d }, wx: { showToast: o => toasts.push(o) } }, () => {
+    delete require.cache[require.resolve('../miniprogram/components/hh-pill/index.js')]
+    require('../miniprogram/components/hh-pill/index.js')
+    def.methods.onTap.call({ data: { text: '短文字' } })
+    assert.equal(toasts.length, 0)
+    const long = '这是一个很长很长的状态文字'
+    def.methods.onTap.call({ data: { text: long } })
+    assert.deepEqual(toasts, [{ title: long, icon: 'none' }])
+  })
+})
+
+test('design component tests leave no mini-program globals behind', () => {
+  const before = { Component: global.Component, wx: global.wx }
+  withGlobals({ Component: () => {}, wx: {} }, () => {})
+  assert.equal(global.Component, before.Component)
+  assert.equal(global.wx, before.wx)
+  assert.equal('Component' in global && global.Component === undefined, false)
 })
 
 test('accent contrast: white on --accent-strong >= 4.5, white on --accent < 4.5', () => {
@@ -104,4 +124,24 @@ test('.btn: no duplicated primary rule; non-button .btn uses is-disabled, never 
       assert.doesNotMatch(tag, /\sdisabled=/, `${file}: view 上的 disabled 无效，改用 is-disabled 类：${tag}`)
     }
   }
+})
+
+// 静态护栏：--accent（#0E8586）上白字只有约 3.9:1，任何样式规则都不能把白字放在 --accent 底上。
+test('guard: no white text on --accent background in any wxss rule', () => {
+  const fs = require('node:fs')
+  const root = `${__dirname}/../miniprogram`
+  const white = /(^|;)\s*color\s*:\s*(#fff\b|#ffffff\b|white\b|var\(--surface\))/i
+  const accentBg = /(^|;)\s*background(-color)?\s*:\s*(var\(--accent\)|#0e8586\b)/i
+  const offenders = []
+  for (const file of walk(root, '.wxss')) {
+    const css = fs.readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      if (accentBg.test(m[2]) && white.test(m[2])) offenders.push(file.slice(root.length) + ' ' + m[1].trim())
+    }
+  }
+  assert.deepEqual(offenders, [], '白字请放在 --accent-strong / --accent-deep 上')
+  // 护栏本身要能抓到违规写法
+  const sample = '.x{background:var(--accent);color:#FFF}'
+  const m = sample.match(/([^{}]+)\{([^{}]*)\}/)
+  assert.ok(accentBg.test(m[2]) && white.test(m[2]))
 })
