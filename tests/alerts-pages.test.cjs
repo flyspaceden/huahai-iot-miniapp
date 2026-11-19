@@ -533,3 +533,63 @@ test('pond readings never show the previous scope or a failed load', async () =>
   page.apply({ unit_id: 'p3', version: 2, recipients_version: 1, items: [], recipients: [] })
   assert.deepEqual(page.data.readings, [])
 })
+
+test('通知落地页 aiDetection：带 alert_id 转预警详情，否则转预警列表', () => {
+  // 后端所有通知都点到 pages/aiDetection/index（旧版小程序也有这个页面，不会“页面不存在”）
+  const run = options => {
+    const redirects = []
+    const page = load('pages/aiDetection/index', farmStub(() => ({})), { redirectTo: o => redirects.push(o.url) })
+    page.onLoad(options)
+    return redirects
+  }
+  assert.deepEqual(run({ alert_id: 'a1', organization_id: 'org1', unit_id: 'p3' }), ['/pages/alerts/detail/index?alert_id=a1&organization_id=org1'])
+  assert.deepEqual(run({ alert_id: 'a1' }), ['/pages/alerts/detail/index?alert_id=a1'])
+  assert.deepEqual(run({ organization_id: 'org1' }), ['/pages/alerts/index?organization_id=org1'])
+  assert.deepEqual(run({ unit_id: 'p3', organization_id: 'org1' }), ['/pages/alerts/index?unit_id=p3&organization_id=org1'])
+  // redirectTo 失败（页面栈满等）时改用 reLaunch
+  const relaunched = []
+  const page = load('pages/aiDetection/index', farmStub(() => ({})), { redirectTo: o => o.fail(), reLaunch: o => relaunched.push(o.url) })
+  page.onLoad({ alert_id: 'a1', organization_id: 'org1' })
+  assert.deepEqual(relaunched, ['/pages/alerts/detail/index?alert_id=a1&organization_id=org1'])
+  // 详情页能接住这条链接
+  const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8'))
+  assert(app.pages.includes('pages/aiDetection/index'), '通知落地页必须保留注册')
+})
+
+function loadApp(wxStub) {
+  let definition
+  global.App = def => { definition = def }
+  global.wx = { onNetworkStatusChange() {}, ...wxStub }
+  const target = path.join(ROOT, 'app.js')
+  const original = Module._load
+  Module._load = function (request, parent, ...rest) {
+    if (/\/services\/farm$/.test(request)) return { ensureAdminSession: async () => ({}), session: { matches: () => false }, queue: { synchronize: async () => {} }, alerts: { start() {}, stop() {} } }
+    return original.call(this, request, parent, ...rest)
+  }
+  try { delete require.cache[target]; require(target) } finally { Module._load = original }
+  return definition
+}
+
+test('app：新版本下载好后提示并重启；找不到页面回首页', () => {
+  const events = []
+  let ready
+  const manager = { onUpdateReady: fn => { ready = fn }, onUpdateFailed() {}, applyUpdate: () => events.push('apply') }
+  const app = loadApp({
+    getUpdateManager: () => manager,
+    showModal: o => { events.push('modal:' + o.title + ':' + o.showCancel); o.success({ confirm: true }) },
+    reLaunch: o => events.push('relaunch:' + o.url),
+  })
+  app.onLaunch()
+  assert.equal(typeof ready, 'function', '注册了 onUpdateReady')
+  assert.deepEqual(events, [], '没有新版本时不打扰')
+  ready()
+  assert.deepEqual(events, ['modal:发现新版本:false', 'apply'])
+  app.onPageNotFound({ path: 'pages/alerts/detail/index' })
+  assert.deepEqual(events.slice(-1), ['relaunch:/pages/home/index'])
+  // 首页是 tabBar 页：reLaunch 可以打开
+  const config = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8'))
+  assert(config.tabBar.list.some(t => t.pagePath === 'pages/home/index'))
+  // 老微信没有 getUpdateManager 时不报错
+  const old = loadApp({})
+  assert.doesNotThrow(() => old.onLaunch())
+})

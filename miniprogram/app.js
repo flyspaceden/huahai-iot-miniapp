@@ -1,8 +1,23 @@
 const farm = require('./services/farm')
+const HOME = '/pages/home/index'
+
 App({
   onLaunch() {
     wx.onNetworkStatusChange(({ isConnected }) => { if (isConnected) return this.resumeSession() })
+    this.watchUpdates()
   },
+  // 新版本下载好后提示重启：后端升级后旧版页面不再可用，不能等微信下次冷启动才更新。
+  watchUpdates() {
+    if (typeof wx.getUpdateManager !== 'function') return
+    const manager = wx.getUpdateManager()
+    manager.onUpdateReady(() => {
+      const apply = () => { try { manager.applyUpdate() } catch (_) { /* 下次冷启动再更新 */ } }
+      wx.showModal({ title: '发现新版本', content: '新版本已准备好，重启后即可使用', showCancel: false, confirmText: '立即重启', success: apply, fail: apply })
+    })
+    if (typeof manager.onUpdateFailed === 'function') manager.onUpdateFailed(() => {})
+  },
+  // 通知、收藏或分享里的旧页面路径已不存在：回到首页，而不是停在“页面不存在”。
+  onPageNotFound() { wx.reLaunch({ url: HOME }) },
   async resumeSession() {
     const epoch = this.lifecycleEpoch || 0
     try {
