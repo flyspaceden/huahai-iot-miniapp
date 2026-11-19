@@ -546,6 +546,8 @@ test('通知落地页 aiDetection：带 alert_id 转预警详情，否则转预�
   assert.deepEqual(run({ alert_id: 'a1' }), ['/pages/alerts/detail/index?alert_id=a1'])
   assert.deepEqual(run({ organization_id: 'org1' }), ['/pages/alerts/index?organization_id=org1'])
   assert.deepEqual(run({ unit_id: 'p3', organization_id: 'org1' }), ['/pages/alerts/index?unit_id=p3&organization_id=org1'])
+  // 上线前发出的旧通知（带 alert_status，id 属于旧预警表）：仍按塘进预警列表，不进查不到的详情
+  assert.deepEqual(run({ unit_id: 'p3', organization_id: 'org1', alert_id: 'old1', alert_status: 'ALL' }), ['/pages/alerts/index?unit_id=p3&organization_id=org1'])
   // redirectTo 失败（页面栈满等）时改用 reLaunch
   const relaunched = []
   const page = load('pages/aiDetection/index', farmStub(() => ({})), { redirectTo: o => o.fail(), reLaunch: o => relaunched.push(o.url) })
