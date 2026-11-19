@@ -595,3 +595,31 @@ test('app：新版本下载好后提示并重启；找不到页面回首页', ()
   const old = loadApp({})
   assert.doesNotThrow(() => old.onLaunch())
 })
+
+test('device alert only offers repair / false alarm / other and explains MEASURE_NOT_ALLOWED', async () => {
+  const alerts = require('../miniprogram/services/alerts')
+  assert.deepEqual(alerts.measuresFor('DEVICE').map(m => m.code), ['DEVICE_REPAIR', 'FALSE_ALARM', 'OTHER'])
+  assert.equal(alerts.measuresFor('WATER').length, 8)
+  const farm = farmStub((method, p) => {
+    if (method === 'GET' && p === '/alerts/a1') return detailOf({ kind: 'DEVICE', handling: 'CLAIMED', display_state: 'CLAIMED', claimed_by_name: '我', claimed_by_me: true, revision: 4 })
+    if (method === 'POST' && p === '/alerts/a1/handle') throw Object.assign(new Error('bad'), { status: 400, reason_code: 'MEASURE_NOT_ALLOWED' })
+    return {}
+  })
+  const page = load('pages/alerts/detail/index', farm)
+  page.onLoad({ alert_id: 'a1', organization_id: 'org1' })
+  await page.onShow()
+  assert.deepEqual(page.data.measures.map(m => m.code), ['DEVICE_REPAIR', 'FALSE_ALARM', 'OTHER'])
+  page.toggleMeasure({ currentTarget: { dataset: { code: 'FALSE_ALARM' } } })
+  await page.handle()
+  assert.match(page.data.actionError, /设备离线预警只能选/)
+})
+
+test('unclaimed alert detail is viewable without claiming first', async () => {
+  const farm = farmStub((method, p) => p === '/alerts/a1' ? detailOf() : {})
+  const page = load('pages/alerts/detail/index', farm)
+  page.onLoad({ alert_id: 'a1', organization_id: 'org1' })
+  await page.onShow()
+  assert.equal(page.data.alert.display_state, 'OPEN')
+  assert.equal(page.data.formOpen, false)
+  assert(!farm.calls.some(c => c.method === 'POST'))
+})

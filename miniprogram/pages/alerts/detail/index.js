@@ -4,7 +4,8 @@ const f = require('../../../services/farm')
 const alerts = require('../../../services/alerts')
 
 const sameScope = scope => { const now = f.session.snapshot(); return now.userId === scope.userId && now.organizationId === scope.organizationId && now.generation === scope.generation }
-const MEASURE_OPTIONS = alerts.MEASURES.map(m => ({ ...m, on: false }))
+const measureOptions = kind => alerts.measuresFor(kind).map(m => ({ ...m, on: false }))
+const MEASURE_OPTIONS = measureOptions('WATER')
 const MAX_PHOTOS = 6
 
 Page({
@@ -47,7 +48,11 @@ Page({
     const alert = alerts.detailView(data)
     let formOpen = this.data.formOpen
     if (this.openForm && alert.condition === 'ACTIVE') { formOpen = true; this.openForm = false }
-    this.setData({ alert, formOpen: formOpen && alert.condition === 'ACTIVE', takeoverText: this.takeover(alert) })
+    const patch = { alert, formOpen: formOpen && alert.condition === 'ACTIVE', takeoverText: this.takeover(alert) }
+    // 措施按预警类型给：设备离线只有检修/误报/其他；类型变了才重置勾选。
+    const allowed = alerts.measuresFor(alert.kind)
+    if (this.data.measures.length !== allowed.length || this.data.measures.some(m => !allowed.some(o => o.code === m.code))) patch.measures = measureOptions(alert.kind)
+    this.setData(patch)
   },
   // 别人正在处理：提交前先说清楚“提交后改由你处理”（后端允许接手并留记录）。
   // 优先用后端的 claimed_by_me / handled_by_me；旧后端没有这两个字段时按姓名比较，本页刚认领过的算自己。
@@ -77,7 +82,7 @@ Page({
     } catch (error) {
       if (!sameScope(scope)) return false
       this.commands.failed(kind, error)
-      this.setData({ actionError: f.displayError(error) })
+      this.setData({ actionError: error && error.reason_code === 'MEASURE_NOT_ALLOWED' ? '设备离线预警只能选“设备检修 / 误报 / 其他”，请重新选择后提交' : f.displayError(error) })
       // 别人先处理了 / 预警刚升级或已结束：重新读一次，让页面显示最新状态。
       if (error.status === 409) await this.reload()
       return false
@@ -151,7 +156,7 @@ Page({
     this.mine = true
     const order = done.work_order
     const notice = order ? (order.created ? '已生成报修单' : order.reused ? '沿用了这台网关未完成的报修单' : '未生成报修单：' + (order.reason || '原因未知')) : ''
-    this.setData({ formOpen: false, note: '', measures: MEASURE_OPTIONS, photos: [], photoError: '', takeoverText: '', workOrderNotice: notice, workOrderTone: order && !order.created && !order.reused ? 'warn' : 'ok' })
+    this.setData({ formOpen: false, note: '', measures: measureOptions(alert.kind), photos: [], photoError: '', takeoverText: '', workOrderNotice: notice, workOrderTone: order && !order.created && !order.reused ? 'warn' : 'ok' })
     wx.showToast({ title: skipped ? '已记录；' + skipped + ' 张未上传成功的照片没有附上' : '已记录处理', icon: 'none' })
   },
   extraInput(e) { this.setData({ extraNote: e.detail.value }) },

@@ -10,6 +10,9 @@ const MEASURES = [
   { code: 'FALSE_ALARM', label: '误报' },
   { code: 'OTHER', label: '其他' },
 ]
+// 设备离线预警只能选这三项，与后端一致（水质措施会被后端以 MEASURE_NOT_ALLOWED 拒绝）。
+const DEVICE_MEASURE_CODES = ['DEVICE_REPAIR', 'FALSE_ALARM', 'OTHER']
+const measuresFor = kind => kind === 'DEVICE' ? MEASURES.filter(m => DEVICE_MEASURE_CODES.includes(m.code)) : MEASURES
 const MEASURE_LABELS = MEASURES.reduce((all, m) => { all[m.code] = m.label; return all }, {})
 const CHANNEL_LABELS = { MINIAPP: '小程序', WECHAT_OA: '服务号', SMS: '短信' }
 const telemetry = require('./telemetry-sources')
@@ -306,4 +309,4 @@ function openMonitor(f, detail = {}) {
   if (detail.unit_id && typeof wx !== 'undefined' && wx.showToast) wx.showToast({ title: detail.channel_id ? '当前账号没有监测数据查看权限' : '当前账号没有预警查看权限', icon: 'none' })
 }
 
-module.exports = { MEASURES, MEASURE_LABELS, UUID, clock, duration, rowView, detailView, timeline, settingsView, itemView, itemsPayload, channelsView, testResultsView, api, collectGrant, refreshChannels, commandIds, capturePhoto, registerPhoto, thresholdsFor, readingView, loadReadings, monitorUrl, openMonitor }
+module.exports = { MEASURES, DEVICE_MEASURE_CODES, measuresFor, MEASURE_LABELS, UUID, clock, duration, rowView, detailView, timeline, settingsView, itemView, itemsPayload, channelsView, testResultsView, api, collectGrant, refreshChannels, commandIds, capturePhoto, registerPhoto, thresholdsFor, readingView, loadReadings, monitorUrl, openMonitor }
