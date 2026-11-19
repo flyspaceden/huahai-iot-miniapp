@@ -46,17 +46,21 @@ Page({
     try { this.setData({ pending: f.queue.list().filter(item => item.state !== 'SYNCED').length }) } catch (_) { this.setData({ pending: 0 }) }
   },
   async reload() {
+    // 只认最后一次读取：下拉刷新、保存后刷新、切回本页同时在路上时，先发的慢请求不能盖掉后发的结果。
+    const sequence = this.sequence = (this.sequence || 0) + 1
+    const active = () => sequence === this.sequence
     this.setData({ loading: true, error: '' })
     try {
       const result = await f.api.get('/pond-board')
+      if (!active()) return
       const items = (result.items || []).map(cardView)
       const hasMine = items.some(c => c.responsible)
       this.all = items
       this.setData({ hasMine, mine: hasMine && this.data.mine, cards: hasMine && this.data.mine ? items.filter(c => c.responsible) : items })
     } catch (error) {
-      this.setData({ error: f.displayError(error) })
+      if (active()) this.setData({ error: f.displayError(error) })
     } finally {
-      this.setData({ loading: false })
+      if (active()) this.setData({ loading: false })
     }
   },
   toggleMine() {

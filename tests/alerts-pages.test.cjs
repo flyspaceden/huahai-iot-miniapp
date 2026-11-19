@@ -723,3 +723,49 @@ test('legacy notification lands on the matching new alert, else stays on the pon
   r = await open([a], { unit_id: 'p3', organization_id: 'org1' })
   assert.deepEqual(r.redirects, [], '新通知 / 普通打开不自动跳转')
 })
+
+test('stale responses: list tab switch, history paging and detail after hide never overwrite newer state', async () => {
+  // 列表：进行中还在读时切到历史，进行中的结果晚到不能出现在历史里
+  const gates = {}
+  const farm = farmStub((method, p) => {
+    const key = p.startsWith('/alerts?status=ended') ? (p.includes('cursor=') ? 'more' : 'ended') : p.startsWith('/alerts?status=active') ? 'active' : p.startsWith('/alerts?status=handling') ? 'handling' : 'other'
+    if (key === 'other') return {}
+    return new Promise(resolve => { gates[key] = resolve })
+  })
+  const page = load('pages/alerts/index', farm)
+  page.onLoad({})
+  const current = page.onShow()
+  for (let i = 0; i < 5; i++) await Promise.resolve()
+  const history = page.switchTab({ currentTarget: { dataset: { tab: 'history' } } })
+  for (let i = 0; i < 5; i++) await Promise.resolve()
+  gates.ended({ items: [row('h1', { condition: 'RECOVERED', display_state: 'RECOVERED' })], counts, next_cursor: 'c2' })
+  await history
+  gates.active({ items: [row('a1')], counts, next_cursor: null })
+  gates.handling({ items: [], counts, next_cursor: null })
+  await current
+  assert.deepEqual(page.data.items.map(r => r.alert_id), ['h1'])
+  assert.equal(page.data.loading, false)
+  // 历史“加载更多”途中切回进行中：迟到的更早记录不拼进进行中列表
+  const more = page.more()
+  for (let i = 0; i < 5; i++) await Promise.resolve()
+  const back = page.switchTab({ currentTarget: { dataset: { tab: 'current' } } })
+  for (let i = 0; i < 5; i++) await Promise.resolve()
+  gates.active({ items: [row('a1')], counts, next_cursor: null })
+  gates.handling({ items: [], counts, next_cursor: null })
+  await back
+  gates.more({ items: [row('h2', { condition: 'RECOVERED', display_state: 'RECOVERED' })], counts, next_cursor: null })
+  await more
+  assert.deepEqual(page.data.items.map(r => r.alert_id), ['a1'])
+
+  // 详情：离开页面（onHide）后迟到的读取不再写页面
+  let release
+  const detailFarm = farmStub((method, p) => p === '/alerts/a1' ? new Promise(r => { release = r }) : {})
+  const detail = load('pages/alerts/detail/index', detailFarm)
+  detail.onLoad({ alert_id: 'a1' })
+  const shown = detail.onShow()
+  for (let i = 0; i < 5; i++) await Promise.resolve()
+  detail.onHide()
+  release({ ...row('a1'), logs: [], deliveries: [], no_channel_users: [], series: [] })
+  await shown
+  assert.equal(detail.data.alert, null, '离开后迟到的详情不写入')
+})

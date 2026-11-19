@@ -105,3 +105,26 @@ test('拍照带上这口塘', async () => {
   await page.photo({ currentTarget: { dataset: { unit: 'u1' } } })
   assert.deepEqual(farm.photos, [{ source: 'camera', category: 'NORMAL', unitId: 'u1' }])
 })
+
+test('过期响应：先发的慢读取晚到时不能盖掉后发的结果', async () => {
+  const farm = farmStub(board)
+  const gates = []
+  farm.api.get = () => new Promise(resolve => gates.push(resolve))
+  const page = load(farm)
+  const first = page.reload()
+  const second = page.reload()
+  gates[1]({ items: [board.items[1]] })
+  await second
+  gates[0](board)
+  await first
+  assert.deepEqual(page.data.cards.map(c => c.unit_id), ['u2'], '旧读取晚到不覆盖')
+  assert.equal(page.data.loading, false)
+  // 旧读取失败晚到：也不能把错误盖到新结果上
+  const rejects = []
+  farm.api.get = () => new Promise((resolve, reject) => { gates.push(resolve); rejects.push(reject) })
+  const third = page.reload(), fourth = page.reload()
+  gates[3]({ items: [board.items[1]] }); await fourth
+  rejects[0](new Error('网络超时')); await third
+  assert.equal(page.data.error, '')
+  assert.deepEqual(page.data.cards.map(c => c.unit_id), ['u2'])
+})
