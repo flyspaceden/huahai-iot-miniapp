@@ -145,3 +145,19 @@ test('guard: no white text on --accent background in any wxss rule', () => {
   const m = sample.match(/([^{}]+)\{([^{}]*)\}/)
   assert.ok(accentBg.test(m[2]) && white.test(m[2]))
 })
+
+test('people page: buttons on shared .btn, no legacy primary class, company name wraps', () => {
+  const fs = require('node:fs')
+  const dir = `${__dirname}/../miniprogram/pages/company/people`
+  const wxml = fs.readFileSync(`${dir}/index.wxml`, 'utf8'), wxss = fs.readFileSync(`${dir}/index.wxss`, 'utf8')
+  for (const tag of wxml.match(/<button\b[^>]*>/g)) {
+    const cls = (tag.match(/class="([^"]*)"/) || [, ''])[1]
+    if (/\bui-inline-action\b/.test(cls)) continue
+    assert.match(cls, /^btn btn-(primary|ghost)\b/, tag)
+  }
+  assert.doesNotMatch(wxml, /class="primary\b/)
+  assert.doesNotMatch(wxss, /\.primary\b/)
+  const company = wxss.match(/\.people-company\{([^}]*)\}/)[1]
+  assert.doesNotMatch(company, /nowrap|ellipsis/)
+  assert.match(company, /overflow-wrap:anywhere/)
+})
