@@ -36,9 +36,13 @@ Page({
     if (!this.data.canRead && !this.data.canTelemetry) return
     const scope = f.session.snapshot(), sequence = this.sequence = (this.sequence || 0) + 1
     const active = () => sequence === this.sequence && sameScope(scope)
-    // 换账号/公司或重新读取时先丢掉上一次的读数，避免把别的塘（别的公司）的曲线画出来。
-    this.readingsRaw = []
-    this.setData({ loading: true, error: '', readings: [], readingsError: '' })
+    // 换账号/公司/塘时先丢掉上一次的读数，避免把别的塘（别的公司）的曲线画出来；
+    // 同一口塘下拉刷新时保留旧曲线直到新读数到达，不闪成空白。
+    const readingsKey = [scope.userId, scope.organizationId, scope.generation, this.unitId].join(':')
+    const keep = readingsKey === this.readingsKey
+    this.readingsKey = readingsKey
+    if (!keep) this.readingsRaw = []
+    this.setData({ loading: true, error: '', readingsError: '', ...(keep ? {} : { readings: [] }) })
     const side = [this.data.canRead ? this.loadChannels() : null, this.data.canTelemetry ? this.loadReadings(active) : null]
     try {
       if (!this.data.canRead) return

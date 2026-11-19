@@ -669,3 +669,22 @@ test('sound reminder watches every active alert, not just the first 3 shown', as
   assert.equal(plays, 2, '排在后面的新预警也要响')
   center.stop()
 })
+
+test('pond pull-to-refresh keeps the current curves until new readings arrive', async () => {
+  let hold = null
+  const farm = telemetryFarm({ 'iot.telemetry.read': true, 'iot.alerts.read': true }, (method, p) => p === '/units/p3/alert-items' ? { unit_id: 'p3', version: 1, recipients_version: 1, items: [], recipients: [] } : {})
+  const base = farm.api.get
+  farm.api.get = p => (hold && p.startsWith('/units/p3/iot/channels') ? hold.then(() => base(p)) : base(p))
+  const page = load('pages/alerts/pond/index', farm)
+  page.onLoad({ unit_id: 'p3' }); await page.onShow()
+  const before = page.data.readings
+  assert.equal(before.length, 1)
+  let release; hold = new Promise(r => { release = r })
+  const pending = page.onPullDownRefresh()
+  for (let i = 0; i < 10; i++) await Promise.resolve()
+  assert.equal(page.data.readingsLoading, true)
+  assert.equal(page.data.readings.length, 1, '刷新途中曲线不清空')
+  release(); await pending
+  assert.equal(page.data.readings.length, 1)
+  assert.equal(page.data.readingsLoading, false)
+})
