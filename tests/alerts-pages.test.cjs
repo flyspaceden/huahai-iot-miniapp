@@ -638,3 +638,34 @@ test('detail sparkline draws the crossed threshold line from threshold_text', as
   const wxml = fs.readFileSync(path.join(ROOT, 'pages/alerts/detail/index.wxml'), 'utf8')
   assert.match(wxml, /<hh-sparkline points="\{\{alert\.seriesPoints\}\}" thresholds="\{\{alert\.seriesThresholds\}\}"\/>/)
 })
+
+test('sound reminder watches every active alert, not just the first 3 shown', async () => {
+  const { createAlertCenter } = require('../miniprogram/services/alert-center')
+  const session = { snapshot: () => ({ userId: 'me', organizationId: 'org1', generation: 1 }), load: (k, d) => k === 'alert-sound-enabled' ? true : k === 'bootstrap' ? { member: { permissions: ['iot.alerts.read'] } } : d, save() {}, companyReady: () => true }
+  let firstPage = ['a1', 'a2', 'a3', 'a4'], secondPage = ['a5']
+  const paths = []
+  const api = {
+    get: async p => {
+      paths.push(p)
+      if (p.startsWith('/alerts?status=active') && !p.includes('cursor=')) return { items: firstPage.map(id => row(id)), counts: { active: 9, handling: 0, recovered_today: 0 }, next_cursor: 'c2' }
+      if (p.includes('cursor=c2')) return { items: secondPage.map(id => row(id, { severity: 'WARNING' })), counts: {}, next_cursor: null }
+      return {}
+    },
+    post: async () => ({}),
+  }
+  let plays = 0
+  const platform = { createInnerAudioContext: () => ({ play() { plays++ }, stop() {}, destroy() {} }) }
+  const center = createAlertCenter(platform, session, api, { set: () => 1, clear() {} })
+  await center.start()
+  assert(paths.includes('/alerts?status=active&limit=200'), '一页读 200 条')
+  assert(paths.some(p => p.includes('cursor=c2')), '跟着 next_cursor 读完')
+  assert.equal(center.snapshot().items.length, 3, '首页只显示前 3 条')
+  assert.equal(plays, 1)
+  await center.refresh()
+  assert.equal(plays, 1, '没有新预警不再响')
+  // 新预警排在第 6 位（第二页）：以前只看前 3 条会漏响
+  secondPage = ['a5', 'a6']
+  await center.refresh()
+  assert.equal(plays, 2, '排在后面的新预警也要响')
+  center.stop()
+})

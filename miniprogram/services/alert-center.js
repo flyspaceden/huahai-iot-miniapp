@@ -27,7 +27,23 @@ function healthText(health) {
   if(Number.isInteger(health.standard_conflict_units)&&health.standard_conflict_units>0)facts.push('混养标准冲突 '+health.standard_conflict_units+'塘')
   return facts.join('；')
 }
-// 工作台预警入口：前台时每 15 秒读一次“进行中（无人处理）”的前 3 条和计数，给红点与声音用。
+// 工作台预警入口：前台时每 15 秒读一次全部“进行中（无人处理）”预警和计数；红点与首页只用前 3 条，声音看全部。
+const SOUND_PAGE = 200, SOUND_PAGES = 5, SHOWN = 3
+// 跟着 next_cursor 读完进行中预警（每页 200 条，最多 5 页）；只有第一页的计数可信，后续页去重拼接。
+async function readActive(api){
+  const first=await api.get('/alerts?status=active&limit='+SOUND_PAGE)
+  if(!first||!Array.isArray(first.items)||!first.counts)throw new Error('预警读取不完整，请重试')
+  const rows=first.items.slice(),seen=new Set(rows.map(row=>row.alert_id))
+  let cursor=first.next_cursor
+  for(let page=1;page<SOUND_PAGES&&cursor;page++){
+    const next=await api.get('/alerts?status=active&limit='+SOUND_PAGE+'&cursor='+encodeURIComponent(cursor))
+    if(!next||!Array.isArray(next.items))break
+    for(const row of next.items)if(!seen.has(row.alert_id)){seen.add(row.alert_id);rows.push(row)}
+    if(!next.next_cursor||next.next_cursor===cursor)break
+    cursor=next.next_cursor
+  }
+  return {rows,counts:first.counts}
+}
 function createAlertCenter(platform,session,api,schedule={set:setTimeout,clear:clearTimeout},now=()=>Date.now()) {
   let foreground=false,timer=null,sequence=0,audio=null,context='',seen=new Map(),listeners=new Set()
   let grantConfig=null,grantLoading=null,granting=false,channels=null,lastPromptAt=null
@@ -61,10 +77,9 @@ function createAlertCenter(platform,session,api,schedule={set:setTimeout,clear:c
     const key=scopeKey(),request=++sequence
     if(key!==context){context=key;seen=new Map();grantConfig=null;grantLoading=null;channels=null;lastPromptAt=null;stopAudio();emit({state:'LOADING',items:[],counts:EMPTY_COUNTS,signature:'',error:'',errorStatus:0,soundEnabled:session.load('alert-sound-enabled',false)===true,soundError:''});prepareGrant().catch(()=>{})}
     try{
-      const result=await api.get('/alerts?status=active&limit=3')
+      const result=await readActive(api)
       if(!foreground||request!==sequence||key!==scopeKey())return
-      if(!result||!Array.isArray(result.items)||!result.counts)throw new Error('预警读取不完整，请重试')
-      const items=result.items.map(row=>rowView(row)),counts={...EMPTY_COUNTS,...result.counts};ring(items)
+      const all=result.rows.map(row=>rowView(row)),items=all.slice(0,SHOWN),counts={...EMPTY_COUNTS,...result.counts};ring(all)
       emit({state:'AVAILABLE',items,counts,signature:[counts.active,counts.handling,counts.recovered_today,...items.map(row=>row.alert_id+':'+row.revision)].join('|'),error:'',errorStatus:0})
     }catch(error){
       if(!foreground||request!==sequence||key!==scopeKey())return
@@ -119,4 +134,4 @@ function createAlertCenter(platform,session,api,schedule={set:setTimeout,clear:c
   if(session.subscribe)session.subscribe(reset)
   return {start,stop,refresh,reset,stopAudio,toggleSound,canSubscribeMessages,prepareGrant,collectGrant,noteChannels,snapshot:()=>({...state}),subscribe(listener){listeners.add(listener);listener({...state});return()=>listeners.delete(listener)}}
 }
-module.exports={createAlertCenter,alertView,healthText,POLL_MS,GRANT_ENOUGH,GRANT_INTERVAL_MS}
+module.exports={createAlertCenter,alertView,healthText,POLL_MS,GRANT_ENOUGH,GRANT_INTERVAL_MS,SOUND_PAGE}
