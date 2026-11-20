@@ -1,4 +1,4 @@
-// 设备与报修：本塘（?unit_id=）或全部可见设备，异常的排在前面；没有未完成报修单的设备可一键报修，
+// 设备与报修：本塘（?unit_id=）或全部可见设备，异常的排在前面；后端标了 can_report 且没有未完成报修单的设备可一键报修，
 // 可选填说明与现场照片。提交后设备行和“报修记录”显示 已报修 / 维修中 / 已完成。
 const f = require('../../services/farm')
 const devices = require('../../services/devices')
@@ -31,7 +31,8 @@ Page({
     const active = () => sequence === this.sequence && sameScope(scope)
     this.setData({ loading: true, error: '' })
     try {
-      const [board, orders] = await Promise.all([devices.api.board(f), devices.api.orders(f)])
+      const filter = this.unitId ? { unit_id: this.unitId } : {}
+      const [board, orders] = await Promise.all([devices.api.board(f, filter), devices.api.orders(f, filter)])
       if (!active()) return
       this.devices = {}
       const view = devices.boardView(board, f.items(orders), { unitId: this.unitId })

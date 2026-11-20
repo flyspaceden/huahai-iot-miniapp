@@ -41,6 +41,7 @@
         <view class="record-head"><view class="record-title">{{item.title}}</view><hh-pill tone="{{item.tone}}" text="{{item.statusText}}"/></view>
         <view class="record-sub">{{item.deviceText}}<text wx:if="{{item.timeText}}"> · {{item.timeText}}</text><text wx:if="{{item.closedText}}"> · {{item.closedText}}</text></view>
         <view wx:if="{{item.detail}}" class="record-detail">{{item.detail}}</view>
+        <view wx:if="{{item.photoText}}" class="record-detail">{{item.photoText}}</view>
         <view wx:if="{{item.noteText}}" class="record-detail">维修说明：{{item.noteText}}</view>
       </view>
     </view>
@@ -53,7 +54,7 @@
       <view class="label">哪里不对</view>
       <input class="input" value="{{form.title}}" data-field="title" bindinput="input" maxlength="100" placeholder="例如：盒子没电了" disabled="{{saving}}"/>
       <view class="label">补充说明（可不填）</view>
-      <textarea class="textarea" value="{{form.detail}}" data-field="detail" bindinput="input" maxlength="1900" placeholder="例如：昨晚打雷后指示灯不亮" auto-height disabled="{{saving}}"/>
+      <textarea class="textarea" value="{{form.detail}}" data-field="detail" bindinput="input" maxlength="2000" placeholder="例如：昨晚打雷后指示灯不亮" auto-height disabled="{{saving}}"/>
       <block wx:if="{{canPhoto && sheet.unit_id}}">
         <view class="label">现场照片（可不拍，最多 {{maxPhotos}} 张）</view>
         <view class="photos">

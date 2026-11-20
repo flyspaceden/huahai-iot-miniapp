@@ -65,14 +65,16 @@ Page({
       if (active()) this.setData({ loading: false })
     }
   },
-  // 设备摘要（每口塘几台异常、几台已报修）：有设备查看权限才读；读不到就不显示，不影响记录。
+  // 设备摘要（每口塘几台异常、几台已报修）：能看塘读数或设备的人才读；读不到就不显示，不影响记录。
   async loadDevices() {
     const sequence = this.deviceSequence = (this.deviceSequence || 0) + 1
     if (!devices.canView(f.permissions())) { this.setData({ devices: {}, devicesReady: false }); return }
     try {
       const [board, orders] = await Promise.all([devices.api.board(f), devices.api.orders(f, { status: 'ACTIVE' })])
       if (sequence !== this.deviceSequence) return
-      this.setData({ devices: devices.pondSummaries(board, f.items ? f.items(orders) : (orders && orders.items) || []), devicesReady: true })
+      // 入口按 can_report 显示：没有一台能报修的设备就不显示“全部设备与报修”。
+      const summaries = devices.pondSummaries(board, f.items ? f.items(orders) : (orders && orders.items) || [])
+      this.setData({ devices: summaries, devicesReady: Object.keys(summaries).length > 0 })
     } catch (_) {
       if (sequence === this.deviceSequence) this.setData({ devices: {}, devicesReady: false })
     }

@@ -32,8 +32,8 @@ function load(route, farm, wxStub = {}) {
 
 function query(values) { return '?' + Object.keys(values).filter(k => values[k] !== '' && values[k] !== undefined && values[k] !== null).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(values[k])).join('&') }
 
-const gateway = (id, extra) => ({ kind: 'GATEWAY', kind_label: '盒子', device_id: id, gateway_id: id, name: '1号盒', unit_id: 'u1', unit_name: '1号塘', installed: true, last_data_at: '2026-11-19T01:00:00Z', data_status: 'OFFLINE', data_status_label: '离线', needs_review: false, open_orders: 0, ...extra })
-const sensor = (id, extra) => ({ kind: 'SENSOR', kind_label: '探头', device_id: id, gateway_id: 'g1', name: '溶氧探头', unit_id: 'u1', unit_name: '1号塘', installed: true, last_data_at: '2026-11-19T08:00:00Z', data_status: 'NORMAL', data_status_label: '正常', needs_review: false, open_orders: 0, ...extra })
+const gateway = (id, extra) => ({ kind: 'GATEWAY', kind_label: '盒子', device_id: id, gateway_id: id, name: '1号盒', unit_id: 'u1', unit_name: '1号塘', installed: true, last_data_at: '2026-11-19T01:00:00Z', data_status: 'OFFLINE', data_status_label: '离线', needs_review: false, open_orders: 0, can_report: true, ...extra })
+const sensor = (id, extra) => ({ kind: 'SENSOR', kind_label: '探头', device_id: id, gateway_id: 'g1', name: '溶氧探头', unit_id: 'u1', unit_name: '1号塘', installed: true, last_data_at: '2026-11-19T08:00:00Z', data_status: 'NORMAL', data_status_label: '正常', needs_review: false, open_orders: 0, can_report: true, ...extra })
 const order = (id, device, status, extra) => ({ order_id: id, device_kind: 'GATEWAY', device_id: device, unit_id: 'u1', title: '盒子离线', detail: null, status, resolution: null, resolution_label: null, created_at: '2026-11-19T02:00:00Z', closed_at: null, version: 1, ...extra })
 
 function farmStub(handler, permissions = { 'collection.read': true, 'photos.submit': true }) {
@@ -79,22 +79,39 @@ test('services: board view puts problems first, maps repair progress, summarises
   assert.equal(summary.u2.text, '设备 1 台异常 · 去报修')
   assert.equal(summary.u2.tone, 'warn')
   assert.equal(devices.canView({ 'collection.read': true }), true)
-  assert.equal(devices.canView({}), false)
-  // 请求体：标题必填，照片暂作说明附注（报修接口不收照片字段）
+  assert.equal(devices.canView({ 'iot.telemetry.read': true }), true, '塘成员凭读数权限即可看本塘设备')
+  assert.equal(devices.canView({ 'production.feed': true }), false)
+  // can_report=false 的设备不给报修按钮，也不进卡片摘要
+  const locked = devices.boardView({ items: [gateway('g7', { can_report: false })] }, [])
+  assert.equal(locked.problems[0].canRepair, false)
+  assert.equal(locked.canReport, false)
+  assert.deepEqual(devices.pondSummaries({ items: [gateway('g7', { can_report: false })] }, []), {})
+  // 后端 open_orders>0 但报修单列表没带回来：仍显示已报修、不重复报修
+  const opened = devices.boardView({ items: [gateway('g8', { open_orders: 1 })] }, [])
+  assert.equal(opened.problems[0].orderText, '已报修')
+  assert.equal(opened.problems[0].canRepair, false)
+  // 请求体：标题必填，照片走 photo_ids，不再写进说明
   const device = all.problems[1]
   assert.throws(() => devices.orderPayload(device, { title: '  ' }), /请写一句/)
   assert.deepEqual(devices.orderPayload(device, { title: '没数据', detail: '' }), { device_kind: 'SENSOR', device_id: 's2', title: '没数据', detail: null })
   const withPhoto = devices.orderPayload(device, { title: '没数据', detail: '线断了' }, ['p1'])
-  assert.equal(withPhoto.detail, '线断了\n已拍现场照片 1 张（在本塘照片“异常”分类里）')
-  assert.equal('photo_ids' in withPhoto, devices.ORDER_PHOTO_FIELD)
+  assert.deepEqual(withPhoto, { device_kind: 'SENSOR', device_id: 's2', title: '没数据', detail: '线断了', photo_ids: ['p1'] })
+  assert.throws(() => devices.orderPayload(device, { title: 'x' }, ['1', '2', '3', '4', '5', '6', '7']), /最多 6 张/)
+  // 后端错误码 → 可读说明
+  const f = { displayError: e => e.message }
+  assert.equal(devices.errorText(f, { status: 403, reason_code: 'SCOPE_FORBIDDEN' }), '只能给自己可见的塘里的设备报修')
+  assert.equal(devices.errorText(f, { status: 404, reason_code: 'DEVICE_NOT_FOUND' }), '设备不存在或已不在本公司，请下拉刷新后再看')
+  assert.equal(devices.errorText(f, { status: 409, reason_code: 'DEVICE_NOT_INSTALLED' }), '设备还没有装到塘里，请联系设备负责人报修')
+  assert.equal(devices.errorText(f, { status: 422, reason_code: 'PHOTO_INVALID' }), '照片没有归到设备所在的塘，请移除照片后重拍，或不带照片报修')
+  assert.equal(devices.errorText(f, { status: 500, message: '服务忙' }), '服务忙')
 })
 
 test('page: one-click repair with note and photo, then the device shows 已报修', async () => {
   let created = null
   const farm = farmStub((method, p, data) => {
-    if (p === '/device-board') return { items: [gateway('g1'), sensor('s1')] }
-    if (p === '/device-work-orders') {
-      if (method === 'POST') { created = order('o9', data.device_id, 'OPEN', { title: data.title, detail: data.detail }); return created }
+    if (p === '/device-board?unit_id=u1') return { items: [gateway('g1'), sensor('s1')], scope: 'PONDS' }
+    if (p === '/device-work-orders' || p === '/device-work-orders?unit_id=u1') {
+      if (method === 'POST') { created = order('o9', data.device_id, 'OPEN', { title: data.title, detail: data.detail, photo_ids: data.photo_ids }); return created }
       return { items: created ? [created] : [] }
     }
     if (p === '/photos') return { photo_id: 'photo-1' }
@@ -117,19 +134,21 @@ test('page: one-click repair with note and photo, then the device shows 已报�
   assert.equal(post.data.device_kind, 'GATEWAY')
   assert.equal(post.data.device_id, 'g1')
   assert.equal(post.data.title, '1号盒 离线')
-  assert.match(post.data.detail, /^指示灯不亮\n已拍现场照片 1 张/)
+  assert.equal(post.data.detail, '指示灯不亮')
+  assert.deepEqual(post.data.photo_ids, ['photo-1'])
   assert.ok(post.data.client_command_id)
   assert.equal(page.data.sheet, null)
   assert.equal(page.data.problems[0].orderText, '已报修')
   assert.equal(page.data.problems[0].canRepair, false)
   assert.equal(page.data.records[0].statusText, '已报修')
+  assert.equal(page.data.records[0].photoText, '附现场照片 1 张')
 })
 
 test('page: network failure keeps the form and retries with the same command id; 4xx gets a new one', async () => {
   let fail = { status: 0, message: '网络不通' }
   const farm = farmStub((method, p, data) => {
     if (p === '/device-board') return { items: [gateway('g1')] }
-    if (p === '/device-work-orders' && method === 'POST') { if (fail) throw Object.assign(new Error(fail.message), { status: fail.status }); return order('o1', 'g1', 'OPEN') }
+    if (p === '/device-work-orders' && method === 'POST') { if (fail) throw Object.assign(new Error(fail.message), { status: fail.status, reason_code: fail.reason_code }); return order('o1', 'g1', 'OPEN') }
     if (p === '/device-work-orders') return { items: [] }
     return {}
   })
@@ -142,9 +161,9 @@ test('page: network failure keeps the form and retries with the same command id;
   await page.submit()
   const posts = () => farm.calls.filter(c => c.method === 'POST').map(c => c.data.client_command_id)
   assert.equal(posts()[0], posts()[1], '同内容重试沿用命令号')
-  fail = { status: 404, message: 'x' }
+  fail = { status: 409, message: 'x', reason_code: 'DEVICE_NOT_INSTALLED' }
   await page.submit()
-  assert.equal(page.data.sheetError, '设备不存在，或不在你可以查看的塘里，请下拉刷新后再试')
+  assert.equal(page.data.sheetError, '设备还没有装到塘里，请联系设备负责人报修')
   fail = null
   await page.submit()
   assert.notEqual(posts()[3], posts()[2], '明确被拒后换新号')
@@ -207,6 +226,11 @@ test('ponds card shows a device summary that opens the pond device page; hidden 
   assert.deepEqual(allowed.navigations, ['/pages/devices/index?unit_id=u1'])
   const wxml = fs.readFileSync(path.join(ROOT, 'pages/ponds/index.wxml'), 'utf8')
   assert.match(wxml, /devices\[item\.unit_id\]/)
+
+  const member = make({ 'iot.telemetry.read': true })
+  await member.page.onShow()
+  for (let i = 0; i < 5; i++) await Promise.resolve()
+  assert.equal(member.page.data.devicesReady, true, '塘成员（只有读数权限）也有入口')
 
   const hidden = make({ 'production.feed': true })
   await hidden.page.onShow()

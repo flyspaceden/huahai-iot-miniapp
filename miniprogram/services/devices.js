@@ -1,15 +1,16 @@
 // 设备与报修：读设备清单（盒子 + 探头，系统算出的数据状态）和报修单，现场一键报修。
 // 后端接口（平台 src/huahai_iot_farm/api.py，均在 /organizations/{公司} 下，经 f.api 自动拼前缀）：
-//   GET  /device-board                          设备清单，需 collection.read
-//   GET  /device-work-orders?status=&device_id=  报修单（最多 200 条，未完成在前）
-//   POST /device-work-orders                    报修 { client_command_id, device_kind, device_id, title(1-100), detail(≤2000) }
-// 报修接口目前不收照片字段（多余字段会被 422 拒绝）：照片先按“异常”登记到设备所在塘的照片里，再在说明末尾注明张数。
-// 后端若改为直接收 photo_ids 或放宽查看权限，只需改本文件的 ORDER_PHOTO_FIELD / canView。
+//   GET  /device-board?unit_id=                        设备清单；塘成员（iot.telemetry.read + 塘范围）只看自己可见塘里装着的设备，
+//                                                      设备负责人（collection.read）看全公司；每台带 can_report，响应带 scope=PONDS|COMPANY
+//   GET  /device-work-orders?status=&device_id=&unit_id= 报修单（最多 200 条，未完成在前，带 photo_ids[] 与 status_label）
+//   POST /device-work-orders                           报修 { client_command_id, device_kind, device_id, title(1-100), detail(≤2000), photo_ids(≤6) }
+// 照片先按“异常”登记到设备所在塘（POST /photos 带 unit_id），拿到 photo_id 随报修提交；不在该塘的照片会被 422 PHOTO_INVALID 拒绝。
 const { clock } = require('./alerts')
 
-const ORDER_PHOTO_FIELD = false
-const VIEW_PERMISSION = 'collection.read'
-const MAX_PHOTOS = 3
+const ORDER_PHOTO_FIELD = true
+// 有这两项之一才去读设备清单；能不能报修以每台设备的 can_report 为准。
+const VIEW_PERMISSIONS = ['iot.telemetry.read', 'collection.read']
+const MAX_PHOTOS = 6
 const TITLE_MAX = 100, DETAIL_MAX = 2000
 
 const STATUS_TONES = { OFFLINE: 'crit', NO_DATA: 'warn', DELAYED: 'warn', NORMAL: 'ok', NOT_INSTALLED: 'muted' }
@@ -18,7 +19,7 @@ const ABNORMAL = new Set(['OFFLINE', 'NO_DATA', 'DELAYED'])
 const ORDER_TEXT = { OPEN: '已报修', IN_PROGRESS: '维修中', DONE: '已完成' }
 const ORDER_TONES = { OPEN: 'warn', IN_PROGRESS: 'warn', DONE: 'ok' }
 
-function canView(permissions = {}) { return permissions[VIEW_PERMISSION] === true }
+function canView(permissions = {}) { return VIEW_PERMISSIONS.some(code => permissions[code] === true) }
 
 // 每台设备只看一张单：有未完成的看未完成（最新的），否则看最近完成的那张。
 function latestOrders(orders) {
@@ -53,9 +54,11 @@ function deviceView(item, order, now = Date.now()) {
     lastText: last ? '最后数据 ' + last : item.installed === false ? '' : '还没有收到数据',
     reviewText: item.needs_review ? '归属待核对' : '',
     abnormal,
-    orderText: orderText(order), orderTone: order ? ORDER_TONES[order.status] || 'muted' : '',
+    canReport: item.can_report === true,
+    orderText: orderText(order) || (item.open_orders > 0 ? '已报修' : ''), orderTone: order ? ORDER_TONES[order.status] || 'muted' : item.open_orders > 0 ? 'warn' : '',
     orderId: order ? order.order_id : '',
-    canRepair: !active,
+    // 只有后端说能报修（can_report）且没有未完成报修单的设备才给报修按钮。
+    canRepair: item.can_report === true && !active && !(item.open_orders > 0),
   }
 }
 
@@ -66,6 +69,7 @@ function orderView(order, names = {}, now = Date.now()) {
     statusText: orderText(order), tone: ORDER_TONES[order.status] || 'muted',
     timeText: clock(order.created_at, now) ? '报修于 ' + clock(order.created_at, now) : '',
     closedText: order.status === 'DONE' && clock(order.closed_at, now) ? '完成于 ' + clock(order.closed_at, now) : '',
+    photoText: Array.isArray(order.photo_ids) && order.photo_ids.length ? '附现场照片 ' + order.photo_ids.length + ' 张' : '',
     noteText: order.resolution_note || '',
   }
 }
@@ -83,6 +87,7 @@ function boardView(board, orders, { unitId = '', now = Date.now() } = {}) {
     normal: devices.filter(d => !d.abnormal),
     records,
     count: devices.length,
+    canReport: devices.some(d => d.canReport),
   }
 }
 
@@ -90,12 +95,13 @@ function boardView(board, orders, { unitId = '', now = Date.now() } = {}) {
 function pondSummaries(board, orders) {
   const latest = latestOrders(orders), out = {}
   for (const item of (board && board.items) || []) {
-    if (!item || !item.unit_id || !item.device_id) continue
+    // 入口只给能报修的设备：塘里没有一台 can_report 的设备就不显示这一行。
+    if (!item || !item.unit_id || !item.device_id || item.can_report !== true) continue
     const row = out[item.unit_id] = out[item.unit_id] || { total: 0, abnormal: 0, repairing: 0 }
     row.total++
     if (ABNORMAL.has(item.data_status)) row.abnormal++
     const order = latest[item.device_id]
-    if (order && order.status !== 'DONE') row.repairing++
+    if ((order && order.status !== 'DONE') || item.open_orders > 0) row.repairing++
   }
   for (const id of Object.keys(out)) {
     const r = out[id]
@@ -114,8 +120,8 @@ function orderPayload(device, form, photoIds = []) {
   const title = String(form.title || '').trim()
   if (!title) throw new Error('请写一句哪里不对')
   if (title.length > TITLE_MAX) throw new Error('标题最多 ' + TITLE_MAX + ' 字')
-  let detail = String(form.detail || '').trim()
-  if (photoIds.length && !ORDER_PHOTO_FIELD) detail = (detail ? detail + '\n' : '') + '已拍现场照片 ' + photoIds.length + ' 张（在本塘照片“异常”分类里）'
+  const detail = String(form.detail || '').trim()
+  if (photoIds.length > MAX_PHOTOS) throw new Error('照片最多 ' + MAX_PHOTOS + ' 张')
   if (detail.length > DETAIL_MAX) throw new Error('说明最多 ' + DETAIL_MAX + ' 字')
   return {
     device_kind: device.device_kind, device_id: device.device_id, title, detail: detail || null,
@@ -136,15 +142,23 @@ async function registerPhoto(f, file, source, unitId) {
 }
 
 const api = {
-  board: f => f.api.get('/device-board'),
+  board: (f, query = {}) => f.api.get('/device-board' + (Object.keys(query).length ? f.query(query) : '')),
   orders: (f, query = {}) => f.api.get('/device-work-orders' + (Object.keys(query).length ? f.query(query) : '')),
   create: (f, body) => f.api.post('/device-work-orders', body),
 }
 
+const REASONS = {
+  SCOPE_FORBIDDEN: '只能给自己可见的塘里的设备报修',
+  DEVICE_NOT_FOUND: '设备不存在或已不在本公司，请下拉刷新后再看',
+  DEVICE_NOT_INSTALLED: '设备还没有装到塘里，请联系设备负责人报修',
+  PHOTO_INVALID: '照片没有归到设备所在的塘，请移除照片后重拍，或不带照片报修',
+}
 function errorText(f, error) {
+  const reason = error && (error.reason_code || (error.error && error.error.reason_code))
+  if (reason && REASONS[reason]) return REASONS[reason]
   if (error && error.status === 403) return '当前账号没有设备查看或报修权限，请联系公司负责人'
   if (error && error.status === 404) return '设备不存在，或不在你可以查看的塘里，请下拉刷新后再试'
   return f.displayError(error)
 }
 
-module.exports = { ORDER_PHOTO_FIELD, MAX_PHOTOS, TITLE_MAX, DETAIL_MAX, canView, latestOrders, deviceView, orderView, boardView, pondSummaries, defaultTitle, orderPayload, registerPhoto, api, errorText }
+module.exports = { REASONS, ORDER_PHOTO_FIELD, MAX_PHOTOS, TITLE_MAX, DETAIL_MAX, canView, latestOrders, deviceView, orderView, boardView, pondSummaries, defaultTitle, orderPayload, registerPhoto, api, errorText }
