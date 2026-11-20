@@ -43,12 +43,12 @@ function farmStub(handler) {
 }
 
 test('oaView: off / unbound / bound / bound but not following; old backend shape still works', () => {
-  assert.deepEqual(oa.oaView(null), { state: '', text: '', warn: false })
-  assert.deepEqual(oa.oaView({ miniapp: {} }), { state: '', text: '', warn: false })
+  assert.deepEqual(oa.oaView(null), { state: '', text: '', warn: false, adminNotice: '' })
+  assert.deepEqual(oa.oaView({ miniapp: {} }), { state: '', text: '', warn: false, adminNotice: '' })
   assert.equal(oa.oaView({ wechat_oa: { enabled: false, bound: false } }).state, 'OFF')
   assert.equal(oa.oaView({ wechat_oa: { enabled: false } }).text, '服务号暂未开通')
   assert.equal(oa.oaView({ wechat_oa: { enabled: true, bound: false } }).state, 'UNBOUND')
-  assert.deepEqual(oa.oaView({ wechat_oa: { enabled: true, bound: true, subscribed: true } }), { state: 'BOUND', text: '已绑定', warn: false })
+  assert.deepEqual(oa.oaView({ wechat_oa: { enabled: true, bound: true, subscribed: true } }), { state: 'BOUND', text: '已绑定', warn: false, adminNotice: '' })
   const unfollowed = oa.oaView({ wechat_oa: { enabled: true, bound: true, subscribed: false } })
   assert.equal(unfollowed.state, 'BOUND'); assert.equal(unfollowed.warn, true); assert.match(unfollowed.text, /请先关注服务号/)
   assert.equal(oa.oaView({ oa: { configured: false, bound: false } }).state, 'OFF')
@@ -146,4 +146,26 @@ test('web-view page opens only safe urls and the pages are registered', () => {
   assert.match(wxml, /bindtap="bindOa"/)
   assert.match(wxml, /bindtap="unbindOa"/)
   assert.match(wxml, /oa\.state==='OFF'\?'is-off'/)
+})
+
+test('admin unbind notice: shown above 绑定服务号 when unbound_by_admin_at is set and not bound; absent field tolerated', async () => {
+  const now = Date.parse('2026-11-20T06:00:00Z')
+  const view = oa.oaView({ wechat_oa: { enabled: true, bound: false, subscribed: null, unbound_by_admin_at: '2026-11-19T01:30:00Z' } }, now)
+  assert.equal(view.state, 'UNBOUND')
+  assert.equal(view.adminNotice, '你的服务号提醒已被管理员解除（11月19日 09:30）')
+  assert.equal(oa.oaView({ wechat_oa: { enabled: true, bound: false, unbound_by_admin_at: '2026-11-20T02:05:00Z' } }, now).adminNotice, '你的服务号提醒已被管理员解除（10:05）', '今天只显示时分')
+  assert.equal(oa.oaView({ wechat_oa: { enabled: true, bound: false, unbound_by_admin_at: 'bad' } }, now).adminNotice, '你的服务号提醒已被管理员解除', '时间坏了只说事实')
+  assert.equal(oa.oaView({ wechat_oa: { enabled: true, bound: false } }, now).adminNotice, '', '字段缺失')
+  assert.equal(oa.oaView({ wechat_oa: { enabled: true, bound: false, unbound_by_admin_at: null } }, now).adminNotice, '')
+  assert.equal(oa.oaView({ wechat_oa: { enabled: true, bound: true, unbound_by_admin_at: '2026-11-19T01:30:00Z' } }, now).adminNotice, '', '已重新绑定不再提示')
+  assert.equal(oa.oaView({ oa: { configured: true, bound: false } }, now).adminNotice, '', '旧后端格式')
+
+  const farm = farmStub((method, p) => p === '/me/alert-channels' ? { wechat_oa: { enabled: true, bound: false, unbound_by_admin_at: '2026-11-19T01:30:00Z' } } : {})
+  const page = load('pages/user/index', farm)
+  await page.loadAlertChannels()
+  assert.equal(page.data.oa.state, 'UNBOUND')
+  assert.match(page.data.oa.adminNotice, /^你的服务号提醒已被管理员解除（/)
+  const wxml = fs.readFileSync(path.join(ROOT, 'pages/user/index.wxml'), 'utf8')
+  const notice = wxml.indexOf('{{oa.adminNotice}}'), button = wxml.indexOf('bindtap="bindOa"')
+  assert.ok(notice > 0 && notice < button, '提示在“绑定服务号”按钮上方')
 })
