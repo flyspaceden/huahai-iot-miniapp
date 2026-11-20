@@ -248,3 +248,28 @@ test('devices page is registered and uses shared design pieces', () => {
   const css = fs.readFileSync(path.join(ROOT, 'pages/devices/index.wxss'), 'utf8')
   assert.doesNotMatch(css, /#[0-9A-Fa-f]{3,6}\b/, '颜色只用令牌')
 })
+
+test('api: repair SCOPE_FORBIDDEN keeps company authorization; every other 403 still blocks it', async () => {
+  const { createApi } = require('../miniprogram/services/api')
+  let blocked = 0, reply
+  const scope = { userId: 'me', organizationId: 'org1', generation: 1, token: 't' }
+  const session = { snapshot: () => scope, logout() {}, blockAuthorization() { blocked++ } }
+  const platform = { request: o => o.success(reply) }
+  const api = createApi(platform, () => ({ apiBaseUrl: 'https://farm.example/api/iot/farm/v1' }), session)
+  const forbid = reason => ({ statusCode: 403, data: { error: { reason_code: reason, message: '只能给自己可见的塘里的设备报修' } } })
+  const call = async (p, reason, post) => { reply = forbid(reason); return (post ? api.post(p, {}) : api.get(p)).catch(e => e) }
+
+  let error = await call('/device-work-orders', 'SCOPE_FORBIDDEN', true)
+  assert.equal(error.reason_code, 'SCOPE_FORBIDDEN')
+  assert.equal(error.status, 403)
+  await call('/device-board?unit_id=u1', 'SCOPE_FORBIDDEN')
+  await call('/device-work-orders?status=ACTIVE', 'SCOPE_FORBIDDEN')
+  assert.equal(blocked, 0, '报修接口的 SCOPE_FORBIDDEN 不动公司授权')
+
+  await call('/device-work-orders', 'PERMISSION_DENIED', true)
+  assert.equal(blocked, 1, '报修接口的其他 403 照旧')
+  await call('/alerts', 'SCOPE_FORBIDDEN')
+  assert.equal(blocked, 2, '其他接口的 SCOPE_FORBIDDEN 照旧')
+  await call('/device-boards-x', 'SCOPE_FORBIDDEN')
+  assert.equal(blocked, 3, '只豁免这两个接口，不按前缀放宽')
+})

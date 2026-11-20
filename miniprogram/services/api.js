@@ -4,8 +4,12 @@ function serviceMessage(detail, status) {
   if (typeof detail.message === 'string' && /[\u3400-\u9fff]/.test(detail.message)) return detail.message
   return ({401:'登录已失效，请重新登录',403:'当前账号没有这项权限，请联系公司负责人',404:'资源不存在或当前不可访问',409:'资料已更新或存在冲突，请重新读取后核对',410:'本次文件访问已过期，请重新读取',422:'填写内容有误，请核对后重试',429:'操作太频繁，请稍后重试'})[status] || (status >= 500 ? '服务暂不可用，请稍后重试' : '服务请求失败，请稍后重试')
 }
+// 设备报修的 SCOPE_FORBIDDEN 只表示“这台设备不在你可见的塘里”（设备刚被移走等），不代表公司授权失效，不能触发 blockAuthorization。
+// 只豁免这两个接口上的这一个原因码；其他 403 照旧。
+const KEEP_AUTHORIZATION = /^\/device-(?:work-orders|board)(?:[/?]|$)/
+function keepsAuthorization(path, detail) { return detail.reason_code === 'SCOPE_FORBIDDEN' && typeof path === 'string' && KEEP_AUTHORIZATION.test(path) }
 function createApi(platform, getConfig, session, onAuthExpired = () => {}) {
-  function responseError(response, captured, company, download = false, identityExchange = false) {
+  function responseError(response, captured, company, download = false, identityExchange = false, path = '') {
     const current = session.snapshot()
     if (current.generation !== captured.generation || modeOf(current) !== modeOf(captured) || current.token !== captured.token || current.userId !== captured.userId || current.organizationId !== captured.organizationId) return Object.assign(new Error('账号或公司已切换，已丢弃旧请求结果'), { reason_code: 'CONTEXT_CHANGED' })
     const body = response.data || {}, detail = body.error || {}
@@ -14,7 +18,7 @@ function createApi(platform, getConfig, session, onAuthExpired = () => {}) {
       // 登录失效只更换认证指针，原草稿和离线队列继续保留。
       try { Promise.resolve(onAuthExpired()).catch(() => {}) } catch (_) {}
     }
-    if (company && response.statusCode === 403 && (!download || detail.reason_code === 'SCOPE_FORBIDDEN') && session.blockAuthorization) session.blockAuthorization()
+    if (company && response.statusCode === 403 && (!download || detail.reason_code === 'SCOPE_FORBIDDEN') && !(!download && keepsAuthorization(path, detail)) && session.blockAuthorization) session.blockAuthorization()
     return Object.assign(new Error(serviceMessage(detail, response.statusCode)), { reason_code: detail.reason_code || 'REQUEST_FAILED', status: response.statusCode, trace_id: body.trace_id, detail: detail.details, retryAfter: response.header && response.header['Retry-After'] })
   }
   function request(path, { method = 'GET', data, company = true } = {}) {
@@ -42,7 +46,7 @@ function createApi(platform, getConfig, session, onAuthExpired = () => {}) {
           if (typeof body !== 'object' || Array.isArray(body) || !Object.prototype.hasOwnProperty.call(body, 'data')) return reject(Object.assign(new Error(method === 'GET' ? '服务返回结果不完整，请稍后重新读取' : '服务返回结果不完整，保存结果尚未确认；请保留原操作并继续核对'), { reason_code: 'RESPONSE_INCOMPLETE', retryable: true }))
           return resolve(body.data)
         }
-        reject(responseError(response, captured, company, false, identityExchange))
+        reject(responseError(response, captured, company, false, identityExchange, path))
       },
       fail(error) { const detail = { platform_error: error.errMsg || '' }; reject(Object.assign(new Error(displayError({ reason_code: 'NETWORK_ERROR', detail })), { reason_code: 'NETWORK_ERROR', retryable: true, detail })) }
     }))
