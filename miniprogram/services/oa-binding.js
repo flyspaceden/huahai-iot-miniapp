@@ -19,7 +19,7 @@ function oaView(value, now = Date.now()) {
   const oa = value && (value.wechat_oa || (value.oa && { enabled: value.oa.configured, bound: value.oa.bound }))
   if (!oa || typeof oa !== 'object') return { state: '', text: '', warn: false, adminNotice: '' }
   const notice = adminNotice(oa, now)
-  if (oa.enabled !== true) return { state: 'OFF', text: '服务号暂未开通', warn: false, adminNotice: notice }
+  if (oa.enabled !== true) return { state: 'OFF', text: '服务号暂未开通', warn: false, adminNotice: '' }
   if (oa.bound !== true) return { state: 'UNBOUND', text: '未绑定，绑定后预警也会发到服务号', warn: false, adminNotice: notice }
   if (oa.subscribed === false) return { state: 'BOUND', text: '已绑定 · 请先关注服务号，否则收不到消息', warn: true, adminNotice: '' }
   return { state: 'BOUND', text: '已绑定', warn: false, adminNotice: '' }

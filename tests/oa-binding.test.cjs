@@ -159,6 +159,8 @@ test('admin unbind notice: shown above 绑定服务号 when unbound_by_admin_at 
   assert.equal(oa.oaView({ wechat_oa: { enabled: true, bound: false, unbound_by_admin_at: null } }, now).adminNotice, '')
   assert.equal(oa.oaView({ wechat_oa: { enabled: true, bound: true, unbound_by_admin_at: '2026-11-19T01:30:00Z' } }, now).adminNotice, '', '已重新绑定不再提示')
   assert.equal(oa.oaView({ oa: { configured: true, bound: false } }, now).adminNotice, '', '旧后端格式')
+  const off = oa.oaView({ wechat_oa: { enabled: false, bound: false, unbound_by_admin_at: '2026-11-19T01:30:00Z' } }, now)
+  assert.deepEqual(off, { state: 'OFF', text: '服务号暂未开通', warn: false, adminNotice: '' }, '未开通时只说暂未开通，不提管理员解除')
 
   const farm = farmStub((method, p) => p === '/me/alert-channels' ? { wechat_oa: { enabled: true, bound: false, unbound_by_admin_at: '2026-11-19T01:30:00Z' } } : {})
   const page = load('pages/user/index', farm)
