@@ -1,0 +1,5 @@
+<web-view wx:if="{{url}}" src="{{url}}"></web-view>
+<view wx:else class="page webview-page">
+  <view class="error" role="alert">{{error}}</view>
+  <button class="btn btn-ghost" bindtap="back">返回</button>
+</view>

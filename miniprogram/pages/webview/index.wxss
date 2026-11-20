@@ -1,0 +1,2 @@
+.webview-page{padding:var(--sp-4) var(--sp-3);background:var(--bg);min-height:100vh;box-sizing:border-box}
+.error{color:var(--crit);font-size:var(--fs-14);margin-bottom:var(--sp-3);overflow-wrap:anywhere}

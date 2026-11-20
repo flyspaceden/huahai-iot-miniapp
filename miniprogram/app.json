@@ -39,6 +39,7 @@
     "pages/pondRegistry/index",
     "pages/equipment/index",
     "pages/devices/index",
+    "pages/webview/index",
     "pages/alerts/index",
     "pages/alerts/detail/index",
     "pages/alerts/pond/index",

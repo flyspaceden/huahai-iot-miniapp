@@ -193,7 +193,9 @@ function itemsPayload(items) {
   })
 }
 function channelsView(value) {
-  const m = (value && value.miniapp) || {}, oa = (value && value.oa) || {}, sms = (value && value.sms) || {}
+  const m = (value && value.miniapp) || {}, sms = (value && value.sms) || {}
+  // 新后端给 wechat_oa: { enabled, bound }；旧后端给 oa: { configured, bound }。
+  const oa = value && value.wechat_oa ? { configured: value.wechat_oa.enabled === true, bound: value.wechat_oa.bound === true } : (value && value.oa) || {}
   return {
     remainingText: m.configured === false ? '微信提醒尚未开通' : '还能收 ' + (Number.isInteger(m.remaining) ? m.remaining : 0) + ' 条提醒',
     remainingLow: m.configured !== false && !(m.remaining > 0),
