@@ -42,7 +42,7 @@
         <view class="record-sub">{{item.deviceText}}<text wx:if="{{item.timeText}}"> · {{item.timeText}}</text><text wx:if="{{item.closedText}}"> · {{item.closedText}}</text></view>
         <view wx:if="{{item.detail}}" class="record-detail">{{item.detail}}</view>
         <view wx:if="{{item.photoText}}" class="record-detail">{{item.photoText}}</view>
-        <view wx:if="{{item.noteText}}" class="record-detail">维修说明：{{item.noteText}}</view>
+        <view wx:if="{{item.noteText}}" class="record-detail">{{item.noteLabel}}：{{item.noteText}}</view>
       </view>
     </view>
   </block>

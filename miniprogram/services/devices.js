@@ -33,9 +33,11 @@ function latestOrders(orders) {
   return byDevice
 }
 
+// 报修单状态文字：优先用后端的 status_label，没有时按状态码换算。
+function statusLabel(order) { return (typeof order.status_label === 'string' && order.status_label.trim()) || ORDER_TEXT[order.status] || '状态待核对' }
 function orderText(order) {
   if (!order) return ''
-  const base = ORDER_TEXT[order.status] || order.status_label || '状态待核对'
+  const base = statusLabel(order)
   return order.status === 'DONE' && order.resolution_label ? base + ' · ' + order.resolution_label : base
 }
 
@@ -62,15 +64,24 @@ function deviceView(item, order, now = Date.now()) {
   }
 }
 
+function noteFor(order) {
+  const note = typeof order.resolution_note === 'string' ? order.resolution_note.trim() : ''
+  if (note) return { noteLabel: '维修说明', noteText: note }
+  if (order.resolution_label) return { noteLabel: '处理结果', noteText: order.resolution_label }
+  return { noteLabel: '', noteText: '' }
+}
+
 function orderView(order, names = {}, now = Date.now()) {
   return {
     order_id: order.order_id, title: order.title || '报修', detail: order.detail || '',
     deviceText: names[order.device_id] || '设备',
-    statusText: orderText(order), tone: ORDER_TONES[order.status] || 'muted',
+    statusText: statusLabel(order), tone: ORDER_TONES[order.status] || 'muted',
     timeText: clock(order.created_at, now) ? '报修于 ' + clock(order.created_at, now) : '',
     closedText: order.status === 'DONE' && clock(order.closed_at, now) ? '完成于 ' + clock(order.closed_at, now) : '',
     photoText: Array.isArray(order.photo_ids) && order.photo_ids.length ? '附现场照片 ' + order.photo_ids.length + ' 张' : '',
-    noteText: order.resolution_note || '',
+    // 塘成员拿到的报修单是白名单字段（没有 resolution_note / assignee_id / updated_by / version）：
+    // 有维修说明就显示维修说明，没有就显示处理结果。
+    ...noteFor(order),
   }
 }
 

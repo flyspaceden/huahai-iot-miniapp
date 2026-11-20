@@ -273,3 +273,32 @@ test('api: repair SCOPE_FORBIDDEN keeps company authorization; every other 403 s
   await call('/device-boards-x', 'SCOPE_FORBIDDEN')
   assert.equal(blocked, 3, '只豁免这两个接口，不按前缀放宽')
 })
+
+test('member whitelist orders: server status_label preferred, 处理结果 shown when there is no resolution_note', () => {
+  // 塘成员拿到的白名单字段（无 resolution_note / assignee_id / updated_by / version）
+  const member = { order_id: 'm1', device_kind: 'GATEWAY', device_id: 'g1', unit_id: 'u1', title: '盒子离线', detail: null, photo_ids: ['p1', 'p2'], status: 'DONE', status_label: '已完成', resolution: 'FIXED', resolution_label: '修好了', created_at: '2026-11-19T02:00:00Z', closed_at: '2026-11-19T05:00:00Z', created_by_me: true }
+  const view = devices.orderView(member, { g1: '1号盒（1号塘）' }, Date.parse('2026-11-19T10:00:00Z'))
+  assert.equal(view.statusText, '已完成')
+  assert.equal(view.noteLabel, '处理结果')
+  assert.equal(view.noteText, '修好了')
+  assert.equal(view.photoText, '附现场照片 2 张')
+  assert.equal(view.deviceText, '1号盒（1号塘）')
+  // 服务端标签优先于本地换算
+  assert.equal(devices.orderView({ ...member, status: 'OPEN', status_label: '待处理', resolution: null, resolution_label: null }).statusText, '待处理')
+  assert.equal(devices.orderView({ ...member, status: 'OPEN', status_label: undefined, resolution_label: null }).statusText, '已报修', '没有 status_label 时按状态换算')
+  // 公司范围（设备负责人）仍有维修说明：优先显示
+  const company = devices.orderView({ ...member, resolution_note: '换了电源适配器', assignee_id: 'x', version: 3 })
+  assert.equal(company.noteLabel, '维修说明')
+  assert.equal(company.noteText, '换了电源适配器')
+  // 设备行进度也用服务端标签
+  const row = devices.boardView({ items: [gateway('g1')] }, [member]).problems[0]
+  assert.equal(row.orderText, '已完成 · 修好了')
+  assert.equal(devices.orderView({ ...member, resolution_label: null, status: 'IN_PROGRESS', status_label: '维修中' }).noteText, '')
+  const wxml = fs.readFileSync(path.join(ROOT, 'pages/devices/index.wxml'), 'utf8')
+  assert.match(wxml, /\{\{item\.noteLabel\}\}：\{\{item\.noteText\}\}/)
+  // 页面与服务都不读白名单外的字段
+  for (const file of ['services/devices.js', 'pages/devices/index.js', 'pages/devices/index.wxml', 'pages/ponds/index.js']) {
+    const src = fs.readFileSync(path.join(ROOT, file), 'utf8').replace(/\/\/.*$/gm, '')
+    assert.doesNotMatch(src, /assignee_id|updated_by|\.version\b|updated_at/, file)
+  }
+})
