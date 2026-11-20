@@ -11,4 +11,4 @@
 /* 服务号提醒：未开通灰色说明；可绑定/已绑定右侧给按钮，文字可换行。 */
 .oa-row{display:flex;align-items:center;gap:var(--sp-2);padding:var(--sp-3) 0;min-height:96rpx;border-bottom:1rpx solid var(--line)}
 .alert-remaining.is-off{color:var(--muted);opacity:.8}
-.account-page .oa-action{flex:0 0 auto;width:auto;min-height:72rpx;padding:0 var(--sp-3);font-size:var(--fs-14)}
+.account-page .oa-row button.oa-action{flex:0 0 auto;width:auto;max-width:50%;min-height:88rpx;padding:0 var(--sp-3);font-size:var(--fs-14)}
