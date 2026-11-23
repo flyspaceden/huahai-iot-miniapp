@@ -40,9 +40,12 @@ Page({
     if (!/^\d{6}$/.test(code)) { this.setData({ error: '请填写短信里的 6 位验证码' }); return }
     this.setData({ saving: true, error: '' })
     try {
-      await f.api.post('/me/phone', { phone, challenge_id: this.data.challengeId, code, display_name: name }, { company: false })
+      const result = await f.api.post('/me/phone', { phone, challenge_id: this.data.challengeId, code, display_name: name }, { company: false })
+      // 认领预先建好的人员或换绑时，服务端直接给出新登录状态；没有就按原流程回登录页。
+      const session = result && result.session
+      if (session) f.session.login(session)
       wx.showToast({ title: '手机号已验证', icon: 'success' })
-      setTimeout(() => wx.reLaunch({ url: '/pages/login/index' }), 600)
+      setTimeout(() => wx.reLaunch({ url: session ? '/pages/login/index?from=bind' : '/pages/login/index' }), 600)
     } catch (error) {
       this.setData({ error: f.displayError(error), saving: false })
     }

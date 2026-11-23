@@ -58,3 +58,29 @@ test('服务端错误原样提示（如号码已被使用）', async () => {
   await page.sendCode()
   assert.match(page.data.error, /已经被其他人使用/)
 })
+
+function bindFarm(response, logins, posts = []) {
+  return { displayError: e => e.message, session: { login: value => logins.push(value) }, api: { post: async (p, body) => { posts.push([p, body]); return p === '/me/phone/codes' ? { challenge_id: 'c'.repeat(40), phone: '+86139****0001' } : response } } }
+}
+async function fillAndSave(page) {
+  field(page, 'phone', '13900000001'); await page.sendCode(); if (page.timer) clearInterval(page.timer)
+  field(page, 'name', '王小明'); field(page, 'code', '123456'); await page.save()
+}
+
+test('save with session replaces token and relaunches with from=bind', async () => {
+  const logins = [], urls = [], session = { token: 'new-token', user_id: 'u1' }
+  const page = load(bindFarm({ phone_verified: true, session }, logins), { reLaunch: o => urls.push(o.url) })
+  const realSetTimeout = global.setTimeout; global.setTimeout = fn => { fn(); return 0 }
+  try { await fillAndSave(page) } finally { global.setTimeout = realSetTimeout }
+  assert.deepEqual(logins, [session])
+  assert.deepEqual(urls, ['/pages/login/index?from=bind'])
+})
+
+test('save without session keeps token', async () => {
+  const logins = [], urls = []
+  const page = load(bindFarm({ phone_verified: true }, logins), { reLaunch: o => urls.push(o.url) })
+  const realSetTimeout = global.setTimeout; global.setTimeout = fn => { fn(); return 0 }
+  try { await fillAndSave(page) } finally { global.setTimeout = realSetTimeout }
+  assert.deepEqual(logins, [])
+  assert.deepEqual(urls, ['/pages/login/index'])
+})

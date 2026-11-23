@@ -8,7 +8,7 @@ const visible = (page, scope, epoch) => !page.hidden && (page.actionEpoch || 0) 
 const identityApi = { get: path => f.api.get(path, { company: false }) }
 Page({
   data: { loading: false, listLoading: false, error: '', query: '', applicantName: '', contactPhone: '', joinNotes: {}, selectedJoinCompanyId: '', joinPendingName: '', editRequestId: '', editRequestVersion: null, joinPending: false, joinRejected: false, applicationsReady: false, withdrawPending: false, withdrawPendingName: '', companies: [], applications: [], results: [], searched: false, searchLoading: false, searchError: '', searchPage: 1, searchHasMore: false, session: {}, adminMode: false, platformReady: false, logoutIncomplete: false, adminOpen: false, adminBusy: false, adminMfa: false, adminUseRecovery: false, adminLoginName: '', adminError: '', localTest: f.config.localTest === true, localRuleDrill: !!configuredRun(f.config) },
-  onLoad(options={}){this.alertCompany=options.alert_company||'';this.alertUnit=options.alert_unit||'';this.alertId=options.alert_id||'';this.alertStatus=['ALL','ACTIVE'].includes(options.alert_status)?options.alert_status:'ALL'},
+  onLoad(options={}){this.fromBind=options.from==='bind';this.alertCompany=options.alert_company||'';this.alertUnit=options.alert_unit||'';this.alertId=options.alert_id||'';this.alertStatus=['ALL','ACTIVE'].includes(options.alert_status)?options.alert_status:'ALL'},
   alertLoginPath(){return this.alertCompany?'/pages/login/index'+f.query({alert_company:this.alertCompany,alert_unit:this.alertUnit,alert_id:this.alertId,alert_status:this.alertStatus}):''},
   onShow() { this.hidden = false; if (!this.data.logoutIncomplete && this.ensureRoot()) return; return this.reload() },
   ensureRoot(error) {
@@ -53,6 +53,12 @@ Page({
       this.setData({ companies, applicationsReady: true, applications: applications.map(item => ({ ...item, companyName: item.organization_name || names.get(item.organization_id) || '公司申请', createdLabel: this.applicationTime(item.created_at), decidedLabel: this.applicationTime(item.decided_at), canEnter: companies.some(company => company.organization_id === item.organization_id && (!company.status || company.status === 'ACTIVE')) })) })
       this.updateSearchMembership()
       this.reconcileWithdrawal()
+      // 刚验证手机号认领人员后回来：只有一家正常公司就直接进入，省一步点选。
+      if (this.fromBind) {
+        this.fromBind = false
+        const only = companies.length === 1 && (!companies[0].status || companies[0].status === 'ACTIVE') ? companies[0] : null
+        if (only) { await this.select({ currentTarget: { dataset: { id: only.organization_id } } }) }
+      }
     } catch (error) { if (active()) f.error(this, error) }
     finally { if (active()) this.setData({ listLoading: false }); await search }
   },
