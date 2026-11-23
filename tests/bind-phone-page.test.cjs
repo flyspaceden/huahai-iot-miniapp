@@ -68,7 +68,7 @@ async function fillAndSave(page) {
 }
 
 test('save with session replaces token and relaunches with from=bind', async () => {
-  const logins = [], urls = [], session = { token: 'new-token', user_id: 'u1' }
+  const logins = [], urls = [], session = { access_token: 'new-token', token_type: 'Bearer', user: { user_id: 'u1', display_name: '李四', version: 1 }, organization_id: null, scope_kind: 'IDENTITY' }
   const page = load(bindFarm({ phone_verified: true, session }, logins), { reLaunch: o => urls.push(o.url) })
   const realSetTimeout = global.setTimeout; global.setTimeout = fn => { fn(); return 0 }
   try { await fillAndSave(page) } finally { global.setTimeout = realSetTimeout }
@@ -83,4 +83,38 @@ test('save without session keeps token', async () => {
   try { await fillAndSave(page) } finally { global.setTimeout = realSetTimeout }
   assert.deepEqual(logins, [])
   assert.deepEqual(urls, ['/pages/login/index'])
+})
+
+test('claimed session is accepted by the real session.login (backend /auth/wechat shape)', async () => {
+  const { createSession } = require('../miniprogram/services/session')
+  const store = {}
+  const real = createSession({ getStorageSync: k => store[k], setStorageSync: (k, v) => { store[k] = v } })
+  const session = { access_token: 'new-token', token_type: 'Bearer', user: { user_id: 'u1', display_name: '李四', version: 1 }, organization_id: null, scope_kind: 'IDENTITY' }
+  const urls = []
+  const page = load({ displayError: e => e.message, session: real, api: { post: async p => p === '/me/phone/codes' ? { challenge_id: 'c'.repeat(40), phone: 'x' } : { phone_verified: true, session } } }, { reLaunch: o => urls.push(o.url) })
+  const realSetTimeout = global.setTimeout; global.setTimeout = fn => { fn(); return 0 }
+  try { await fillAndSave(page) } finally { global.setTimeout = realSetTimeout }
+  assert.equal(real.snapshot().userId, 'u1')
+  assert.equal(real.snapshot().token, 'new-token')
+  assert.deepEqual(urls, ['/pages/login/index?from=bind'])
+})
+
+test('session.login failure after claim falls back to plain login relaunch, no error shown', async () => {
+  const urls = []
+  const farm = bindFarm({ phone_verified: true, session: { bad: true } }, [])
+  farm.session.login = () => { throw new Error('身份服务未返回有效用户和会话') }
+  const page = load(farm, { reLaunch: o => urls.push(o.url) })
+  const realSetTimeout = global.setTimeout; global.setTimeout = fn => { fn(); return 0 }
+  try { await fillAndSave(page) } finally { global.setTimeout = realSetTimeout }
+  assert.equal(page.data.error, '')
+  assert.deepEqual(urls, ['/pages/login/index'])
+})
+
+test('409 PHONE_BELONGS_TO_OTHER message is shown', async () => {
+  const msg = '这个手机号已属于另一位用户，请联系管理员'
+  const page = load({ displayError: e => e.message, api: { post: async p => { if (p === '/me/phone/codes') return { challenge_id: 'c'.repeat(40), phone: 'x' }; throw Object.assign(new Error(msg), { status: 409, reason_code: 'PHONE_BELONGS_TO_OTHER' }) } } })
+  field(page, 'phone', '13900000001'); await page.sendCode(); if (page.timer) clearInterval(page.timer)
+  field(page, 'name', '王小明'); field(page, 'code', '123456'); await page.save()
+  assert.equal(page.data.error, msg)
+  assert.equal(page.data.saving, false)
 })

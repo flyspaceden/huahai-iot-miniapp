@@ -56,7 +56,7 @@ Page({
       // 刚验证手机号认领人员后回来：只有一家正常公司就直接进入，省一步点选。
       if (this.fromBind) {
         this.fromBind = false
-        const only = companies.length === 1 && (!companies[0].status || companies[0].status === 'ACTIVE') ? companies[0] : null
+        const only = scope.authMode === 'WECHAT_BEARER' && companies.length === 1 && (!companies[0].status || companies[0].status === 'ACTIVE') ? companies[0] : null
         if (only) { await this.select({ currentTarget: { dataset: { id: only.organization_id } } }) }
       }
     } catch (error) { if (active()) f.error(this, error) }

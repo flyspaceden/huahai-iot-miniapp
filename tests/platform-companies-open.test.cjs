@@ -4,14 +4,14 @@ const assert = require('node:assert/strict')
 const Module = require('node:module')
 const path = require('node:path')
 
-function load() {
+function load(failFirst = false) {
   const calls = [], toasts = [], store = {}
   const scope = { authMode: 'IAM_COOKIE', userId: 'admin1', adminUserId: 'admin1', organizationId: '', generation: 1 }
   const farm = {
     config: {}, uuid: () => 'cmd-1', displayError: e => e.message, refreshPlatform: async () => true,
     session: { publicSnapshot: () => ({ ...scope }) },
     adminAuth: {
-      requestAdmin: async (p, o) => { calls.push([p, o]); return { organization_id: 'org1', name: '海湾水产', status: 'ACTIVE', version: 1, super_admin: { user_id: 'u9', display_name: '李四', phone_masked: '139****0001', reused: false } } },
+      requestAdmin: async (p, o) => { calls.push([p, o]); if (failFirst && calls.filter(c => c[0] === '/organizations/open').length === 1) throw Object.assign(new Error('网络中断'), { status: 0, reason_code: 'NETWORK' }); return { organization_id: 'org1', name: '海湾水产', status: 'ACTIVE', version: 1, super_admin: { user_id: 'u9', display_name: '李四', phone_masked: '139****0001', reused: false } } },
       requestAdminPage: async p => { calls.push([p]); return { items: [], has_more: false } },
     },
   }
@@ -58,4 +58,18 @@ test('invalid phone or empty fields are rejected inline without request', async 
   await page.save()
   assert.match(page.data.error, /姓名/)
   assert.equal(calls.filter(c => c[0] === '/organizations/open').length, 0)
+})
+
+test('uncertain failure then 核对原操作 reuses the same idempotency key', async () => {
+  const { page, calls } = load(true)
+  fill(page, '海湾水产', '李四', '13900000001')
+  await page.save()
+  assert.equal(page.data.unknown, true)
+  await page.retryOriginal()
+  const posts = calls.filter(c => c[0] === '/organizations/open')
+  assert.equal(posts.length, 2)
+  assert.equal(posts[0][1].idempotencyKey, 'cmd-1')
+  assert.equal(posts[1][1].idempotencyKey, 'cmd-1')
+  assert.equal(JSON.stringify(posts[0][1].data), JSON.stringify(posts[1][1].data))
+  assert.equal(page.data.notice, '海湾水产已开通')
 })

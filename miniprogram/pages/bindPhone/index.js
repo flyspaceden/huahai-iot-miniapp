@@ -42,10 +42,11 @@ Page({
     try {
       const result = await f.api.post('/me/phone', { phone, challenge_id: this.data.challengeId, code, display_name: name }, { company: false })
       // 认领预先建好的人员或换绑时，服务端直接给出新登录状态；没有就按原流程回登录页。
-      const session = result && result.session
-      if (session) f.session.login(session)
+      let entered = false
+      try { if (result && result.session) { f.session.login(result.session); entered = true } } catch (_) { entered = false }
+      // 手机号服务端已验证；换发会话失败时不提示错误，回登录页用微信重新登录即可落到认领后的人员。
       wx.showToast({ title: '手机号已验证', icon: 'success' })
-      setTimeout(() => wx.reLaunch({ url: session ? '/pages/login/index?from=bind' : '/pages/login/index' }), 600)
+      setTimeout(() => wx.reLaunch({ url: entered ? '/pages/login/index?from=bind' : '/pages/login/index' }), 600)
     } catch (error) {
       this.setData({ error: f.displayError(error), saving: false })
     }
