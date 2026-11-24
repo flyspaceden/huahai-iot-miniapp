@@ -94,7 +94,7 @@ Page({
   async login(e) {
     if (this.actionBusy) return
     if (this.data.adminOpen) this.cancelAdminLogin()
-    this.actionBusy = true; this.loginProfile = e.currentTarget.dataset.profile || ''; const scope = f.session.snapshot(), epoch = this.actionEpoch || 0; this.setData({ loading: true, error: '' })
+    this.actionBusy = true; this.loginProfile = e.currentTarget.dataset.profile || ''; let scope = f.session.snapshot(); const epoch = this.actionEpoch || 0; this.setData({ loading: true, error: '' })
     try {
       let result
       if (e.currentTarget.dataset.profile) {
@@ -108,6 +108,8 @@ Page({
       }
       if (!visible(this, scope, epoch)) return
       f.session.login(result)
+      // 登录本身就会换成新用户：之后的“页面仍有效”检查要对照登录后的会话，否则会被当成账号已切换而静默中止。
+      scope = f.session.snapshot()
       if (!e.currentTarget.dataset.profile) {
         // 第一次微信登录先验证手机号（一个手机号一个人），验证后回到这里继续。
         const phone = await f.api.get('/me/phone', { company: false })
