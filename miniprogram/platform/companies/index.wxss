@@ -1,1 +1,21 @@
 @import "../common.wxss";
+.company-search{margin:20rpx 0 4rpx}
+.company-list{margin-top:8rpx}
+.company-row{display:flex;align-items:center;gap:16rpx;background:#FFF;padding:12rpx 20rpx 12rpx 0}
+.company-row+.company-row{border-top:1rpx solid #E6EEE8}
+.company-main{flex:1;min-width:0;padding:16rpx 24rpx;display:flex;flex-direction:column;gap:4rpx}
+.company-main .record-title{word-break:break-word}
+.company-main-hover{background:#F1F6F3}
+.company-status{font-size:14px;color:#19764F}
+.company-status.off{color:#A33D31}
+button.company-enter{flex-shrink:0;width:auto;min-width:132rpx;margin:0;padding:8px 14px;font-size:16px}
+/* 底部弹出卡片：固定在屏幕底部，不随列表长度跑到页面最下面 */
+.sheet-mask{position:fixed;left:0;right:0;top:0;bottom:0;background:rgba(15,27,35,.45);z-index:100}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:101;background:#F3F7F6;border-radius:32rpx 32rpx 0 0;box-shadow:0 -8rpx 32rpx rgba(15,27,35,.16);max-height:82vh;display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom)}
+.sheet-head{display:flex;align-items:center;justify-content:space-between;gap:16rpx;padding:28rpx 24rpx 8rpx 32rpx;border-bottom:1rpx solid #DDEAE3}
+.sheet-title{flex:1;min-width:0;font-size:21px;font-weight:700;color:#153F35;word-break:break-word}
+.sheet-body{flex:1;min-height:0;max-height:calc(82vh - 120rpx);padding:8rpx 32rpx 0;box-sizing:border-box}
+button.sheet-main{width:100%;margin-top:24rpx}
+.sheet-edit-toggle{margin-top:12rpx}
+.sheet-divider{height:1rpx;background:#DDEAE3;margin:24rpx 0 8rpx}
+.sheet-end{height:40rpx}

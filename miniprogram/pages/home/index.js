@@ -3,6 +3,7 @@ const {displayError}=require('../../services/labels')
 const f = require('../../services/farm')
 const {isScreenViewer}=require('../../services/permissions')
 const { parseScanned } = require('../../services/qr-login')
+const { platformUser } = require('../../services/admin-auth')
 const alerts = require('../../services/alerts')
 const { timeView } = require('../history/display')
 const {overviewView,overviewUnits,isForbidden}=require('../../services/overview')
@@ -233,6 +234,8 @@ Page({
   openAlert(e){const id=e.currentTarget.dataset.id;if(!id)return;f.route('/pages/alerts/detail/index'+f.query({alert_id:id,organization_id:f.session.snapshot().organizationId}))},
   unitPhotos(e){f.route('/pages/unitGallery/day/index'+f.query({unit_id:e.detail.unit_id}))},
   go(e) { f.route(e.currentTarget.dataset.url) },
+  // 点顶部公司名换公司：平台超级管理员直接去全部公司列表，其他人回登录页选已加入的公司。
+  switchCompany() { const s = f.session.snapshot(); f.route(s.authMode === 'IAM_COOKIE' && platformUser(s.adminUser) ? '/platform/companies/index' : '/pages/login/index') },
   scanLogin() {
     wx.scanCode({ scanType: ['qrCode', 'wxCode'], success: res => {
       const code = parseScanned(res)

@@ -1,7 +1,7 @@
 <view class="screen tab-screen home-screen">
 
   <view class="home-topbar row">
-    <button class="company-picker" data-url="/pages/login/index" bindtap="go"><image class="company-mark" src="/assets/ui/company.png" aria-hidden="true"/><text class="company-name">{{session.company.name || session.company.organization_name || '选择公司'}}</text><text class="company-caret company-name">⌄</text></button>
+    <button class="company-picker" bindtap="switchCompany"><image class="company-mark" src="/assets/ui/company.png" aria-hidden="true"/><text class="company-name">{{session.company.name || session.company.organization_name || '选择公司'}}</text><text class="company-caret company-name">⌄</text></button>
     <button class="sync-entry" data-url="/pages/sync/index" bindtap="go"><image src="/assets/ui/sync.png" aria-hidden="true" class="sync-icon"/><text>{{pending ? '待同步 ' + pending : '同步'}}</text></button>
  </view>
   <view wx:if="{{screenOnly}}" class="ui-card screen-only-card"><view class="ui-section-head">你的职责是只看大屏</view><view class="alert-remaining">请在电脑上打开大屏</view><button class="ui-action primary" bindtap="scanLogin">扫码登录电脑后台</button></view>

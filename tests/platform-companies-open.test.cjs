@@ -24,7 +24,7 @@ function load(failFirst = false) {
   try { delete require.cache[shared]; delete require.cache[target]; require(target) } finally { Module._load = original }
   const page = { ...definition, data: JSON.parse(JSON.stringify(definition.data)) }
   page.setData = function (patch) { Object.assign(this.data, patch) }
-  page.ctx = { active: () => true, set: v => page.setData(v), admin: (p, o) => farm.adminAuth.requestAdmin(p, o), adminPage: (p, o) => farm.adminAuth.requestAdminPage(p, o) }
+  page.ctx = { active: () => true, set: v => page.setData(v), admin: (p, o) => p.startsWith('/organizations?') ? farm.adminAuth.requestAdminPage(p, o) : farm.adminAuth.requestAdmin(p, o), adminPage: (p, o) => farm.adminAuth.requestAdminPage(p, o) }
   return { page, calls, toasts }
 }
 const fill = (page, name, adminName, adminPhone) => { page.create(); Object.assign(page.data, { name, adminName, adminPhone }) }

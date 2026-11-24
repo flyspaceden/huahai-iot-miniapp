@@ -15,7 +15,7 @@ const stationText = item => {
 }
 const identityApi = { get: path => f.api.get(path, { company: false }) }
 Page({
-  data: { loading: false, listLoading: false, error: '', query: '', applicantName: '', contactPhone: '', joinNotes: {}, selectedJoinCompanyId: '', joinPendingName: '', editRequestId: '', editRequestVersion: null, joinPending: false, joinRejected: false, joinStations: [], joinStationId: '', stationsLoading: false, stationsError: false, applicationsReady: false, withdrawPending: false, withdrawPendingName: '', companies: [], applications: [], results: [], searched: false, searchLoading: false, searchError: '', searchPage: 1, searchHasMore: false, session: {}, adminMode: false, platformReady: false, logoutIncomplete: false, adminOpen: false, adminBusy: false, adminMfa: false, adminUseRecovery: false, adminLoginName: '', adminError: '', localTest: f.config.localTest === true, localRuleDrill: !!configuredRun(f.config) },
+  data: { joinOpen: false, hasPendingApp: false, verifiedPhone: '', loading: false, listLoading: false, error: '', query: '', applicantName: '', contactPhone: '', joinNotes: {}, selectedJoinCompanyId: '', joinPendingName: '', editRequestId: '', editRequestVersion: null, joinPending: false, joinRejected: false, joinStations: [], joinStationId: '', stationsLoading: false, stationsError: false, applicationsReady: false, withdrawPending: false, withdrawPendingName: '', companies: [], applications: [], results: [], searched: false, searchLoading: false, searchError: '', searchPage: 1, searchHasMore: false, session: {}, adminMode: false, platformReady: false, logoutIncomplete: false, adminOpen: false, adminBusy: false, adminMfa: false, adminUseRecovery: false, adminLoginName: '', adminError: '', localTest: f.config.localTest === true, localRuleDrill: !!configuredRun(f.config) },
   onLoad(options={}){this.fromBind=options.from==='bind';this.alertCompany=options.alert_company||'';this.alertUnit=options.alert_unit||'';this.alertId=options.alert_id||'';this.alertStatus=['ALL','ACTIVE'].includes(options.alert_status)?options.alert_status:'ALL'},
   alertLoginPath(){return this.alertCompany?'/pages/login/index'+f.query({alert_company:this.alertCompany,alert_unit:this.alertUnit,alert_id:this.alertId,alert_status:this.alertStatus}):''},
   onShow() { this.hidden = false; if (!this.data.logoutIncomplete && this.ensureRoot()) return; return this.reload() },
@@ -35,7 +35,7 @@ Page({
     this.cancelSearch()
     if (this.data.logoutIncomplete) { this.setData({ session: f.session.publicSnapshot(), adminMode: scope.authMode === 'IAM_COOKIE', platformReady: false, error: this.localLogoutNotice, loading: false, listLoading: false }); return }
     const adminMode = scope.authMode === 'IAM_COOKIE'
-    this.setData({ ...(this.data.session.userId !== scope.userId || this.data.session.authMode !== scope.authMode ? { results: [], query: '', searched: false } : {}), session: f.session.publicSnapshot(), adminMode, platformReady: false, ...f.displayLabels, statusNames: { ...(f.displayLabels || {}).statusNames, REJECTED: '不通过' }, companies: [], applications: [], applicationsReady: false, error: f.takeLoginNotice(), listLoading: !!scope.userId })
+    this.setData({ ...(this.data.session.userId !== scope.userId || this.data.session.authMode !== scope.authMode ? { results: [], query: '', searched: false, joinOpen: false, verifiedPhone: '' } : {}), session: f.session.publicSnapshot(), adminMode, platformReady: false, ...f.displayLabels, statusNames: { ...(f.displayLabels || {}).statusNames, REJECTED: '不通过' }, companies: [], applications: [], applicationsReady: false, error: f.takeLoginNotice(), listLoading: !!scope.userId })
     this.restoreJoinDraft(scope)
     if (!this.data.error && this.joinDraft && this.joinDraft.command && this.joinDraft.command.wasUnknown) this.setData({ error: '原申请提交结果仍待核对，请刷新我的申请或重试原申请' })
     if (!scope.userId) { this.setData({ searchLoading: false, searchError: '', searchHasMore: false }); return }
@@ -55,10 +55,11 @@ Page({
     const search = this.search()
     const active = () => !this.hidden && sequence === this.sequence && same(scope)
     try {
+      this.loadVerifiedPhone(scope)
       const [companies, applications] = await Promise.all([allItems(identityApi, '/me/companies'), allItems(identityApi, '/me/join-requests')])
       if (!active()) return
       const names = new Map(companies.concat(this.data.results).map(company => [company.organization_id, company.name || company.organization_name]))
-      this.setData({ companies, applicationsReady: true, applications: applications.map(item => ({ ...item, companyName: item.organization_name || names.get(item.organization_id) || '公司申请', createdLabel: this.applicationTime(item.created_at), decidedLabel: this.applicationTime(item.decided_at), stationText: stationText(item), canReapply: item.status === 'REJECTED', canEnter: companies.some(company => company.organization_id === item.organization_id && (!company.status || company.status === 'ACTIVE')) })) })
+      this.setData({ companies, applicationsReady: true, applications: applications.map(item => ({ ...item, companyName: item.organization_name || names.get(item.organization_id) || '公司申请', createdLabel: this.applicationTime(item.created_at), decidedLabel: this.applicationTime(item.decided_at), stationText: stationText(item), canReapply: item.status === 'REJECTED', canEnter: companies.some(company => company.organization_id === item.organization_id && (!company.status || company.status === 'ACTIVE')) })), hasPendingApp: applications.some(item => item.status === 'PENDING' || item.status === 'REJECTED' || item.status === 'APPROVED' && !companies.some(company => company.organization_id === item.organization_id && (!company.status || company.status === 'ACTIVE'))) })
       this.updateSearchMembership()
       this.reconcileWithdrawal()
       // 刚验证手机号认领人员后回来：只有一家正常公司就直接进入，省一步点选。
@@ -71,6 +72,17 @@ Page({
     } catch (error) { if (active()) f.error(this, error) }
     finally { if (active()) this.setData({ listLoading: false }); await search }
   },
+  // 已加入公司的人：申请区默认收起，点按钮再展开。
+  openJoin() { if (!this.data.loading && !this.data.listLoading) this.setData({ joinOpen: true }) },
+  // 已验证手机号的人申请加入时不用再填联系电话（服务端本来就以验证过的手机号为准），只显示遮掩后的号码。
+  async loadVerifiedPhone(scope) {
+    try {
+      const phone = await f.api.get('/me/phone', { company: false })
+      if (this.hidden || !same(scope)) return
+      const shown = phone && phone.phone_verified ? String(phone.phone || '').replace(/^\+86/, '') : ''
+      this.setData({ verifiedPhone: shown })
+    } catch (_) { /* 读不到就照旧让用户填联系电话 */ }
+  },
   // 扫码登录电脑后台时被要求先登录：登录完成后回到确认页。
   resumeQr() { const code = takePending(); if (!code) return false; if (!f.session.authReady || !f.session.authReady()) return false; wx.reLaunch({ url: '/pages/qrLogin/index' + f.query({ code }) }); return true },
   openPlatform() { const scope = f.session.snapshot(); if (!this.hidden && this.data.platformReady && scope.authMode === 'IAM_COOKIE' && scope.authVerified && platformUser(scope.adminUser)) f.route('/platform/home/index') },
@@ -82,7 +94,7 @@ Page({
     try { outcome = await f.logout() }
     catch (error) { outcome = error }
     finally { this.actionBusy = false; this.switchingAccount = false }
-    const cleared = { companies: [], applications: [], results: [], query: '', searched: false, loading: false, listLoading: false, searchLoading: false, platformReady: false }
+    const cleared = { joinOpen: false, hasPendingApp: false, verifiedPhone: '', companies: [], applications: [], results: [], query: '', searched: false, loading: false, listLoading: false, searchLoading: false, platformReady: false }
     if (!outcome || outcome.localExitSucceeded !== true) {
       this.localLogoutNotice = outcome && outcome.reason_code === 'CONTEXT_CHANGED' ? f.displayError(outcome) : '本机资料锁定失败：本机退出未完成，暂勿关闭；请恢复本机存储后重试。'
       this.setData({ ...cleared, session: f.session.publicSnapshot(), adminMode: f.session.snapshot().authMode === 'IAM_COOKIE', logoutIncomplete: true, error: this.localLogoutNotice })
@@ -274,7 +286,7 @@ Page({
     return { applicantName: (this.joinDraft && this.joinDraft.applicantName) ?? (name !== '新用户' ? name : ''), contactPhone: this.joinDraft && this.joinDraft.contactPhone || '' }
   },
   joinFields() {
-    const applicant_name = this.data.applicantName.trim(), contact_phone = this.data.contactPhone.trim()
+    const applicant_name = this.data.applicantName.trim(), contact_phone = this.data.verifiedPhone ? '' : this.data.contactPhone.trim()
     if (!applicant_name || applicant_name === '新用户') throw new Error('请填写申请人姓名')
     if (applicant_name.length > 200) throw new Error('姓名不能超过200个字')
     if (contact_phone && (contact_phone.length > 40 || !/^[+0-9 ()-]+$/.test(contact_phone) || !/[0-9]/.test(contact_phone))) throw new Error('联系电话格式有误，请填写数字、区号或加号')
