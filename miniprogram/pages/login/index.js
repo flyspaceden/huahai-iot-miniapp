@@ -1,4 +1,5 @@
 const f = require('../../services/farm')
+const { takePending } = require('../../services/qr-login')
 const { allItems } = require('../../services/pagination')
 const { configuredRun } = require('../../services/alert-drill')
 const { platformUser } = require('../../services/admin-auth')
@@ -56,12 +57,15 @@ Page({
       // 刚验证手机号认领人员后回来：只有一家正常公司就直接进入，省一步点选。
       if (this.fromBind) {
         this.fromBind = false
+        if (this.resumeQr()) return
         const only = scope.authMode === 'WECHAT_BEARER' && companies.length === 1 && (!companies[0].status || companies[0].status === 'ACTIVE') ? companies[0] : null
         if (only) { await this.select({ currentTarget: { dataset: { id: only.organization_id } } }) }
       }
     } catch (error) { if (active()) f.error(this, error) }
     finally { if (active()) this.setData({ listLoading: false }); await search }
   },
+  // 扫码登录电脑后台时被要求先登录：登录完成后回到确认页。
+  resumeQr() { if (!f.session.authReady()) return false; const code = takePending(); if (!code) return false; wx.reLaunch({ url: '/pages/qrLogin/index' + f.query({ code }) }); return true },
   openPlatform() { const scope = f.session.snapshot(); if (!this.hidden && this.data.platformReady && scope.authMode === 'IAM_COOKIE' && scope.authVerified && platformUser(scope.adminUser)) f.route('/platform/home/index') },
   async switchAccount() {
     if (this.actionBusy || this.switchingAccount) return
@@ -103,6 +107,7 @@ Page({
         if (!visible(this, scope, epoch)) return
         if (phone && phone.binding_required) { wx.navigateTo({ url: '/pages/bindPhone/index' }); return }
       }
+      if (!e.currentTarget.dataset.profile && this.resumeQr()) return
       await this.reload()
     } catch (error) { if (visible(this, scope, epoch)) f.error(this, error) }
     finally { if (epoch === (this.actionEpoch || 0)) { this.actionBusy = false; if (!this.hidden) this.setData({ loading: false }) } }

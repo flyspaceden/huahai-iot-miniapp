@@ -59,3 +59,16 @@ test('我的页扫到登录码跳到确认页，其他内容提示', () => {
   assert.match(src, /scanLogin/); assert.match(src, /这不是电脑后台登录二维码/)
   assert.match(fs.readFileSync(require('node:path').join(__dirname, '../miniprogram/pages/bindPhone/index.wxml'), 'utf8'), /type="nickname"/)
 })
+
+test('未登录：记下短码并去登录；登录后自动回到确认页（同一个短码，只用一次）', async () => {
+  const store = {}; const launched = []
+  global.wx = { setStorageSync: (k, v) => { store[k] = v }, getStorageSync: k => store[k], removeStorageSync: k => { delete store[k] } }
+  const { p, calls } = make(ok, { ready: false })
+  p.onLoad({ scene: 'AB12CD34' }); await p.onShow()
+  assert.equal(store.pendingQrLogin.code, 'AB12CD34')
+  const login = page('login', { session: { authReady: () => true }, query: v => '?code=' + v.code, config: {} }, { reLaunch: o => launched.push(o.url) })
+  assert.equal(login.resumeQr(), true)
+  assert.deepEqual(launched, ['/pages/qrLogin/index?code=AB12CD34'])
+  assert.equal(login.resumeQr(), false)
+  delete global.wx
+})

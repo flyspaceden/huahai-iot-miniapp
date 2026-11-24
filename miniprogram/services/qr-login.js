@@ -13,4 +13,13 @@ function parseScanned(res) {
   }
   return ''
 }
-module.exports = { parseScanned, fromScene }
+// 未登录时先记下待确认的短码，登录（含绑手机号）后自动回到确认页；2 分钟后作废。
+const KEY = 'pendingQrLogin'
+const savePending = code => { try { wx.setStorageSync(KEY, { code, at: Date.now() }) } catch (_) { /* 存不了就只能手动返回 */ } }
+function takePending() {
+  try {
+    const v = wx.getStorageSync(KEY); wx.removeStorageSync(KEY)
+    return v && v.code && Date.now() - v.at < 120000 ? String(v.code) : ''
+  } catch (_) { return '' }
+}
+module.exports = { parseScanned, fromScene, savePending, takePending }
