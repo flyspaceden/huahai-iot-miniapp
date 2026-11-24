@@ -11,7 +11,7 @@ const units = [{ unit_id: 'e1', name: '东1塘', station_id: 'east', status: 'AC
 const member = (extra = {}) => ({ membership_id: 'm1', user_id: 'u1', display_name: '王小明', role_code: 'FARMER', status: 'ACTIVE', version: 3, phone_masked: '+86138****0000', wechat_bound: true, scope: { mode: 'UNITS', station_ids: [], unit_ids: ['e1'], label: '东平基地 1 口塘' }, can_manage: true, is_self: false, ...extra })
 const application = { request_id: 'r1', version: 2, applicant_name: '李四', phone_masked: '+86139****1111', station_id: 'east', station_name: '东平基地', note: '我是东平的养殖员' }
 
-function fixture(route, { authority = SUPER, check = { outcome: 'NEW' }, members = [member()], applications = [application], onPost, onPut, modal = true } = {}) {
+function fixture(route, { authority = SUPER, check = { outcome: 'NEW' }, members = [member()], applications = [application], onPost, onPut, onPatch, modal = true } = {}) {
   const calls = [], writes = [], modals = [], navs = []
   let uuid = 0, page
   const f = {
@@ -30,7 +30,7 @@ function fixture(route, { authority = SUPER, check = { outcome: 'NEW' }, members
         throw new Error('unexpected GET ' + url)
       },
       async post(url, body) { writes.push({ method: 'POST', url, body: structuredClone(body) }); if (onPost) return onPost(url, body); return url === '/members/phone-check' ? check : url === '/members' ? { outcome: 'CREATED', member: member({ display_name: body.display_name }) } : { member: member() } },
-      async patch(url, body) { writes.push({ method: 'PATCH', url, body: structuredClone(body) }); return member() },
+      async patch(url, body) { writes.push({ method: 'PATCH', url, body: structuredClone(body) }); if (onPatch) return onPatch(url, body); return member() },
       async request(url, o) { writes.push({ method: o.method, url, body: structuredClone(o.data) }); if (onPut) return onPut(url, o.data); return { member: member() } }
     }
   }
@@ -174,11 +174,12 @@ test('人员资料：解除微信绑定先确认并写明后果；停用确认�
   assert.match(wxml, /wx:if="\{\{member\.can_manage && !member\.is_self\}\}"/)
 })
 
-test('恢复：原手机号已清掉时必须填新手机号', async () => {
+test('恢复：原手机号已给了别人时（服务端要求）必须填新手机号', async () => {
   const gone = member({ status: 'SUSPENDED', phone_masked: null })
-  const fx = fixture('people/person', { members: [gone] })
+  const onPatch = (url, body) => { if (!body.phone) throw Object.assign(new Error('原手机号已给了别人，请填一个新手机号'), { reason_code: 'PHONE_REQUIRED_FOR_RESTORE' }); return member() }
+  const fx = fixture('people/person', { members: [gone], onPatch })
   fx.page.onLoad({ id: 'm1' }); await fx.page.onShow()
-  fx.page.restore(); assert.equal(fx.page.data.restoring, true); assert.ok(!fx.writes.length)
+  await fx.page.restore(); assert.equal(fx.page.data.restoring, true); assert.equal(fx.writes.length, 1)
   fx.page.phoneInput({ detail: { value: '12' } }); await fx.page.submitRestore(); assert.match(fx.page.data.error, /11 位/)
   fx.page.phoneInput({ detail: { value: '13900000009' } }); await fx.page.submitRestore()
   assert.deepEqual({ ...fx.writes.at(-1).body, client_command_id: undefined }, { client_command_id: undefined, expected_version: 3, status: 'ACTIVE', phone: '13900000009' })

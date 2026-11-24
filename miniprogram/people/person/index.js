@@ -27,11 +27,11 @@ Page({
       success: res => { if (res && res.confirm) return this.change({ status: 'SUSPENDED' }) }
     })
   },
-  // 恢复：原手机号已给了别人时，要同时填一个新手机号。
+  // 恢复：原手机号已给了别人时，服务端回 PHONE_REQUIRED_FOR_RESTORE，再要求填一个新手机号；
+  // 从没填过手机号的旧成员服务端照旧恢复，不能按“没有手机号”在这里先拦（填的号会被忽略）。
   restore() {
     const m = this.data.member
     if (!m || !m.can_manage || this.data.saving) return
-    if (!m.phone_masked) { this.setData({ restoring: true, error: '' }); return }
     return this.change({ status: 'ACTIVE' })
   },
   submitRestore() {
