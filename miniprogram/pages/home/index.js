@@ -20,7 +20,7 @@ function alertSummary(value){
   return {state:value.state,items:value.items||[],counts,tone,dot:value.state==='AVAILABLE'&&active>0,countText,error:value.error?displayError(value.error):'',soundError:value.soundError||''}
 }
 Page({
-  data: { screenOnly:false,currentLocation:null,locationBusy:false,locationError:'',alertCenter:null,alertRetrying:false,overviewIssuesOpen:false,weatherReadable:false,weatherStations:[],weatherStationId:'',weatherStationIndex:0,weather:null,weatherLoading:false,weatherError:'',overview:null,overviewError:'',overviewLoading:false,overviewMore:false,scopeMode:'COMPANY',followOpen:false,followUnits:[],followDraft:[],followVersion:0,followLoading:false,followError:'',followPending:false, session: {}, unit: null, events: [], pending: 0, error: '', loading: false, recordsReadable: false, canRecord: false },
+  data: { screenOnly:false,roleKnown:false,currentLocation:null,locationBusy:false,locationError:'',alertCenter:null,alertRetrying:false,overviewIssuesOpen:false,weatherReadable:false,weatherStations:[],weatherStationId:'',weatherStationIndex:0,weather:null,weatherLoading:false,weatherError:'',overview:null,overviewError:'',overviewLoading:false,overviewMore:false,scopeMode:'COMPANY',followOpen:false,followUnits:[],followDraft:[],followVersion:0,followLoading:false,followError:'',followPending:false, session: {}, unit: null, events: [], pending: 0, error: '', loading: false, recordsReadable: false, canRecord: false },
   onShow() { this.hidden = false; this.overviewReady=false;this.alertContext=f.session.snapshot();this.setData({followOpen:false,followLoading:false}); if(f.alerts)this.alertUnsubscribe=f.alerts.subscribe(value=>{if(this.hidden)return;if(!same(this.alertContext)||value.errorStatus===401||value.errorStatus===403){this.deny(new Error(value.error||'登录或公司已切换，请重新读取'));this.setData({alertCenter:null});return}if(this.alertReadDenied)return;this.setData({alertCenter:alertSummary(value)});return this.syncOverviewAlerts(value)}); f.tab(this, 0); return this.reload() },
   onHide() { this.hidden = true; this.locationSequence=(this.locationSequence||0)+1;this.setData({locationBusy:false});if(this.unsubscribeQueue){this.unsubscribeQueue();this.unsubscribeQueue=null}this.overviewReady=false;this.overviewRefreshPending=false; if(this.alertUnsubscribe){this.alertUnsubscribe();this.alertUnsubscribe=null} this.sequence = (this.sequence || 0) + 1 },
   onUnload() { this.unloaded = true; this.onHide() },
@@ -47,14 +47,15 @@ Page({
     const active = () => !this.hidden && sequence === this.sequence && same(scope) && (f.selectedUnit() || {}).unit_id === (unit || {}).unit_id
     const remembered=f.session.load('overview-scope','COMPANY'),scopeMode=['COMPANY','RESPONSIBLE','FOLLOWING'].includes(remembered)?remembered:'COMPANY'
     this.setData({weatherReadable:false,weatherStations:[],weatherStationId:'',weather:null,weatherLoading:false,weatherError:'',scopeMode,overview:null,overviewError:'',overviewLoading:true,overviewMore:false,overviewIssuesOpen:false})
-    this.setData({ unit, workspace: null, events: [], error: '', loading: true, recordsReadable: false, canRecord: recordActions.some(action => cachedPermissions['production.' + action]), screenOnly: isScreenViewer(f.session.load('bootstrap', {})) })
+    this.setData({ unit, workspace: null, events: [], error: '', loading: true, recordsReadable: false, canRecord: recordActions.some(action => cachedPermissions['production.' + action]), screenOnly: isScreenViewer(f.session.load('bootstrap', {})), roleKnown: !!((f.session.load('bootstrap', {}) || {}).member) })
     if(!this.hidden)this.unsubscribeQueue=f.queue.subscribe(()=>this.refreshPending(scope))
     this.refreshPending(scope)
     try {
       const boot = await f.api.get('/bootstrap')
       if (!active()) return
       f.session.save('bootstrap', boot)
-      this.setData({ screenOnly: isScreenViewer(boot) })
+      this.setData({ screenOnly: isScreenViewer(boot), roleKnown: true })
+      if (isScreenViewer(boot)) { this.setData({ bootstrap: boot, permissions: {}, loading: false, overviewLoading: false }); return }
       const permissions = f.permissionState(boot)
       this.alertReadDenied=!permissions['iot.alerts.read']
       if(this.alertReadDenied)this.setData({alertCenter:null})
@@ -76,7 +77,7 @@ Page({
       if(isForbidden(error)&&!this.hidden&&sequence===this.sequence&&same(scope)){this.deny(error);return}
       if (!active()) return
       if (error.reason_code === 'SCOPE_FORBIDDEN' || error.reason_code === 'RESOURCE_NOT_FOUND') { f.setUnit(null); this.setData({ unit: null, loading: false }) }
-      this.setData({overviewLoading:false});f.error(this, error)
+      this.setData({overviewLoading:false,roleKnown:true});f.error(this, error)
     } finally { if (active()) this.setData({ loading: false }) }
   },
   async retryAlerts() {
