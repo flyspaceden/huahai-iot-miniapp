@@ -79,3 +79,6 @@ button.capture-card{background:var(--accent-strong);border-color:var(--accent-st
 .home-alert-row-value{flex:0 0 auto;max-width:45%;text-align:right;font-size:var(--fs-20);overflow-wrap:anywhere}
 .home-alert-row-unit{font-size:var(--fs-12);color:var(--muted);font-weight:400}
 .home-alerts button.home-alerts-retry{width:auto;margin:0}
+.company-picker{min-height:44px}
+button.approval-banner{display:flex;align-items:center;justify-content:space-between;gap:16rpx;width:100%;margin:8rpx 0 20rpx;padding:20rpx 28rpx;background:#FFF4E5;color:#7A4A10;border:1rpx solid #F0D3A8;border-radius:16rpx;font-size:17px;text-align:left}
+.approval-go{flex-shrink:0;font-weight:650;color:#9A5B12}

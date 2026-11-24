@@ -4,6 +4,7 @@ const f = require('../../services/farm')
 const {isScreenViewer}=require('../../services/permissions')
 const { parseScanned } = require('../../services/qr-login')
 const { platformUser } = require('../../services/admin-auth')
+const P = require('../../services/people')
 const alerts = require('../../services/alerts')
 const { timeView } = require('../history/display')
 const {overviewView,overviewUnits,isForbidden}=require('../../services/overview')
@@ -21,8 +22,8 @@ function alertSummary(value){
   return {state:value.state,items:value.items||[],counts,tone,dot:value.state==='AVAILABLE'&&active>0,countText,error:value.error?displayError(value.error):'',soundError:value.soundError||''}
 }
 Page({
-  data: { screenOnly:false,roleKnown:false,currentLocation:null,locationBusy:false,locationError:'',alertCenter:null,alertRetrying:false,overviewIssuesOpen:false,weatherReadable:false,weatherStations:[],weatherStationId:'',weatherStationIndex:0,weather:null,weatherLoading:false,weatherError:'',overview:null,overviewError:'',overviewLoading:false,overviewMore:false,scopeMode:'COMPANY',followOpen:false,followUnits:[],followDraft:[],followVersion:0,followLoading:false,followError:'',followPending:false, session: {}, unit: null, events: [], pending: 0, error: '', loading: false, recordsReadable: false, canRecord: false },
-  onShow() { this.hidden = false; this.overviewReady=false;this.alertContext=f.session.snapshot();this.setData({followOpen:false,followLoading:false}); if(f.alerts)this.alertUnsubscribe=f.alerts.subscribe(value=>{if(this.hidden)return;if(!same(this.alertContext)||value.errorStatus===401||value.errorStatus===403){this.deny(new Error(value.error||'登录或公司已切换，请重新读取'));this.setData({alertCenter:null});return}if(this.alertReadDenied)return;this.setData({alertCenter:alertSummary(value)});return this.syncOverviewAlerts(value)}); f.tab(this, 0); return this.reload() },
+  data: { approvalCount:0,screenOnly:false,roleKnown:false,currentLocation:null,locationBusy:false,locationError:'',alertCenter:null,alertRetrying:false,overviewIssuesOpen:false,weatherReadable:false,weatherStations:[],weatherStationId:'',weatherStationIndex:0,weather:null,weatherLoading:false,weatherError:'',overview:null,overviewError:'',overviewLoading:false,overviewMore:false,scopeMode:'COMPANY',followOpen:false,followUnits:[],followDraft:[],followVersion:0,followLoading:false,followError:'',followPending:false, session: {}, unit: null, events: [], pending: 0, error: '', loading: false, recordsReadable: false, canRecord: false },
+  onShow() { this.hidden = false; this.overviewReady=false;this.alertContext=f.session.snapshot();this.setData({followOpen:false,followLoading:false}); if(f.alerts)this.alertUnsubscribe=f.alerts.subscribe(value=>{if(this.hidden)return;if(!same(this.alertContext)||value.errorStatus===401||value.errorStatus===403){this.deny(new Error(value.error||'登录或公司已切换，请重新读取'));this.setData({alertCenter:null});return}if(this.alertReadDenied)return;this.setData({alertCenter:alertSummary(value)});return this.syncOverviewAlerts(value)}); f.tab(this, 0); this.loadApprovals(); return this.reload() },
   onHide() { this.hidden = true; this.locationSequence=(this.locationSequence||0)+1;this.setData({locationBusy:false});if(this.unsubscribeQueue){this.unsubscribeQueue();this.unsubscribeQueue=null}this.overviewReady=false;this.overviewRefreshPending=false; if(this.alertUnsubscribe){this.alertUnsubscribe();this.alertUnsubscribe=null} this.sequence = (this.sequence || 0) + 1 },
   onUnload() { this.unloaded = true; this.onHide() },
   async locateCurrent() {
@@ -235,6 +236,21 @@ Page({
   unitPhotos(e){f.route('/pages/unitGallery/day/index'+f.query({unit_id:e.detail.unit_id}))},
   go(e) { f.route(e.currentTarget.dataset.url) },
   // 点顶部公司名换公司：平台超级管理员直接去全部公司列表，其他人回登录页选已加入的公司。
+  // 场长 / 公司超级管理员：有人申请加入时在公司名下面提醒，点一下直达人员管理。读不到就不显示。
+  async loadApprovals() {
+    const scope = f.session.snapshot()
+    if (!scope.organizationId || !f.session.companyReady(scope)) { this.setData({ approvalCount: 0 }); return }
+    // 同一人同一公司 60 秒内不重复读（与底栏红点一致）。
+    const key = scope.userId + ':' + scope.organizationId, now = Date.now()
+    if (this.approvalKey === key && now - (this.approvalAt || 0) < 60000) return
+    if (this.approvalKey !== key) this.setData({ approvalCount: 0 })
+    this.approvalKey = key; this.approvalAt = now
+    try {
+      const authority = await P.api.authority(f)
+      if (!this.hidden && f.session.matches(scope)) this.setData({ approvalCount: authority.kind !== 'NONE' ? Number(authority.pendingCount) || 0 : 0 })
+    } catch (_) { if (!this.hidden && f.session.matches(scope)) this.setData({ approvalCount: 0 }) }
+  },
+  openApprovals() { f.route('/people/list/index') },
   switchCompany() { const s = f.session.snapshot(); f.route(s.authMode === 'IAM_COOKIE' && platformUser(s.adminUser) ? '/platform/companies/index' : '/pages/login/index') },
   scanLogin() {
     wx.scanCode({ scanType: ['qrCode', 'wxCode'], success: res => {

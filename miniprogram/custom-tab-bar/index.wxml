@@ -2,7 +2,7 @@
   <block wx:for="{{list}}" wx:key="pagePath">
     <view class="tab-item {{(activeIndex>=0?activeIndex:selected)==item.id?'active':''}}" aria-role="button" aria-label="{{item.text}}" data-path="{{item.pagePath}}" bindtap="switchTab">
       <view class="nav-symbol nav-{{item.id}}" aria-hidden="true"><view class="part" /></view>
-      <view wx:if="{{item.id==3 && loginAlertCount>0}}" class="red-dot" aria-label="有新的电脑登录"></view>
+      <view wx:if="{{item.id==3 && (loginAlertCount>0 || approvalCount>0)}}" class="red-dot" aria-label="{{approvalCount>0 ? '有人申请加入' : '有新的电脑登录'}}"></view>
       <text class="text">{{item.text}}</text>
     </view>
   </block>
