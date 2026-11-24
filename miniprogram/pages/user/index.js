@@ -5,16 +5,23 @@ const { platformUser } = require('../../services/admin-auth')
 const alerts = require('../../services/alerts')
 const oaBinding = require('../../services/oa-binding')
 const P = require('../../services/people')
+const roles = require('../../services/roles')
+const { isScreenViewer } = require('../../services/permissions')
+const link = require('../management-link')
 const tokens = require('../../styles/tokens')
 const same = scope => { const now = f.session.snapshot(); return now.userId === scope.userId && now.organizationId === scope.organizationId && now.generation === scope.generation }
+// 身份卡上显示的职责：公司超级管理员优先；认不出的职责代码不显示（不写“已登录”之类的空话）。
+const roleText = (bootstrap, owner) => { if (owner) return '公司超级管理员'; const code = bootstrap && bootstrap.member && bootstrap.member.role_code; return code && roles.fallback.some(r => r.code === code) ? roles.nameOf(code) : '' }
+// 退出或登录失效后清掉上一位用户的资料，免得下一个人短暂看到。
+const signedOut = () => ({ session: {}, me: {}, nickname: '', permissions: {}, pending: 0, profileReady: false, platformReady: false, loading: false, saving: false, phoneText: '', phoneState: '', loginAlertCount: 0, alertChannels: {}, oa: {}, oaBusy: false, people: { show: false, pending: 0 }, roleText: '', companyManage: false, isCompanyOwner: false, nameOpen: false, pcOpen: false })
 const expiredScope = (error, scope) => f.sessionExpired(error, scope) || error.status === 403 && error.reason_code === 'ADMIN_PLATFORM_REQUIRED' && f.sessionExpired({ status: 401 }, scope)
 Page({
-  data: { session: {}, me: {}, nickname: '', pending: 0, error: '', loading: false, saving: false, profileReady: false, permissions: {}, companyManage: false, isCompanyOwner: false, profileConflict:false, profileConflictReady:false, profileConflictReading:false, profileRemoteName:'', profileRemoteVersion:0, platformReady: false, logoutIncomplete: false, alertChannels: {}, oa: {}, oaBusy: false, people: { show: false, pending: 0 }, phoneText: '', loginAlertCount: 0 },
+  data: { session: {}, me: {}, nickname: '', pending: 0, error: '', loading: false, saving: false, profileReady: false, permissions: {}, companyManage: false, isCompanyOwner: false, profileConflict:false, profileConflictReady:false, profileConflictReading:false, profileRemoteName:'', profileRemoteVersion:0, platformReady: false, logoutIncomplete: false, alertChannels: {}, oa: {}, oaBusy: false, people: { show: false, pending: 0 }, phoneText: '', phoneState: '', loginAlertCount: 0, roleText: '', nameOpen: false, pcOpen: false },
   onShow() { this.hidden = false; f.tab(this, 3); return this.reload() },
   onHide() { this.hidden = true; if(this.unsubscribeQueue){this.unsubscribeQueue();this.unsubscribeQueue=null} this.sequence = (this.sequence || 0) + 1 },
   onUnload() { this.onHide() },
   clearEditor(){this.profileDirty=false;this.nicknameDraft=undefined;this.latestProfile=null;this.latestProfileScope=null;this.setData({profileConflict:false,profileConflictReady:false,profileConflictReading:false,profileRemoteName:'',profileRemoteVersion:0})},
-  expired(error, scope, sequence) { if (this.hidden || sequence !== this.sequence || !expiredScope(error, scope)) return false; this.clearEditor(); this.sequence++; this.setData({ session: {}, me: {}, nickname: '', permissions: {}, pending: 0, profileReady: false, platformReady: false, loading: false, saving: false, error: displayError(error) }); return true },
+  expired(error, scope, sequence) { if (this.hidden || sequence !== this.sequence || !expiredScope(error, scope)) return false; this.clearEditor(); this.sequence++; this.setData({ ...signedOut(), error: displayError(error) }); return true },
   refreshPending(scope) {
     if(this.hidden || !same(scope))return
     try { const pending=scope.userId&&scope.organizationId?f.queue.list().filter(item=>item.state!=='SYNCED').length:0; if(!this.hidden&&same(scope))this.setData({pending}) } catch(_) { /* 只读计数失败时保留原数，不影响队列或原页面提示。 */ }
@@ -30,10 +37,11 @@ Page({
       catch (error) { if (this.expired(error, restoringScope, sequence)) return; if (!this.hidden && sequence === this.sequence && same(restoringScope)) this.setData({ session: f.session.publicSnapshot(), me: {}, nickname: '', permissions: {}, pending: 0, profileReady: false, loading: false, saving: false, error: displayError(error) }); return }
     }
     const scope = f.session.snapshot(),owner=[scope.authMode,scope.userId].join(':')
-    if(this.profileOwner!==owner){this.clearEditor();this.profileOwner=owner}
+    if(this.profileOwner!==owner){this.clearEditor();this.profileOwner=owner;this.setData({phoneText:'',phoneState:'',loginAlertCount:0,nameOpen:false,pcOpen:false})}
     if(this.latestProfileScope&&!same(this.latestProfileScope)){this.latestProfile=null;this.latestProfileScope=null;this.setData({profileConflictReady:false,profileRemoteName:'',profileRemoteVersion:0})}
+    const bootstrap=scope.organizationId?f.session.load('bootstrap',{})||{}:{},owner_=!!(bootstrap.member&&bootstrap.member.is_company_permission_owner===true)
     const previous=this.data.session||{},pending=previous.userId===scope.userId&&previous.organizationId===scope.organizationId?this.data.pending:0,editing=this.profileDirty&&this.data.profileReady,permissions=scope.organizationId?f.permissions():{}
-    this.setData({ session: f.session.publicSnapshot(), error: '', ...(editing?{}:{me:{},nickname:''}), pending, loading: !!scope.userId&&!editing, profileReady: !!editing, saving: false, profileConflictReading:false, permissions, isCompanyOwner:!!(scope.organizationId&&f.session.load('bootstrap',{}).member&&f.session.load('bootstrap',{}).member.is_company_permission_owner===true), companyManage: !!(permissions['members.read']||permissions['company.directory.read']) })
+    this.setData({ session: f.session.publicSnapshot(), error: '', ...(editing?{}:{me:{},nickname:''}), pending, loading: !!scope.userId&&!editing, profileReady: !!editing, saving: false, profileConflictReading:false, permissions, isCompanyOwner:owner_, roleText: roleText(bootstrap, owner_), ...(isScreenViewer(bootstrap)?{pcOpen:true}:{}), companyManage: !!(permissions['members.read']||permissions['company.directory.read']) })
     if(scope.organizationId&&permissions['iot.alerts.read'])this.loadAlertChannels(scope);else this.setData({alertChannels:{},oa:{}})
     if(scope.userId&&scope.organizationId)this.loadPeople(scope);else this.setData({people:{show:false,pending:0}})
     if(!this.hidden&&scope.userId&&scope.organizationId)this.unsubscribeQueue=f.queue.subscribe(()=>this.refreshPending(scope))
@@ -44,7 +52,8 @@ Page({
       const [me, admin] = await Promise.all([f.api.get('/me', { company: false }), scope.authMode === 'IAM_COOKIE' ? f.refreshPlatform() : null])
       if (!active()) return
       this.setLoginAlert(me.login_alert_count)
-      this.setData({ phoneText: P.phoneText(me), ...(this.profileDirty?{}:{me,nickname:me.display_name||''}), profileReady: this.profileDirty?this.data.profileReady:Number.isInteger(me.version)&&me.version>=1, platformReady: scope.authMode === 'IAM_COOKIE' && platformUser(admin) && admin.user_id === scope.adminUserId })
+      const phoneText=P.phoneText(me)
+      this.setData({ phoneText, phoneState: phoneText ? 'VERIFIED' : 'NONE', ...(this.profileDirty?{}:{me,nickname:me.display_name||''}), profileReady: this.profileDirty?this.data.profileReady:Number.isInteger(me.version)&&me.version>=1, platformReady: scope.authMode === 'IAM_COOKIE' && platformUser(admin) && admin.user_id === scope.adminUserId })
     } catch (error) {
       if (this.expired(error, scope, sequence)) return
       if (active()) f.error(this, error)
@@ -59,22 +68,31 @@ Page({
     const name = String(values&&typeof values.nickname==='string'?values.nickname:this.profileDirty?this.nicknameDraft:this.data.nickname).trim()
     if (!name) { this.setData({ error: '请先填写姓名或昵称。' }); return }
     const scope = f.session.snapshot(), sequence = this.sequence; this.setData({ saving: true, error: '' })
+    let conflict = false
     try {
       await f.api.patch('/me', { client_command_id: f.uuid(), expected_version: this.data.me.version, display_name: name }, { company: false })
       if (!same(scope) || this.hidden) return
-      this.clearEditor();await this.reload(); if (same(scope) && !this.hidden) wx.showToast({ title: '资料已保存', icon: 'none' })
-    } catch (error) { if (this.expired(error, scope, sequence)) return; if (same(scope) && !this.hidden) { if(error.status===409){this.latestProfile=null;this.setData({profileConflict:true,profileConflictReady:false,profileRemoteName:'',profileRemoteVersion:0})}f.error(this, error) } }
+      this.clearEditor();this.setData({ nameOpen: false });await this.reload(); if (same(scope) && !this.hidden) wx.showToast({ title: '资料已保存', icon: 'none' })
+    } catch (error) { if (this.expired(error, scope, sequence)) return; if (same(scope) && !this.hidden) { if(error.status===409){conflict=true;this.latestProfile=null;this.setData({profileConflict:true,profileConflictReady:false,profileRemoteName:'',profileRemoteVersion:0})}else f.error(this, error) } }
     finally { if (same(scope) && !this.hidden) this.setData({ saving: false }) }
+    // 姓名被别人先改了：自动读最新姓名给他看，不让旧输入直接盖过去。
+    if (conflict && same(scope) && !this.hidden) await this.readProfileConflict()
   },
   async readProfileConflict(){
     if(!this.data.profileConflict||this.data.saving||this.data.profileConflictReading)return
     const scope=f.session.snapshot(),sequence=this.sequence,active=()=>!this.hidden&&sequence===this.sequence&&same(scope)
     this.latestProfile=null;this.setData({profileConflictReading:true,profileConflictReady:false,error:''})
-    try{const me=await f.api.get('/me',{company:false});if(!active())return;if(!Number.isInteger(me.version)||me.version<1||typeof me.display_name!=='string'||me.user_id&&me.user_id!==scope.userId)throw new Error('资料版本未完整读取，请重试');this.latestProfile=me;this.latestProfileScope=scope;this.setData({profileConflictReady:true,profileRemoteName:me.display_name,profileRemoteVersion:me.version})}
+    try{const me=await f.api.get('/me',{company:false});if(!active())return;if(!Number.isInteger(me.version)||me.version<1||typeof me.display_name!=='string'||me.user_id&&me.user_id!==scope.userId)throw new Error('资料版本未完整读取，请重试');this.latestProfile=me;this.latestProfileScope=scope;this.profileDirty=false;this.nicknameDraft=undefined;this.setData({profileConflictReady:true,profileRemoteName:me.display_name,profileRemoteVersion:me.version,me,nickname:me.display_name})}
     catch(error){if(this.expired(error,scope,sequence))return;if(active())f.error(this,error)}
     finally{if(active())this.setData({profileConflictReading:false})}
   },
-  confirmProfileConflict(){if(this.hidden||!this.data.profileConflictReady||!this.latestProfile||!same(this.latestProfileScope))return;this.setData({me:this.latestProfile,profileConflict:false,profileConflictReady:false,profileRemoteName:'',profileRemoteVersion:0,error:''});this.latestProfile=null;this.latestProfileScope=null},
+  confirmProfileConflict(){if(this.hidden||!this.data.profileConflictReady||!this.latestProfile||!same(this.latestProfileScope))return;const shown=this.data.me||{},me=Number.isInteger(shown.version)&&shown.version>=this.latestProfile.version?shown:this.latestProfile;this.setData({me,profileConflict:false,profileConflictReady:false,profileRemoteName:'',profileRemoteVersion:0,error:''});this.latestProfile=null;this.latestProfileScope=null},
+  // 姓名一行：点一下展开修改，再点或点“取消”收起，未保存的输入不留。
+  toggleName(){if(this.data.nameOpen)return this.closeName();this.setData({nameOpen:true,error:''})},
+  closeName(){if(this.data.saving||this.data.profileConflictReading)return;this.clearEditor();this.setData({nameOpen:false,nickname:(this.data.me&&this.data.me.display_name)||''})},
+  // 电脑后台登录：扫码、登录密码、登录记录收在一起，不用电脑的人只看到一行。
+  togglePc(){this.setData({pcOpen:!this.data.pcOpen})},
+  copyBackend(){if(this.data.companyManage)return link.copyBackend(wx)},
   discardProfileDraft(){if(this.data.saving||this.data.profileConflictReading)return;this.clearEditor();return this.reload()},
   // 人员管理入口：公司超级管理员和场长才有；角标显示他能处理的待批准数。读取失败就不显示入口，不影响本页。
   async loadPeople(scope = f.session.snapshot()) {
@@ -127,9 +145,12 @@ Page({
       },
     })
   },
+  // 用户主动点“增加提醒次数”：弹一次微信授权，登记后刷新还能收几条。
   moreGrants() { const scope = f.session.snapshot(); alerts.collectGrant(f, { force: true }).then(result => { if (result && !this.hidden && same(scope)) this.loadAlertChannels(scope) }) },
   // 我的账号→更换手机号：只填新手机号和验证码（页面里不涉及姓名）。
   changePhone() { if (this.data.session.userId) wx.navigateTo({ url: '/pages/bindPhone/index?mode=change' }) },
+  // 还没验证手机号：去验证（绑定模式）。
+  verifyPhone() { if (this.data.session.userId) wx.navigateTo({ url: '/pages/bindPhone/index' }) },
   setLoginAlert(count) {
     const n = Number(count) || 0
     this.setData({ loginAlertCount: n })
@@ -140,10 +161,28 @@ Page({
       const code = parseScanned(res)
       if (!code) { wx.showToast({ title: '这不是电脑后台登录二维码', icon: 'none' }); return }
       wx.navigateTo({ url: '/pages/qrLogin/index' + f.query({ code }) })
+    }, fail: err => {
+      // 自己取消不提示；没给相机权限时告诉他去哪里打开。
+      const msg = String(err && err.errMsg || '')
+      if (/cancel/i.test(msg)) return
+      if (/auth|deny|denied|permission|authorize/i.test(msg)) { wx.showModal({ title: '打不开相机', content: '请在微信设置里允许使用相机，再回来扫码。', showCancel: false, confirmText: '知道了' }); return }
+      wx.showToast({ title: '没能打开扫码，请再试一次', icon: 'none' })
     } })
   },
   go(e) { const url=e.currentTarget.dataset.url;if(url==='/pages/company/index'&&!this.data.companyManage){wx.showToast({title:'当前账号没有公司管理权限',icon:'none'});return}f.route(url) },
   openPlatform() { const scope = f.session.snapshot(); if (this.data.platformReady && scope.authMode === 'IAM_COOKIE' && scope.authVerified && platformUser(scope.adminUser)) f.route('/platform/home/index') },
+  // 退出前先确认；本机还有没上传的记录时说清楚：记录按账号和公司留在这部手机上，下次同一账号进同一公司再上传。
+  confirmLogout() {
+    if (this.loggingOut) return
+    let pending = this.data.pending || 0
+    try { const s = f.session.snapshot(); if (s.userId && s.organizationId) pending = f.queue.list().filter(item => item.state !== 'SYNCED').length } catch (_) { /* 读不到就用页面上的数 */ }
+    wx.showModal({
+      title: '退出登录',
+      content: pending > 0 ? '还有 ' + pending + ' 条记录没上传，退出后会保留在本机，下次用这个账号登录、进入同一家公司后再上传。确定退出吗？' : '确定要退出登录吗？',
+      confirmText: '退出', confirmColor: tokens.crit,
+      success: res => { if (res && res.confirm) this.logout() },
+    })
+  },
   async logout() {
     if (this.loggingOut) return
     this.clearEditor();this.loggingOut = true; this.sequence = (this.sequence || 0) + 1
@@ -155,11 +194,12 @@ Page({
       this.loggingOut = false
     }
     if (!outcome || outcome.localExitSucceeded !== true) {
-      this.localLogoutNotice = outcome && outcome.reason_code === 'CONTEXT_CHANGED' ? f.displayError(outcome) : '本机资料锁定失败：本机退出未完成，暂勿关闭；请恢复本机存储后重试。'
-      this.setData({ session: f.session.publicSnapshot(), me: {}, nickname: '', pending: 0, profileReady: false, permissions: {}, platformReady: false, loading: false, saving: false, logoutIncomplete: true, error: this.localLogoutNotice })
+      this.localLogoutNotice = outcome && outcome.reason_code === 'CONTEXT_CHANGED' ? '账号刚刚换过，没有退出现在的账号，请看清后再试。' : '退出没有成功，请再试一次。退出完成前先别关掉小程序。'
+      this.setData({ ...signedOut(), session: f.session.publicSnapshot(), logoutIncomplete: true, error: this.localLogoutNotice })
       return
     }
-    this.setData({ session: {}, me: {}, nickname: '', pending: 0, profileReady: false, permissions: {}, platformReady: false, loading: false, saving: false, logoutIncomplete: false })
-    f.loginRoot(this, outcome.serverExitSucceeded === true ? undefined : new Error('服务端退出尚未确认；本机登录已清除，请联网后重新登录。'))
+    this.setData({ ...signedOut(), logoutIncomplete: false })
+    try { const bar = this.getTabBar && this.getTabBar(); if (bar && bar.setAlert) bar.setAlert(0); if (bar && bar.setApprovals) bar.setApprovals(0) } catch (_) { /* 底栏红点清不掉不影响退出 */ }
+    f.loginRoot(this, outcome.serverExitSucceeded === true ? undefined : new Error('已经退出了，但当时网络不好，没确认成功。联网后重新登录就行。'))
   }
 })
