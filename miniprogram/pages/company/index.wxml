@@ -1,6 +1,6 @@
 <view class="screen migration-page">
   <view class="ui-page-head"><view class="migration-brand"><image class="ui-icon" src="/assets/ui/leaf.png" mode="aspectFit" aria-hidden="true"/><text>华海农业物联网</text></view><view class="ui-page-title">{{title}}</view></view>
-  <view wx:if="{{error}}" class="error">{{error}}</view><button wx:if="{{allowed}}" class="btn btn-primary migration-primary" bindtap="people">成员与加入待办</button>
+  <view wx:if="{{error}}" class="error">{{error}}</view><button wx:if="{{allowed}}" class="btn btn-primary migration-primary" bindtap="people">人员管理</button>
   <button wx:if="{{allowed}}" class="btn btn-primary migration-primary" bindtap="copyBackend">电脑端完整配置</button>
   <view class="migration-navigation"><button class="ui-row-link migration-link" bindtap="home"><image class="ui-icon" src="/assets/ui/leaf.png" mode="aspectFit" aria-hidden="true"/><text>回工作台</text><image class="migration-chevron" src="/assets/ui/arrow.png" mode="aspectFit" aria-hidden="true"/></button><button class="ui-row-link migration-link" bindtap="join"><image class="ui-icon" src="/assets/ui/company.png" mode="aspectFit" aria-hidden="true"/><text>我的公司与申请</text><image class="migration-chevron" src="/assets/ui/arrow.png" mode="aspectFit" aria-hidden="true"/></button><button class="ui-row-link migration-link" bindtap="back"><image class="ui-icon" src="/assets/ui/user.png" mode="aspectFit" aria-hidden="true"/><text>回到我的</text><image class="migration-chevron" src="/assets/ui/arrow.png" mode="aspectFit" aria-hidden="true"/></button></view>
 </view>

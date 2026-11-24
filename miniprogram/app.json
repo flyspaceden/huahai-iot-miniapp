@@ -9,7 +9,6 @@
     "pages/unitGallery/index",
     "pages/unitGallery/day/index",
     "pages/company/index",
-    "pages/company/people/index",
     "pages/company/species-config/index",
     "pages/company/structure/index",
     "pages/admin/index",
@@ -99,6 +98,14 @@
     "hh-sparkline": "/components/hh-sparkline/index"
   },
   "subPackages": [
+    {
+      "root": "people",
+      "pages": [
+        "list/index",
+        "add/index",
+        "person/index"
+      ]
+    },
     {
       "root": "platform",
       "pages": [

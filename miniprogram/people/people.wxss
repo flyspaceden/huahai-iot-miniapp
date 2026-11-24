@@ -1,0 +1,46 @@
+/* 人员管理三页共用样式：只用设计令牌；按钮文字不换行，姓名/公司/备注等数据换行。 */
+.people-page{color:var(--ink);font-size:var(--fs-14)}
+.people-page .btn{font-size:var(--fs-14);padding:0 var(--sp-3)}
+.people-page .error .btn{margin:var(--sp-2) 0 0;color:var(--crit)}
+.people-company{min-width:0;font-size:var(--fs-14);color:var(--muted);overflow-wrap:anywhere}
+.people-section{margin:var(--sp-4) 0 var(--sp-2);font-size:var(--fs-14);font-weight:600;color:var(--muted)}
+.people-badge{display:inline-block;margin-left:var(--sp-2);padding:var(--sp-1) var(--sp-2);border-radius:var(--r-sm);background:var(--warn);color:#FFF;font-size:var(--fs-12)}
+.people-search{display:flex;gap:var(--sp-2);align-items:center;margin:var(--sp-3) 0}
+.people-search input{flex:1;min-width:0;background:var(--surface);border:1rpx solid var(--line);border-radius:var(--r-sm);padding:var(--sp-2);min-height:88rpx;font-size:var(--fs-14)}
+.people-search .btn{flex:0 0 auto;width:auto;min-width:160rpx}
+.people-card{padding:var(--sp-3);margin:var(--sp-2) 0;background:var(--surface);border:1rpx solid var(--line);border-radius:var(--r-md)}
+.people-card.is-pending{border-left:6rpx solid var(--warn)}
+.people-actions{display:flex;gap:var(--sp-2);margin-top:var(--sp-3)}
+.people-actions .btn{flex:1;min-width:0;margin:0}
+.people-row{display:flex;align-items:center;gap:var(--sp-2);min-width:0;padding:var(--sp-3) 0;border-bottom:1rpx solid var(--line)}
+.people-row-copy{flex:1;min-width:0}
+.people-name{font-size:var(--fs-16);font-weight:600;color:var(--ink);overflow-wrap:anywhere}
+.people-meta{font-size:var(--fs-13);color:var(--muted);margin:var(--sp-1) 0;overflow-wrap:anywhere}
+.people-note{margin:var(--sp-2) 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.people-tag{flex:0 0 auto;font-size:var(--fs-13);padding:var(--sp-1) var(--sp-2);border-radius:var(--r-sm);color:var(--ok);background:var(--accent-weak)}
+.people-tag.is-off{color:var(--muted);background:var(--bg)}
+.people-fab{position:fixed;right:var(--sp-4);bottom:calc(var(--sp-6) + env(safe-area-inset-bottom));width:auto;min-width:240rpx;box-shadow:var(--shadow-2)}
+.people-page .btn.people-fab{width:auto}
+.people-notice{padding:var(--sp-2) var(--sp-3);margin:var(--sp-2) 0;color:var(--ink);background:var(--accent-weak);border-left:6rpx solid var(--accent);overflow-wrap:anywhere}
+.people-steps{display:flex;gap:var(--sp-2);margin:var(--sp-3) 0;color:var(--muted);font-size:var(--fs-13)}
+.people-steps text{flex:1;text-align:center;padding:var(--sp-1) 0;border-bottom:6rpx solid var(--line)}
+.people-steps text.on{color:var(--accent-strong);border-bottom-color:var(--accent);font-weight:600}
+.people-page input.people-input{background:var(--surface);border:1rpx solid var(--line);border-radius:var(--r-sm);padding:var(--sp-2);min-height:88rpx;font-size:var(--fs-14)}
+.people-page input.people-input[disabled]{background:var(--bg);color:var(--muted)}
+.people-option{display:flex;gap:var(--sp-2);align-items:center;min-height:96rpx;padding:var(--sp-2) var(--sp-3);margin:var(--sp-2) 0;border:1rpx solid var(--line);border-radius:var(--r-md);background:var(--surface);overflow-wrap:anywhere}
+.people-option.on{border-color:var(--accent);background:var(--accent-weak)}
+.people-option-copy{flex:1;min-width:0}
+.people-option-mark{flex:0 0 auto;color:var(--accent-strong);font-weight:600}
+.people-group-name{margin:var(--sp-3) 0 var(--sp-1);font-size:var(--fs-13);color:var(--muted)}
+.people-submit{margin-top:var(--sp-4)}
+.people-footer{display:flex;gap:var(--sp-2);margin-top:var(--sp-4)}
+.people-footer .btn{flex:1;min-width:0;margin:0}
+.people-done{text-align:center;padding:var(--sp-6) var(--sp-3)}
+.people-done-mark{font-size:var(--fs-20);color:var(--ok);font-weight:600;overflow-wrap:anywhere}
+.people-fields{padding:var(--sp-1) var(--sp-3)}
+.people-field{display:flex;justify-content:space-between;gap:var(--sp-3);padding:var(--sp-3) 0;border-bottom:1rpx solid var(--line)}
+.people-field-label{flex:0 0 auto;color:var(--muted)}
+.people-field-value{flex:1;min-width:0;text-align:right;overflow-wrap:anywhere}
+.people-page .btn.people-danger{color:var(--crit);border-color:var(--crit)}
+.people-admin-actions{margin-top:var(--sp-4)}
+.people-admin-actions .btn{margin-bottom:var(--sp-2)}

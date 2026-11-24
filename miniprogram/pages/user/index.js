@@ -4,11 +4,12 @@ const { parseScanned } = require('../../services/qr-login')
 const { platformUser } = require('../../services/admin-auth')
 const alerts = require('../../services/alerts')
 const oaBinding = require('../../services/oa-binding')
+const P = require('../../services/people')
 const tokens = require('../../styles/tokens')
 const same = scope => { const now = f.session.snapshot(); return now.userId === scope.userId && now.organizationId === scope.organizationId && now.generation === scope.generation }
 const expiredScope = (error, scope) => f.sessionExpired(error, scope) || error.status === 403 && error.reason_code === 'ADMIN_PLATFORM_REQUIRED' && f.sessionExpired({ status: 401 }, scope)
 Page({
-  data: { session: {}, me: {}, nickname: '', pending: 0, error: '', loading: false, saving: false, profileReady: false, permissions: {}, companyManage: false, isCompanyOwner: false, profileConflict:false, profileConflictReady:false, profileConflictReading:false, profileRemoteName:'', profileRemoteVersion:0, platformReady: false, logoutIncomplete: false, alertChannels: {}, oa: {}, oaBusy: false },
+  data: { session: {}, me: {}, nickname: '', pending: 0, error: '', loading: false, saving: false, profileReady: false, permissions: {}, companyManage: false, isCompanyOwner: false, profileConflict:false, profileConflictReady:false, profileConflictReading:false, profileRemoteName:'', profileRemoteVersion:0, platformReady: false, logoutIncomplete: false, alertChannels: {}, oa: {}, oaBusy: false, people: { show: false, pending: 0 } },
   onShow() { this.hidden = false; f.tab(this, 3); return this.reload() },
   onHide() { this.hidden = true; if(this.unsubscribeQueue){this.unsubscribeQueue();this.unsubscribeQueue=null} this.sequence = (this.sequence || 0) + 1 },
   onUnload() { this.onHide() },
@@ -34,6 +35,7 @@ Page({
     const previous=this.data.session||{},pending=previous.userId===scope.userId&&previous.organizationId===scope.organizationId?this.data.pending:0,editing=this.profileDirty&&this.data.profileReady,permissions=scope.organizationId?f.permissions():{}
     this.setData({ session: f.session.publicSnapshot(), error: '', ...(editing?{}:{me:{},nickname:''}), pending, loading: !!scope.userId&&!editing, profileReady: !!editing, saving: false, profileConflictReading:false, permissions, isCompanyOwner:!!(scope.organizationId&&f.session.load('bootstrap',{}).member&&f.session.load('bootstrap',{}).member.is_company_permission_owner===true), companyManage: !!(permissions['members.read']||permissions['company.directory.read']) })
     if(scope.organizationId&&permissions['iot.alerts.read'])this.loadAlertChannels(scope);else this.setData({alertChannels:{},oa:{}})
+    if(scope.userId&&scope.organizationId)this.loadPeople(scope);else this.setData({people:{show:false,pending:0}})
     if(!this.hidden&&scope.userId&&scope.organizationId)this.unsubscribeQueue=f.queue.subscribe(()=>this.refreshPending(scope))
     this.refreshPending(scope)
     if (!scope.userId) return
@@ -73,6 +75,12 @@ Page({
   },
   confirmProfileConflict(){if(this.hidden||!this.data.profileConflictReady||!this.latestProfile||!same(this.latestProfileScope))return;this.setData({me:this.latestProfile,profileConflict:false,profileConflictReady:false,profileRemoteName:'',profileRemoteVersion:0,error:''});this.latestProfile=null;this.latestProfileScope=null},
   discardProfileDraft(){if(this.data.saving||this.data.profileConflictReading)return;this.clearEditor();return this.reload()},
+  // 人员管理入口：公司超级管理员和场长才有；角标显示他能处理的待批准数。读取失败就不显示入口，不影响本页。
+  async loadPeople(scope = f.session.snapshot()) {
+    let people = { show: false, pending: 0 }
+    try { const authority = await P.api.authority(f); people = { show: authority.kind !== 'NONE', pending: authority.pendingCount } } catch (_) { /* 没有入口即可 */ }
+    if (!this.hidden && same(scope)) this.setData({ people })
+  },
   // “我的”页显示还能收几条微信提醒；点一下顺带攒一次（微信授权弹窗），登记后刷新次数。
   async loadAlertChannels(scope = f.session.snapshot()) {
     const value = await alerts.refreshChannels(f)

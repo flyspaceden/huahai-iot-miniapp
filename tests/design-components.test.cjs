@@ -146,16 +146,20 @@ test('guard: no white text on --accent background in any wxss rule', () => {
   assert.ok(accentBg.test(m[2]) && white.test(m[2]))
 })
 
-test('people page: buttons on shared .btn, no legacy primary class, company name wraps', () => {
+test('people pages: buttons on shared .btn, no legacy primary class, company name wraps', () => {
   const fs = require('node:fs')
-  const dir = `${__dirname}/../miniprogram/pages/company/people`
-  const wxml = fs.readFileSync(`${dir}/index.wxml`, 'utf8'), wxss = fs.readFileSync(`${dir}/index.wxss`, 'utf8')
-  for (const tag of wxml.match(/<button\b[^>]*>/g)) {
-    const cls = (tag.match(/class="([^"]*)"/) || [, ''])[1]
-    if (/\bui-inline-action\b/.test(cls)) continue
-    assert.match(cls, /^btn btn-(primary|ghost)\b/, tag)
+  const dir = `${__dirname}/../miniprogram/people`
+  const wxss = fs.readFileSync(`${dir}/people.wxss`, 'utf8')
+  for (const page of ['list', 'add', 'person']) {
+    const wxml = fs.readFileSync(`${dir}/${page}/index.wxml`, 'utf8')
+    for (const tag of wxml.match(/<button\b[^>]*>/g)) {
+      const cls = (tag.match(/class="([^"]*)"/) || [, ''])[1]
+      if (/\bui-inline-action\b/.test(cls)) continue
+      assert.match(cls, /^btn btn-(primary|ghost)\b/, tag)
+    }
+    assert.doesNotMatch(wxml, /class="primary\b/)
+    assert.doesNotMatch(wxml, /class="empty"/)
   }
-  assert.doesNotMatch(wxml, /class="primary\b/)
   assert.doesNotMatch(wxss, /\.primary\b/)
   const company = wxss.match(/\.people-company\{([^}]*)\}/)[1]
   assert.doesNotMatch(company, /nowrap|ellipsis/)
@@ -172,7 +176,6 @@ test('equipment/pondMaps: loading lines are not empty boxes; button labels never
     assert.match(m[0], /class="ui-loading\b/, m[0])
     assert.doesNotMatch(m[0], /\bempty\b/, m[0])
   }
-  assert.doesNotMatch(fs.readFileSync(`${pages}/company/people/index.wxml`, 'utf8'), /class="empty"/)
   for (const file of ['equipment/index.wxss', 'pondMaps/index.wxss']) {
     const css = fs.readFileSync(`${pages}/${file}`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
     for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
@@ -187,7 +190,7 @@ test('equipment/pondMaps: loading lines are not empty boxes; button labels never
 test('redesign group pages: buttons on shared .btn and spacing on --sp tokens', () => {
   const fs = require('node:fs')
   const pages = `${__dirname}/../miniprogram/pages`
-  for (const page of ['ponds/index', 'alerts/index', 'alerts/detail/index', 'alerts/pond/index', 'company/people/index']) {
+  for (const page of ['ponds/index', 'alerts/index', 'alerts/detail/index', 'alerts/pond/index']) {
     const wxml = fs.readFileSync(`${pages}/${page}.wxml`, 'utf8')
     for (const tag of wxml.match(/<button\b[^>]*>/g) || []) {
       const cls = (tag.match(/class="([^"]*)"/) || [, ''])[1]
@@ -199,5 +202,9 @@ test('redesign group pages: buttons on shared .btn and spacing on --sp tokens', 
         assert.ok(parseInt(n, 10) <= 6, `${page}: ${m[1]}:${m[2]} 请用 --sp-* 令牌`)
       }
     }
+  }
+  const people = fs.readFileSync(`${__dirname}/../miniprogram/people/people.wxss`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+  for (const m of people.matchAll(/(?:^|[;{])\s*((?:padding|margin|gap)[a-z-]*)\s*:([^;}]*)/g)) {
+    for (const n of m[2].match(/\d+rpx/g) || []) assert.ok(parseInt(n, 10) <= 6, `people: ${m[1]}:${m[2]} 请用 --sp-* 令牌`)
   }
 })
