@@ -15,3 +15,5 @@
 .nav-2 .part{left:7rpx;top:10rpx;width:6rpx;height:6rpx;border:2rpx solid currentColor;border-radius:50%}
 .nav-3::before{left:12rpx;top:0;width:17rpx;height:17rpx;border:2.8rpx solid currentColor;border-radius:50%}
 .nav-3::after{left:4rpx;bottom:1rpx;width:32rpx;height:19rpx;border:2.8rpx solid currentColor;border-radius:19rpx 19rpx 4rpx 4rpx}
+
+.red-dot{position:absolute;top:8rpx;left:calc(50% + 14rpx);width:16rpx;height:16rpx;border-radius:50%;background:var(--crit);z-index:2}

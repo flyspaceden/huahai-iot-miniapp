@@ -13,3 +13,5 @@
 .alert-remaining.is-off{color:var(--muted);opacity:.8}
 .account-page .oa-row button.oa-action{flex:0 0 auto;width:auto;max-width:50%;min-height:88rpx;padding:0 var(--sp-3);font-size:var(--fs-14)}
 .oa-notice{margin-top:var(--sp-2);padding:var(--sp-2) var(--sp-3);border-left:6rpx solid var(--warn);background:rgba(184,110,0,.12);color:var(--warn-strong);font-size:var(--fs-14);line-height:1.6;overflow-wrap:anywhere}
+
+.row-dot{display:inline-block;width:16rpx;height:16rpx;border-radius:50%;background:var(--crit);margin-left:12rpx;vertical-align:middle}

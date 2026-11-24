@@ -1,0 +1,16 @@
+<view class="page">
+  <block wx:if="{{!done}}">
+    <view class="intro">设好密码后，可以在电脑上用手机号 + 密码登录。密码至少 8 位。</view>
+    <view class="label">新密码</view>
+    <input class="input" password value="{{password}}" data-field="password" bindinput="input" placeholder="至少 8 位" maxlength="64" />
+    <view class="label">再输入一次</view>
+    <input class="input" password value="{{again}}" data-field="again" bindinput="input" placeholder="再输入一次" maxlength="64" />
+    <view wx:if="{{error}}" class="error">{{error}}</view>
+    <button class="primary save" bindtap="save" disabled="{{saving}}">{{saving ? '保存中…' : '保存密码'}}</button>
+  </block>
+  <view wx:else class="card">
+    <view class="title">密码已设好</view>
+    <view class="tip">可以在电脑上用手机号 + 密码登录了</view>
+    <button class="secondary" bindtap="leave">完成</button>
+  </view>
+</view>

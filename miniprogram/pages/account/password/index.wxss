@@ -1,0 +1,11 @@
+.page{padding:var(--sp-5) var(--sp-4);background:var(--bg);min-height:100vh;box-sizing:border-box}
+.intro{color:var(--muted);font-size:var(--fs-16);line-height:1.7;margin-bottom:24rpx}
+.label{font-size:var(--fs-14);color:var(--muted);font-weight:600;margin:var(--sp-3) 0 12rpx}
+.input{border:2rpx solid var(--line);border-radius:var(--r-sm);height:92rpx;padding:0 var(--sp-3);font-size:var(--fs-16);background:var(--surface)}
+.error{color:var(--crit);font-size:var(--fs-14);margin-top:20rpx;overflow-wrap:anywhere}
+.save{margin-top:48rpx;height:96rpx;line-height:96rpx;font-size:var(--fs-16);border-radius:var(--r-sm)}
+.primary{background:var(--accent-strong) !important;color:var(--surface) !important}
+.secondary{background:var(--surface) !important;color:var(--ink) !important;border:2rpx solid var(--line)}
+.card{background:var(--surface);border-radius:var(--r-sm);padding:var(--sp-5) var(--sp-4);text-align:center}
+.title{font-size:var(--fs-18);font-weight:700;color:var(--ink);margin-bottom:20rpx}
+.tip{color:var(--muted);font-size:var(--fs-16);margin-bottom:var(--sp-4)}

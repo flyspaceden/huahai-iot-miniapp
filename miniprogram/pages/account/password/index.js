@@ -1,0 +1,25 @@
+// 设置登录密码：设好后可以在电脑上用手机号 + 密码登录。
+const f = require('../../../services/farm')
+const MIN = 8
+
+Page({
+  data: { password: '', again: '', saving: false, error: '', done: false },
+  input(e) { this.setData({ [e.currentTarget.dataset.field]: e.detail.value, error: '' }) },
+  async save() {
+    if (this.data.saving) return
+    const { password, again } = this.data
+    if (String(password || '').length < MIN) { this.setData({ error: '密码至少 8 位' }); return }
+    if (password !== again) { this.setData({ error: '两次输入的密码不一致' }); return }
+    this.setData({ saving: true, error: '' })
+    try {
+      await f.api.post('/me/password', { password }, { company: false })
+      this.setData({ saving: false, done: true, password: '', again: '' })
+    } catch (error) {
+      const message = error && (error.reason_code === 'PASSWORD_NOT_ALLOWED' || error.status === 403)
+        ? '请先在小程序里加入公司'
+        : error && error.reason_code === 'PASSWORD_TOO_SHORT' ? '密码至少 8 位' : f.displayError(error)
+      this.setData({ saving: false, error: message })
+    }
+  },
+  leave() { wx.navigateBack() },
+})

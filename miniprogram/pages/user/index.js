@@ -9,7 +9,7 @@ const tokens = require('../../styles/tokens')
 const same = scope => { const now = f.session.snapshot(); return now.userId === scope.userId && now.organizationId === scope.organizationId && now.generation === scope.generation }
 const expiredScope = (error, scope) => f.sessionExpired(error, scope) || error.status === 403 && error.reason_code === 'ADMIN_PLATFORM_REQUIRED' && f.sessionExpired({ status: 401 }, scope)
 Page({
-  data: { session: {}, me: {}, nickname: '', pending: 0, error: '', loading: false, saving: false, profileReady: false, permissions: {}, companyManage: false, isCompanyOwner: false, profileConflict:false, profileConflictReady:false, profileConflictReading:false, profileRemoteName:'', profileRemoteVersion:0, platformReady: false, logoutIncomplete: false, alertChannels: {}, oa: {}, oaBusy: false, people: { show: false, pending: 0 }, phoneText: '' },
+  data: { session: {}, me: {}, nickname: '', pending: 0, error: '', loading: false, saving: false, profileReady: false, permissions: {}, companyManage: false, isCompanyOwner: false, profileConflict:false, profileConflictReady:false, profileConflictReading:false, profileRemoteName:'', profileRemoteVersion:0, platformReady: false, logoutIncomplete: false, alertChannels: {}, oa: {}, oaBusy: false, people: { show: false, pending: 0 }, phoneText: '', loginAlertCount: 0 },
   onShow() { this.hidden = false; f.tab(this, 3); return this.reload() },
   onHide() { this.hidden = true; if(this.unsubscribeQueue){this.unsubscribeQueue();this.unsubscribeQueue=null} this.sequence = (this.sequence || 0) + 1 },
   onUnload() { this.onHide() },
@@ -43,6 +43,7 @@ Page({
     try {
       const [me, admin] = await Promise.all([f.api.get('/me', { company: false }), scope.authMode === 'IAM_COOKIE' ? f.refreshPlatform() : null])
       if (!active()) return
+      this.setLoginAlert(me.login_alert_count)
       this.setData({ phoneText: P.phoneText(me), ...(this.profileDirty?{}:{me,nickname:me.display_name||''}), profileReady: this.profileDirty?this.data.profileReady:Number.isInteger(me.version)&&me.version>=1, platformReady: scope.authMode === 'IAM_COOKIE' && platformUser(admin) && admin.user_id === scope.adminUserId })
     } catch (error) {
       if (this.expired(error, scope, sequence)) return
@@ -129,7 +130,11 @@ Page({
   moreGrants() { const scope = f.session.snapshot(); alerts.collectGrant(f, { force: true }).then(result => { if (result && !this.hidden && same(scope)) this.loadAlertChannels(scope) }) },
   // 我的账号→更换手机号：只填新手机号和验证码（页面里不涉及姓名）。
   changePhone() { if (this.data.session.userId) wx.navigateTo({ url: '/pages/bindPhone/index?mode=change' }) },
-  copy() { if (this.data.session.userId) wx.setClipboardData({ data: this.data.session.userId }) },
+  setLoginAlert(count) {
+    const n = Number(count) || 0
+    this.setData({ loginAlertCount: n })
+    try { const bar = this.getTabBar && this.getTabBar(); if (bar && bar.setAlert) bar.setAlert(n) } catch (_) { /* 底栏红点同步失败不影响本页 */ }
+  },
   scanLogin() {
     wx.scanCode({ scanType: ['qrCode', 'wxCode'], success: res => {
       const code = parseScanned(res)
