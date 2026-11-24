@@ -1,6 +1,6 @@
 // 确认登录电脑后台：扫到电脑上的二维码后，在手机上确认。
 const f = require('../../services/farm')
-const { fromScene, savePending } = require('../../services/qr-login')
+const { fromScene, savePending, takePending } = require('../../services/qr-login')
 const UNAVAILABLE = '二维码已失效，请在电脑上刷新'
 
 Page({
@@ -13,6 +13,7 @@ Page({
   ready() { try { return f.session.authReady() } catch (_) { return false } },
   async start() {
     if (this.started) return
+    takePending() // 清掉可能残留的待办短码
     if (!this.code) { this.setData({ state: 'failed', message: UNAVAILABLE }); return }
     // 还没登录：先去登录，登录后返回本页会自动继续。
     if (!this.ready()) { savePending(this.code); this.setData({ state: 'needLogin' }); wx.navigateTo({ url: '/pages/login/index' }); return }

@@ -72,3 +72,10 @@ test('未登录：记下短码并去登录；登录后自动回到确认页（�
   assert.equal(login.resumeQr(), false)
   delete global.wx
 })
+
+test('昵称审核回调不会清空姓名（输入框只绑 bindinput）', () => {
+  const fs = require('node:fs'), path = require('node:path')
+  const wxml = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/bindPhone/index.wxml'), 'utf8')
+  assert.doesNotMatch(wxml, /bindnicknamereview/)
+  assert.match(wxml, /type="nickname"[^>]*bindinput="input"/)
+})
