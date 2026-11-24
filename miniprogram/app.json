@@ -112,8 +112,6 @@
       "pages": [
         "home/index",
         "companies/index",
-        "people/index",
-        "person/index",
         "devices/index",
         "device/index",
         "system/index"
