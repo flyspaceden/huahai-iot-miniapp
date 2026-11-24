@@ -1,0 +1,48 @@
+// 确认登录电脑后台：扫到电脑上的二维码后，在手机上确认。
+const f = require('../../services/farm')
+const { fromScene } = require('../../services/qr-login')
+const UNAVAILABLE = '二维码已失效，请在电脑上刷新'
+
+Page({
+  data: { state: 'loading', name: '', message: '', busy: false },
+  onLoad(options = {}) {
+    this.code = fromScene(options.scene) || fromScene(options.code)
+    this.started = false
+  },
+  onShow() { return this.start() },
+  ready() { try { return f.session.authReady() } catch (_) { return false } },
+  async start() {
+    if (this.started) return
+    if (!this.code) { this.setData({ state: 'failed', message: UNAVAILABLE }); return }
+    // 还没登录：先去登录，登录后返回本页会自动继续。
+    if (!this.ready()) { this.setData({ state: 'needLogin' }); return }
+    this.started = true
+    this.setData({ state: 'loading', message: '' })
+    try {
+      const result = await f.api.post('/me/qr-login/' + encodeURIComponent(this.code) + '/scan', {}, { company: false })
+      this.setData({ state: 'confirm', name: (result && result.display_name) || '' })
+    } catch (error) { this.fail(error) }
+  },
+  fail(error) {
+    if (error && error.status === 409) { this.setData({ state: 'failed', message: UNAVAILABLE }); return }
+    if (error && error.status === 403) { this.setData({ state: 'notAllowed', message: (error.message || '请先在小程序里加入公司') }); return }
+    this.setData({ state: 'failed', message: f.displayError(error) })
+  },
+  goLogin() { wx.navigateTo({ url: '/pages/login/index' }) },
+  async confirm() {
+    if (this.data.busy) return
+    this.setData({ busy: true })
+    try {
+      await f.api.post('/me/qr-login/' + encodeURIComponent(this.code) + '/confirm', {}, { company: false })
+      this.setData({ state: 'done', busy: false })
+    } catch (error) { this.setData({ busy: false }); this.fail(error) }
+  },
+  async cancel() {
+    if (this.data.busy) return
+    this.setData({ busy: true })
+    try { await f.api.post('/me/qr-login/' + encodeURIComponent(this.code) + '/cancel', {}, { company: false }) } catch (_) { /* 取消失败也离开，二维码两分钟后自动失效 */ }
+    this.setData({ busy: false })
+    this.leave()
+  },
+  leave() { if (typeof getCurrentPages === 'function' && getCurrentPages().length > 1) wx.navigateBack(); else wx.switchTab({ url: '/pages/user/index' }) },
+})

@@ -1,5 +1,6 @@
 const {displayError}=require('../../services/labels')
 const f = require('../../services/farm')
+const { parseScanned } = require('../../services/qr-login')
 const { platformUser } = require('../../services/admin-auth')
 const alerts = require('../../services/alerts')
 const oaBinding = require('../../services/oa-binding')
@@ -119,6 +120,13 @@ Page({
   },
   moreGrants() { const scope = f.session.snapshot(); alerts.collectGrant(f, { force: true }).then(result => { if (result && !this.hidden && same(scope)) this.loadAlertChannels(scope) }) },
   copy() { if (this.data.session.userId) wx.setClipboardData({ data: this.data.session.userId }) },
+  scanLogin() {
+    wx.scanCode({ scanType: ['qrCode', 'wxCode'], success: res => {
+      const code = parseScanned(res)
+      if (!code) { wx.showToast({ title: '这不是电脑后台登录二维码', icon: 'none' }); return }
+      wx.navigateTo({ url: '/pages/qrLogin/index' + f.query({ code }) })
+    } })
+  },
   go(e) { const url=e.currentTarget.dataset.url;if(url==='/pages/company/index'&&!this.data.companyManage){wx.showToast({title:'当前账号没有公司管理权限',icon:'none'});return}f.route(url) },
   openPlatform() { const scope = f.session.snapshot(); if (this.data.platformReady && scope.authMode === 'IAM_COOKIE' && scope.authVerified && platformUser(scope.adminUser)) f.route('/platform/home/index') },
   async logout() {

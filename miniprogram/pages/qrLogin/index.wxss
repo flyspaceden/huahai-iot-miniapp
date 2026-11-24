@@ -1,0 +1,8 @@
+.page {padding:var(--sp-5) var(--sp-4);background: var(--bg);min-height: 100vh;box-sizing: border-box; }
+.card {background: var(--surface);border-radius:var(--r-sm);padding:var(--sp-5) var(--sp-4);text-align: center; }
+.title {font-size:var(--fs-18);font-weight: 700;color: var(--ink);margin-bottom: 20rpx;overflow-wrap:anywhere; }
+.name {font-size:var(--fs-18);color: var(--ink);margin-bottom: 12rpx; }
+.tip {color: var(--muted);font-size:var(--fs-16);line-height: 1.7;margin-bottom: 32rpx; }
+.error {color: var(--crit); }
+.primary {background: var(--accent-strong) !important;color: var(--surface) !important;height: 96rpx;line-height: 96rpx;border-radius:var(--r-sm);margin-top: 24rpx; }
+.secondary {background: var(--surface) !important;color: var(--ink) !important;border: 2rpx solid var(--line);height: 96rpx;line-height: 96rpx;border-radius:var(--r-sm);margin-top: 20rpx; }
