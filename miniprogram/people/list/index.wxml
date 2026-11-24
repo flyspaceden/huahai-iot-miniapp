@@ -1,13 +1,17 @@
-<view class="screen people-page">
+<view class="screen people-page people-list-page">
   <view class="ui-page-head"><view class="people-company">{{session.company.name || session.company.organization_name}}</view><view class="ui-page-title">人员管理</view></view>
+  <button wx:if="{{isPlatform}}" class="btn btn-ghost people-switch" bindtap="switchCompany">换公司</button>
   <view wx:if="{{error}}" class="error" role="alert">{{error}}<button class="btn btn-ghost" bindtap="reload" disabled="{{loading}}">重试</button></view>
   <view wx:if="{{loading}}" class="ui-loading" role="status">正在读取人员…</view>
   <block wx:if="{{allowed}}">
+    <view wx:if="{{noStations}}" class="warning" role="status">你没有管理的基地，请联系公司超级管理员</view>
     <block wx:if="{{applications.length}}">
       <view class="people-section">待批准<text class="people-badge">{{applications.length}}</text></view>
+      <view wx:if="{{authority.kind==='STATION_MANAGER'}}" class="people-meta">只显示申请你所管基地的人</view>
       <view class="people-card is-pending" wx:for="{{applications}}" wx:key="request_id">
         <view class="people-name">{{item.applicant_name}}</view>
         <view class="people-meta">{{item.phoneText}}　{{item.wantText}}</view>
+        <view wx:if="{{item.needsBase && authority.kind==='SUPER_ADMIN'}}" class="people-meta people-hint">没选基地，通过时请指定基地</view>
         <view wx:if="{{item.note}}" class="people-note">{{item.note}}</view>
         <view class="people-actions">
           <button class="btn btn-primary" data-id="{{item.request_id}}" bindtap="approve" disabled="{{busyId}}">通过</button>
@@ -15,13 +19,25 @@
         </view>
       </view>
     </block>
-    <view class="people-search"><input placeholder="搜索姓名或手机号后四位" value="{{query}}" maxlength="40" bindinput="queryInput" bindconfirm="search"/><button class="btn btn-ghost" bindtap="search" disabled="{{loading}}">搜索</button></view>
+    <view class="people-filter" role="tablist">
+      <view class="people-seg {{filter==='ACTIVE'?'on':''}}" data-filter="ACTIVE" bindtap="setFilter" role="tab" aria-selected="{{filter==='ACTIVE'}}">在用</view>
+      <view class="people-seg {{filter==='STOPPED'?'on':''}}" data-filter="STOPPED" bindtap="setFilter" role="tab" aria-selected="{{filter==='STOPPED'}}">已停用</view>
+    </view>
+    <view class="people-search">
+      <input placeholder="搜索姓名或手机号后四位" value="{{query}}" maxlength="40" bindinput="queryInput" bindconfirm="search" confirm-type="search"/>
+      <view wx:if="{{query}}" class="people-clear" bindtap="clearQuery" role="button" aria-label="清空搜索">✕</view>
+      <button class="btn btn-ghost" bindtap="search">搜索</button>
+    </view>
     <view class="people-row" wx:for="{{members}}" wx:key="membership_id" data-id="{{item.membership_id}}" bindtap="open">
-      <view class="people-row-copy"><view class="people-name">{{item.display_name}}</view><view class="people-meta">{{item.roleName}} · {{item.scopeLabel}}</view></view>
+      <view class="people-row-copy">
+        <view class="people-name">{{item.display_name}}<text wx:if="{{item.is_self}}" class="people-self">（我）</text></view>
+        <view class="people-meta">{{item.roleName}} · {{item.scopeLabel}}<text wx:if="{{item.phoneTail}}"> · 尾号{{item.phoneTail}}</text></view>
+      </view>
       <text class="people-tag {{item.active?'':'is-off'}}">{{item.statusName}}</text>
     </view>
-    <hh-empty wx:if="{{!members.length && !loading && !error}}" text="{{query ? '没有找到“' + query + '”' : '还没有人员。点“添加人员”把第一个人加进来。'}}"/>
-    <button class="btn btn-ghost" wx:if="{{hasMore}}" bindtap="more" disabled="{{loadingMore}}">加载更多</button>
-    <button class="btn btn-primary people-fab" bindtap="add">添加人员</button>
+    <hh-empty wx:if="{{!members.length && !loading && !error}}" text="{{query ? '没有找到“' + query + '”' : filter==='STOPPED' ? '没有已停用的人' : noStations ? '还没有人员' : '还没有人员。点“添加人员”把第一个人加进来。'}}"/>
+    <button class="btn btn-ghost people-more" wx:if="{{hasMore}}" bindtap="more" disabled="{{loadingMore}}" loading="{{loadingMore}}">加载更多</button>
+    <view class="people-meta people-tip">办公室大屏幕账号请在电脑后台创建和管理</view>
+    <button wx:if="{{!noStations}}" class="btn btn-primary people-fab" bindtap="add">添加人员</button>
   </block>
 </view>

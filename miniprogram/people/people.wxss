@@ -1,13 +1,25 @@
-/* 人员管理三页共用样式：只用设计令牌；按钮文字不换行，姓名/公司/备注等数据换行。 */
+/* 人员管理三页共用样式：只用设计令牌；按钮文字不换行（.people-wrap 例外：带姓名的按钮允许两行），姓名/公司/备注等数据换行。
+   字号：名单主文字 16px（--fs-16）、第二行 14px（--fs-14）、角标不小于 13px；点按区域不小于 44px（88rpx）。 */
 .people-page{color:var(--ink);font-size:var(--fs-14)}
 .people-page .btn{font-size:var(--fs-14);padding:0 var(--sp-3)}
 .people-page .error .btn{margin:var(--sp-2) 0 0;color:var(--crit)}
 .people-company{min-width:0;font-size:var(--fs-14);color:var(--muted);overflow-wrap:anywhere}
 .people-section{margin:var(--sp-4) 0 var(--sp-2);font-size:var(--fs-14);font-weight:600;color:var(--muted)}
-.people-badge{display:inline-block;margin-left:var(--sp-2);padding:var(--sp-1) var(--sp-2);border-radius:var(--r-sm);background:var(--warn);color:#FFF;font-size:var(--fs-12)}
+.people-badge{display:inline-block;margin-left:var(--sp-2);padding:var(--sp-1) var(--sp-2);border-radius:var(--r-sm);background:var(--warn);color:#FFF;font-size:var(--fs-13)}
 .people-search{display:flex;gap:var(--sp-2);align-items:center;margin:var(--sp-3) 0}
 .people-search input{flex:1;min-width:0;background:var(--surface);border:1rpx solid var(--line);border-radius:var(--r-sm);padding:var(--sp-2);min-height:88rpx;font-size:var(--fs-14)}
 .people-search .btn{flex:0 0 auto;width:auto;min-width:160rpx}
+.people-clear{flex:0 0 auto;display:flex;align-items:center;justify-content:center;width:88rpx;height:88rpx;color:var(--muted);font-size:var(--fs-16);border-radius:var(--r-sm);background:var(--bg)}
+.people-filter{display:flex;gap:var(--sp-2);margin:var(--sp-4) 0 var(--sp-2)}
+.people-seg{flex:1;display:flex;align-items:center;justify-content:center;min-height:88rpx;border:1rpx solid var(--line);border-radius:var(--r-md);background:var(--surface);color:var(--muted);font-size:var(--fs-16)}
+.people-seg.on{border-color:var(--accent);background:var(--accent-weak);color:var(--accent-strong);font-weight:600}
+.people-self{margin-left:var(--sp-1);font-weight:400;color:var(--accent-strong)}
+.people-hint{color:var(--warn-strong)}
+.people-tip{margin-top:var(--sp-4)}
+.people-page .btn.people-switch{width:auto;margin:var(--sp-2) 0}
+.people-page .btn.people-more{margin-top:var(--sp-3)}
+/* 名单底部留出“添加人员”浮动按钮的位置，最后一行和“加载更多”不被挡住 */
+.people-list-page{padding-bottom:calc(var(--sp-10) + var(--sp-10) + var(--sp-4) + env(safe-area-inset-bottom))}
 .people-card{padding:var(--sp-3);margin:var(--sp-2) 0;background:var(--surface);border:1rpx solid var(--line);border-radius:var(--r-md)}
 .people-card.is-pending{border-left:6rpx solid var(--warn)}
 .people-actions{display:flex;gap:var(--sp-2);margin-top:var(--sp-3)}
@@ -15,7 +27,7 @@
 .people-row{display:flex;align-items:center;gap:var(--sp-2);min-width:0;padding:var(--sp-3) 0;border-bottom:1rpx solid var(--line)}
 .people-row-copy{flex:1;min-width:0}
 .people-name{font-size:var(--fs-16);font-weight:600;color:var(--ink);overflow-wrap:anywhere}
-.people-meta{font-size:var(--fs-13);color:var(--muted);margin:var(--sp-1) 0;overflow-wrap:anywhere}
+.people-meta{font-size:var(--fs-14);color:var(--muted);margin:var(--sp-1) 0;overflow-wrap:anywhere}
 .people-note{margin:var(--sp-2) 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .people-tag{flex:0 0 auto;font-size:var(--fs-13);padding:var(--sp-1) var(--sp-2);border-radius:var(--r-sm);color:var(--ok);background:var(--accent-weak)}
 .people-tag.is-off{color:var(--muted);background:var(--bg)}
@@ -31,11 +43,15 @@
 .people-option.on{border-color:var(--accent);background:var(--accent-weak)}
 .people-option-copy{flex:1;min-width:0}
 .people-option-mark{flex:0 0 auto;color:var(--accent-strong);font-weight:600}
-.people-group-name{margin:var(--sp-3) 0 var(--sp-1);font-size:var(--fs-13);color:var(--muted)}
+.people-group-head{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);margin:var(--sp-3) 0 var(--sp-1)}
+.people-group-name{flex:1;min-width:0;font-size:var(--fs-16);font-weight:600;color:var(--ink);overflow-wrap:anywhere}
+.people-group-all{flex:0 0 auto;display:flex;align-items:center;min-height:88rpx;padding:0 var(--sp-3);border:1rpx solid var(--accent);border-radius:var(--r-md);color:var(--accent-strong);font-size:var(--fs-14);font-weight:600}
+.people-group-all.on{background:var(--accent-weak)}
 .people-submit{margin-top:var(--sp-4)}
 .people-footer{display:flex;gap:var(--sp-2);margin-top:var(--sp-4)}
 .people-footer .btn{flex:1;min-width:0;margin:0}
 .people-done{text-align:center;padding:var(--sp-6) var(--sp-3)}
+.people-done-hint{margin-top:var(--sp-3);font-size:var(--fs-16);line-height:1.6;text-align:left;overflow-wrap:anywhere}
 .people-done-mark{font-size:var(--fs-20);color:var(--ok);font-weight:600;overflow-wrap:anywhere}
 .people-fields{padding:var(--sp-1) var(--sp-3)}
 .people-field{display:flex;justify-content:space-between;gap:var(--sp-3);padding:var(--sp-3) 0;border-bottom:1rpx solid var(--line)}
@@ -44,3 +60,5 @@
 .people-page .btn.people-danger{color:var(--crit);border-color:var(--crit)}
 .people-admin-actions{margin-top:var(--sp-4)}
 .people-admin-actions .btn{margin-bottom:var(--sp-2)}
+.people-page .btn.people-wrap{height:auto;min-height:88rpx;padding:var(--sp-2) var(--sp-3);line-height:1.4;white-space:normal;text-overflow:clip;overflow-wrap:anywhere}
+.people-inline-error{margin-top:var(--sp-4)}

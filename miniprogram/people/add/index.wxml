@@ -1,62 +1,86 @@
 <view class="screen people-page">
   <view class="ui-page-head"><view class="ui-page-title">{{title}}</view></view>
-  <view wx:if="{{error}}" class="error" role="alert">{{error}}
-    <button wx:if="{{canMemberLink}}" class="btn btn-ghost" bindtap="openExisting">改职责和塘</button>
-    <button wx:if="{{!ready && !loading}}" class="btn btn-ghost" bindtap="init">重试</button>
+  <view wx:if="{{error && !ready}}" class="error" role="alert">{{error}}
+    <button wx:if="{{denied}}" class="btn btn-ghost" bindtap="leave">返回</button>
+    <button wx:elif="{{!loading}}" class="btn btn-ghost" bindtap="init">重试</button>
   </view>
   <view wx:if="{{loading}}" class="ui-loading" role="status">正在读取…</view>
   <view wx:if="{{done}}" class="people-card people-done">
     <view class="people-done-mark">✓ {{done.text}}</view>
+    <view wx:if="{{done.hint}}" class="people-done-hint">{{done.hint}}</view>
     <view class="people-actions"><button class="btn btn-ghost" bindtap="again">继续添加</button><button class="btn btn-primary" bindtap="finish">回到名单</button></view>
   </view>
   <block wx:if="{{ready && !done}}">
-    <view class="people-steps"><text class="{{step===1?'on':''}}">① 姓名手机号</text><text class="{{step===2?'on':''}}">② 职责</text><text class="{{step===3?'on':''}}">③ 范围</text></view>
+    <view wx:if="{{showSteps}}" class="people-steps"><text class="{{step===1?'on':''}}">① 姓名手机号</text><text class="{{step===2?'on':''}}">② 职责和范围</text></view>
     <view wx:if="{{notice}}" class="people-notice" role="status">{{notice}}</view>
 
     <block wx:if="{{step===1}}">
       <view class="label">姓名</view>
-      <input class="people-input" value="{{name}}" data-field="name" bindinput="input" placeholder="姓名" maxlength="40" disabled="{{identityLocked}}"/>
+      <input class="people-input" value="{{name}}" data-field="name" bindinput="input" placeholder="姓名" maxlength="40"/>
       <view class="label">手机号</view>
-      <input class="people-input" type="number" value="{{phone}}" data-field="phone" bindinput="input" placeholder="11 位手机号" maxlength="11" disabled="{{identityLocked}}"/>
-      <view wx:if="{{wantText}}" class="people-meta">{{wantText}}</view>
+      <input class="people-input" type="number" value="{{phone}}" data-field="phone" bindinput="input" placeholder="11 位手机号" maxlength="11"/>
+      <view wx:if="{{error}}" class="error people-inline-error" role="alert">{{error}}
+        <button wx:if="{{canMemberLink}}" class="btn btn-ghost" bindtap="openExisting">改职责和塘</button>
+      </view>
       <block wx:if="{{stoppedName}}">
-        <button class="btn btn-primary people-submit" bindtap="restoreStopped">恢复 {{stoppedName}}</button>
-        <button wx:if="{{canNewPerson}}" class="btn btn-ghost people-submit" bindtap="newPerson">是另一个人</button>
+        <button class="btn btn-primary people-submit people-wrap" bindtap="restoreStopped">还是{{stoppedName}}，让他回来</button>
+        <view class="people-meta">会用回他原来的账号和记录，他接着用这个手机号登录</view>
+        <block wx:if="{{canNewPerson}}">
+          <button class="btn btn-ghost people-submit people-wrap" bindtap="newPerson">换了新人（不是{{stoppedName}}）</button>
+          <view class="people-meta">{{stoppedName}}的记录都保留，但他不能再用这个手机号登录</view>
+        </block>
         <view wx:elif="{{newPersonHint}}" class="people-meta">{{newPersonHint}}</view>
       </block>
       <button wx:else class="btn btn-primary people-submit" bindtap="next" disabled="{{checking}}" loading="{{checking}}">下一步</button>
     </block>
 
     <block wx:if="{{step===2}}">
-      <view class="people-name">{{name}}</view>
+      <view wx:if="{{mode==='request'}}" class="people-card">
+        <view class="people-name">{{name}}</view>
+        <view class="people-meta">{{phone}}　{{wantText}}</view>
+        <view wx:if="{{applicantNote}}" class="people-note">{{applicantNote}}</view>
+      </view>
+      <view wx:else class="people-name">{{name}}</view>
+      <view wx:if="{{adminWarning}}" class="warning" role="alert">{{adminWarning}}</view>
+
       <view class="people-section">职责</view>
-      <view class="people-option {{item.selected?'on':''}}" wx:for="{{roles}}" wx:key="code" data-code="{{item.code}}" bindtap="chooseRole">
+      <view class="people-option {{item.selected?'on':''}}" wx:for="{{roles}}" wx:key="code" data-code="{{item.code}}" bindtap="chooseRole" role="button">
         <view class="people-option-copy"><view class="people-name">{{item.name}}</view><view class="people-meta">{{item.desc}}</view></view>
         <text class="people-option-mark">{{item.selected?'已选':''}}</text>
       </view>
-      <view class="people-footer"><button class="btn btn-ghost" bindtap="back">上一步</button><button class="btn btn-primary" bindtap="next">下一步</button></view>
-    </block>
 
-    <block wx:if="{{step===3}}">
-      <view class="people-name">{{name}} 管哪些塘</view>
-      <view class="people-option {{scopeMode===item.mode?'on':''}}" wx:for="{{scopeOptions}}" wx:key="mode" data-mode="{{item.mode}}" bindtap="chooseMode">
-        <view class="people-option-copy">{{item.label}}</view><text class="people-option-mark">{{scopeMode===item.mode?'已选':''}}</text>
-      </view>
-      <block wx:if="{{scopeMode==='STATIONS'}}">
-        <view class="people-section">选基地</view>
-        <view class="people-option {{item.checked?'on':''}}" wx:for="{{stations}}" wx:key="station_id" data-id="{{item.station_id}}" bindtap="toggleStation">
-          <view class="people-option-copy">{{item.name}}</view><text class="people-option-mark">{{item.checked?'已选':''}}</text>
+      <block wx:if="{{roleCode}}">
+        <view class="people-section">{{scopeTitle}}</view>
+        <view wx:if="{{scopeNote}}" class="people-meta">{{scopeNote}}</view>
+        <view class="people-option {{scopeMode===item.mode?'on':''}}" wx:for="{{scopeOptions}}" wx:key="mode" data-mode="{{item.mode}}" bindtap="chooseMode" role="button">
+          <view class="people-option-copy"><view class="people-name">{{item.label}}</view><view class="people-meta">{{item.desc}}</view></view>
+          <text class="people-option-mark">{{scopeMode===item.mode?'已选':''}}</text>
         </view>
-        <hh-empty wx:if="{{!stations.length}}" text="没有可选的基地"/>
+        <block wx:if="{{scopeMode==='STATIONS'}}">
+          <view class="people-section">选基地</view>
+          <view class="people-option {{item.checked?'on':''}}" wx:for="{{stations}}" wx:key="station_id" data-id="{{item.station_id}}" bindtap="toggleStation" role="button">
+            <view class="people-option-copy">{{item.name}}</view><text class="people-option-mark">{{item.checked?'已选':''}}</text>
+          </view>
+          <hh-empty wx:if="{{!stations.length}}" text="没有可选的基地"/>
+        </block>
+        <block wx:if="{{scopeMode==='UNITS'}}">
+          <view class="people-section">选塘</view>
+          <block wx:for="{{unitGroups}}" wx:for-item="group" wx:key="station_id">
+            <view class="people-group-head">
+              <text class="people-group-name">{{group.name}}</text>
+              <view class="people-group-all {{group.allChecked?'on':''}}" data-id="{{group.station_id}}" bindtap="toggleGroup" role="button">{{group.allChecked?'取消全选':'全选本基地'}}</view>
+            </view>
+            <view class="people-option {{item.checked?'on':''}}" wx:for="{{group.units}}" wx:key="unit_id" data-id="{{item.unit_id}}" bindtap="toggleUnit" role="button">
+              <view class="people-option-copy">{{item.name}}</view><text class="people-option-mark">{{item.checked?'已选':''}}</text>
+            </view>
+          </block>
+          <hh-empty wx:if="{{!unitGroups.length}}" text="没有可选的塘"/>
+        </block>
       </block>
-      <block wx:if="{{scopeMode==='UNITS'}}">
-        <view class="people-section">选塘</view>
-        <view class="people-option {{item.checked?'on':''}}" wx:for="{{units}}" wx:key="unit_id" data-id="{{item.unit_id}}" bindtap="toggleUnit">
-          <view class="people-option-copy">{{item.name}}<view class="people-meta">{{item.stationName}}</view></view><text class="people-option-mark">{{item.checked?'已选':''}}</text>
-        </view>
-        <hh-empty wx:if="{{!units.length}}" text="没有可选的塘"/>
-      </block>
-      <view class="people-footer"><button class="btn btn-ghost" bindtap="back" disabled="{{saving}}">上一步</button><button class="btn btn-primary" bindtap="next" disabled="{{saving}}" loading="{{saving}}">{{submitText}}</button></view>
+      <view wx:else class="people-meta">先在上面选职责，再选范围</view>
+
+      <view wx:if="{{error}}" class="error people-inline-error" role="alert">{{error}}</view>
+      <view class="people-footer"><button class="btn btn-ghost" bindtap="back" disabled="{{saving}}">{{mode==='add'?'上一步':'返回'}}</button><button class="btn btn-primary" bindtap="next" disabled="{{saving}}" loading="{{saving}}">{{submitText}}</button></view>
     </block>
   </block>
 </view>

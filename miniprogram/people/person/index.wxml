@@ -1,6 +1,9 @@
 <view class="screen people-page">
   <view class="ui-page-head"><view class="ui-page-title">人员资料</view></view>
-  <view wx:if="{{error}}" class="error" role="alert">{{error}}<button class="btn btn-ghost" bindtap="reload" disabled="{{loading || saving}}">重新读取</button></view>
+  <view wx:if="{{error && !member}}" class="error" role="alert">{{error}}
+    <button wx:if="{{denied}}" class="btn btn-ghost" bindtap="leave">返回</button>
+    <button wx:else class="btn btn-ghost" bindtap="reload" disabled="{{loading || saving}}">重新读取</button>
+  </view>
   <view wx:if="{{loading && !member}}" class="ui-loading" role="status">正在读取…</view>
   <block wx:if="{{member}}">
     <view class="people-card people-fields">
@@ -11,6 +14,11 @@
       <view class="people-field"><text class="people-field-label">范围</text><text class="people-field-value">{{member.scopeLabel}}</text></view>
       <view class="people-field"><text class="people-field-label">状态</text><text class="people-field-value">{{member.statusName}}</text></view>
     </view>
+    <view wx:if="{{notice}}" class="people-notice" role="status">{{notice}}</view>
+    <view wx:if="{{error}}" class="error people-inline-error" role="alert">{{error}}
+      <button wx:if="{{denied}}" class="btn btn-ghost" bindtap="leave">返回</button>
+      <button wx:else class="btn btn-ghost" bindtap="reload" disabled="{{loading || saving}}">重新读取</button>
+    </view>
     <view wx:if="{{member.can_manage && !member.is_self}}" class="people-admin-actions">
       <button wx:if="{{member.active}}" class="btn btn-primary" bindtap="edit" disabled="{{saving}}">改职责和塘</button>
       <view wx:if="{{restoring}}" class="people-card">
@@ -20,9 +28,13 @@
       </view>
       <button wx:if="{{member.active}}" class="btn btn-ghost people-danger" bindtap="stop" disabled="{{saving}}">停用</button>
       <button wx:elif="{{!restoring}}" class="btn btn-primary" bindtap="restore" disabled="{{saving}}">恢复</button>
-      <button wx:if="{{member.wechat_bound}}" class="btn btn-ghost people-danger" bindtap="unbind" disabled="{{saving}}">解除微信绑定</button>
+      <block wx:if="{{member.wechat_bound}}">
+        <button class="btn btn-ghost people-danger people-wrap" bindtap="unbind" disabled="{{saving}}">解除这个人的微信登录</button>
+        <view class="people-meta">对方换手机或手机丢了才需要</view>
+      </block>
+      <view wx:if="{{superTip}}" class="people-meta people-tip">要单独开关某项功能，请在电脑后台操作</view>
     </view>
     <view wx:elif="{{member.is_self}}" class="people-meta">这是你自己，不能在这里改自己的职责或停用自己。</view>
-    <view wx:else class="people-meta">你不能管理这个人，请由公司超级管理员处理。</view>
+    <view wx:else class="people-meta">{{hint || '你不能管理这个人，请由公司超级管理员处理。'}}</view>
   </block>
 </view>

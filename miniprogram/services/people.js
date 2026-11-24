@@ -11,7 +11,8 @@ const DESC = {
   WAREHOUSE: '管仓库的进出',
   EQUIPMENT: '管设备与网关',
   OBSERVER: '只能查看，不能修改',
-  SCREEN_VIEWER: '只能在电脑或大屏上看大屏'
+  SCREEN_VIEWER: '只能在电脑或大屏上看大屏',
+  COMPANY_ADMIN: '管全公司的人、塘和设置'
 }
 const SCOPE_LABEL = { ALL_COMPANY: '全公司', STATIONS: '整个基地', UNITS: '指定的塘' }
 const roleName = code => roleDefs.nameOf(code)
@@ -31,22 +32,37 @@ function authorityView(result) {
   }
 }
 // 职责卡片：只列服务端允许的；小程序里不能添加公司超级管理员。
-function roleCards(authority, selected) {
-  return ORDER.filter(code => authority.assignable.includes(code))
-    .map(code => ({ code, name: roleName(code), desc: DESC[code] || '', selected: code === selected }))
+// extra：改职责时对方现在的职责不在可选里（如公司超级管理员），也摆出来并默认选中，免得看起来像“没职责”。
+function roleCards(authority, selected, extra) {
+  const codes = ORDER.filter(code => authority.assignable.includes(code))
+  if (extra && !codes.includes(extra)) codes.unshift(extra)
+  return codes.map(code => ({ code, name: roleName(code), desc: DESC[code] || '', selected: code === selected }))
 }
-// 场长不能选全公司；场长 / 仓管员只能全公司或整个基地。
+// 只看 / 只看大屏说“能看”，其他职责说“能管”。
+const watcher = role => role === 'OBSERVER' || role === 'SCREEN_VIEWER'
+const scopeTitle = role => watcher(role) ? '能看的范围' : '能管的范围'
+// 每个范围选项下面一行大白话说明。
+function scopeDesc(role, mode) {
+  const v = watcher(role) ? '看' : '管'
+  if (role === 'SCREEN_VIEWER') return mode === 'ALL_COMPANY' ? '能看全公司的大屏' : '能看选中基地的大屏'
+  if (role === 'WAREHOUSE') return mode === 'ALL_COMPANY' ? '能管全公司所有基地的仓库' : '能管选中基地的仓库'
+  if (role === 'MANAGER') return mode === 'ALL_COMPANY' ? '能管全公司所有基地的人和塘' : '能管选中基地的人和塘，以后新建的塘也算'
+  if (mode === 'ALL_COMPANY') return '能' + v + '公司所有基地和塘，以后新建的也算'
+  if (mode === 'STATIONS') return '能' + v + '选中基地里的所有塘，以后新建的塘也算'
+  return '只能' + v + '下面勾选的塘'
+}
+// 默认“整个基地”排第一；场长不能选全公司；场长 / 仓管员 / 只看大屏不挑塘；公司超级管理员管全公司，不用选范围。
 function scopeOptions(role, authority) {
+  if (role === 'COMPANY_ADMIN') return []
   const limited = role === 'MANAGER' || role === 'WAREHOUSE'
-  const modes = []
-  if (authority.kind === 'SUPER_ADMIN') modes.push('ALL_COMPANY')
-  modes.push('STATIONS')
-  // 只看大屏只按基地或全公司给范围，不挑塘。
+  const modes = ['STATIONS']
   if (!limited && role !== 'SCREEN_VIEWER') modes.push('UNITS')
-  return modes.map(mode => ({ mode, label: SCOPE_LABEL[mode] }))
+  if (authority.kind === 'SUPER_ADMIN') modes.push('ALL_COMPANY')
+  return modes.map(mode => ({ mode, label: SCOPE_LABEL[mode], desc: scopeDesc(role, mode) }))
 }
+// 默认永远是“整个基地”，不默认全公司。
 function defaultScopeMode(options) {
-  return (options.find(o => o.mode === 'UNITS') || options[0] || {}).mode || ''
+  return (options.find(o => o.mode === 'STATIONS') || options[0] || {}).mode || ''
 }
 // 能选的基地：超管全部；场长 = 自己的基地（全公司场长 = 全部基地）。
 function stationChoices(authority, stations) {
@@ -59,12 +75,19 @@ function unitChoices(stationRows, units) {
   return (units || []).filter(u => u && u.unit_id && names.has(u.station_id) && (u.status === undefined || u.status === 'ACTIVE'))
     .map(u => ({ unit_id: u.unit_id, name: u.name || '未命名塘', station_id: u.station_id, stationName: names.get(u.station_id) }))
 }
+// “指定的塘”按基地分组，每组带“全选本基地”。
+function unitGroups(stationRows, units) {
+  return (stationRows || []).map(s => {
+    const rows = (units || []).filter(u => u.station_id === s.station_id)
+    return { station_id: s.station_id, name: s.name, units: rows, allChecked: rows.length > 0 && rows.every(u => u.checked) }
+  }).filter(g => g.units.length)
+}
 // 把页面上的选择组装成服务端的范围输入；选择不完整时返回 { error }。
 function buildScope(mode, stationIds, unitIds) {
   if (mode === 'ALL_COMPANY') return { scope: { mode } }
   if (mode === 'STATIONS') return stationIds.length ? { scope: { mode, station_ids: stationIds.slice(0, 50) } } : { error: '请至少选一个基地' }
   if (mode === 'UNITS') return unitIds.length ? { scope: { mode, unit_ids: unitIds.slice(0, 500) } } : { error: '请至少选一口塘' }
-  return { error: '请先选择管哪些塘' }
+  return { error: '请先选范围' }
 }
 const statusName = status => status === 'ACTIVE' ? '在用' : '已停用'
 function memberView(m) {
@@ -76,14 +99,29 @@ function memberView(m) {
     active: m.status === 'ACTIVE',
     scopeLabel: scope.label || '未设置',
     phoneText: phoneText(m) || '未填写',
-    wechatText: m.wechat_bound ? '已绑定' : '未登录过',
+    phoneTail: (phoneText(m).match(/(\d{4})$/) || [])[1] || '',
+    wechatText: m.wechat_bound ? '已绑定' : '还没用微信登录过',
     display_name: m.display_name || '姓名待补充'
   }
 }
 function applicationView(a) {
   const base = a.station_name ? (/基地$/.test(a.station_name) ? a.station_name : a.station_name + '基地') : ''
-  return { ...a, applicant_name: a.applicant_name || '待补姓名', phoneText: phoneText(a), wantText: base ? '申请加入' + base : '申请加入公司' }
+  return { ...a, applicant_name: a.applicant_name || '待补姓名', phoneText: phoneText(a), wantText: base ? '申请加入' + base : '申请加入公司', needsBase: !a.station_id }
 }
+// 管不了这个人时，按页面已有的信息猜一个原因（服务端仍是最终判断）；猜不出就用通用说法。
+const FALLBACK_REFUSAL = '你不能管理这个人，请由公司超级管理员处理。'
+function manageRefusal(member, authority) {
+  const m = member || {}
+  if (m.can_manage || m.is_self) return ''
+  if (!authority || authority.kind !== 'STATION_MANAGER') return FALLBACK_REFUSAL
+  if (['MANAGER', 'COMPANY_ADMIN'].includes(m.role_code) || m.is_company_permission_owner) return '场长和公司超级管理员只能由公司超级管理员管理'
+  const scope = m.scope || {}
+  if (scope.mode === 'ALL_COMPANY' || (scope.station_ids || []).some(id => !authority.stationIds.includes(id))) return '这个人还管别的基地，请由公司超级管理员处理'
+  return FALLBACK_REFUSAL
+}
+// 没有权限 / 管不了 / 人不在了：重试没用，只给“返回”。
+const DENIED = ['CANNOT_CHANGE_SELF', 'SCOPE_FORBIDDEN', 'MEMBER_OUTSIDE_STATION', 'ROLE_NOT_ASSIGNABLE', 'SCOPE_OUTSIDE_STATION', 'MEMBER_NOT_FOUND']
+const isDenied = error => !!error && (error.denied === true || error.status === 403 || error.status === 404 || DENIED.includes(error.reason_code))
 
 // 显示用手机号（“我的账号”、人员名单、待批准）：去掉 +86，与电脑后台一致；只剩明文时本地打码。
 function phoneText(me) {
@@ -100,7 +138,8 @@ const api = {
     const stationRows = stationChoices(authority, stations)
     return { stations: stationRows, units: unitChoices(stationRows, units) }
   },
-  members: (f, { q = '', cursor = '', limit = 30 } = {}) => f.api.get('/members' + f.query({ q, cursor, limit })),
+  // 默认新加入的排最前（-joined_at）；status 只能一个值：ACTIVE / SUSPENDED / LEFT。
+  members: (f, { q = '', status = '', sort = '-joined_at', cursor = '', limit = 30 } = {}) => f.api.get('/members' + f.query({ q, status, sort, cursor, limit })),
   member: async (f, id) => memberView(await f.api.get('/members/' + encodeURIComponent(id))),
   pending: async f => (await allItems(f.api, '/join-requests?status=PENDING')).map(applicationView),
   phoneCheck: (f, phone) => f.api.post('/members/phone-check', { phone }),
@@ -110,4 +149,4 @@ const api = {
   unbind: (f, id, body) => f.api.post('/members/' + encodeURIComponent(id) + '/wechat-unbind', body),
   decide: (f, id, body) => f.api.post('/join-requests/' + encodeURIComponent(id) + '/decision', body)
 }
-module.exports = { api, phoneText, roleName, normalizePhone, phoneValid, authorityView, roleCards, scopeOptions, defaultScopeMode, stationChoices, unitChoices, buildScope, memberView, applicationView, statusName, SCOPE_LABEL }
+module.exports = { api, phoneText, roleName, normalizePhone, phoneValid, authorityView, roleCards, scopeOptions, scopeTitle, scopeDesc, defaultScopeMode, unitGroups, manageRefusal, isDenied, stationChoices, unitChoices, buildScope, memberView, applicationView, statusName, SCOPE_LABEL }
