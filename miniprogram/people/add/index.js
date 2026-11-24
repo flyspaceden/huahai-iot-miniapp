@@ -6,7 +6,7 @@ const f = require('../../services/farm')
 const P = require('../../services/people')
 const OUTCOME = { CREATED: '已添加', ADDED_EXISTING: '已添加', RESTORED: '已恢复', NEW_PERSON: '已添加' }
 Page({
-  data: { mode: 'add', step: 1, ready: false, loading: false, checking: false, saving: false, error: '', notice: '', name: '', phone: '', identityLocked: false, wantText: '', check: null, canMemberLink: false, existingId: '', stoppedName: '', canNewPerson: false, ifStopped: '', roles: [], roleCode: '', scopeOptions: [], scopeMode: '', stations: [], units: [], done: null, submitText: '提交', title: '添加人员' },
+  data: { mode: 'add', step: 1, ready: false, loading: false, checking: false, saving: false, error: '', notice: '', name: '', phone: '', identityLocked: false, wantText: '', check: null, canMemberLink: false, existingId: '', stoppedName: '', canNewPerson: false, newPersonHint: '', ifStopped: '', roles: [], roleCode: '', scopeOptions: [], scopeMode: '', stations: [], units: [], done: null, submitText: '提交', title: '添加人员' },
   onLoad(options = {}) { this.opts = { request: options.request || '', member: options.member || '' } },
   onShow() { this.hidden = false; if (!this.started) return this.init() },
   onHide() { this.hidden = true },
@@ -44,7 +44,7 @@ Page({
     } catch (error) { if (active()) { this.setData({ loading: false }); f.error(this, error) } }
   },
   touch() { this.cmd = null },
-  input(e) { this.touch(); this.setData({ [e.currentTarget.dataset.field]: e.detail.value, error: '', check: null, stoppedName: '', ifStopped: '', canMemberLink: false, notice: '' }) },
+  input(e) { this.touch(); this.setData({ [e.currentTarget.dataset.field]: e.detail.value, error: '', check: null, stoppedName: '', newPersonHint: '', ifStopped: '', canMemberLink: false, notice: '' }) },
   // 手机号检查：新的人 / 同一个人直接往下走；已在本公司或已停用的先让操作的人决定。
   async next() {
     if (this.data.checking || this.data.saving) return
@@ -74,7 +74,9 @@ Page({
       if (result.outcome === 'STOPPED') {
         // 别家公司的人服务端不报姓名（只在本公司有过成员关系时才给）
         const known = result.display_name || ''
-        this.setData({ checking: false, stoppedName: known || '原来的人', canNewPerson: result.can_be_new_person === true, notice: known ? '这个手机号是已停用的 ' + known : '这个手机号以前在别的公司用过' })
+        // 旧主人没在本公司待过时只有公司超管能选“是另一个人”；旧服务不返回 new_person_allowed 时按 can_be_new_person
+        const allowed = 'new_person_allowed' in result ? result.new_person_allowed === true : result.can_be_new_person === true
+        this.setData({ checking: false, stoppedName: known || '原来的人', canNewPerson: allowed, newPersonHint: result.can_be_new_person === true && !allowed ? '如果是另一个人，请联系公司超级管理员添加' : '', notice: known ? '这个手机号是已停用的 ' + known : '这个手机号以前在别的公司用过' })
         return
       }
       this.setData({ checking: false, step: 2, notice: result.outcome === 'SAME_PERSON' ? '这个手机号的人已经在系统里，会直接加入本公司。' : '' })

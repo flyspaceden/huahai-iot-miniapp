@@ -22,6 +22,7 @@
       <block wx:if="{{stoppedName}}">
         <button class="btn btn-primary people-submit" bindtap="restoreStopped">恢复 {{stoppedName}}</button>
         <button wx:if="{{canNewPerson}}" class="btn btn-ghost people-submit" bindtap="newPerson">是另一个人</button>
+        <view wx:elif="{{newPersonHint}}" class="people-meta">{{newPersonHint}}</view>
       </block>
       <button wx:else class="btn btn-primary people-submit" bindtap="next" disabled="{{checking}}" loading="{{checking}}">下一步</button>
     </block>
