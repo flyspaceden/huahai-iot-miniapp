@@ -73,17 +73,17 @@ function memberView(m) {
     statusName: statusName(m.status),
     active: m.status === 'ACTIVE',
     scopeLabel: scope.label || '未设置',
-    phoneText: m.phone_masked || '未填写',
+    phoneText: phoneText(m) || '未填写',
     wechatText: m.wechat_bound ? '已绑定' : '未登录过',
     display_name: m.display_name || '姓名待补充'
   }
 }
 function applicationView(a) {
   const base = a.station_name ? (/基地$/.test(a.station_name) ? a.station_name : a.station_name + '基地') : ''
-  return { ...a, applicant_name: a.applicant_name || '待补姓名', wantText: base ? '申请加入' + base : '申请加入公司' }
+  return { ...a, applicant_name: a.applicant_name || '待补姓名', phoneText: phoneText(a), wantText: base ? '申请加入' + base : '申请加入公司' }
 }
 
-// “我的账号”里显示的手机号：服务端给脱敏号就直接用，只剩明文时本地打码。
+// 显示用手机号（“我的账号”、人员名单、待批准）：去掉 +86，与电脑后台一致；只剩明文时本地打码。
 function phoneText(me) {
   const masked = me && me.phone_masked
   if (masked) return String(masked).replace(/^\+86/, '')

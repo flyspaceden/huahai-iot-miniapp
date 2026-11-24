@@ -31,14 +31,14 @@ Page({
         if (!active()) return
         if (!application) throw new Error('这条申请已经处理过了，请回到名单刷新')
         this.application = application
-        this.setData({ ...base, name: application.applicant_name, phone: application.phone_masked || '', identityLocked: true, wantText: application.wantText })
+        this.setData({ ...base, name: application.applicant_name, phone: P.phoneText(application), identityLocked: true, wantText: application.wantText })
         this.applicationStation = application.station_id || ''
       } else if (mode === 'member') {
         const member = await P.api.member(f, opts.member)
         if (!active()) return
         if (!member.can_manage) throw new Error('这个人不在你能管的范围内，请联系公司超级管理员')
         this.member = member
-        this.setData({ ...base, name: member.display_name, phone: member.phone_masked || '', identityLocked: true, step: 2 })
+        this.setData({ ...base, name: member.display_name, phone: P.phoneText(member), identityLocked: true, step: 2 })
         this.pickRole(P.roleCards(authority, '').some(r => r.code === member.role_code) ? member.role_code : '', member.scope)
       } else this.setData(base)
     } catch (error) { if (active()) { this.setData({ loading: false }); f.error(this, error) } }
