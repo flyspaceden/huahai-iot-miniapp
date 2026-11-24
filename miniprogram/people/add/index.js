@@ -72,7 +72,9 @@ Page({
         return
       }
       if (result.outcome === 'STOPPED') {
-        this.setData({ checking: false, stoppedName: result.display_name || '', canNewPerson: result.can_be_new_person === true, notice: '这个手机号是已停用的 ' + (result.display_name || '') })
+        // 别家公司的人服务端不报姓名（只在本公司有过成员关系时才给）
+        const known = result.display_name || ''
+        this.setData({ checking: false, stoppedName: known || '原来的人', canNewPerson: result.can_be_new_person === true, notice: known ? '这个手机号是已停用的 ' + known : '这个手机号以前在别的公司用过' })
         return
       }
       this.setData({ checking: false, step: 2, notice: result.outcome === 'SAME_PERSON' ? '这个手机号的人已经在系统里，会直接加入本公司。' : '' })
