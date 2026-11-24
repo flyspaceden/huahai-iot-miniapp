@@ -49,3 +49,37 @@ test('withdrawal acknowledged before local cleanup failure retains its original 
   await fx.page.withdraw(event('join')); assert.equal(fx.page.data.withdrawPending, true); assert.equal(fx.page.joinDraft.withdrawCommand.body.client_command_id, 'command-1')
   cleanupFails = false; await fx.page.retryWithdraw(); assert.equal(writes, 1); assert.equal(fx.page.data.withdrawPending, false)
 })
+
+test('申请时选基地：多个基地必须选一个，请求带 station_id；没选不提交', async () => {
+  const stations = [{ station_id: 'east', name: '东平基地' }, { station_id: 'west', name: '西平基地' }], posts = []
+  const fx = fixture('login', async path => path === '/companies/c/join-stations' ? { items: stations } : list([]), async (path, body) => { posts.push([path, body]); return { request_id: 'r' } })
+  const { page } = fx; page.restoreJoinDraft(fx.scope); page.reload = async () => {}
+  Object.assign(page.data, { results: [{ organization_id: 'c', name: '海丰水产' }], applicationsReady: true })
+  await page.chooseJoinCompany(event('c')); page.data.applicantName = '王小明'
+  assert.equal(page.data.joinStations.length, 2); assert.equal(page.data.joinStationId, '')
+  await page.apply(event('c')); assert.equal(page.data.error, '请先选择要加入的基地'); assert.equal(posts.length, 0)
+  page.chooseStation(event('west')); await page.apply(event('c'))
+  assert.equal(posts.length, 1); assert.equal(posts[0][0], '/companies/c/join-requests'); assert.equal(posts[0][1].station_id, 'west')
+})
+
+test('申请时选基地：只有一个基地自动选中；没有基地（404）照常申请且不带 station_id', async () => {
+  const one = fixture('login', async path => path.endsWith('/join-stations') ? { items: [{ station_id: 'east', name: '东平基地' }] } : list([]), async () => ({}))
+  one.page.restoreJoinDraft(one.scope); await one.page.chooseJoinCompany(Object.assign(event('c'), {})); one.page.data.results = [{ organization_id: 'c' }]
+  one.page.data.applicationsReady = true; await one.page.chooseJoinCompany(event('c'))
+  assert.equal(one.page.data.joinStationId, 'east')
+  const posts = [], none = fixture('login', async path => { if (path.endsWith('/join-stations')) throw Object.assign(new Error('not found'), { status: 404 }); return list([]) }, async (path, body) => { posts.push(body); return {} })
+  none.page.restoreJoinDraft(none.scope); none.page.reload = async () => {}
+  Object.assign(none.page.data, { results: [{ organization_id: 'c' }], applicationsReady: true })
+  await none.page.chooseJoinCompany(event('c')); none.page.data.applicantName = '王小明'; assert.equal(none.page.data.stationsError, false); await none.page.apply(event('c'))
+  assert.equal(posts.length, 1); assert.ok(!('station_id' in posts[0]))
+})
+
+test('申请状态：写明等哪个基地的场长批准；不通过显示原因并可重新申请；页面不显示编号', async () => {
+  const fx = fixture('login', async path => path === '/me/join-requests' ? list([{ request_id: 'a', organization_id: 'c', status: 'PENDING', station_name: '东平基地' }, { request_id: 'b', organization_id: 'd', status: 'PENDING' }, { request_id: 'c', organization_id: 'e', status: 'REJECTED', decision_note: '不是我们公司的人', station_name: '西平' }]) : list([]), async () => ({}))
+  fx.page.hidden = false; await fx.page.reload()
+  const text = id => fx.page.data.applications.find(row => row.request_id === id).stationText
+  assert.equal(text('a'), '已提交，等待东平基地场长批准'); assert.equal(text('b'), '已提交，等待公司超级管理员批准'); assert.equal(text('c'), '申请加入西平基地')
+  assert.equal(fx.page.data.applications.find(row => row.request_id === 'c').canReapply, true)
+  assert.equal(fx.page.data.statusNames.REJECTED, '不通过')
+  assert.doesNotMatch(require('node:fs').readFileSync(path.join(__dirname, '../miniprogram/pages/login/index.wxml'), 'utf8'), /公司编号/)
+})

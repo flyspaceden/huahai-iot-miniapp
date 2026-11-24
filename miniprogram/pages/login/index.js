@@ -6,9 +6,16 @@ const { platformUser } = require('../../services/admin-auth')
 const same = scope => { const now = f.session.snapshot(); return now.userId === scope.userId && now.organizationId === scope.organizationId && now.generation === scope.generation }
 const expiredScope = (error, scope) => f.sessionExpired(error, scope) || error.status === 403 && error.reason_code === 'ADMIN_PLATFORM_REQUIRED' && f.sessionExpired({ status: 401 }, scope)
 const visible = (page, scope, epoch) => !page.hidden && (page.actionEpoch || 0) === epoch && same(scope)
+const stationBase = name => name ? (/基地$/.test(name) ? name : name + '基地') : ''
+// 申请状态说明：选了基地就写明由哪个基地的场长批准；没选基地（旧申请）只到公司超级管理员。
+const stationText = item => {
+  const base = stationBase(item.station_name)
+  if (item.status === 'PENDING') return base ? '已提交，等待' + base + '场长批准' : '已提交，等待公司超级管理员批准'
+  return base ? '申请加入' + base : ''
+}
 const identityApi = { get: path => f.api.get(path, { company: false }) }
 Page({
-  data: { loading: false, listLoading: false, error: '', query: '', applicantName: '', contactPhone: '', joinNotes: {}, selectedJoinCompanyId: '', joinPendingName: '', editRequestId: '', editRequestVersion: null, joinPending: false, joinRejected: false, applicationsReady: false, withdrawPending: false, withdrawPendingName: '', companies: [], applications: [], results: [], searched: false, searchLoading: false, searchError: '', searchPage: 1, searchHasMore: false, session: {}, adminMode: false, platformReady: false, logoutIncomplete: false, adminOpen: false, adminBusy: false, adminMfa: false, adminUseRecovery: false, adminLoginName: '', adminError: '', localTest: f.config.localTest === true, localRuleDrill: !!configuredRun(f.config) },
+  data: { loading: false, listLoading: false, error: '', query: '', applicantName: '', contactPhone: '', joinNotes: {}, selectedJoinCompanyId: '', joinPendingName: '', editRequestId: '', editRequestVersion: null, joinPending: false, joinRejected: false, joinStations: [], joinStationId: '', stationsLoading: false, stationsError: false, applicationsReady: false, withdrawPending: false, withdrawPendingName: '', companies: [], applications: [], results: [], searched: false, searchLoading: false, searchError: '', searchPage: 1, searchHasMore: false, session: {}, adminMode: false, platformReady: false, logoutIncomplete: false, adminOpen: false, adminBusy: false, adminMfa: false, adminUseRecovery: false, adminLoginName: '', adminError: '', localTest: f.config.localTest === true, localRuleDrill: !!configuredRun(f.config) },
   onLoad(options={}){this.fromBind=options.from==='bind';this.alertCompany=options.alert_company||'';this.alertUnit=options.alert_unit||'';this.alertId=options.alert_id||'';this.alertStatus=['ALL','ACTIVE'].includes(options.alert_status)?options.alert_status:'ALL'},
   alertLoginPath(){return this.alertCompany?'/pages/login/index'+f.query({alert_company:this.alertCompany,alert_unit:this.alertUnit,alert_id:this.alertId,alert_status:this.alertStatus}):''},
   onShow() { this.hidden = false; if (!this.data.logoutIncomplete && this.ensureRoot()) return; return this.reload() },
@@ -28,7 +35,7 @@ Page({
     this.cancelSearch()
     if (this.data.logoutIncomplete) { this.setData({ session: f.session.publicSnapshot(), adminMode: scope.authMode === 'IAM_COOKIE', platformReady: false, error: this.localLogoutNotice, loading: false, listLoading: false }); return }
     const adminMode = scope.authMode === 'IAM_COOKIE'
-    this.setData({ ...(this.data.session.userId !== scope.userId || this.data.session.authMode !== scope.authMode ? { results: [], query: '', searched: false } : {}), session: f.session.publicSnapshot(), adminMode, platformReady: false, ...f.displayLabels, companies: [], applications: [], applicationsReady: false, error: f.takeLoginNotice(), listLoading: !!scope.userId })
+    this.setData({ ...(this.data.session.userId !== scope.userId || this.data.session.authMode !== scope.authMode ? { results: [], query: '', searched: false } : {}), session: f.session.publicSnapshot(), adminMode, platformReady: false, ...f.displayLabels, statusNames: { ...(f.displayLabels || {}).statusNames, REJECTED: '不通过' }, companies: [], applications: [], applicationsReady: false, error: f.takeLoginNotice(), listLoading: !!scope.userId })
     this.restoreJoinDraft(scope)
     if (!this.data.error && this.joinDraft && this.joinDraft.command && this.joinDraft.command.wasUnknown) this.setData({ error: '原申请提交结果仍待核对，请刷新我的申请或重试原申请' })
     if (!scope.userId) { this.setData({ searchLoading: false, searchError: '', searchHasMore: false }); return }
@@ -51,7 +58,7 @@ Page({
       const [companies, applications] = await Promise.all([allItems(identityApi, '/me/companies'), allItems(identityApi, '/me/join-requests')])
       if (!active()) return
       const names = new Map(companies.concat(this.data.results).map(company => [company.organization_id, company.name || company.organization_name]))
-      this.setData({ companies, applicationsReady: true, applications: applications.map(item => ({ ...item, companyName: item.organization_name || names.get(item.organization_id) || '公司申请', createdLabel: this.applicationTime(item.created_at), decidedLabel: this.applicationTime(item.decided_at), canEnter: companies.some(company => company.organization_id === item.organization_id && (!company.status || company.status === 'ACTIVE')) })) })
+      this.setData({ companies, applicationsReady: true, applications: applications.map(item => ({ ...item, companyName: item.organization_name || names.get(item.organization_id) || '公司申请', createdLabel: this.applicationTime(item.created_at), decidedLabel: this.applicationTime(item.decided_at), stationText: stationText(item), canReapply: item.status === 'REJECTED', canEnter: companies.some(company => company.organization_id === item.organization_id && (!company.status || company.status === 'ACTIVE')) })) })
       this.updateSearchMembership()
       this.reconcileWithdrawal()
       // 刚验证手机号认领人员后回来：只有一家正常公司就直接进入，省一步点选。
@@ -302,17 +309,50 @@ Page({
     if (this.data.applications.some(item => item.organization_id === id && item.status === 'PENDING')) { this.setData({ error: '已有待审核申请，请在我的申请中补充资料' }); return }
     this.setData({ ...this.newJoinValues(), selectedJoinCompanyId: id, editRequestId: '', editRequestVersion: null, error: '' })
     try { this.saveJoinDraft() } catch (error) { f.error(this, error) }
+    return this.loadJoinStations(id)
+  },
+  // 选公司后读它开放的基地：0 个不用选，1 个自动选中，多个必须选一个。
+  async loadJoinStations(id) {
+    const scope = f.session.snapshot(), token = this.stationToken = (this.stationToken || 0) + 1
+    const current = () => !this.hidden && token === this.stationToken && same(scope) && this.data.selectedJoinCompanyId === id
+    this.setData({ joinStations: [], joinStationId: '', stationsLoading: true, stationsError: false })
+    try {
+      const result = await identityApi.get('/companies/' + encodeURIComponent(id) + '/join-stations')
+      if (!current()) return
+      const rows = (Array.isArray(result) ? result : result && result.items || []).filter(row => row && row.station_id)
+      this.setData({ joinStations: rows, joinStationId: rows.length === 1 ? rows[0].station_id : '', stationsLoading: false })
+    } catch (error) {
+      if (!current()) return
+      // 404 = 这家公司没有开放基地可选，照常申请；其他错误先让人重试，不带着不完整的信息提交。
+      this.setData(error.status === 404 ? { stationsLoading: false } : { stationsLoading: false, stationsError: true, error: f.displayError(error) })
+    }
+  },
+  chooseStation(e) {
+    const id = e.currentTarget.dataset.id
+    if (this.data.joinPending || !this.data.joinStations.some(row => row.station_id === id)) return
+    this.setData({ joinStationId: id, error: '' })
+  },
+  // 不通过后重新申请：把这家公司重新找出来并打开申请表。
+  async reapply(e) {
+    const { id, name } = e.currentTarget.dataset
+    if (this.actionBusy || this.data.joinPending || !this.joinReady || !this.data.applicationsReady) return
+    this.setData({ query: name || '' })
+    await this.search()
+    if (this.hidden) return
+    return this.chooseJoinCompany({ currentTarget: { dataset: { id } } })
   },
   cancelJoinCompany() {
     if (this.actionBusy || this.data.joinPending) return
-    this.setData({ selectedJoinCompanyId: '' }); try { this.saveJoinDraft() } catch (error) { f.error(this, error) }
+    this.stationToken = (this.stationToken || 0) + 1; this.setData({ selectedJoinCompanyId: '', joinStations: [], joinStationId: '', stationsLoading: false, stationsError: false }); try { this.saveJoinDraft() } catch (error) { f.error(this, error) }
   },
   async apply(e) {
     const id = e.currentTarget.dataset.id
     if (this.actionBusy || !this.data.applicationsReady || !this.joinReady || this.data.joinPending || this.data.editRequestId || this.data.selectedJoinCompanyId !== id || !this.data.results.some(company => company.organization_id === id)) return
     if (this.data.companies.some(company => company.organization_id === id)) return this.select(e)
     if (this.data.applications.some(item => item.organization_id === id && item.status === 'PENDING')) { this.setData({ error: '已有待审核申请，请在我的申请中补充资料' }); return }
-    return this.submitJoin({ method: 'post', organizationId: id, organizationName: (this.data.results.find(item => item.organization_id === id) || {}).name || '', path: '/companies/' + encodeURIComponent(id) + '/join-requests' })
+    if (this.data.stationsLoading || this.data.stationsError) return
+    if (this.data.joinStations.length > 1 && !this.data.joinStationId) { this.setData({ error: '请先选择要加入的基地' }); return }
+    return this.submitJoin({ method: 'post', stationId: this.data.joinStationId, organizationId: id, organizationName: (this.data.results.find(item => item.organization_id === id) || {}).name || '', path: '/companies/' + encodeURIComponent(id) + '/join-requests' })
   },
   saveApplication() {
     const item = this.data.applications.find(value => value.request_id === this.data.editRequestId)
@@ -330,7 +370,7 @@ Page({
         if (!next) throw new Error('原申请草稿不存在，请重新读取')
         const fields = this.joinFields()
         if (next.method === 'patch' && (!Number.isSafeInteger(next.expected_version) || next.expected_version < 1)) throw new Error('原申请版本需要核对，请刷新后重试')
-        this.joinDraft = { ...this.joinDraft, command: { method: next.method, path: next.path, organizationId: next.organizationId, organizationName: next.organizationName, requestId: next.requestId || '', body: { client_command_id: f.uuid(), ...fields, ...(next.method === 'patch' ? { expected_version: next.expected_version } : { note: this.data.joinNotes[next.organizationId] || '' }) } }, rejected: false }
+        this.joinDraft = { ...this.joinDraft, command: { method: next.method, path: next.path, organizationId: next.organizationId, organizationName: next.organizationName, requestId: next.requestId || '', body: { client_command_id: f.uuid(), ...fields, ...(next.method === 'patch' ? { expected_version: next.expected_version } : { note: this.data.joinNotes[next.organizationId] || '', ...(next.stationId ? { station_id: next.stationId } : {}) }) } }, rejected: false }
       }
       const command = this.joinDraft.command
       wasUnknown = !!command.wasUnknown

@@ -2,7 +2,8 @@
 const f = require('../../services/farm')
 
 Page({
-  data: { name: '', phone: '', code: '', challengeId: '', countdown: 0, sending: false, saving: false, error: '', sentTo: '' },
+  data: { mode: 'bind', name: '', phone: '', code: '', challengeId: '', countdown: 0, sending: false, saving: false, error: '', sentTo: '' },
+  onLoad(options = {}) { if (options.mode === 'change') this.setData({ mode: 'change' }) },
   onUnload() { if (this.timer) clearInterval(this.timer) },
   input(e) { this.setData({ [e.currentTarget.dataset.field]: e.detail.value, error: '' }) },
   tick() {
@@ -29,8 +30,26 @@ Page({
       this.setData({ sending: false })
     }
   },
+  // 更换手机号：只填新手机号和验证码，不改姓名；新号属于别人等情况由服务端原样提示。
+  async change() {
+    const phone = String(this.data.phone || '').replace(/\s/g, '')
+    const code = String(this.data.code || '').trim()
+    if (!/^1[3-9]\d{9}$/.test(phone)) { this.setData({ error: '请填写正确的 11 位手机号' }); return }
+    if (!this.data.challengeId) { this.setData({ error: '请先获取验证码' }); return }
+    if (!/^\d{6}$/.test(code)) { this.setData({ error: '请填写短信里的 6 位验证码' }); return }
+    this.setData({ saving: true, error: '' })
+    try {
+      const result = await f.api.post('/me/phone/change', { phone, challenge_id: this.data.challengeId, code }, { company: false })
+      const shown = String(result && result.phone_masked || '').replace(/^\+86/, '') || phone.slice(0, 3) + '****' + phone.slice(-4)
+      wx.showToast({ title: '已更换为 ' + shown, icon: 'none' })
+      setTimeout(() => wx.navigateBack(), 800)
+    } catch (error) {
+      this.setData({ error: f.displayError(error), saving: false })
+    }
+  },
   async save() {
     if (this.data.saving) return
+    if (this.data.mode === 'change') return this.change()
     const name = String(this.data.name || '').trim()
     const phone = String(this.data.phone || '').replace(/\s/g, '')
     const code = String(this.data.code || '').trim()

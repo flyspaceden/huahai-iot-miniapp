@@ -118,3 +118,27 @@ test('409 PHONE_BELONGS_TO_OTHER message is shown', async () => {
   assert.equal(page.data.error, msg)
   assert.equal(page.data.saving, false)
 })
+
+test('更换手机号模式：不填姓名，提交走 /me/phone/change 而不是 /me/phone', async () => {
+  const posts = [], toasts = []
+  const farm = { displayError: e => e.message, api: { post: async (p, body) => { posts.push([p, body]); return p === '/me/phone/codes' ? { challenge_id: 'c'.repeat(40), phone: '+86139****0002' } : { phone_masked: '+86139****0002', phone_verified: true } } } }
+  const page = load(farm, { showToast: o => toasts.push(o.title), navigateBack() {} })
+  page.onLoad({ mode: 'change' }); assert.equal(page.data.mode, 'change')
+  field(page, 'phone', '13900000002')
+  await page.sendCode(); if (page.timer) clearInterval(page.timer)
+  field(page, 'code', '654321')
+  const realTimeout = global.setTimeout; global.setTimeout = fn => { fn(); return 0 }
+  try { await page.save() } finally { global.setTimeout = realTimeout }
+  assert.deepEqual(posts[1], ['/me/phone/change', { phone: '13900000002', challenge_id: 'c'.repeat(40), code: '654321' }])
+  assert.deepEqual(toasts, ['已更换为 139****0002'])
+  const wxml = require('node:fs').readFileSync(path.resolve(__dirname, '../miniprogram/pages/bindPhone/index.wxml'), 'utf8')
+  assert.doesNotMatch(wxml, /验证器/)
+})
+
+test('更换手机号：新号属于别人时原样显示服务端原因，不跳走', async () => {
+  const farm = { displayError: e => e.message, api: { post: async p => { if (p === '/me/phone/codes') return { challenge_id: 'c'.repeat(40), phone: '+86139****0002' }; throw Object.assign(new Error('这个手机号已经被其他人使用'), { status: 409, reason_code: 'PHONE_BELONGS_TO_OTHER' }) } } }
+  const page = load(farm)
+  page.onLoad({ mode: 'change' }); field(page, 'phone', '13900000002'); await page.sendCode(); if (page.timer) clearInterval(page.timer)
+  field(page, 'code', '654321'); await page.save()
+  assert.match(page.data.error, /已经被其他人使用/); assert.equal(page.data.saving, false)
+})

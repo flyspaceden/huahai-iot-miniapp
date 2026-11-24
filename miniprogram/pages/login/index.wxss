@@ -8,3 +8,4 @@
 .login-page button.primary{background:var(--accent-strong);color:#FFF;min-height:88rpx}.login-page button.primary:active{background:var(--accent-deep)}
 .login-page .company-choice-copy,.login-page .login-current text{min-width:0;overflow-wrap:anywhere}
 .login-page .company-choice{min-height:96rpx}
+.join-station{display:flex;align-items:center;gap:var(--sp-2);min-height:88rpx;padding:var(--sp-2) var(--sp-3);margin:var(--sp-2) 0;border:1rpx solid var(--line);border-radius:var(--r-md);background:var(--surface)}.join-station.on{border-color:var(--accent);background:var(--accent-weak)}.join-station-name{flex:1;min-width:0;overflow-wrap:anywhere}.join-station-mark{flex:0 0 auto;color:var(--accent-strong);font-weight:600}

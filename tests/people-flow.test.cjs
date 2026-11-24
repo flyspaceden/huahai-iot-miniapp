@@ -196,3 +196,15 @@ test('人员页面文案里没有后台账号 / 最高负责人 / IAM / 验证�
     assert.doesNotMatch(fs.readFileSync(path.join(root, file), 'utf8'), /后台账号|最高负责人|IAM|验证器|编号/, file)
   }
 })
+
+test('“我的账号”：手机号一行带“更换”，点击进入更换模式；手机号显示服务端脱敏号', () => {
+  const fx = fixture('pages/user'); const nav = []
+  fx.page.data.session = { userId: 'me' }
+  const wx = { navigateTo: o => nav.push(o.url) }
+  const file = path.join(root, 'pages/user/index.js'); let page
+  vm.runInNewContext(fs.readFileSync(file, 'utf8'), { Page: v => { page = v }, wx, console, require: n => n.endsWith('/farm') ? fx.f : require(path.resolve(path.dirname(file), n)) })
+  page.data = { session: { userId: 'me' } }; page.changePhone()
+  assert.deepEqual(nav, ['/pages/bindPhone/index?mode=change'])
+  assert.equal(require('../miniprogram/services/people').phoneText({ phone_masked: '+86138****0000' }), '138****0000')
+  assert.match(fs.readFileSync(path.join(root, 'pages/user/index.wxml'), 'utf8'), /bindtap="changePhone"/)
+})

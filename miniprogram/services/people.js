@@ -83,6 +83,14 @@ function applicationView(a) {
   return { ...a, applicant_name: a.applicant_name || '待补姓名', wantText: base ? '申请加入' + base : '申请加入公司' }
 }
 
+// “我的账号”里显示的手机号：服务端给脱敏号就直接用，只剩明文时本地打码。
+function phoneText(me) {
+  const masked = me && me.phone_masked
+  if (masked) return String(masked).replace(/^\+86/, '')
+  const phone = String(me && me.phone || '').replace(/^\+86/, '')
+  return /^\d{11}$/.test(phone) ? phone.slice(0, 3) + '****' + phone.slice(-4) : ''
+}
+
 const api = {
   authority: async f => authorityView(await f.api.get('/me/member-authority')),
   structure: async (f, authority) => {
@@ -100,4 +108,4 @@ const api = {
   unbind: (f, id, body) => f.api.post('/members/' + encodeURIComponent(id) + '/wechat-unbind', body),
   decide: (f, id, body) => f.api.post('/join-requests/' + encodeURIComponent(id) + '/decision', body)
 }
-module.exports = { api, roleName, normalizePhone, phoneValid, authorityView, roleCards, scopeOptions, defaultScopeMode, stationChoices, unitChoices, buildScope, memberView, applicationView, statusName, SCOPE_LABEL }
+module.exports = { api, phoneText, roleName, normalizePhone, phoneValid, authorityView, roleCards, scopeOptions, defaultScopeMode, stationChoices, unitChoices, buildScope, memberView, applicationView, statusName, SCOPE_LABEL }
