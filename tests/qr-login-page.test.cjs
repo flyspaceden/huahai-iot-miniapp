@@ -42,7 +42,7 @@ test('未登录先去登录，回来后继续扫码', async () => {
   const { p, calls } = make(ok)
   p.ready = () => state.ready
   p.onLoad({ code: 'AB12CD34' }); await p.onShow()
-  assert.equal(p.data.state, 'needLogin'); assert.deepEqual(calls, [])
+  assert.equal(p.data.state, 'needLogin'); assert.deepEqual(calls, ['nav:/pages/login/index'])
   state.ready = true; await p.onShow()
   assert.equal(p.data.state, 'confirm')
 })

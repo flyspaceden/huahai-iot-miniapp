@@ -65,7 +65,7 @@ Page({
     finally { if (active()) this.setData({ listLoading: false }); await search }
   },
   // 扫码登录电脑后台时被要求先登录：登录完成后回到确认页。
-  resumeQr() { if (!f.session.authReady()) return false; const code = takePending(); if (!code) return false; wx.reLaunch({ url: '/pages/qrLogin/index' + f.query({ code }) }); return true },
+  resumeQr() { const code = takePending(); if (!code) return false; if (!f.session.authReady || !f.session.authReady()) return false; wx.reLaunch({ url: '/pages/qrLogin/index' + f.query({ code }) }); return true },
   openPlatform() { const scope = f.session.snapshot(); if (!this.hidden && this.data.platformReady && scope.authMode === 'IAM_COOKIE' && scope.authVerified && platformUser(scope.adminUser)) f.route('/platform/home/index') },
   async switchAccount() {
     if (this.actionBusy || this.switchingAccount) return
