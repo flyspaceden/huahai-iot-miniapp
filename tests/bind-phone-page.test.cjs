@@ -45,7 +45,7 @@ test('手机号、姓名、验证码有误时直接提示，不发请求', async
   field(page, 'phone', '13900000001')
   field(page, 'name', '新用户')
   await page.save()
-  assert.equal(page.data.error, '请填写真实姓名')
+  assert.equal(page.data.error, '请填写姓名')
   field(page, 'name', '李四')
   await page.save()
   assert.equal(page.data.error, '请先获取验证码')

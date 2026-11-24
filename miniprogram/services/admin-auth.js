@@ -132,12 +132,12 @@ function createAdminAuth(platform, getConfig, session, onAuthExpired = () => {})
     if (typeof path !== 'string' || /[\\%]|[^\x21-\x7e]/.test(resource) || !/^\/(?!\/)[^#\r\n]*$/.test(path) || /^\/auth(?:\/|$)/.test(path) || /(?:^|\/)\.\.?(?:\/|$|\?)/.test(path) || !['GET', 'POST', 'PATCH', 'PUT', 'DELETE'].includes(method)) throw failure('管理员请求路径无效')
     const captured = session && session.snapshot()
     if (!captured || modeOf(captured) !== 'IAM_COOKIE' || !session.authReady(captured) || !platformUser(captured.adminUser)) throw failure('请先登录平台超级管理员', 'AUTH_REQUIRED', 401)
-    if (organizationId !== undefined && (typeof organizationId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(organizationId))) throw failure('公司编号无效')
+    if (organizationId !== undefined && (typeof organizationId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(organizationId))) throw failure('公司信息无效')
     const credentials = session.adminCredentials(captured), extraHeaders = {}
     for (const [option, header] of [['idempotencyKey', 'Idempotency-Key'], ['ifMatch', 'If-Match']]) {
       if (options[option] === undefined) continue
       const value = String(options[option])
-      if (!/^[A-Za-z0-9_\-".:]{1,128}$/.test(value)) throw failure('管理员请求版本或原操作编号无效')
+      if (!/^[A-Za-z0-9_\-".:]{1,128}$/.test(value)) throw failure('请求已失效，请刷新后重试')
       extraHeaders[header] = value
     }
     try {

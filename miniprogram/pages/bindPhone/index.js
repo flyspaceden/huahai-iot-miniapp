@@ -53,7 +53,7 @@ Page({
     const name = String(this.data.name || '').trim()
     const phone = String(this.data.phone || '').replace(/\s/g, '')
     const code = String(this.data.code || '').trim()
-    if (!name || name === '新用户' || name === '微信用户') { this.setData({ error: '请填写真实姓名' }); return }
+    if (!name || name === '新用户' || name === '微信用户') { this.setData({ error: '请填写姓名' }); return }
     if (!/^1[3-9]\d{9}$/.test(phone)) { this.setData({ error: '请填写正确的 11 位手机号' }); return }
     if (!this.data.challengeId) { this.setData({ error: '请先获取验证码' }); return }
     if (!/^\d{6}$/.test(code)) { this.setData({ error: '请填写短信里的 6 位验证码' }); return }

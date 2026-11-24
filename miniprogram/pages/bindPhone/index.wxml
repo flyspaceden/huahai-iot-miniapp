@@ -3,7 +3,7 @@
   <view wx:else class="intro">第一次使用，请填写姓名和手机号。手机号只需验证这一次，以后用微信直接登录。</view>
   <block wx:if="{{mode!=='change'}}">
     <view class="label">姓名</view>
-    <input class="input" type="nickname" value="{{name}}" data-field="name" bindinput="input" placeholder="请填写真实姓名" maxlength="40" />
+    <input class="input" type="nickname" value="{{name}}" data-field="name" bindinput="input" placeholder="请填写姓名" maxlength="40" />
     <view class="hint">点输入框可一键填入微信昵称</view>
   </block>
   <view class="label">{{mode==='change' ? '新手机号' : '手机号'}}</view>

@@ -15,7 +15,7 @@
 
     <block wx:if="{{step===1}}">
       <view class="label">姓名</view>
-      <input class="people-input" value="{{name}}" data-field="name" bindinput="input" placeholder="真实姓名" maxlength="40" disabled="{{identityLocked}}"/>
+      <input class="people-input" value="{{name}}" data-field="name" bindinput="input" placeholder="姓名" maxlength="40" disabled="{{identityLocked}}"/>
       <view class="label">手机号</view>
       <input class="people-input" type="number" value="{{phone}}" data-field="phone" bindinput="input" placeholder="11 位手机号" maxlength="11" disabled="{{identityLocked}}"/>
       <view wx:if="{{wantText}}" class="people-meta">{{wantText}}</view>
