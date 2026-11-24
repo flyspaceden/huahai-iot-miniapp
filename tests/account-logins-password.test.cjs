@@ -85,10 +85,10 @@ test('设密码：少于 8 位或两次不一致不提交，8 位以上调用接
   assert.equal(page.data.done, true)
 })
 
-test('设密码 403 PASSWORD_NOT_ALLOWED 提示先加入公司', async () => {
+test('设密码 403 PASSWORD_NOT_ALLOWED 提示先验证手机号并加入公司', async () => {
   const farm = { displayError: e => e.message, api: { post: async () => { throw Object.assign(new Error('x'), { status: 403, reason_code: 'PASSWORD_NOT_ALLOWED' }) } } }
   const page = loadPage('account/password', farm)
   page.setData({ password: 'abcd1234', again: 'abcd1234' })
   await page.save()
-  assert.equal(page.data.error, '请先在小程序里加入公司')
+  assert.equal(page.data.error, '请先验证手机号并加入公司')
 })

@@ -15,8 +15,9 @@ Page({
       await f.api.post('/me/password', { password }, { company: false })
       this.setData({ saving: false, done: true, password: '', again: '' })
     } catch (error) {
+      // 403 PASSWORD_NOT_ALLOWED：没有验证手机号，或没有在用的公司
       const message = error && (error.reason_code === 'PASSWORD_NOT_ALLOWED' || error.status === 403)
-        ? '请先在小程序里加入公司'
+        ? '请先验证手机号并加入公司'
         : error && error.reason_code === 'PASSWORD_TOO_SHORT' ? '密码至少 8 位' : f.displayError(error)
       this.setData({ saving: false, error: message })
     }
