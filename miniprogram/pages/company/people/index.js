@@ -3,8 +3,9 @@ const { allItems } = require('../../../services/pagination')
 const { copyBackend } = require('../../management-link')
 const key = 'company-people-command-v1'
 const draftKey = 'company-people-draft-v1'
-const roles = [{ code: 'FARMER', name: '普通成员' }, { code: 'MANAGER', name: '生产管理' }, { code: 'PHOTO_MANAGER', name: '照片管理' }, { code: 'COMPANY_ADMIN', name: '公司业务管理' }]
-const roleName = code => (roles.find(role => role.code === code) || {}).name || '职责待核对'
+const roleDefs = require('../../../services/roles')
+let roles = roleDefs.fallback.slice()
+const roleName = code => roleDefs.nameOf(code, roles)
 const current = (page, scope, sequence) => !page.hidden && page.sequence === sequence && f.session.matches(scope)
 Page({
   data: { session: {}, loading: false, saving: false, error: '', notice: '', available: false, canReview: false, canUpdate: false, canScope: false, tab: 'pending', members: [], applications: [], selected: null, query: '', hasMore: false, roles, roleIndex: 0, decision: 'APPROVED', reason: '', units: [], warehouses: [], scopeReady: false, existingMember: null, configureApproval: true, pending: false, selectedUnitIds: [], selectedWarehouseIds: [], scopeNames: [], effectiveNames: [], isOwner: false, memberEditing: false, allCompany: false, hasDraft: false, draftStored: false, draftConflict: false, preservedScopeCount: 0, hasTimedScopes: false, legacyReset: false },
@@ -34,8 +35,11 @@ Page({
       const codes = boot && boot.member && boot.member.permissions
       if (!Array.isArray(codes)) throw new Error('人员权限未完整读取，请重试')
       const owner = boot.member.is_company_permission_owner === true && codes.includes('members.permission_manage')
-      if (!owner || !codes.includes('members.read')) { this.clear('人员管理由本公司最高负责人办理'); return }
+      if (!owner || !codes.includes('members.read')) { this.clear('人员管理由本公司的公司超级管理员办理'); return }
       f.session.save('bootstrap', boot)
+      roles = await roleDefs.load(f.api)
+      if (!current(this, scope, sequence)) return
+      this.setData({ roles })
       const command = f.session.load(key, null)
       if (command && (command.userId !== scope.userId || command.organizationId !== scope.organizationId || !command.body || typeof command.body.client_command_id !== 'string' || !['post', 'patch'].includes(command.method) || !/^\/(join-requests\/[A-Za-z0-9_-]+\/decision|members\/[A-Za-z0-9_-]+(?:\/configuration)?)$/.test(command.path))) throw new Error('原人员操作需要核对，已停止保存')
       this.command = command

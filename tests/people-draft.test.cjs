@@ -6,7 +6,7 @@ const event = id => ({ currentTarget: { dataset: { id } } })
 const input = value => ({ detail: { value } })
 function fixture() {
   const stored = new Map(), writes = [], calls = []
-  let modalAnswer = true, modals = 0, allowed = true, version = 4, existingVersion = 8, offline = false, receipt = null, storageFails = false, deniedMember = false, listFails = false, catalogWait = null, uuid = 0
+  let modalAnswer = true, modals = 0, allowed = true, version = 4, existingVersion = 8, offline = false, receipt = null, roleApi = null, storageFails = false, deniedMember = false, listFails = false, catalogWait = null, uuid = 0
   const wx = { getStorageSync: key => stored.get(key), setStorageSync(key, value) { if (storageFails && key.includes('draft')) throw new Error('disk full'); stored.set(key, structuredClone(value)) }, showModal(options) { modals++; options.success({ confirm: modalAnswer }) } }
   const session = createSession(wx)
   const login = (userId = 'owner', company = 'company') => { session.login({ user: { user_id: userId }, access_token: 'test-token' }); session.select({}, { organization_id: company }) }
@@ -19,6 +19,7 @@ function fixture() {
       calls.push(url)
       if (url === '/bootstrap') return { member: { is_company_permission_owner: allowed, permissions: ['members.permission_manage', 'members.read', 'members.update', 'members.scope_manage', 'members.join_review'] } }
       if (listFails && url.startsWith('/members?')) throw Object.assign(new Error('list unavailable'), { status: 503 })
+      if (url === '/role-definitions' && roleApi) return roleApi
       if (url.startsWith('/sync/receipts/')) { if (receipt) return receipt; throw Object.assign(new Error('missing'), { status: 404 }) }
       if (url.startsWith('/members?')) return list(url.includes('q=applicant') ? [{ user_id: 'applicant', version: existingVersion, role_code: 'FARMER' }] : [member()])
       if (url.startsWith('/join-requests?')) return list([application()])
@@ -37,7 +38,7 @@ function fixture() {
     return result
   }
   async function edit(p = page()) { p.data.tab = 'members'; await p.onShow(); await p.openMember(event('member')); await p.editMember(); return p }
-  return { page, edit, stored, session, f, calls, writes, login, get modals() { return modals }, set allowed(v) { allowed = v }, set version(v) { version = v }, set existingVersion(v) { existingVersion = v }, set offline(v) { offline = v }, set receipt(v) { receipt = v }, set modalAnswer(v) { modalAnswer = v }, set storageFails(v) { storageFails = v }, set deniedMember(v) { deniedMember = v }, set listFails(v) { listFails = v }, set catalogWait(v) { catalogWait = v } }
+  return { page, edit, stored, session, f, calls, writes, login, get modals() { return modals }, set allowed(v) { allowed = v }, set version(v) { version = v }, set existingVersion(v) { existingVersion = v }, set offline(v) { offline = v }, set receipt(v) { receipt = v }, set roleApi(v) { roleApi = v }, set modalAnswer(v) { modalAnswer = v }, set storageFails(v) { storageFails = v }, set deniedMember(v) { deniedMember = v }, set listFails(v) { listFails = v }, set catalogWait(v) { catalogWait = v } }
 }
 test('native unload and re-entry restore ordinary inputs after fresh authorization with original CAS and timed scope', async () => {
   const fx = fixture(), first = await fx.edit()
@@ -74,7 +75,7 @@ test('target detail 403 clears visible editor but does not delete the original l
 test('issued unknown command takes priority over ordinary draft and receipt recovery never generates another write', async () => {
   const fx = fixture(), p = await fx.edit(); p.roleInput(input(2)); p.reasonInput(input('保存前草稿')); fx.offline = true; await p.saveMember(); const original = structuredClone(p.command)
   p.onUnload(); const next = fx.page(); await next.onShow(); assert.equal(next.data.pending, true); assert.equal(next.data.memberEditing, false); assert.equal(next.data.reason, ''); assert.equal(next.command.body.client_command_id, original.body.client_command_id)
-  fx.receipt = { membership_id: 'member', version: 6, status: 'ACTIVE', role_code: 'PHOTO_MANAGER', scope_mode: 'SCOPED', configured: ['role'], iam_account_created: false, farm_access_summary: { state: 'ACTIVE', scope: 'SCOPED', effective_permissions: [] } }
+  fx.receipt = { membership_id: 'member', version: 6, status: 'ACTIVE', role_code: 'TECHNICIAN', scope_mode: 'SCOPED', configured: ['role'], iam_account_created: false, farm_access_summary: { state: 'ACTIVE', scope: 'SCOPED', effective_permissions: [] } }
   await next.retryCommand(); assert.equal(fx.writes.length, 1); assert.equal(next.data.pending, false); assert.equal(next.data.selected, null)
   const after = fx.page(); await after.onShow(); assert.equal(after.data.selected, null)
 })
@@ -110,7 +111,7 @@ test('malformed local draft has an explicit discard exit and never restores priv
 test('successful server save followed by draft cleanup failure retains original command for read-only recovery', async () => {
   const fx = fixture(), p = await fx.edit(); p.roleInput(input(2)); p.reasonInput(input('已保存后清理失败')); fx.storageFails = true
   await p.saveMember(); assert.equal(fx.writes.length, 1); assert.equal(p.data.pending, true); const id = p.command.body.client_command_id; assert.match(p.data.error, /已保存/)
-  fx.storageFails = false; fx.receipt = { membership_id: 'member', version: 6, status: 'ACTIVE', role_code: 'PHOTO_MANAGER', scope_mode: 'SCOPED', configured: ['role'], iam_account_created: false, farm_access_summary: { state: 'ACTIVE', scope: 'SCOPED', effective_permissions: [] } }
+  fx.storageFails = false; fx.receipt = { membership_id: 'member', version: 6, status: 'ACTIVE', role_code: 'TECHNICIAN', scope_mode: 'SCOPED', configured: ['role'], iam_account_created: false, farm_access_summary: { state: 'ACTIVE', scope: 'SCOPED', effective_permissions: [] } }
   await p.retryCommand(); assert.equal(fx.writes.length, 1); assert.equal(p.data.pending, false); assert.equal(p.data.hasDraft, false); assert.ok(fx.calls.includes('/sync/receipts/' + id))
 })
 test('list read failure cannot silently overwrite an unrecovered local draft through an old row', async () => {
@@ -128,4 +129,23 @@ test('application controls wait for actual catalogs before accepting editable dr
   release(); await opening; assert.equal(p.data.scopeReady, true)
   for (const control of controls) assert.equal(vm.runInNewContext(control[1], { ...p.data }), false, control[0])
   p.reasonInput(input('完整读取后输入')); p.onUnload(); const next = fx.page(); await next.onShow(); assert.equal(next.data.reason, '完整读取后输入'); assert.equal(fx.writes.length, 0)
+})
+
+const names = p => Array.from(p.data.roles).map(r => r.name)
+test('role picker shows the 6 selectable roles (fallback) and choosing 设备员 submits role_code=EQUIPMENT', async () => {
+  const fx = fixture(), p = await fx.edit()
+  assert.deepEqual(names(p), ['养殖员', '场长', '技术员', '仓管员', '设备员', '只看'])
+  p.roleInput(input(names(p).indexOf('设备员'))); await p.saveMember()
+  assert.equal(fx.writes.length, 1); assert.equal(fx.writes[0].body.role_code, 'EQUIPMENT')
+})
+test('role picker is built from the role-definitions API without the company super admin', async () => {
+  const fx = fixture(); fx.roleApi = { items: [{ role_code: 'COMPANY_ADMIN', name: '公司超级管理员' }, { role_code: 'MANAGER', name: '场长' }, { role_code: 'EQUIPMENT', name: '设备员' }, { role_code: 'FARMER', name: '养殖员' }] }
+  const p = await fx.edit()
+  assert.deepEqual(names(p), ['养殖员', '场长', '设备员'])
+  p.roleInput(input(2)); await p.saveMember(); assert.equal(fx.writes[0].body.role_code, 'EQUIPMENT')
+})
+test('platform person page no longer renders the per-code allow/deny editor', () => {
+  const wxml = fs.readFileSync(path.join(__dirname, '../miniprogram/platform/person/index.wxml'), 'utf8')
+  assert.ok(wxml.includes('个人调整请在电脑后台办理'))
+  for (const word of ['单独允许', '单独禁止', 'bindchange="grant"', 'savePermissions']) assert.ok(!wxml.includes(word), word)
 })
