@@ -6,3 +6,4 @@
 .error {color: var(--crit); }
 .primary {background: var(--accent-strong) !important;color: var(--surface) !important;height: 96rpx;line-height: 96rpx;border-radius:var(--r-sm);margin-top: 24rpx; }
 .secondary {background: var(--surface) !important;color: var(--ink) !important;border: 2rpx solid var(--line);height: 96rpx;line-height: 96rpx;border-radius:var(--r-sm);margin-top: 20rpx; }
+.warn {color: var(--warn-strong);background: #FFF6E5;border-radius:var(--r-sm);padding:var(--sp-2) var(--sp-3);font-size:var(--fs-16);line-height: 1.65;margin-bottom: 24rpx;text-align: left;overflow-wrap:anywhere; }

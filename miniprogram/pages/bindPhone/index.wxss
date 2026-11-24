@@ -16,3 +16,4 @@
 .primary:active{background:var(--accent-deep) !important}
 .save{min-height:88rpx}
 .hint,.error{overflow-wrap:anywhere}
+.current{font-size:var(--fs-16);color:var(--ink);font-weight:600;margin-bottom:16rpx}

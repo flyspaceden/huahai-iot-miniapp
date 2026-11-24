@@ -1,6 +1,7 @@
 <view class="page">
   <view wx:if="{{state==='loading'}}" class="tip">正在确认二维码…</view>
-  <view wx:if="{{state==='needLogin'}}" class="card">
+  <view wx:if="{{state==='needLogin' && redirecting}}" class="tip">正在带你登录…</view>
+  <view wx:elif="{{state==='needLogin'}}" class="card">
     <view class="title">请先登录</view>
     <view class="tip">登录小程序后，才能确认登录电脑后台。</view>
     <button class="primary" bindtap="goLogin">去登录</button>
@@ -9,6 +10,7 @@
     <view class="title">登录电脑后台</view>
     <view class="name">{{name}}</view>
     <view class="tip">刚刚有一台电脑请求登录</view>
+    <view class="warn">只有你本人刚在电脑上扫码时才点确认；不是你操作的请点取消</view>
     <button class="primary" bindtap="confirm" disabled="{{busy}}">确认登录</button>
     <button class="secondary" bindtap="cancel" disabled="{{busy}}">取消</button>
   </view>

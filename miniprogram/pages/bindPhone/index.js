@@ -2,10 +2,29 @@
 const f = require('../../services/farm')
 
 Page({
-  data: { mode: 'bind', name: '', phone: '', code: '', challengeId: '', countdown: 0, sending: false, saving: false, error: '', sentTo: '' },
-  onLoad(options = {}) { if (options.mode === 'change') this.setData({ mode: 'change' }) },
+  data: { mode: 'bind', name: '', phone: '', code: '', challengeId: '', countdown: 0, sending: false, saving: false, error: '', sentTo: '', currentPhone: '' },
+  onLoad(options = {}) {
+    if (options.mode !== 'change') return
+    this.setData({ mode: 'change' })
+    if (typeof wx.setNavigationBarTitle === 'function') wx.setNavigationBarTitle({ title: '更换手机号' })
+    return this.loadCurrentPhone()
+  },
+  // 更换手机号时先告诉用户现在绑的是哪个号（遮掩中间四位）；读不到就不显示。
+  async loadCurrentPhone() {
+    try {
+      const result = await f.api.get('/me/phone', { company: false })
+      const shown = result && result.phone_verified ? String(result.phone || '').replace(/^\+86/, '') : ''
+      this.setData({ currentPhone: shown })
+    } catch (_) { /* 只是提示，读不到不影响更换 */ }
+  },
   onUnload() { if (this.timer) clearInterval(this.timer) },
-  input(e) { this.setData({ [e.currentTarget.dataset.field]: e.detail.value, error: '' }) },
+  input(e) {
+    const field = e.currentTarget.dataset.field
+    // 发过验证码后又改了手机号：旧验证码作废，必须给新号码重新获取，避免拿旧号的码去验新号。
+    const reset = field === 'phone' && this.data.challengeId && e.detail.value !== this.data.phone ? { challengeId: '', sentTo: '', code: '', countdown: 0 } : {}
+    if (reset.challengeId === '' && this.timer) { clearInterval(this.timer); this.timer = null }
+    this.setData({ [field]: e.detail.value, error: '', ...reset })
+  },
   tick() {
     if (this.timer) clearInterval(this.timer)
     this.setData({ countdown: 60 })

@@ -1,8 +1,9 @@
 <view class="page">
   <block wx:if="{{!done}}">
-    <view class="intro">设好密码后，可以在电脑上用手机号 + 密码登录。密码至少 8 位。</view>
+    <view wx:if="{{phone}}" class="account">你的登录账号是手机号 {{phone}}</view>
+    <view class="intro">设好密码后，可以在电脑上用手机号 + 密码登录。密码至少 8 位，不能含空格。</view>
     <view class="label">新密码</view>
-    <input class="input" password value="{{password}}" data-field="password" bindinput="input" placeholder="至少 8 位" maxlength="64" />
+    <input class="input" password value="{{password}}" data-field="password" bindinput="input" placeholder="至少 8 位，不能含空格" maxlength="64" />
     <view class="label">再输入一次</view>
     <input class="input" password value="{{again}}" data-field="again" bindinput="input" placeholder="再输入一次" maxlength="64" />
     <view wx:if="{{error}}" class="error">{{error}}</view>

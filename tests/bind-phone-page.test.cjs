@@ -142,3 +142,26 @@ test('更换手机号：新号属于别人时原样显示服务端原因，不�
   field(page, 'code', '654321'); await page.save()
   assert.match(page.data.error, /已经被其他人使用/); assert.equal(page.data.saving, false)
 })
+
+test('更换手机号：标题改为“更换手机号”，显示当前手机号（遮掩）', async () => {
+  const titles = []
+  const farm = { displayError: e => e.message, api: { get: async p => (p === '/me/phone' ? { phone: '+86138****0000', phone_verified: true } : {}), post: async () => ({}) } }
+  const page = load(farm, { setNavigationBarTitle: o => titles.push(o.title) })
+  await page.onLoad({ mode: 'change' })
+  assert.deepEqual(titles, ['更换手机号'])
+  assert.equal(page.data.currentPhone, '138****0000')
+  const wxml = require('node:fs').readFileSync(path.resolve(__dirname, '../miniprogram/pages/bindPhone/index.wxml'), 'utf8')
+  assert.match(wxml, /当前手机号/); assert.match(wxml, /验证并继续/)
+})
+
+test('发过验证码后改了手机号：旧验证码作废，必须重新获取', async () => {
+  const posts = []
+  const page = load(bindFarm({ phone_verified: true }, [], posts))
+  field(page, 'phone', '13900000001'); await page.sendCode(); if (page.timer) clearInterval(page.timer)
+  assert.ok(page.data.challengeId)
+  field(page, 'phone', '13900000002')
+  assert.equal(page.data.challengeId, ''); assert.equal(page.data.sentTo, '')
+  field(page, 'name', '王小明'); field(page, 'code', '123456'); await page.save()
+  assert.equal(page.data.error, '请先获取验证码')
+  assert.equal(posts.filter(p => p[0] === '/me/phone').length, 0)
+})

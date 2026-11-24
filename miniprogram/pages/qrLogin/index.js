@@ -4,7 +4,7 @@ const { fromScene, savePending, takePending } = require('../../services/qr-login
 const UNAVAILABLE = '二维码已失效，请在电脑上刷新'
 
 Page({
-  data: { state: 'loading', name: '', message: '', busy: false },
+  data: { state: 'loading', name: '', message: '', busy: false, redirecting: false },
   onLoad(options = {}) {
     this.code = fromScene(options.scene) || fromScene(options.code)
     this.started = false
@@ -15,8 +15,16 @@ Page({
     if (this.started) return
     takePending() // 清掉可能残留的待办短码
     if (!this.code) { this.setData({ state: 'failed', message: UNAVAILABLE }); return }
-    // 还没登录：先去登录，登录后返回本页会自动继续。
-    if (!this.ready()) { savePending(this.code); this.setData({ state: 'needLogin' }); wx.navigateTo({ url: '/pages/login/index' }); return }
+    // 还没登录：先去登录，登录（含第一次验证手机号）后会自动回到本页继续。
+    // 第一次直接带去登录页，只显示“正在带你登录…”；从登录页退回来仍没登录，才显示“去登录”按钮，不反复强拉。
+    if (!this.ready()) {
+      savePending(this.code)
+      if (this.redirected) { this.setData({ state: 'needLogin', redirecting: false }); return }
+      this.redirected = true
+      this.setData({ state: 'needLogin', redirecting: true })
+      wx.navigateTo({ url: '/pages/login/index' })
+      return
+    }
     this.started = true
     this.setData({ state: 'loading', message: '' })
     try {
@@ -29,7 +37,7 @@ Page({
     if (error && error.status === 403) { this.setData({ state: 'notAllowed', message: (error.message || '请先在小程序里加入公司') }); return }
     this.setData({ state: 'failed', message: f.displayError(error) })
   },
-  goLogin() { wx.navigateTo({ url: '/pages/login/index' }) },
+  goLogin() { if (this.code && !this.ready()) savePending(this.code); wx.navigateTo({ url: '/pages/login/index' }) },
   async confirm() {
     if (this.data.busy) return
     this.setData({ busy: true })

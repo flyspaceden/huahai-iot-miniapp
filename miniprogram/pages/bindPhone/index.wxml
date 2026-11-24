@@ -1,4 +1,5 @@
 <view class="page">
+  <view wx:if="{{mode==='change' && currentPhone}}" class="current">当前手机号 {{currentPhone}}</view>
   <view wx:if="{{mode==='change'}}" class="intro">请填写新的手机号并验证。换好后，电脑后台登录也用新手机号，旧手机号不能再登录。</view>
   <view wx:else class="intro">第一次使用，请填写姓名和手机号。手机号只需验证这一次，以后用微信直接登录。</view>
   <block wx:if="{{mode!=='change'}}">
@@ -15,5 +16,5 @@
   </view>
   <view wx:if="{{sentTo}}" class="hint">验证码已发到 {{sentTo}}，5 分钟内有效</view>
   <view wx:if="{{error}}" class="error">{{error}}</view>
-  <button class="primary save" bindtap="save" disabled="{{saving}}">{{saving ? '保存中…' : (mode==='change' ? '更换手机号' : '完成')}}</button>
+  <button class="primary save" bindtap="save" disabled="{{saving}}">{{saving ? '保存中…' : (mode==='change' ? '更换手机号' : '验证并继续')}}</button>
 </view>

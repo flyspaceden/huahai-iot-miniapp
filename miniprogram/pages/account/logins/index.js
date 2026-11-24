@@ -1,4 +1,4 @@
-// 登录记录：最近 30 天登录电脑后台的记录；可一键退出其他电脑。
+// 登录记录：最近 30 天登录电脑后台的记录；可一键退出所有电脑。
 const f = require('../../../services/farm')
 const METHODS = { QR: '扫码', SMS: '短信', PASSWORD: '密码' }
 const pad = n => String(n).padStart(2, '0')
@@ -12,7 +12,6 @@ const view = item => ({
   time: timeText(item.occurred_at),
   method: METHODS[item.method] || '登录',
   device: item.device_label || '未知设备',
-  ip: item.ip_masked || '',
   isNew: !!item.is_new_device,
   active: item.active !== false,
 })
@@ -40,9 +39,9 @@ Page({
   signOutOthers() {
     if (this.data.busy) return
     wx.showModal({
-      title: '退出其他电脑',
-      content: '其他电脑会立即退出登录，需要重新登录。确定吗？',
-      confirmText: '退出',
+      title: '退出所有电脑',
+      content: '所有电脑（包括你正在用的电脑）都会立即退出电脑后台，需要重新登录。确定吗？',
+      confirmText: '全部退出',
       success: res => { if (res && res.confirm) return this.doSignOut() },
     })
   },
@@ -51,7 +50,7 @@ Page({
     this.setData({ busy: true })
     try {
       await f.api.post('/me/computers/sign-out', {}, { company: false })
-      wx.showToast({ title: '其他电脑已退出', icon: 'none' })
+      wx.showToast({ title: '所有电脑已退出', icon: 'none' })
       this.setData({ busy: false })
       await this.load()
     } catch (error) {

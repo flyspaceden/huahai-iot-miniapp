@@ -1,13 +1,14 @@
 <view class="page">
-  <view class="intro">最近 30 天登录电脑后台的记录。如果有不是你本人的登录，请点下方“退出其他电脑”。</view>
+  <view class="intro">最近 30 天登录电脑后台的记录。如果有不是你本人的登录，请马上点“退出所有电脑”。</view>
+  <!-- 有记录时才给“退出所有电脑”，放在说明下面，不用翻到长列表底部 -->
+  <button wx:if="{{!loading && !error && items.length}}" class="danger" bindtap="signOutOthers" disabled="{{busy}}" loading="{{busy}}">退出所有电脑</button>
   <view wx:if="{{loading}}" class="tip">正在读取…</view>
   <view wx:elif="{{error}}" class="error">{{error}}<button class="secondary retry" bindtap="load">重试</button></view>
   <view wx:elif="{{!items.length}}" class="empty">最近 30 天没有登录电脑后台</view>
   <view wx:else class="card">
     <view wx:for="{{items}}" wx:key="id" class="item">
       <view class="line1"><text class="time">{{item.time}}</text><text class="method">{{item.method}}</text><text wx:if="{{item.isNew}}" class="tag-new">新电脑</text><text wx:if="{{!item.active}}" class="tag-off">已退出</text></view>
-      <view class="line2">{{item.device}}<text wx:if="{{item.ip}}"> · {{item.ip}}</text></view>
+      <view class="line2">{{item.device}}</view>
     </view>
   </view>
-  <button class="danger" bindtap="signOutOthers" disabled="{{busy || loading}}" loading="{{busy}}">退出其他电脑</button>
 </view>

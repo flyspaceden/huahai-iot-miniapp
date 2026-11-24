@@ -79,3 +79,16 @@ test('昵称审核回调不会清空姓名（输入框只绑 bindinput）', () =
   assert.doesNotMatch(wxml, /bindnicknamereview/)
   assert.match(wxml, /type="nickname"[^>]*bindinput="input"/)
 })
+
+test('确认页提醒只在本人扫码时确认；未登录时显示“正在带你登录…”，退回来才给按钮', async () => {
+  const fs = require('node:fs'), path = require('node:path')
+  const wxml = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/qrLogin/index.wxml'), 'utf8')
+  assert.match(wxml, /只有你本人刚在电脑上扫码时才点确认；不是你操作的请点取消/)
+  assert.match(wxml, /正在带你登录…/)
+  const { p, calls } = make(ok, { ready: false })
+  p.onLoad({ code: 'AB12CD34' }); await p.onShow()
+  assert.equal(p.data.redirecting, true); assert.deepEqual(calls, ['nav:/pages/login/index'])
+  await p.onShow()
+  assert.equal(p.data.redirecting, false); assert.equal(p.data.state, 'needLogin')
+  assert.deepEqual(calls, ['nav:/pages/login/index'], '退回来不再强拉去登录页')
+})

@@ -105,7 +105,7 @@ async function run() {
     const env = setup(), p = page('login', env.f, env.wx), first = deferred()
     p.data.companies = [{ organization_id: 'A', name: 'A公司' }]; env.f.api.post = () => first.promise
     const pending = p.select(click('A')); p.onHide(); await p.onShow(); first.resolve({ access_token: 'old-a' }); await pending
-    assert.equal(env.current().organizationId, '', 'leaving then returning does not revive a previous company selection')
+    assert.equal(env.current().organizationId, 'A', 'leaving then returning keeps the original company and does not apply the late selection')
     assert.equal(p.data.loading, false); assert.equal(env.routes.length, 0)
   }
   {

@@ -92,3 +92,29 @@ test('设密码 403 PASSWORD_NOT_ALLOWED 提示先验证手机号并加入公司
   await page.save()
   assert.equal(page.data.error, '请先验证手机号并加入公司')
 })
+
+test('登录记录：按钮叫“退出所有电脑”，确认里说明包括正在用的电脑，行里不显示 IP', async () => {
+  let content = ''
+  const farm = { displayError: e => e.message, api: { get: async () => ({ items: [{ login_id: 'a', occurred_at: '2026-11-24T08:30:00Z', method: 'QR', device_label: 'Chrome · Windows', ip_masked: '1.2.*.*' }] }), post: async () => ({}) } }
+  const page = loadPage('account/logins', farm, { showToast() {}, showModal: o => { content = o.content; o.success({ confirm: false }) } })
+  await page.onShow()
+  assert.equal(page.data.items[0].ip, undefined)
+  page.signOutOthers()
+  assert.match(content, /包括你正在用的电脑/)
+  const wxml = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/account/logins/index.wxml'), 'utf8')
+  assert.match(wxml, /退出所有电脑/); assert.doesNotMatch(wxml, /退出其他电脑|请点下方|item\.ip/)
+  assert.match(wxml, /wx:if="\{\{!loading && !error && items\.length\}\}"/)
+})
+
+test('设密码：显示登录账号手机号；密码含空格时不提交', async () => {
+  const posts = []
+  const farm = { displayError: e => e.message, api: { get: async () => ({ phone: '+86138****0000', phone_verified: true }), post: async (p, b) => { posts.push([p, b]); return { ok: true } } } }
+  const page = loadPage('account/password', farm)
+  await page.onLoad()
+  assert.equal(page.data.phone, '138****0000')
+  page.setData({ password: 'abcd 1234', again: 'abcd 1234' })
+  await page.save()
+  assert.equal(page.data.error, '密码不能含空格'); assert.equal(posts.length, 0)
+  const wxml = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/account/password/index.wxml'), 'utf8')
+  assert.match(wxml, /你的登录账号是手机号/); assert.match(wxml, /不能含空格/)
+})

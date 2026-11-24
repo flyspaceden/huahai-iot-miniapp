@@ -22,7 +22,8 @@ test('主微信按钮在localTest下仍只换code，快速二次点击不重复�
   let loginCalls = 0
   const h = anonymous((url, method) => {
     if (method === 'POST') { assert.equal(url, '/auth/wechat'); return exchange.promise }
-    if (url.startsWith('/me/companies')) return { items: [{ organization_id: 'available-company', name: '已加入公司' }] }
+    // 两家公司：登录后停在列表（只有一家时会自动进入，见 login-ux 测试）
+    if (url.startsWith('/me/companies')) return { items: [{ organization_id: 'available-company', name: '已加入公司' }, { organization_id: 'second-company', name: '第二家公司' }] }
     return { items: [] }
   })
   const p = page('login', h.f, { login: options => { loginCalls++; code.promise.then(value => options.success({ code: value })) } })
@@ -44,7 +45,7 @@ test('主微信按钮在localTest下仍只换code，快速二次点击不重复�
   assert.equal(posts(h).length, 1); assert.equal(h.routes.length, 0)
   assert.equal(h.f.queue.list().length, 0); assert.equal(p.data.loading, false)
   const markup = fs.readFileSync(require.resolve('../miniprogram/pages/login/index.wxml'), 'utf8')
-  const button = markup.match(/<button\b[^>]*class="primary login-primary"[^>]*>/)[0]
+  const button = markup.match(/<button\b[^>]*class="[^"]*primary login-primary"[^>]*>/)[0]
   assert(button.includes('bindtap="login"')); assert(!button.includes('data-profile='))
 })
 

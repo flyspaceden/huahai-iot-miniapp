@@ -33,7 +33,7 @@ test('withdrawal version conflict preserves original command and does not resend
   fx.page.restoreJoinDraft(fx.scope); fx.page.data.applications = [{ request_id: 'join', companyName: '华海', version: 1, status: 'PENDING' }]
   await fx.page.withdraw(event('join')); version = 2; await fx.page.retryWithdraw(); assert.equal(writes, 1); assert.equal(fx.draft.withdrawCommand.body.expected_version, 1); assert.equal(fx.page.data.withdrawPending, true)
 })
-test('invalid application time never fabricates a valid date', () => { const { page } = fixture('login'); assert.equal(page.applicationTime('invalid'), '时间待核对'); assert.equal(page.applicationTime(null), ''); assert.match(page.applicationTime('2026-11-14T15:30:00Z'), /2026-11-14/) })
+test('invalid application time never fabricates a valid date', () => { const { page } = fixture('login'); assert.equal(page.applicationTime('invalid'), ''); assert.equal(page.applicationTime(null), ''); assert.match(page.applicationTime('2026-11-14T15:30:00Z'), /2026-11-14/) })
 
 test('failed application read cannot open a duplicate join form', () => {
   const fx = fixture('login'); fx.page.restoreJoinDraft(fx.scope); fx.page.data.results = [{ organization_id: 'company' }]; fx.page.data.applicationsReady = false
@@ -57,7 +57,7 @@ test('申请时选基地：多个基地必须选一个，请求带 station_id；
   Object.assign(page.data, { results: [{ organization_id: 'c', name: '海丰水产' }], applicationsReady: true })
   await page.chooseJoinCompany(event('c')); page.data.applicantName = '王小明'
   assert.equal(page.data.joinStations.length, 2); assert.equal(page.data.joinStationId, '')
-  await page.apply(event('c')); assert.equal(page.data.error, '请先选择要加入的基地'); assert.equal(posts.length, 0)
+  await page.apply(event('c')); assert.equal(page.data.joinError, '请先选择要加入的基地'); assert.equal(page.data.joinErrorAt, 'form'); assert.equal(page.data.error, ''); assert.equal(posts.length, 0)
   page.chooseStation(event('west')); await page.apply(event('c'))
   assert.equal(posts.length, 1); assert.equal(posts[0][0], '/companies/c/join-requests'); assert.equal(posts[0][1].station_id, 'west')
 })
