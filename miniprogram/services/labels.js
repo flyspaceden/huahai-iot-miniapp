@@ -4,7 +4,7 @@ const assignmentNames={UNASSIGNED:'未归档',UNIT_ONLY:'已归档到塘',UNIT_C
 const reviewNames={POSTED:'已生效',VOIDED:'已撤销',PENDING:'待事后复核',EXEMPT:'免复核',NONE:'无需复核',VERIFIED:'已复核',NEEDS_CORRECTION:'需更正',REQUIRED:'待事后复核'}
 const stateNames={OPEN:'进行中',CLOSED:'已结束',CONFLICT:'结束依据冲突',QUEUED:'等待处理',RUNNING:'正在处理',SUCCEEDED:'已完成',FAILED:'处理失败'}
 const statusNames={PENDING:'待确认',APPROVED:'已批准',REJECTED:'已拒绝',WITHDRAWN:'已撤回',ACTIVE:'进行中',COMPLETED:'已结束',CONFLICT:'需核对'}
-const taskErrorNames={JOB_INTERRUPTED:'任务处理已中断，请重新发起',JOB_PROCESSING_FAILED:'任务处理失败，请联系负责人',DOCUMENT_PROVIDER_UNAVAILABLE:'资料整理服务暂不可用',COUNTING_PROVIDER_UNAVAILABLE:'图像点数服务暂不可用',COUNTING_PROVIDER_INVALID_RESULT:'识别结果不完整，请联系负责人',SCOPE_FORBIDDEN:'当前账号无权继续处理此任务',RESOURCE_NOT_FOUND:'任务资料暂不可用',DEPENDENCY_NOT_READY:'所需文件尚未准备完成'}
+const taskErrorNames={JOB_INTERRUPTED:'任务处理已中断，请重新发起',JOB_PROCESSING_FAILED:'任务处理失败，请联系场长或公司超级管理员',DOCUMENT_PROVIDER_UNAVAILABLE:'资料整理服务暂不可用',COUNTING_PROVIDER_UNAVAILABLE:'图像点数服务暂不可用',COUNTING_PROVIDER_INVALID_RESULT:'识别结果不完整，请联系场长或公司超级管理员',SCOPE_FORBIDDEN:'当前账号无权继续处理此任务',RESOURCE_NOT_FOUND:'任务资料暂不可用',DEPENDENCY_NOT_READY:'所需文件尚未准备完成'}
 const serviceStateNames={AVAILABLE:'已接入',FORBIDDEN:'暂无查看权限',NOT_CONFIGURED:'未接入',NO_DATA:'暂无数据',STALE:'未更新',ERROR:'读取失败'}
 const telemetrySourceNames={DEVICE:'现场设备',TEST_GENERATOR:'演练数据',MANUAL:'人工登记'}
 const qualityNames={GOOD:'采集质量良好',SUSPECT:'数据待复核',BAD:'采集异常',MISSING:'缺测',UNKNOWN:'采集质量未知'}
@@ -16,9 +16,9 @@ const photoCategories=[{code:'NORMAL',name:'普通照片'},{code:'ABNORMAL',name
 const unitTypeNames={POND:'塘口',COOP:'养殖舍',FIELD:'地块',OTHER:'其他'}
 function displayError(error,fallback='操作未完成，请稍后重试'){
  const value=typeof error==='string'?error:error&&(error.message||error.errMsg),message=typeof value==='string'?value.trim():'',code=error&&typeof error==='object'&&(error.reason_code||error.code),status=error&&typeof error==='object'&&error.status
- if(code==='IOT_READ_UNAVAILABLE'||/^(?:知识|物联网)读取适配尚未配置$/.test(message))return '资料尚未接入，请联系公司负责人'
+ if(code==='IOT_READ_UNAVAILABLE'||/^(?:知识|物联网)读取适配尚未配置$/.test(message))return '资料尚未接入，请联系场长或公司超级管理员'
  const denied=/^没有此功能动作权限[:：]\s*([a-z][a-z0-9_.]*)\s*$/i.exec(message)
- if(denied)return denied[1]==='iot.alert_rules.read'?'没有查看预警规则的权限，请联系公司负责人':'没有此操作权限，请联系公司负责人'
+ if(denied)return denied[1]==='iot.alert_rules.read'?'没有查看预警规则的权限，请联系场长或公司超级管理员':'没有此操作权限，请联系场长或公司超级管理员'
  const diagnostic=message.replace(/[“「『][^”」』]*[”」』]/g,'')
  const timedOut=/\btimed?\s+out\b|(?:^|[\s:])timeout(?:$|[\s:])/i
  if(/^login:fail\b/i.test(diagnostic))return timedOut.test(diagnostic)?'微信登录超时，请重试':'微信登录暂不可用，请重试'
@@ -38,7 +38,7 @@ function displayError(error,fallback='操作未完成，请稍后重试'){
  const known={...taskErrorNames,AUTH_REQUIRED:'请先登录并选择已确认的公司',CONTEXT_CHANGED:'账号或公司已切换，请在当前页面重新读取',LOCAL_STORAGE_FULL:'本机空间不足，文件尚未保存，请清理空间后重试',LOCAL_FILE_SAVE_FAILED:'文件尚未保存在本机，请重试',VERSION_CONFLICT:'资料已更新，请重新读取后核对',CURSOR_INVALID:'可选资料已更新，请重新读取',VALIDATION_FAILED:'填写内容有误，请核对后重试'}
  if(Object.prototype.hasOwnProperty.call(known,code))return known[code]
  if(status===401)return '登录已失效，请重新登录'
- if(status===403)return '当前账号没有这项权限，请联系公司负责人'
+ if(status===403)return '当前账号没有这项权限，请联系场长或公司超级管理员'
  if(status===404)return '资源不存在或当前不可访问'
  if(status===409)return '资料已更新或存在冲突，请重新读取后核对'
  if(status===422)return '填写内容有误，请核对后重试'

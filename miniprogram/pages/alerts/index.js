@@ -22,7 +22,7 @@ Page({
     const units = (f.session.load('bootstrap', {}).units || [])
     const unit = this.unitId ? units.find(u => u.unit_id === this.unitId) : null
     this.setData({ otherCompany: false, canRead: permissions['iot.alerts.read'] === true, canConfigure: permissions['iot.alerts.configure'] === true, unitId: this.unitId, unitName: unit ? unit.name : this.unitId ? '这口塘' : '', soundEnabled: !!(f.alerts && f.alerts.snapshot && f.alerts.snapshot().soundEnabled) })
-    if (permissions['iot.alerts.read'] !== true) { this.setData({ items: [], error: '当前账号没有预警查看权限，请联系公司负责人' }); return }
+    if (permissions['iot.alerts.read'] !== true) { this.setData({ items: [], error: '当前账号没有预警查看权限，请联系场长或公司超级管理员' }); return }
     alerts.refreshChannels(f)
     return this.reload()
   },

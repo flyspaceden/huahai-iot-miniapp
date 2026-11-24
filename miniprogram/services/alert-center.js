@@ -13,7 +13,7 @@ function alertView(row) {
 }
 function healthText(health) {
   if(!health)return '监测状态未知'
-  if(health.evaluation_state==='NO_SCOPE'||health.authorized_unit_count===0)return '尚未分配监测塘口，请联系公司管理员'
+  if(health.evaluation_state==='NO_SCOPE'||health.authorized_unit_count===0)return '尚未分配监测塘口，请联系场长或公司超级管理员'
   const facts=[]
   if(health.evaluation_state==='NOT_STARTED')facts.push(Number.isInteger(health.started_rule_count)&&health.started_rule_count>0?'部分预警尚未启动':'持续监测尚未启动')
   else if(health.evaluation_state==='STALE')facts.push('持续监测已中断')

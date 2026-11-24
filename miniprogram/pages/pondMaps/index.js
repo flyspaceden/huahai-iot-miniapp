@@ -14,7 +14,7 @@ function jobMessage(job, count) {
     if (job.apply_state === 'PENDING') return '正在整理塘号与面积'
     if (!count) return '未识别到塘号和面积'
   }
-  return job ? chinese(job.status_message) || ({ QUEUED: '等待识别塘号与面积', RUNNING: '正在识别塘号与面积', UNKNOWN: '原图已保存，本次没有可用的塘号和面积。', FAILED_BEFORE_ATTEMPT: '本次识别未开始，可稍后重新发起。', HELD_PERMISSION: '请联系公司负责人核对识别权限。', SUCCEEDED: '可查看图中塘号与面积。' })[job.state] || '请联系公司负责人核对。' : '原图已保存，尚未发起识别。'
+  return job ? chinese(job.status_message) || ({ QUEUED: '等待识别塘号与面积', RUNNING: '正在识别塘号与面积', UNKNOWN: '原图已保存，本次没有可用的塘号和面积。', FAILED_BEFORE_ATTEMPT: '本次识别未开始，可稍后重新发起。', HELD_PERMISSION: '请联系场长或公司超级管理员核对识别权限。', SUCCEEDED: '可查看图中塘号与面积。' })[job.state] || '请联系场长或公司超级管理员核对。' : '原图已保存，尚未发起识别。'
 }
 const jobPending = job => Boolean(job && (['QUEUED', 'RUNNING'].includes(job.state) || (job.state === 'SUCCEEDED' && job.apply_state === 'PENDING')))
 const sameOwner = (scope, value) => value && value.owner_user_id === scope.userId && value.owner_organization_id === scope.organizationId
@@ -167,7 +167,7 @@ Page({
     this.setData({ pendingKind: this.pendingCommand ? this.pendingCommand.kind : '', pendingCanRetry: Boolean(this.pendingCommand && this.commandAllowed(this.pendingCommand)), commandMessage: this.pendingCommand ? '上次请求结果尚未确认，请继续确认原请求。' : '' })
     if (this.pendingCommand && this.pendingCommand.kind === 'create') {
       const { body, file } = this.pendingCommand
-      if (!sameOwner(scope, file)) { this.pendingCommand = null; this.setData({ pendingKind: '', commandMessage: '本机上传记录需核对，请联系公司负责人。' }); return }
+      if (!sameOwner(scope, file)) { this.pendingCommand = null; this.setData({ pendingKind: '', commandMessage: '本机上传记录需核对，请联系场长或公司超级管理员。' }); return }
       this.uploadFile = file
       this.setData({ uploadOpen: true, uploadTitle: body.title, uploadStationId: body.station_id, uploadStationName: (this.data.stations.find(row => row.station_id === body.station_id) || {}).name || '原选择基地', uploadGroupId: body.default_group_id || '', uploadGroupName: (this.data.groups.find(row => row.group_id === body.default_group_id) || {}).name || '不指定管理组', uploadImage: file.local_path })
     }
@@ -313,7 +313,7 @@ Page({
     const command = this.pendingCommand, scope = f.session.snapshot()
     if (!command || !sameOwner(scope, command) || this.data.mutationBusy || this.data.detailLoading || !this.commandAllowed(command) || !this.writeAllowed(command.kind === 'create' ? 'upload' : command.kind === 'resolve' ? 'resolve' : 'analyze')) return
     if (command.kind === 'resolve' && (!text(command.map_id) || !text(command.item_id) || !['CREATE', 'CORRECT_AREA', 'CORRECT_CODE', 'KEEP_EXISTING', 'IGNORE'].includes(command.body.decision))) return
-    if (command.kind === 'create' && (!sameOwner(scope, command.file) || !this.data.stations.some(row => row.station_id === command.body.station_id) || (command.body.default_group_id && (!this.data.canAssignGroup || !this.data.groups.some(row => row.group_id === command.body.default_group_id && row.station_id === command.body.station_id))))) { this.setData({ commandMessage: '原请求的基地或管理组权限需核对，请联系公司负责人。' }); return }
+    if (command.kind === 'create' && (!sameOwner(scope, command.file) || !this.data.stations.some(row => row.station_id === command.body.station_id) || (command.body.default_group_id && (!this.data.canAssignGroup || !this.data.groups.some(row => row.group_id === command.body.default_group_id && row.station_id === command.body.station_id))))) { this.setData({ commandMessage: '原请求的基地或管理组权限需核对，请联系场长或公司超级管理员。' }); return }
     const sequence = this.sequence, attempt = {}; this.mutation = attempt
     const active = () => this.mutation === attempt && !this.hidden && !this.unloaded && scope.generation === f.session.snapshot().generation
     this.setData({ mutationBusy: true, error: '', commandMessage: command.kind === 'create' ? '正在保存原图…' : command.kind === 'resolve' ? '正在保存人工核对…' : '正在提交识别…' })
@@ -372,7 +372,7 @@ Page({
       const result = pageRows(await f.api.get('/pond-maps?limit=50&cursor=' + encodeURIComponent(cursor)), cursor, this.cursors)
       if (!active()) return
       const maps = [...new Map([...this.data.maps, ...result.items].map(row => [row.map_id, row])).values()]
-      if (maps.length > 10000) throw new Error('塘图较多，请联系公司负责人整理目录')
+      if (maps.length > 10000) throw new Error('塘图较多，请联系场长或公司超级管理员整理目录')
       this.cursors.add(cursor); this.setData({ maps, hasMore: result.has_more, cursor: result.has_more ? result.next_cursor : '' }); this.filterMaps()
     } catch (error) { this.handleError(error, scope, sequence) } finally { if (active()) this.setData({ loadingMore: false }) }
   },

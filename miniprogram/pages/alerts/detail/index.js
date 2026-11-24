@@ -23,7 +23,7 @@ Page({
     if (this.targetCompany && this.targetCompany !== scope.organizationId) { this.setData({ otherCompany: true, alert: null, loading: false }); return }
     if (!this.alertId) { this.setData({ error: '通知里的预警信息不完整，请到预警列表查看' }); return }
     const permissions = f.permissions()
-    if (permissions['iot.alerts.read'] !== true) { this.setData({ canRead: false, alert: null, error: '当前账号没有预警查看权限，请联系公司负责人' }); return }
+    if (permissions['iot.alerts.read'] !== true) { this.setData({ canRead: false, alert: null, error: '当前账号没有预警查看权限，请联系场长或公司超级管理员' }); return }
     this.setData({ otherCompany: false, canRead: true, canPhoto: permissions['photos.submit'] === true })
     alerts.refreshChannels(f)
     return this.reload()

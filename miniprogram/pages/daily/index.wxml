@@ -5,7 +5,7 @@
 <view class="ui-page-title">记录作业</view></view></view>
 <view class="work-location"><image src="/assets/ui/pond.png" mode="aspectFit" aria-hidden="true"/><text>{{unit.path || unit.name}}</text></view>
 <view wx:if="{{loading}}" class="empty">正在读取本单元作业资料…</view>
-<view wx:if="{{!types.length && !loading}}" class="safe-note">暂无作业记录权限，请联系公司负责人。</view>
+<view wx:if="{{!types.length && !loading}}" class="safe-note">暂无作业记录权限，请联系场长或公司超级管理员。</view>
 <view class="warning" wx:if="{{workspace.current_cycle.state==='CLOSED'}}">本轮已结束，仅可补记结束前的作业。新一轮请登记放养。</view>
 <view id="work-error" wx:if="{{error}}" class="error">{{error}}</view>
 <view wx:if="{{success && !pendingCommandId}}" class="panel">

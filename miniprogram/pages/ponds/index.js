@@ -119,7 +119,7 @@ Page({
     }
     if (sheet.kind === 'MORTALITY') return { event_type: 'MORTALITY', cycle_id: sheet.cycle_id, occurred_at: shanghaiNow(), ...quantities() }
     const speciesRow = species[speciesIndex]
-    if (!speciesRow) throw new Error('公司还没有设置品种，请联系负责人')
+    if (!speciesRow) throw new Error('公司还没有设置品种，请联系场长或公司超级管理员')
     if (sheet.kind === 'STOCK') return { event_type: 'STOCK', unit_id: sheet.unit_id, species_id: speciesRow.species_id, occurred_at: shanghaiNow(), ...quantities() }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(form.day || '')) throw new Error('请选择大概哪天放的苗')
     return { event_type: 'STOCK', unit_id: sheet.unit_id, species_id: speciesRow.species_id, occurred_at: form.day + 'T08:00:00+08:00', opening_balance: true, measurement_basis: 'ESTIMATED', ...quantities() }

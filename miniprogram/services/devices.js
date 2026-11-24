@@ -167,7 +167,7 @@ const REASONS = {
 function errorText(f, error) {
   const reason = error && (error.reason_code || (error.error && error.error.reason_code))
   if (reason && REASONS[reason]) return REASONS[reason]
-  if (error && error.status === 403) return '当前账号没有设备查看或报修权限，请联系公司负责人'
+  if (error && error.status === 403) return '当前账号没有设备查看或报修权限，请联系场长或公司超级管理员'
   if (error && error.status === 404) return '设备不存在，或不在你可以查看的塘里，请下拉刷新后再试'
   return f.displayError(error)
 }

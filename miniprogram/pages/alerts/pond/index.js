@@ -26,7 +26,7 @@ Page({
     this.unit = unit || (this.unitId ? { unit_id: this.unitId } : null)
     const canRead = permissions['iot.alerts.read'] === true, canTelemetry = permissions['iot.telemetry.read'] === true && !!this.unitId
     this.setData({ unitId: this.unitId, unitName: unit ? unit.name : this.unitId ? '本塘' : '', canRead, canTelemetry, canConfigure: canRead && permissions['iot.alerts.configure'] === true, canPickMembers: permissions['members.read'] === true })
-    if (!canRead && !canTelemetry) { this.setData({ error: this.unitId ? '当前账号没有监测数据或预警查看权限，请联系公司负责人' : '当前账号没有预警查看权限，请联系公司负责人' }); return }
+    if (!canRead && !canTelemetry) { this.setData({ error: this.unitId ? '当前账号没有监测数据或预警查看权限，请联系场长或公司超级管理员' : '当前账号没有预警查看权限，请联系场长或公司超级管理员' }); return }
     if (this.unitId) wx.setNavigationBarTitle({ title: (unit ? unit.name + ' · ' : '') + (canRead ? '读数与提醒' : '读数') })
     return this.reload()
   },

@@ -16,7 +16,7 @@ Page(createRulePage(f,{
   try{
    if(pending&&(!pending.body||!s.identifier(pending.body.client_command_id)||pending.body.report_type!=='POND_PERIOD'||!s.identifier(pending.body.unit_id)||!s.date(pending.body.date_from)||!s.date(pending.body.date_to)))throw Error()
    if(pending&&pending.body.comparison!==undefined)s.selection(pending.body.comparison)
-  }catch(_){this.command=null;pendingError='原生成请求未完整读取，已保留原记录，请联系负责人核对'}
+  }catch(_){this.command=null;pendingError='原生成请求未完整读取，已保留原记录，请联系场长或公司超级管理员核对'}
   const retained=this.formOwner===scope.userId+':'+scope.organizationId?this.formSelection:null
   this.formOwner=scope.userId+':'+scope.organizationId
   const command=this.command&&this.command.body,target=command&&catalog.unit_options.find(row=>row.unit_id===command.unit_id)
