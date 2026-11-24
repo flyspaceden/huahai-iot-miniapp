@@ -6,12 +6,12 @@ const event = id => ({ currentTarget: { dataset: { id } } })
 const input = value => ({ detail: { value } })
 function fixture() {
   const stored = new Map(), writes = [], calls = []
-  let modalAnswer = true, modals = 0, allowed = true, version = 4, existingVersion = 8, offline = false, receipt = null, roleApi = null, storageFails = false, deniedMember = false, listFails = false, catalogWait = null, uuid = 0
+  let modalAnswer = true, modals = 0, allowed = true, version = 4, existingVersion = 8, offline = false, receipt = null, memberRole = 'FARMER', roleApi = null, storageFails = false, deniedMember = false, listFails = false, catalogWait = null, uuid = 0
   const wx = { getStorageSync: key => stored.get(key), setStorageSync(key, value) { if (storageFails && key.includes('draft')) throw new Error('disk full'); stored.set(key, structuredClone(value)) }, showModal(options) { modals++; options.success({ confirm: modalAnswer }) } }
   const session = createSession(wx)
   const login = (userId = 'owner', company = 'company') => { session.login({ user: { user_id: userId }, access_token: 'test-token' }); session.select({}, { organization_id: company }) }
   login()
-  const member = () => ({ membership_id: 'member', user_id: 'target', display_name: '原成员', version, status: 'ACTIVE', role_code: 'FARMER', scope_mode: 'SCOPED' })
+  const member = () => ({ membership_id: 'member', user_id: 'target', display_name: '原成员', version, status: 'ACTIVE', role_code: memberRole, scope_mode: 'SCOPED' })
   const application = () => ({ request_id: 'join', user_id: 'applicant', applicant_name: '原申请人', version, status: 'PENDING' })
   const list = items => ({ items, has_more: false })
   const f = { session, uuid: () => 'command-' + ++uuid, displayError: error => error.message, sessionExpired: () => false, requireCompany: () => true,
@@ -38,7 +38,7 @@ function fixture() {
     return result
   }
   async function edit(p = page()) { p.data.tab = 'members'; await p.onShow(); await p.openMember(event('member')); await p.editMember(); return p }
-  return { page, edit, stored, session, f, calls, writes, login, get modals() { return modals }, set allowed(v) { allowed = v }, set version(v) { version = v }, set existingVersion(v) { existingVersion = v }, set offline(v) { offline = v }, set receipt(v) { receipt = v }, set roleApi(v) { roleApi = v }, set modalAnswer(v) { modalAnswer = v }, set storageFails(v) { storageFails = v }, set deniedMember(v) { deniedMember = v }, set listFails(v) { listFails = v }, set catalogWait(v) { catalogWait = v } }
+  return { page, edit, stored, session, f, calls, writes, login, get modals() { return modals }, set allowed(v) { allowed = v }, set version(v) { version = v }, set existingVersion(v) { existingVersion = v }, set offline(v) { offline = v }, set receipt(v) { receipt = v }, set roleApi(v) { roleApi = v }, set memberRole(v) { memberRole = v }, set modalAnswer(v) { modalAnswer = v }, set storageFails(v) { storageFails = v }, set deniedMember(v) { deniedMember = v }, set listFails(v) { listFails = v }, set catalogWait(v) { catalogWait = v } }
 }
 test('native unload and re-entry restore ordinary inputs after fresh authorization with original CAS and timed scope', async () => {
   const fx = fixture(), first = await fx.edit()
@@ -148,4 +148,12 @@ test('platform person page no longer renders the per-code allow/deny editor', ()
   const wxml = fs.readFileSync(path.join(__dirname, '../miniprogram/platform/person/index.wxml'), 'utf8')
   assert.ok(wxml.includes('个人调整请在电脑后台办理'))
   for (const word of ['单独允许', '单独禁止', 'bindchange="grant"', 'savePermissions']) assert.ok(!wxml.includes(word), word)
+})
+
+test('editing scope of a legacy PHOTO_MANAGER member keeps 职责待核对 and does not send role_code', async () => {
+  const fx = fixture(); fx.memberRole = 'PHOTO_MANAGER'
+  const p = await fx.edit()
+  assert.equal(p.data.roleIndex, -1)
+  p.unitsInput(input(['pond', 'pond-b'])); await p.saveMember()
+  assert.equal(fx.writes.length, 1); assert.ok(!('role_code' in fx.writes[0].body)); assert.ok(Array.isArray(fx.writes[0].body.scopes))
 })

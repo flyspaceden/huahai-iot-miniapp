@@ -96,7 +96,7 @@ Page({
     const legacyReset = item.status !== 'ACTIVE' && !item.access_reset_at
     if (legacyReset) this.memberScopes = []
     this.memberSelection = null; this.memberEditBaseline = { role_code: legacyReset ? 'FARMER' : item.role_code, scope_mode: legacyReset ? 'SCOPED' : item.scope_mode }
-    this.setData({ memberEditing: true, legacyReset, scopeReady: false, roleIndex: legacyReset ? 0 : Math.max(0, roles.findIndex(role => role.code === item.role_code)), allCompany: !legacyReset && item.scope_mode === 'ALL_COMPANY', reason: '', error: '', selectedUnitIds: [], selectedWarehouseIds: [] })
+    this.setData({ memberEditing: true, legacyReset, scopeReady: false, roleIndex: legacyReset ? 0 : roles.findIndex(role => role.code === item.role_code), allCompany: !legacyReset && item.scope_mode === 'ALL_COMPANY', reason: '', error: '', selectedUnitIds: [], selectedWarehouseIds: [] })
     try {
       const [units, warehouses] = await Promise.all([allItems(f.api, '/units?limit=100'), allItems(f.api, '/warehouses?limit=100')])
       if (!current(this, scope, sequence) || ticket !== this.detailSequence) return
@@ -112,9 +112,9 @@ Page({
     if (this.data.draftConflict) { this.setData({ error: '原资料已变化，请核对草稿后放弃并重新读取。' }); return }
     const item = this.data.selected, role = roles[this.data.roleIndex]
     if (!this.data.available || !this.data.canUpdate || !this.data.canScope || this.data.isOwner || this.data.pending || this.data.saving || !this.data.memberEditing || !this.data.scopeReady || !item || item.kind !== 'member') return
-    if (!Number.isSafeInteger(item.version) || item.version < 1 || !role || !this.memberSelection) { this.setData({ error: '成员配置未完整读取，请重新打开' }); return }
+    if (!Number.isSafeInteger(item.version) || item.version < 1 || (!role && this.data.legacyReset) || !this.memberSelection) { this.setData({ error: '成员配置未完整读取，请重新打开' }); return }
     const mode = this.data.allCompany ? 'ALL_COMPANY' : 'SCOPED', body = { expected_version: item.version, ...(this.data.legacyReset ? { role_code: role.code, scope_mode: mode, scopes: [] } : {}) }
-    if (role.code !== item.role_code) body.role_code = role.code
+    if (role && role.code !== item.role_code) body.role_code = role.code
     if (mode !== item.scope_mode) body.scope_mode = mode
     const units = this.data.selectedUnitIds, warehouses = this.data.selectedWarehouseIds
     if (units.some(id => !this.data.units.some(row => row.unit_id === id)) || warehouses.some(id => !this.data.warehouses.some(row => row.warehouse_id === id))) { this.setData({ error: '范围已变化，请重新打开成员' }); return }
@@ -135,7 +135,7 @@ Page({
     if (selected.kind === 'application') return !!(this.data.reason.trim() || this.data.roleIndex || this.data.selectedUnitIds.length || this.data.selectedWarehouseIds.length || this.data.decision !== 'APPROVED' || this.data.existingMember && this.data.configureApproval)
     if (!this.data.memberEditing || !this.memberSelection) return false
     const baseline = this.memberEditBaseline || selected
-    return !!(this.data.reason.trim() || (!roles[this.data.roleIndex] || roles[this.data.roleIndex].code !== baseline.role_code) || this.data.allCompany !== (baseline.scope_mode === 'ALL_COMPANY') || JSON.stringify(this.data.selectedUnitIds.slice().sort()) !== JSON.stringify(this.memberSelection.units) || JSON.stringify(this.data.selectedWarehouseIds.slice().sort()) !== JSON.stringify(this.memberSelection.warehouses))
+    return !!(this.data.reason.trim() || (!!roles[this.data.roleIndex] && roles[this.data.roleIndex].code !== baseline.role_code) || this.data.allCompany !== (baseline.scope_mode === 'ALL_COMPANY') || JSON.stringify(this.data.selectedUnitIds.slice().sort()) !== JSON.stringify(this.memberSelection.units) || JSON.stringify(this.data.selectedWarehouseIds.slice().sort()) !== JSON.stringify(this.memberSelection.warehouses))
   },
   rememberDraft() {
     const scope = f.session.snapshot(), item = this.data.selected
@@ -152,7 +152,7 @@ Page({
     if (!draft) return
     this.setData({ hasDraft: true, draftStored: !this.unsavedDraft || this.data.draftStored !== false })
     const values = draft.values
-    if (draft.authMode !== scope.authMode || draft.userId !== scope.userId || draft.organizationId !== scope.organizationId || !['member', 'application'].includes(draft.kind) || typeof draft.id !== 'string' || !/^[A-Za-z0-9_-]+$/.test(draft.id) || !Number.isSafeInteger(draft.version) || draft.version < 1 || !values || typeof values.reason !== 'string' || !Number.isInteger(values.roleIndex) || !roles[values.roleIndex] || !['APPROVED', 'REJECTED'].includes(values.decision) || !Array.isArray(values.selectedUnitIds) || !Array.isArray(values.selectedWarehouseIds) || [...values.selectedUnitIds, ...values.selectedWarehouseIds].some(id => typeof id !== 'string') || typeof values.allCompany !== 'boolean' || typeof values.configureApproval !== 'boolean') throw new Error('本机人员草稿需要核对，未自动恢复。')
+    if (draft.authMode !== scope.authMode || draft.userId !== scope.userId || draft.organizationId !== scope.organizationId || !['member', 'application'].includes(draft.kind) || typeof draft.id !== 'string' || !/^[A-Za-z0-9_-]+$/.test(draft.id) || !Number.isSafeInteger(draft.version) || draft.version < 1 || !values || typeof values.reason !== 'string' || !Number.isInteger(values.roleIndex) || (values.roleIndex !== -1 && !roles[values.roleIndex]) || !['APPROVED', 'REJECTED'].includes(values.decision) || !Array.isArray(values.selectedUnitIds) || !Array.isArray(values.selectedWarehouseIds) || [...values.selectedUnitIds, ...values.selectedWarehouseIds].some(id => typeof id !== 'string') || typeof values.allCompany !== 'boolean' || typeof values.configureApproval !== 'boolean') throw new Error('本机人员草稿需要核对，未自动恢复。')
     this.setData({ tab: draft.kind === 'member' ? 'members' : 'pending' })
     if (draft.kind === 'application') {
       if (!this.data.canReview) return
@@ -212,7 +212,7 @@ Page({
     if (!this.data.available || !this.data.canUpdate || this.data.pending || this.data.saving || !item || item.kind !== 'member' || item.status !== 'ACTIVE') return
     this.setData({ saving: true })
     try {
-      const answer = await new Promise((resolve, reject) => wx.showModal({ title: '停止该公司访问', content: item.display_name + (this.data.isOwner ? '是公司最高负责人。停用将停止其公司管理及业务访问，最后负责人保护仍由系统核验。' : '将不能再访问本公司。其他公司的访问不变。'), confirmText: '停用成员', confirmColor: '#A83A38', success: resolve, fail: reject }))
+      const answer = await new Promise((resolve, reject) => wx.showModal({ title: '停止该公司访问', content: item.display_name + (this.data.isOwner ? '是公司超级管理员。停用将停止其公司管理及业务访问，最后一位公司超级管理员的保护仍由系统核验。' : '将不能再访问本公司。其他公司的访问不变。'), confirmText: '停用成员', confirmColor: '#A83A38', success: resolve, fail: reject }))
       if (!current(this, scope, sequence) || !answer.confirm) return
       this.setData({ saving: false })
       return this.begin({ path: '/members/' + encodeURIComponent(item.membership_id), method: 'patch', title: '成员已停用', targetId: item.membership_id, body: { expected_version: item.version, status: 'SUSPENDED' } })
@@ -272,7 +272,7 @@ Page({
           catch (storageError) { this.setData({ error: f.displayError(storageError) }); return }
         }
         this.fail(error, scope, sequence)
-        if (this.data.available && this.command) this.setData({ notice: '保存结果待核对，请保留原操作编号继续核对' })
+        if (this.data.available && this.command) this.setData({ notice: '保存结果待核对，请稍后继续核对原操作' })
       } } }
     finally { if (current(this, scope, sequence)) this.setData({ saving: false }) }
   },
