@@ -129,3 +129,13 @@ test('旧A公司404不清切换后B公司页面或当前作业',async()=>{
  h.company('company-b',other);h.p.readUnitId=other.unit_id;h.respond(h.success(other));await h.p.reload();await flush();const current=JSON.stringify(h.p.data),selected=JSON.stringify(h.f.selectedUnit())
  held.reject(failure('RESOURCE_NOT_FOUND',404));await old;await flush();assert.equal(JSON.stringify(h.p.data),current);assert.equal(JSON.stringify(h.f.selectedUnit()),selected);assert.equal(h.f.session.snapshot().organizationId,'company-b')
 })
+
+test('手机没有可用 Intl 时读数时间按北京时间显示，不露原始 ISO 串',()=>{
+ const saved=global.Intl
+ try{global.Intl=undefined;delete require.cache[require.resolve('../miniprogram/services/overview')];delete require.cache[require.resolve('../miniprogram/services/record-time')]
+  const {time}=require('../miniprogram/services/overview')
+  assert.equal(time('2026-11-24T12:48:36+08:00'),'2026-11-24 12:48:36')
+  assert.equal(time('2026-11-24T04:48:36Z'),'2026-11-24 12:48:36')
+  assert.equal(time(''),'采样时间未知')
+ }finally{global.Intl=saved;delete require.cache[require.resolve('../miniprogram/services/overview')];delete require.cache[require.resolve('../miniprogram/services/record-time')]}
+})
