@@ -209,3 +209,26 @@ test('“我的账号”：手机号一行带“更换”，点击进入更换�
   assert.equal(require('../miniprogram/services/people').phoneText({ phone_masked: '+86138****0000' }), '138****0000')
   assert.match(fs.readFileSync(path.join(root, 'pages/user/index.wxml'), 'utf8'), /bindtap="changePhone"/)
 })
+
+test('职责选项包含只看大屏：服务端 editable:false 也保留，范围只给基地 / 全公司', () => {
+  const roles = require(path.join(root, 'services/roles.js')), P = require(path.join(root, 'services/people.js'))
+  const rows = [{ role_code: 'FARMER', name: '养殖员' }, { role_code: 'COMPANY_ADMIN', name: '公司超级管理员' }, { role_code: 'SCREEN_VIEWER', name: '只看大屏', editable: false }]
+  assert.deepEqual(roles.normalize({ items: rows }).map(r => r.code), ['FARMER', 'SCREEN_VIEWER'])
+  assert.ok(roles.fallback.some(r => r.code === 'SCREEN_VIEWER' && r.name === '只看大屏'))
+  const cards = P.roleCards({ assignable: ['FARMER', 'SCREEN_VIEWER'] }, '')
+  assert.ok(cards.some(c => c.code === 'SCREEN_VIEWER' && c.desc))
+  assert.deepEqual(P.scopeOptions('SCREEN_VIEWER', { kind: 'SUPER_ADMIN' }).map(o => o.mode), ['ALL_COMPANY', 'STATIONS'])
+  assert.deepEqual(P.scopeOptions('SCREEN_VIEWER', { kind: 'STATION_MANAGER' }).map(o => o.mode), ['STATIONS'])
+})
+
+test('只看大屏的人：工作台显示说明卡，底栏没有我的塘和照片', () => {
+  const { visibleTabs, isScreenViewer } = require(path.join(root, 'services/permissions.js'))
+  const boot = { member: { role_code: 'SCREEN_VIEWER', permissions: ['photos.read', 'production.read'] } }
+  assert.equal(isScreenViewer(boot), true)
+  assert.equal(isScreenViewer({ member: { role_code: 'FARMER' } }), false)
+  const perms = { 'photos.read': true, 'production.read': true, 'structure.unit.read': true }
+  assert.deepEqual(visibleTabs(perms, true, {}, true).map(t => t.text), ['工作台', '我的'])
+  assert.ok(visibleTabs(perms, true, {}, false).some(t => t.text === '我的塘'))
+  const wxml = fs.readFileSync(path.join(root, 'pages/home/index.wxml'), 'utf8')
+  assert.match(wxml, /wx:if="\{\{screenOnly\}\}"[^\n]*你的职责是只看大屏[^\n]*请在电脑上打开大屏[^\n]*扫码登录电脑后台/)
+})

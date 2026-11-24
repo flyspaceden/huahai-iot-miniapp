@@ -1,6 +1,8 @@
 const {locate}=require('../../services/current-location')
 const {displayError}=require('../../services/labels')
 const f = require('../../services/farm')
+const {isScreenViewer}=require('../../services/permissions')
+const { parseScanned } = require('../../services/qr-login')
 const alerts = require('../../services/alerts')
 const { timeView } = require('../history/display')
 const {overviewView,overviewUnits,isForbidden}=require('../../services/overview')
@@ -18,7 +20,7 @@ function alertSummary(value){
   return {state:value.state,items:value.items||[],counts,tone,dot:value.state==='AVAILABLE'&&active>0,countText,error:value.error?displayError(value.error):'',soundError:value.soundError||''}
 }
 Page({
-  data: { currentLocation:null,locationBusy:false,locationError:'',alertCenter:null,alertRetrying:false,overviewIssuesOpen:false,weatherReadable:false,weatherStations:[],weatherStationId:'',weatherStationIndex:0,weather:null,weatherLoading:false,weatherError:'',overview:null,overviewError:'',overviewLoading:false,overviewMore:false,scopeMode:'COMPANY',followOpen:false,followUnits:[],followDraft:[],followVersion:0,followLoading:false,followError:'',followPending:false, session: {}, unit: null, events: [], pending: 0, error: '', loading: false, recordsReadable: false, canRecord: false },
+  data: { screenOnly:false,currentLocation:null,locationBusy:false,locationError:'',alertCenter:null,alertRetrying:false,overviewIssuesOpen:false,weatherReadable:false,weatherStations:[],weatherStationId:'',weatherStationIndex:0,weather:null,weatherLoading:false,weatherError:'',overview:null,overviewError:'',overviewLoading:false,overviewMore:false,scopeMode:'COMPANY',followOpen:false,followUnits:[],followDraft:[],followVersion:0,followLoading:false,followError:'',followPending:false, session: {}, unit: null, events: [], pending: 0, error: '', loading: false, recordsReadable: false, canRecord: false },
   onShow() { this.hidden = false; this.overviewReady=false;this.alertContext=f.session.snapshot();this.setData({followOpen:false,followLoading:false}); if(f.alerts)this.alertUnsubscribe=f.alerts.subscribe(value=>{if(this.hidden)return;if(!same(this.alertContext)||value.errorStatus===401||value.errorStatus===403){this.deny(new Error(value.error||'登录或公司已切换，请重新读取'));this.setData({alertCenter:null});return}if(this.alertReadDenied)return;this.setData({alertCenter:alertSummary(value)});return this.syncOverviewAlerts(value)}); f.tab(this, 0); return this.reload() },
   onHide() { this.hidden = true; this.locationSequence=(this.locationSequence||0)+1;this.setData({locationBusy:false});if(this.unsubscribeQueue){this.unsubscribeQueue();this.unsubscribeQueue=null}this.overviewReady=false;this.overviewRefreshPending=false; if(this.alertUnsubscribe){this.alertUnsubscribe();this.alertUnsubscribe=null} this.sequence = (this.sequence || 0) + 1 },
   onUnload() { this.unloaded = true; this.onHide() },
@@ -45,13 +47,14 @@ Page({
     const active = () => !this.hidden && sequence === this.sequence && same(scope) && (f.selectedUnit() || {}).unit_id === (unit || {}).unit_id
     const remembered=f.session.load('overview-scope','COMPANY'),scopeMode=['COMPANY','RESPONSIBLE','FOLLOWING'].includes(remembered)?remembered:'COMPANY'
     this.setData({weatherReadable:false,weatherStations:[],weatherStationId:'',weather:null,weatherLoading:false,weatherError:'',scopeMode,overview:null,overviewError:'',overviewLoading:true,overviewMore:false,overviewIssuesOpen:false})
-    this.setData({ unit, workspace: null, events: [], error: '', loading: true, recordsReadable: false, canRecord: recordActions.some(action => cachedPermissions['production.' + action]) })
+    this.setData({ unit, workspace: null, events: [], error: '', loading: true, recordsReadable: false, canRecord: recordActions.some(action => cachedPermissions['production.' + action]), screenOnly: isScreenViewer(f.session.load('bootstrap', {})) })
     if(!this.hidden)this.unsubscribeQueue=f.queue.subscribe(()=>this.refreshPending(scope))
     this.refreshPending(scope)
     try {
       const boot = await f.api.get('/bootstrap')
       if (!active()) return
       f.session.save('bootstrap', boot)
+      this.setData({ screenOnly: isScreenViewer(boot) })
       const permissions = f.permissionState(boot)
       this.alertReadDenied=!permissions['iot.alerts.read']
       if(this.alertReadDenied)this.setData({alertCenter:null})
@@ -229,6 +232,13 @@ Page({
   openAlert(e){const id=e.currentTarget.dataset.id;if(!id)return;f.route('/pages/alerts/detail/index'+f.query({alert_id:id,organization_id:f.session.snapshot().organizationId}))},
   unitPhotos(e){f.route('/pages/unitGallery/day/index'+f.query({unit_id:e.detail.unit_id}))},
   go(e) { f.route(e.currentTarget.dataset.url) },
+  scanLogin() {
+    wx.scanCode({ scanType: ['qrCode', 'wxCode'], success: res => {
+      const code = parseScanned(res)
+      if (!code) { wx.showToast({ title: '这不是电脑后台登录二维码', icon: 'none' }); return }
+      wx.navigateTo({ url: '/pages/qrLogin/index' + f.query({ code }) })
+    } })
+  },
   async capture() {
     if (!f.requireCompany(this) || this.capturing) return
     const scope = f.session.snapshot(); this.capturing = true

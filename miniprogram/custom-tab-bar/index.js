@@ -1,5 +1,5 @@
 const f=require('../services/farm')
-const {visibleTabs}=require('../services/permissions')
+const {visibleTabs,isScreenViewer}=require('../services/permissions')
 Component({
   properties: { activeIndex: { type: Number, value: -1 } },
   data: { pickerOpen: false, selected: 0, list: visibleTabs(), loginAlertCount: 0 },
@@ -22,7 +22,7 @@ Component({
       } catch (_) { /* 红点只是提示，读不到不打扰 */ }
     },
     setAlert(count) { this.alertAt = Date.now(); this.setData({ loginAlertCount: Number(count) || 0 }) },
-    refreshNavigation(){const scope=f.session.snapshot(),ready=!!scope.organizationId&&f.session.companyReady(scope),bootstrap=ready?f.session.load('bootstrap',{}):{};this.setData({list:visibleTabs(f.permissions(),ready,bootstrap.capabilities||{})})},
+    refreshNavigation(){const scope=f.session.snapshot(),ready=!!scope.organizationId&&f.session.companyReady(scope),bootstrap=ready?f.session.load('bootstrap',{}):{};this.setData({list:visibleTabs(f.permissions(),ready,bootstrap.capabilities||{},isScreenViewer(bootstrap))})},
     // 多个选择框共用底栏，最后一个关闭后才恢复。
     setPickerOpen(owner, open) {
       if (this.pickerDetached) return

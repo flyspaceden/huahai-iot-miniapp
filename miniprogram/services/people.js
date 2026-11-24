@@ -3,14 +3,15 @@
 const roleDefs = require('./roles')
 const { allItems } = require('./pagination')
 
-const ORDER = ['FARMER', 'TECHNICIAN', 'MANAGER', 'WAREHOUSE', 'EQUIPMENT', 'OBSERVER']
+const ORDER = ['FARMER', 'TECHNICIAN', 'MANAGER', 'WAREHOUSE', 'EQUIPMENT', 'OBSERVER', 'SCREEN_VIEWER']
 const DESC = {
   MANAGER: '管本基地的人和塘',
   TECHNICIAN: '看水质、做检测、处理预警',
   FARMER: '塘头记录：喂料、记死鱼、拍照',
   WAREHOUSE: '管仓库的进出',
   EQUIPMENT: '管设备与网关',
-  OBSERVER: '只能查看，不能修改'
+  OBSERVER: '只能查看，不能修改',
+  SCREEN_VIEWER: '只能在电脑或大屏上看大屏'
 }
 const SCOPE_LABEL = { ALL_COMPANY: '全公司', STATIONS: '整个基地', UNITS: '指定的塘' }
 const roleName = code => roleDefs.nameOf(code)
@@ -40,7 +41,8 @@ function scopeOptions(role, authority) {
   const modes = []
   if (authority.kind === 'SUPER_ADMIN') modes.push('ALL_COMPANY')
   modes.push('STATIONS')
-  if (!limited) modes.push('UNITS')
+  // 只看大屏只按基地或全公司给范围，不挑塘。
+  if (!limited && role !== 'SCREEN_VIEWER') modes.push('UNITS')
   return modes.map(mode => ({ mode, label: SCOPE_LABEL[mode] }))
 }
 function defaultScopeMode(options) {
