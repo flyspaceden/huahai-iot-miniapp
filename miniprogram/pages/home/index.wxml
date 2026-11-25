@@ -7,16 +7,25 @@
   <button wx:if="{{approvalCount > 0}}" class="approval-banner" bindtap="openApprovals"><text>{{approvalCount}} 人申请加入，等你批准</text><text class="approval-go">去处理 ›</text></button>
   <view wx:if="{{screenOnly}}" class="ui-card screen-only-card"><view class="ui-section-head">你的职责是只看大屏</view><view class="alert-remaining">请在电脑上打开大屏</view><button class="ui-action primary" bindtap="scanLogin">扫码登录电脑后台</button></view>
   <block wx:if="{{roleKnown && !screenOnly}}">
-  <view class="home-location"><view class="base-weather-head"><view class="base-weather-title">当前位置</view><button class="ui-inline-action" bindtap="locateCurrent" loading="{{locationBusy}}" disabled="{{locationBusy}}">{{currentLocation?'刷新位置':'定位当前位置'}}</button></view><view wx:if="{{currentLocation}}"><view class="base-weather-condition">{{currentLocation.addressText || '地址解析中或暂不可用'}}</view><view class="location-coordinates" selectable="true">经度 {{currentLocation.longitudeText}}　纬度 {{currentLocation.latitudeText}}</view><view class="base-weather-state">GCJ-02<text wx:if="{{currentLocation.accuracyText}}"> · 定位精度约{{currentLocation.accuracyText}}</text></view></view><view wx:elif="{{!locationBusy}}" class="base-weather-state">点击定位，显示你所在的位置</view><view wx:if="{{locationError}}" class="base-weather-state">{{locationError}}</view></view>
-  <view wx:if="{{weatherReadable}}" class="base-weather">
-    <view class="base-weather-head"><view class="base-weather-title">{{weather.locationTitle || '基地天气'}}</view><large-selector wx:if="{{weatherStations.length}}" range="{{weatherStations}}" range-key="name" value="{{weatherStationId?weatherStationIndex:-1}}" bindchange="weatherBase" title="选择天气基地"><view class="base-weather-picker" aria-role="button" aria-label="选择天气基地，当前{{weatherStationId?weatherStations[weatherStationIndex].name:'尚未选择'}}">{{weatherStationId?weatherStations[weatherStationIndex].name:'选择基地'}} ⌄</view></large-selector></view>
-    <view wx:if="{{weatherLoading}}" class="base-weather-state">正在读取天气…</view>
-    <view wx:elif="{{weatherError}}" class="base-weather-state">{{weatherError}}<button class="ui-inline-action" bindtap="readWeather">重新读取天气</button></view>
-    <view wx:elif="{{weather.currentView}}" class="base-weather-current"><view class="base-weather-condition">{{weather.currentView.conditionText}}</view><view class="base-weather-facts"><text>温度 {{weather.currentView.temperatureText}}</text><text>湿度 {{weather.currentView.humidityText}}</text></view><view class="base-weather-updated">{{weather.currentView.sourceText}} · 更新 {{weather.currentView.updatedText}}</view></view>
-    <view wx:elif="{{weather}}" class="base-weather-state">{{weather.statusText}}</view>
-    <view wx:elif="{{weatherStations.length}}" class="base-weather-state">选择基地查看天气</view>
-    <view wx:else class="base-weather-state">暂无可查看天气的基地</view>
- </view>
+  <view class="loc-card loc-card-{{locationCard.phase}}">
+    <view class="loc-main">
+      <view class="loc-pin" aria-hidden="true"></view>
+      <view class="loc-copy">
+        <view wx:if="{{!locationCard.ready || locationCard.placeText}}" class="loc-place {{locationCard.ready ? '' : 'loc-place-muted'}}">{{locationCard.placeText}}</view>
+        <view wx:if="{{locationCard.coordinateText}}" class="loc-coords" selectable="true">{{locationCard.coordinateText}}</view>
+        <view wx:if="{{locationCard.addressNote}}" class="loc-note">{{locationCard.addressNote}}</view>
+      </view>
+    </view>
+    <view class="loc-side">
+      <view wx:if="{{locationCard.ready}}" class="loc-weather">
+        <view wx:if="{{locationCard.temperatureText}}" class="loc-temp">{{locationCard.temperatureText}}</view>
+        <view wx:if="{{locationCard.conditionText}}" class="loc-cond">{{locationCard.conditionText}}</view>
+        <view wx:if="{{locationCard.weatherNote}}" class="loc-note">{{locationCard.weatherNote}}</view>
+      </view>
+      <button wx:if="{{locationCard.actionText}}" class="loc-enable" bindtap="enableLocation">{{locationCard.actionText}}</button>
+      <button wx:else class="loc-refresh" bindtap="refreshLocation" disabled="{{locationCard.busy}}" aria-label="刷新位置和天气"><view class="loc-refresh-icon" aria-hidden="true"></view></button>
+    </view>
+  </view>
   <button class="work-unit" data-url="/pages/daily/context/index" bindtap="go"><image src="/assets/ui/pond.png" aria-hidden="true" class="work-unit-icon"/><view class="work-unit-copy"><view>{{unit.name || '选择塘口/地块'}}</view><text wx:if="{{unit.path}}" class="work-unit-path">{{unit.path}}</text></view><text class="work-unit-switch">{{unit?'切换 ':''}}›</text></button>
   <view wx:if="{{permissions['photos.submit'] || canRecord}}" class="quick-actions {{!permissions['photos.submit'] || !canRecord ? 'single-action' : ''}}">
     <button wx:if="{{permissions['photos.submit']}}" class="quick-card capture-card" bindtap="capture"><image src="/assets/ui/camera-white.png" aria-hidden="true" class="quick-icon"/><view class="quick-title">农事拍拍</view></button>

@@ -1,4 +1,4 @@
-const {locate}=require('../../services/current-location')
+const {REFRESH_GAP_MS,locate,locationAuthorized,readCard,locationCard}=require('../../services/current-location')
 const {displayError}=require('../../services/labels')
 const f = require('../../services/farm')
 const {isScreenViewer}=require('../../services/permissions')
@@ -8,8 +8,6 @@ const P = require('../../services/people')
 const alerts = require('../../services/alerts')
 const { timeView } = require('../history/display')
 const {overviewView,overviewUnits,isForbidden}=require('../../services/overview')
-const {allItems}=require('../../services/pagination')
-const {weatherView}=require('../../services/weather')
 const recordActions = ['stock', 'supplement', 'transfer', 'harvest', 'mortality', 'feed', 'close_cycle', 'observation']
 const same = scope => { const now = f.session.snapshot(); return now.userId === scope.userId && now.organizationId === scope.organizationId && now.generation === scope.generation }
 const validFollows=result=>result&&Number.isSafeInteger(result.version)&&result.version>=0&&Array.isArray(result.unit_ids)&&result.unit_ids.every(id=>typeof id==='string'&&id.trim())&&new Set(result.unit_ids).size===result.unit_ids.length
@@ -22,18 +20,38 @@ function alertSummary(value){
   return {state:value.state,items:value.items||[],counts,tone,dot:value.state==='AVAILABLE'&&active>0,countText,error:value.error?displayError(value.error):'',soundError:value.soundError||''}
 }
 Page({
-  data: { approvalCount:0,screenOnly:false,roleKnown:false,currentLocation:null,locationBusy:false,locationError:'',alertCenter:null,alertRetrying:false,overviewIssuesOpen:false,weatherReadable:false,weatherStations:[],weatherStationId:'',weatherStationIndex:0,weather:null,weatherLoading:false,weatherError:'',overview:null,overviewError:'',overviewLoading:false,overviewMore:false,scopeMode:'COMPANY',followOpen:false,followUnits:[],followDraft:[],followVersion:0,followLoading:false,followError:'',followPending:false, session: {}, unit: null, events: [], pending: 0, error: '', loading: false, recordsReadable: false, canRecord: false },
+  data: { approvalCount:0,screenOnly:false,roleKnown:false,locationCard:locationCard({}),alertCenter:null,alertRetrying:false,overviewIssuesOpen:false,overview:null,overviewError:'',overviewLoading:false,overviewMore:false,scopeMode:'COMPANY',followOpen:false,followUnits:[],followDraft:[],followVersion:0,followLoading:false,followError:'',followPending:false, session: {}, unit: null, events: [], pending: 0, error: '', loading: false, recordsReadable: false, canRecord: false },
   onShow() { this.hidden = false; this.overviewReady=false;this.alertContext=f.session.snapshot();this.setData({followOpen:false,followLoading:false}); if(f.alerts)this.alertUnsubscribe=f.alerts.subscribe(value=>{if(this.hidden)return;if(!same(this.alertContext)||value.errorStatus===401||value.errorStatus===403){this.deny(new Error(value.error||'登录或公司已切换，请重新读取'));this.setData({alertCenter:null});return}if(this.alertReadDenied)return;this.setData({alertCenter:alertSummary(value)});return this.syncOverviewAlerts(value)}); f.tab(this, 0); this.loadApprovals(); return this.reload() },
-  onHide() { this.hidden = true; this.locationSequence=(this.locationSequence||0)+1;this.setData({locationBusy:false});if(this.unsubscribeQueue){this.unsubscribeQueue();this.unsubscribeQueue=null}this.overviewReady=false;this.overviewRefreshPending=false; if(this.alertUnsubscribe){this.alertUnsubscribe();this.alertUnsubscribe=null} this.sequence = (this.sequence || 0) + 1 },
+  onHide() { this.hidden = true; this.locationSequence=(this.locationSequence||0)+1;if(this.data.locationCard.busy)this.setLocation(this.locationSettled||{phase:'IDLE'});if(this.unsubscribeQueue){this.unsubscribeQueue();this.unsubscribeQueue=null}this.overviewReady=false;this.overviewRefreshPending=false; if(this.alertUnsubscribe){this.alertUnsubscribe();this.alertUnsubscribe=null} this.sequence = (this.sequence || 0) + 1 },
   onUnload() { this.unloaded = true; this.onHide() },
-  async locateCurrent() {
-    if(this.data.locationBusy)return
+  // 当前位置 + 天气合成一张卡：已授权时打开工作台自动查（10 分钟内有结果不重查），没授权等用户点“开启定位”。
+  setLocation(state){this.locationState=state;if(state.phase!=='LOCATING')this.locationSettled=state;this.setData({locationCard:locationCard(state)})},
+  async autoLocate(){
+    if(this.hidden||this.data.locationCard.busy||(this.locationAt&&Date.now()-this.locationAt<600000))return
+    const scope=f.session.snapshot()
+    if(!(await locationAuthorized(wx))||this.hidden||!same(scope))return
+    return this.refreshLocation()
+  },
+  enableLocation(){
+    if(this.data.locationCard.phase==='DENIED'&&typeof wx.openSetting==='function'){wx.openSetting({success:res=>{if(res&&res.authSetting&&res.authSetting['scope.userLocation'])this.refreshLocation(true)}});return}
+    return this.refreshLocation(true)
+  },
+  // 地址和天气并行查、各自降级；10 秒内重复点不重复请求（后端同样限频）。
+  async refreshLocation(manual) {
+    if(this.data.locationCard.busy)return
+    if(this.locationRequestedAt&&Date.now()-this.locationRequestedAt<REFRESH_GAP_MS){if(manual&&typeof wx.showToast==='function')wx.showToast({title:'刚刚已刷新，请稍后再试',icon:'none'});return}
     const scope=f.session.snapshot(),sequence=this.locationSequence=(this.locationSequence||0)+1
     const active=()=>!this.hidden&&same(scope)&&sequence===this.locationSequence
-    this.setData({locationBusy:true,locationError:'',currentLocation:null})
-    try {const value=await locate(wx,f.api,active,point=>{if(active())this.setData({currentLocation:point})});if(active()&&value)this.setData({currentLocation:value})}
-    catch(error){if(sequence===this.locationSequence&&!this.hidden&&f.sessionExpired(error,scope)){this.locationSequence++;this.setData({currentLocation:null,locationBusy:false,locationError:'登录已失效，请重新登录'});return}if(active())this.setData({locationError:displayError(error)})}
-    finally{if(active())this.setData({locationBusy:false})}
+    this.setLocation({phase:'LOCATING'})
+    try {
+      const point=await locate(wx,active)
+      if(!point||!active())return
+      this.locationRequestedAt=Date.now()
+      const card=await readCard(f.api,point)
+      if(!active()){if(sequence===this.locationSequence&&!this.hidden&&card.errors.some(error=>f.sessionExpired(error,scope))){this.locationSequence++;this.locationAt=0;this.setLocation({phase:'IDLE'})}return}
+      this.locationAt=Date.now()
+      this.setLocation({phase:'READY',point,address:card.address,weather:card.weather})
+    } catch(error){if(active())this.setLocation({phase:error.locationCode==='DENIED'?'DENIED':'FAILED'})}
   },
   refreshPending(scope) {
     if(this.hidden || !same(scope))return
@@ -48,7 +66,7 @@ Page({
     const scope = f.session.snapshot(), unit = f.selectedUnit(), cachedPermissions = f.permissions()
     const active = () => !this.hidden && sequence === this.sequence && same(scope) && (f.selectedUnit() || {}).unit_id === (unit || {}).unit_id
     const remembered=f.session.load('overview-scope','COMPANY'),scopeMode=['COMPANY','RESPONSIBLE','FOLLOWING'].includes(remembered)?remembered:'COMPANY'
-    this.setData({weatherReadable:false,weatherStations:[],weatherStationId:'',weather:null,weatherLoading:false,weatherError:'',scopeMode,overview:null,overviewError:'',overviewLoading:true,overviewMore:false,overviewIssuesOpen:false})
+    this.setData({scopeMode,overview:null,overviewError:'',overviewLoading:true,overviewMore:false,overviewIssuesOpen:false})
     this.setData({ unit, workspace: null, events: [], error: '', loading: true, recordsReadable: false, canRecord: recordActions.some(action => cachedPermissions['production.' + action]), screenOnly: isScreenViewer(f.session.load('bootstrap', {})), roleKnown: !!((f.session.load('bootstrap', {}) || {}).member) })
     if(!this.hidden)this.unsubscribeQueue=f.queue.subscribe(()=>this.refreshPending(scope))
     this.refreshPending(scope)
@@ -65,7 +83,7 @@ Page({
       if(this.alertUnsubscribe&&f.alerts)f.alerts.start()
       f.tab(this, 0)
       this.restoreFollows()
-      if(permissions['iot.weather.read'])this.loadWeatherStations(sequence,scope)
+      this.autoLocate()
       this.overviewReady=true
       const overviewTask=this.loadOverview(sequence,scope)
       if (unit && permissions['production.read']) {
@@ -156,42 +174,11 @@ Page({
     })()
     return task.promise
   },
-  weatherExpired(error,sequence,request,scope) {
-    const current=f.session.snapshot()
-    if(error.status!==401||sequence!==this.sequence||request!==this.weatherSequence||current.generation!==scope.generation+1||current.userId||current.organizationId||current.token)return false
-    this.deny(error);return true
-  },
-  async loadWeatherStations(sequence=this.sequence,scope=f.session.snapshot()) {
-    const request=this.weatherSequence=(this.weatherSequence||0)+1,active=()=>!this.hidden&&sequence===this.sequence&&request===this.weatherSequence&&same(scope)
-    this.setData({weatherReadable:true,weatherLoading:true,weatherError:'',weather:null})
-    try {
-      const stations=await allItems(f.api,'/weather/stations')
-      if(!active())return
-      if(stations.some(station=>!station.station_id||!station.name))throw new Error('基地目录读取不完整，请重试')
-      const remembered=f.session.load('weather-base',''),selected=stations.find(station=>station.station_id===remembered)||(stations.length===1?stations[0]:null)
-      this.setData({weatherStations:stations,weatherStationId:selected?selected.station_id:'',weatherStationIndex:selected?stations.indexOf(selected):0,weatherLoading:false})
-      if(selected)return this.readWeather(sequence,scope)
-    }catch(error){if(this.weatherExpired(error,sequence,request,scope))return;if(active()){if(isForbidden(error)){this.deny(error);return}this.setData({weatherError:displayError(error),weatherLoading:false})}}
-  },
-  weatherBase(e) {
-    const station=this.data.weatherStations[Number(e.detail.value)]
-    if(!station)return
-    f.session.save('weather-base',station.station_id);this.setData({weatherStationId:station.station_id,weatherStationIndex:Number(e.detail.value),weather:null})
-    return this.readWeather()
-  },
-  async readWeather(sequence=this.sequence,scope=f.session.snapshot()) {
-    const stationId=this.data.weatherStationId;if(!stationId)return this.loadWeatherStations(sequence,scope)
-    const request=this.weatherSequence=(this.weatherSequence||0)+1,active=()=>!this.hidden&&sequence===this.sequence&&request===this.weatherSequence&&same(scope)&&stationId===this.data.weatherStationId
-    this.setData({weatherLoading:true,weatherError:'',weather:null})
-    try {const value=weatherView(await f.api.get('/stations/'+encodeURIComponent(stationId)+'/weather'));if(!active())return;if(value.station_id!==stationId)throw new Error('天气基地不匹配，请重新读取');this.setData({weather:value})}
-    catch(error){if(this.weatherExpired(error,sequence,request,scope))return;if(active()){if(isForbidden(error)){this.deny(error);return}this.setData({weatherError:displayError(error)})}}
-    finally{if(active())this.setData({weatherLoading:false})}
-  },
   retryOverview(){return this.loadOverview()},
   toggleOverviewIssues(){this.setData({overviewIssuesOpen:!this.data.overviewIssuesOpen})},
   scope(e){const value=e.currentTarget.dataset.scope;if(!['COMPANY','RESPONSIBLE','FOLLOWING'].includes(value)||value===this.data.scopeMode)return;f.session.save('overview-scope',value);this.setData({scopeMode:value,followOpen:false});return this.reload()},
   more(){if(this.data.overviewMore||!this.data.overview||!this.data.overview.units.has_more)return;return this.loadOverview(this.sequence,f.session.snapshot(),this.data.overview.units.next_cursor)},
-  deny(error){this.locationSequence=(this.locationSequence||0)+1;this.setData({currentLocation:null,locationBusy:false,locationError:''});this.alertReadDenied=true;if(f.alerts&&typeof f.alerts.stop==='function')f.alerts.stop();this.setData({alertCenter:null});this.overviewReady=false;this.overviewRefreshPending=false;this.setData({weatherReadable:false,weatherStations:[],weatherStationId:'',weather:null,weatherError:'',weatherLoading:false});this.sequence=(this.sequence||0)+1;this.overviewSequence=(this.overviewSequence||0)+1;this.setData({overview:null,overviewLoading:false,overviewMore:false,workspace:null,events:[],unit:null,bootstrap:null,permissions:{},recordsReadable:false,canRecord:false,followOpen:false,followUnits:[],followLoading:false,loading:false,error:displayError(error)})},
+  deny(error){this.locationSequence=(this.locationSequence||0)+1;this.locationAt=0;this.setLocation({phase:'IDLE'});this.alertReadDenied=true;if(f.alerts&&typeof f.alerts.stop==='function')f.alerts.stop();this.setData({alertCenter:null});this.overviewReady=false;this.overviewRefreshPending=false;this.sequence=(this.sequence||0)+1;this.overviewSequence=(this.overviewSequence||0)+1;this.setData({overview:null,overviewLoading:false,overviewMore:false,workspace:null,events:[],unit:null,bootstrap:null,permissions:{},recordsReadable:false,canRecord:false,followOpen:false,followUnits:[],followLoading:false,loading:false,error:displayError(error)})},
   restoreFollows(){
     const pending=f.session.load('follows-pending:v1',null),owner=f.session.snapshot()
     this.followSubmitted=pending&&pending.userId===owner.userId&&pending.organizationId===owner.organizationId?pending:null
