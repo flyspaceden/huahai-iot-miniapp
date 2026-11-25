@@ -5,7 +5,7 @@ const P = require('../../services/people')
 const FILTERS = { ACTIVE: ['ACTIVE'], STOPPED: ['SUSPENDED', 'LEFT'] }
 const REJECT_REASONS = ['不是本基地的人', '信息不全', '其他（可补充说明）']
 Page({
-  data: { session: {}, loading: false, error: '', notice: '', allowed: false, authority: { pendingCount: 0 }, applications: [], members: [], query: '', filter: 'ACTIVE', hasMore: false, cursor: '', loadingMore: false, busyId: '', noStations: false, isPlatform: false },
+  data: { session: {}, loading: false, searching: false, error: '', notice: '', allowed: false, authority: { pendingCount: 0 }, applications: [], members: [], query: '', filter: 'ACTIVE', hasMore: false, cursor: '', loadingMore: false, busyId: '', noStations: false, isPlatform: false },
   onShow() {
     this.hidden = false
     // 从“添加人员”回来：回到“在用”、清掉搜索、回到顶部，刚加的人在最上面。
@@ -29,16 +29,18 @@ Page({
     }
   },
   async reload() {
+    // 打字停顿触发的搜索：不在页顶出“正在读取”（会把搜索框顶下去），旧名单保留到新结果回来
+    const quiet = this.quietReload === true; this.quietReload = false
     if (!f.requireCompany(this)) return
     this.stopTimer()
     const sequence = this.sequence = (this.sequence || 0) + 1, scope = f.session.snapshot()
     const active = () => !this.hidden && sequence === this.sequence && f.session.matches(scope)
     // 平台超级管理员从平台“人员”入口进来（会话带平台管理员身份）：给“换公司”。
-    this.setData({ loading: true, loadingMore: false, busyId: '', error: '', isPlatform: !!(this.data.session || {}).adminUserId })
+    this.setData({ loading: !quiet, searching: quiet, loadingMore: false, busyId: '', error: '', isPlatform: !!(this.data.session || {}).adminUserId })
     try {
       const authority = await P.api.authority(f)
       if (!active()) return
-      if (authority.kind === 'NONE') { this.setData({ allowed: false, loading: false, error: '当前账号没有人员管理权限' }); return }
+      if (authority.kind === 'NONE') { this.setData({ allowed: false, loading: false, searching: false, error: '当前账号没有人员管理权限' }); return }
       const filter = this.data.filter, q = this.data.query.trim()
       this.activeQuery = q
       const [page, applications] = await Promise.all([this.fetch(filter, q, 0, ''), P.api.pending(f)])
@@ -46,11 +48,11 @@ Page({
       this.statusIndex = page.statusIndex
       // 场长名下没有基地：添加人员会卡在选范围，直接说明并收起添加入口。
       const noStations = authority.kind === 'STATION_MANAGER' && !authority.allCompany && !authority.stationIds.length
-      this.setData({ allowed: true, authority, noStations, loading: false, applications, members: page.items.map(P.memberView), hasMore: page.hasMore, cursor: page.cursor })
-    } catch (error) { if (active()) f.error(this, error) }
+      this.setData({ allowed: true, authority, noStations, loading: false, searching: false, applications, members: page.items.map(P.memberView), hasMore: page.hasMore, cursor: page.cursor })
+    } catch (error) { if (active()) { this.setData({ searching: false }); f.error(this, error) } }
   },
   // 输入停顿 0.4 秒自动搜索；读取中再搜也照样搜（旧结果按序号丢弃）。
-  queryInput(e) { this.setData({ query: e.detail.value }); this.stopTimer(); this.timer = setTimeout(() => { this.timer = null; this.reload() }, 400) },
+  queryInput(e) { this.setData({ query: e.detail.value }); this.stopTimer(); this.timer = setTimeout(() => { this.timer = null; this.quietReload = true; this.reload() }, 400) },
   search() { this.stopTimer(); return this.reload() },
   clearQuery() { this.stopTimer(); this.setData({ query: '' }); return this.reload() },
   setFilter(e) {
@@ -60,7 +62,7 @@ Page({
     return this.reload()
   },
   async more() {
-    if (!this.data.hasMore || this.data.loadingMore || this.data.loading) return
+    if (!this.data.hasMore || this.data.loadingMore || this.data.loading || this.data.searching) return
     const scope = f.session.snapshot(), sequence = this.sequence
     this.setData({ loadingMore: true })
     try {

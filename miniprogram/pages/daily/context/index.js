@@ -1,5 +1,6 @@
 const {displayError}=require('../../../services/labels')
 const f=require('../../../services/farm')
+const inputDraft=require('../../../services/input-draft')
 const alerts=require('../../../services/alerts')
 const {allItems}=require('../../../services/pagination')
 const {readProductionUnits}=require('../../../services/feed-sources')
@@ -55,7 +56,9 @@ Page({
  groupChoice(e){const index=Number(e.detail.value),row=Number.isInteger(index)&&index>=0?this.data.groupChoices[index]:null;if(!row||this.data.choosing||this.data.groupChoices.length<2)return;this.group({currentTarget:{dataset:{id:row.group_id}}})},
  station(e){this.setData({station:this.data.stations.find(x=>x.station_id===e.currentTarget.dataset.id)||null,group:null});this.filter()},
  group(e){this.setData({group:this.data.groups.find(x=>x.group_id===e.currentTarget.dataset.id)||null});this.filter()},
- input(e){this.setData({search:e.detail.value});this.filter()},
+ // 搜索框：按键只记搜索词，停顿后再筛列表（打字期间保留旧列表）；键盘“搜索”立即筛
+ input(e){this.setData({search:e.detail.value});(this.searchFilter||(this.searchFilter=inputDraft.debounce(()=>this.filter(),inputDraft.SEARCH_FILTER_DELAY))).schedule()},
+ applySearch(){if(this.searchFilter)this.searchFilter.cancel();this.filter()},
  async choose(e){
   if(this.data.choosing)return
   const unit=this.data.units.find(x=>x.unit_id===e.currentTarget.dataset.id)

@@ -11,7 +11,7 @@
     <block wx:if="{{canRead}}">
     <button class="registry-choice" bindtap="filterStationPicker" disabled="{{saving || pending}}"><text>{{stationName}}</text><view class="registry-chevron" aria-hidden="true"/></button>
     <view class="registry-status-tabs"><button class="ui-action registry-tab {{statusFilter==='ACTIVE'?'selected':''}}" data-status="ACTIVE" bindtap="statusFilter">使用中</button><button class="ui-action registry-tab {{statusFilter==='INACTIVE'?'selected':''}}" data-status="INACTIVE" bindtap="statusFilter">已停用</button><button class="ui-action registry-tab {{statusFilter===''?'selected':''}}" data-status="" bindtap="statusFilter">全部</button></view>
-    <input class="registry-input registry-search" value="{{search}}" bindinput="search" placeholder="输入塘号或塘名" aria-label="查找塘口档案"/>
+    <input class="registry-input registry-search" value="{{search}}" bindinput="search" bindconfirm="applySearch" confirm-type="search" placeholder="输入塘号或塘名" aria-label="查找塘口档案"/>
     <button class="registry-row {{selected.unit_id===item.unit_id?'selected':''}}" wx:for="{{filteredUnits}}" wx:key="unit_id" data-id="{{item.unit_id}}" bindtap="openUnit" disabled="{{saving}}"><view class="registry-row-main"><text>{{item.code || item.name}}<text wx:if="{{item.code_aliases.length}}">（旧号：{{item.aliasLabel}}）</text></text><text>{{item.areaDisplay}}</text></view><view class="registry-row-meta">{{item.name}} · {{item.stationName}} · {{item.statusDisplay}}</view></button>
     <hh-empty wx:if="{{!filteredUnits.length && !loading}}" text="当前范围未找到塘口档案"/><button wx:if="{{moreVisible}}" bindtap="more" class="ui-action">显示更多塘口档案</button>
     </block>

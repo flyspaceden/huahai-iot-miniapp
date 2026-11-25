@@ -47,7 +47,7 @@ function renderScene(handler, platform = {}) {
 
 test('新路由注册且档案只显示有scope的POND，查询保留前导零及真实名称', async () => {
   const h = scene(); await h.p.reload(); assert.equal(h.p.data.filteredUnits.length, 1); assert.equal(h.p.data.filteredUnits[0].code, '0034')
-  h.p.search({ detail: { value: '0034' } }); assert.equal(h.p.data.totalMatched, 1); h.p.search({ detail: { value: 'Green' } }); assert.equal(h.p.data.totalMatched, 1)
+  h.p.search({ detail: { value: '0034' } }); h.p.applySearch(); assert.equal(h.p.data.totalMatched, 1); h.p.search({ detail: { value: 'Green' } }); h.p.applySearch(); assert.equal(h.p.data.totalMatched, 1)
   await h.p.openUnit('unit-a'); assert.equal(h.p.data.selected.name, 'Green Pond'); assert.equal(h.p.data.formArea, '23.000')
   const app = JSON.parse(fs.readFileSync(path.join(__dirname, '../miniprogram/app.json')))
   assert.equal(app.pages.filter(p => p === 'pages/pondRegistry/index').length, 1); h.unchanged()
@@ -141,7 +141,7 @@ test('跨页目录完整读取，过滤后仅给视图100条，不把更后面�
   const rows = Array.from({ length: 151 }, (_, i) => ({ ...unit, unit_id: 'u-' + i, code: String(i).padStart(4, '0') }))
   const h = scene(route => route === '/units?limit=100' ? { items: rows.slice(0, 100), has_more: true, next_cursor: 'next' } : route === '/units?limit=100&cursor=next' ? { items: rows.slice(100), has_more: false } : undefined)
   await h.p.reload(); assert.equal(h.p.data.filteredUnits.length, 100); assert.equal(h.p.data.totalMatched, 151); assert.equal(h.p.data.moreVisible, true)
-  h.p.search({ detail: { value: '0150' } }); assert.equal(h.p.data.filteredUnits.length, 1); assert.equal(h.p.data.filteredUnits[0].unit_id, 'u-150'); h.unchanged()
+  h.p.search({ detail: { value: '0150' } }); h.p.applySearch(); assert.equal(h.p.data.filteredUnits.length, 1); assert.equal(h.p.data.filteredUnits[0].unit_id, 'u-150'); h.unchanged()
 })
 
 for (const leave of ['company', 'onHide', 'onUnload']) test(leave + '隔离档案迟到回包，不显示旧单位、不触碰本机作业', async () => {

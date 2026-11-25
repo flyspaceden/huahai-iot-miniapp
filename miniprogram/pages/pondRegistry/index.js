@@ -1,5 +1,6 @@
 const {displayError}=require('../../services/labels')
 const f = require('../../services/farm')
+const inputDraft = require('../../services/input-draft')
 const { allItems } = require('../../services/pagination')
 const recordTime = require('../../services/record-time')
 const { zoneForStation } = require('../history/display')
@@ -31,7 +32,7 @@ Page({
   data: { failedCommands: [], session: {}, available: false, loading: false, detailLoading: false, saving: false, canRead: false, canCreate: false, canUpdate: false, createdReceipt: null, error: '', notice: '', stations: [], groups: [], filteredUnits: [], totalMatched: 0, moreVisible: false, stationId: '', stationName: '全部基地', statusFilter: 'ACTIVE', search: '', selected: null, history: [], formOpen: false, creating: false, formStationId: '', formStationName: '', formGroupId: '', formGroupName: '', formCode: '', formName: '', formArea: '', formUnit: '', formReason: '', pickerOpen: false, pickerOptions: [], pickerIndex: 0, pickerTicket: 0, pickerTitle: '', pending: false },
   onLoad(options) { this.initialStation = text(options.station_id) },
   onShow() { this.hidden = false; return this.reload() },
-  onHide() { this.hidden = true; this.sequence = (this.sequence || 0) + 1; this.detailSequence = (this.detailSequence || 0) + 1; this.mutation = null; this.cancelPicker(); this.setData({ saving: false }) },
+  onHide() { if (this.searchFilter) this.searchFilter.cancel(); this.hidden = true; this.sequence = (this.sequence || 0) + 1; this.detailSequence = (this.detailSequence || 0) + 1; this.mutation = null; this.cancelPicker(); this.setData({ saving: false }) },
   onUnload() { this.onHide(); this.unloaded = true },
   clear(error = '') {
     this.sequence = (this.sequence || 0) + 1; this.detailSequence = (this.detailSequence || 0) + 1; this.mutation = null; this.units = []; this.profileHistory = []; this.command = null; this.cancelPicker()
@@ -82,7 +83,9 @@ Page({
     const query = this.data.search.trim(), rows = (this.units || []).filter(row => (!this.data.stationId || row.station_id === this.data.stationId) && (!this.data.statusFilter || row.status === this.data.statusFilter) && (!query || text(row.code).includes(query) || text(row.name).includes(query) || row.code_aliases.some(code => code.includes(query))))
     this.setData({ totalMatched: rows.length, moreVisible: rows.length > this.limit, filteredUnits: rows.slice(0, this.limit).map(row => ({ ...row, stationName: (this.data.stations.find(station => station.station_id === row.station_id) || {}).name || '所属基地' })) })
   },
-  search(event) { if (this.generation === f.session.snapshot().generation) { this.limit = 100; this.setData({ search: text(event.detail.value) }); this.filterUnits() } },
+  // 搜索框：按键只记搜索词，停顿后再筛列表（打字期间保留旧列表，不每键重渲染）；键盘“搜索”立即筛
+  search(event) { if (this.generation === f.session.snapshot().generation) { this.setData({ search: text(event.detail.value) }); (this.searchFilter || (this.searchFilter = inputDraft.debounce(() => this.applySearch(), inputDraft.SEARCH_FILTER_DELAY))).schedule() } },
+  applySearch() { if (this.searchFilter) this.searchFilter.cancel(); if (this.generation !== f.session.snapshot().generation) return; this.limit = 100; this.filterUnits() },
   statusFilter(event) { const value = event.currentTarget.dataset.status; if (this.generation === f.session.snapshot().generation && ['', 'ACTIVE', 'INACTIVE'].includes(value)) { this.limit = 100; this.setData({ statusFilter: value }); this.filterUnits() } },
   more() { if (!this.hidden && !this.unloaded && this.generation === f.session.snapshot().generation) { this.limit += 100; this.filterUnits() } },
   openPicker(kind, options, index, title) {

@@ -1,5 +1,6 @@
 const {displayError}=require('../../services/labels')
 const f = require('../../services/farm')
+const inputDraft = require('../../services/input-draft')
 const recordTime = require('../../services/record-time')
 const root = '/collection', pendingKey = 'collection-command-v1'
 const actions = { REGISTER: ['register', '确认登记探头'], DEPLOY: ['deploy', '整盒换塘'], TRANSFER: ['transfer', '更换盒子'], CORRECT: ['correct', '更正登记'], VOID: ['void', '撤销登记'], REVIEW: ['review', '事后复核'], CONTROL_PAUSE: ['control_pause', '暂停原控制关系'], CONTROL_RECONFIRM: ['control_reconfirm', '重新确认控制关系'] }
@@ -50,7 +51,7 @@ Page({
   data: { available: false, permissions: {}, canRead: false, canChanges: false, catalogActions: [], sourceAction: '', kind: 'GATEWAY', rows: [], shownRows: [], selected: null, loading: false, detailLoading: false, saving: false, error: '', notice: '', cursor: '', search: '', operation: '', operationLabel: '', actionButtons: [], form: { occurredAt: '', reason: '', targetId: '', stationId: '', busId: '', address: '', candidate: '', targetMode: 'NEW', targetCandidate: '', decision: 'VERIFIED' }, optionsReady: false, needsOptions: false, showTime: false, showTarget: false, showTransfer: false, showRegister: false, showReview: false, timeZone: 'UNKNOWN', timeStationName: '', targetLabel: '', stationLabel: '', inheritedPlace: '', busLabel: '', candidateLabel: '', targetCandidateLabel: '', pending: false, canRetry: false, receipt: null, outputs: [], history: [], discrepancyReview: false, relatedChanges: [], canPendingReadings: false, readingsOpen: false, readingsLoading: false, readingsRows: [], readingsCursor: '', readingsFrom: '', readingsTo: '', readingsWindow: null, readingsError: '', readingsZone: 'UNKNOWN', pickerOpen: false, pickerTitle: '', pickerRows: [], pickerIndex: 0, pickerTicket: 0 },
   onLoad() { this.readingSequence = 0; this.readingBusy = false; this.sequence = 0; this.optionSequence = 0; this.detailSequence = 0 },
   onShow() { this.hidden = false; return this.reload() },
-  onHide() { this.clearReadings(); this.hidden = true; this.sequence++; this.detailSequence++; this.optionSequence++; this.mutation = null; this.cancelPicker(); this.setData({ saving: false }) },
+  onHide() { if (this.searchFilter) this.searchFilter.cancel(); this.clearReadings(); this.hidden = true; this.sequence++; this.detailSequence++; this.optionSequence++; this.mutation = null; this.cancelPicker(); this.setData({ saving: false }) },
   onUnload() { this.onHide(); this.unloaded = true },
   current(scope, ticket) { return same(scope) && ticket === this.sequence && !this.hidden && !this.unloaded },
   clearReadings() { this.readingSequence = (this.readingSequence || 0) + 1; this.readingBusy = false; this.setData({ canPendingReadings: false, readingsOpen: false, readingsLoading: false, readingsRows: [], readingsCursor: '', readingsFrom: '', readingsTo: '', readingsWindow: null, readingsError: '', readingsZone: 'UNKNOWN' }) },
@@ -104,7 +105,9 @@ Page({
   async tab(event) { const kind = event.currentTarget.dataset.kind; if (!this.ready() || !['GATEWAY', 'SENSOR', 'CHANGES'].includes(kind) || kind === 'CHANGES' && !this.data.canChanges || this.data.saving || this.data.pending || kind === this.data.kind) return; this.setData({ kind, search: '' }); return this.reload() },
   async sourceAction(event) { const action = event.currentTarget.dataset.action; if (!this.ready() || this.data.canRead || this.data.loading || this.data.saving || this.data.pending || !this.data.catalogActions.some(row => row.key === action)) return; this.setData({ sourceAction: action, search: '' }); return this.reload() },
   filterRows() { const search = this.data.search.trim().toLowerCase(); this.setData({ shownRows: this.data.rows.filter(row => [row.name, row.placeLabel, row.identityLabel].join(' ').toLowerCase().includes(search)) }) },
-  search(event) { this.setData({ search: text(event.detail.value) }); this.filterRows() },
+  // 搜索框：按键只记搜索词，停顿后再筛列表（打字期间保留旧列表，不每键重渲染）；键盘“搜索”立即筛
+  search(event) { this.setData({ search: text(event.detail.value) }); (this.searchFilter || (this.searchFilter = inputDraft.debounce(() => this.filterRows(), inputDraft.SEARCH_FILTER_DELAY))).schedule() },
+  applySearch() { if (this.searchFilter) this.searchFilter.cancel(); this.filterRows() },
   async open(event) {
     if (!this.ready() || this.data.loading || this.data.saving || this.data.pending) return
     const related = event.currentTarget.dataset.change, source = this.reviewSource()

@@ -1,5 +1,6 @@
 const {displayError}=require('../../services/labels')
 const f = require('../../services/farm')
+const inputDraft = require('../../services/input-draft')
 
 const states = { AUTO_CREATED: '已建档', CREATED: '已建档', MATCHED: '已匹配', NEEDS_REVIEW: '待核对', CORRECTED: '已更正', KEPT_EXISTING: '保留原档案', IGNORED: '已忽略' }
 const jobs = { QUEUED: '等待识别', RUNNING: '正在识别', SUCCEEDED: '已整理', FAILED_BEFORE_ATTEMPT: '暂未完成识别', UNKNOWN: '未取得可用识别结果', HELD_PERMISSION: '等待负责人核对' }
@@ -55,7 +56,7 @@ Page({
   data: { failedCommands: [], session: {}, available: false, unavailable: false, stations: [], groups: [], canUpload: false, canAnalyze: false, canResolve: false, canCorrectCode: false, canRegistry: false, canAssignGroup: false, providerConfigured: false, stationOptions: [{ name: '全部基地', station_id: '' }], stationId: '', stationIndex: 0, stationPickerOpen: false, stationDraftIndex: 0, stationPickerTicket: 0, stationPickerOptions: [], stationPickerTitle: '选择基地', maps: [], filteredMaps: [], hasMore: false, cursor: '', loading: false, loadingMore: false, detailLoading: false, previewLoading: false, error: '', currentMap: null, selectedMapId: '', itemCount: 0, filteredItems: [], selectedItem: null, search: '', imageUrl: '', imageFailed: false, imageTicket: 0, boxStyle: '', jobDisplay: '', jobMessage: '', latestJob: null, analysisAllowed: false, uploadOpen: false, uploadTitle: '', uploadStationId: '', uploadStationName: '', uploadGroupId: '', uploadGroupName: '不指定管理组', uploadImage: '', captureBusy: false, mutationBusy: false, pendingKind: '', pendingCanRetry: false, commandMessage: '', reviewCode: '', reviewArea: '', reviewUnit: '', reviewReason: '', reviewGroupId: '', reviewGroupName: '' },
   onLoad(options) { this.initialStation = text(options.station_id) },
   onShow() { this.hidden = false; return this.reload(false) },
-  onHide() { this.hidden = true; this.stopPoll(); this.cancelStationPicker(); this.mutation = null; this.setData({ mutationBusy: false }) },
+  onHide() { if (this.searchFilter) this.searchFilter.cancel(); this.hidden = true; this.stopPoll(); this.cancelStationPicker(); this.mutation = null; this.setData({ mutationBusy: false }) },
   onUnload() { this.onHide(); this.unloaded = true; this.pendingCapture = null; this.captureTicket = (this.captureTicket || 0) + 1; this.sequence = (this.sequence || 0) + 1; this.detailSequence = (this.detailSequence || 0) + 1; this.mapItems = [] },
   clearReads(error = '', unavailable = false) {
     this.stopPoll(); this.mutation = null; this.captureTicket = (this.captureTicket || 0) + 1; this.pendingCapture = null; this.uploadFile = null; this.pendingCommand = null
@@ -443,7 +444,9 @@ Page({
       else this.handleError(error, scope, sequence, detail)
     } finally { if (active()) this.setData({ detailLoading: false }) }
   },
-  search(event) { this.setData({ search: event.detail.value }); this.filterItems() },
+  // 搜索框：按键只记搜索词，停顿后再筛列表（打字期间保留旧列表，不每键重渲染）；键盘“搜索”立即筛
+  search(event) { this.setData({ search: event.detail.value }); (this.searchFilter || (this.searchFilter = inputDraft.debounce(() => this.filterItems(), inputDraft.SEARCH_FILTER_DELAY))).schedule() },
+  applySearch() { if (this.searchFilter) this.searchFilter.cancel(); this.filterItems() },
   filterItems() {
     const query = this.data.search.trim(), rows = (this.mapItems || []).filter(row => !query || row.codeDisplay.includes(query) || text(row.code_text).includes(query) || text((row.matched_unit || {}).code).includes(query))
     // 清单只传可见字段，避免1000项的原文/疑点被重复传入视图层。

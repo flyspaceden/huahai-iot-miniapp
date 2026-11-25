@@ -43,8 +43,8 @@ test('服务端规范塘号去掉号标记展示，保留前导零及原文搜�
   assert.equal(h.p.data.selectedItem.originalCode, '0034#')
   assert.equal(h.p.data.selectedItem.source_text, '0034# 24亩')
   assert.equal(h.p.data.selectedItem.issueDisplay, '识别信息不完整，需核对')
-  h.p.search({ detail: { value: '0034#' } }); assert.equal(h.p.data.filteredItems.length, 1)
-  h.p.search({ detail: { value: '0034' } }); assert.equal(h.p.data.filteredItems.length, 1)
+  h.p.search({ detail: { value: '0034#' } }); h.p.applySearch(); assert.equal(h.p.data.filteredItems.length, 1)
+  h.p.search({ detail: { value: '0034' } }); h.p.applySearch(); assert.equal(h.p.data.filteredItems.length, 1)
   assert.equal(JSON.stringify(row), before); h.unchanged()
 })
 function selectStation(p, index) { p.openStationPicker(); p.chooseStationDraft(stationEvent(p, index)); p.confirmStationPicker(stationEvent(p)) }
@@ -68,8 +68,8 @@ test('按基地筛图、按塘号搜索，未识别值和非图内坐标不造�
   const h = scene(); await h.p.reload()
   selectStation(h.p, 2); assert.deepEqual(Array.from(h.p.data.filteredMaps, row => row.map_id), ['map-b'])
   selectStation(h.p, 0); await h.p.openMap('map-a')
-  h.p.search({ detail: { value: '0035' } }); assert.deepEqual(Array.from(h.p.data.filteredItems, row => row.item_id), ['two'])
-  select(h.p, 'two'); h.p.search({ detail: { value: '' } }); select(h.p, 'unclear')
+  h.p.search({ detail: { value: '0035' } }); h.p.applySearch(); assert.deepEqual(Array.from(h.p.data.filteredItems, row => row.item_id), ['two'])
+  select(h.p, 'two'); h.p.search({ detail: { value: '' } }); h.p.applySearch(); select(h.p, 'unclear')
   assert.equal(h.p.data.boxStyle, ''); assert.equal(h.p.data.selectedItem.codeDisplay, '塘号待核对'); assert.equal(h.p.data.selectedItem.areaDisplay, '面积待核对')
   assert.equal(h.p.data.selectedItem.canOpen, false); h.unchanged()
 })
@@ -267,7 +267,7 @@ test('更正后优先最新档案编号，原识别号仅作差异显示，两�
   const corrected = { ...items[0], matched_unit: { ...items[0].matched_unit, code: '0043' } }, before = JSON.stringify(corrected)
   const h = scene((route, method) => route === '/pond-maps/map-a' ? { map: mapA, items: [corrected], latest_job: { state: 'SUCCEEDED' } } : response(route, method))
   await h.p.reload(); await h.p.openMap('map-a'); assert.equal(h.p.data.filteredItems[0].codeDisplay, '0043')
-  for (const query of ['0034', '0043']) { h.p.search({ detail: { value: query } }); assert.equal(h.p.data.filteredItems.length, 1); select(h.p, 'one'); assert.equal(h.p.data.selectedItem.codeDisplay, '0043'); assert.equal(h.p.data.selectedItem.originalCode, '0034') }
+  for (const query of ['0034', '0043']) { h.p.search({ detail: { value: query } }); h.p.applySearch(); assert.equal(h.p.data.filteredItems.length, 1); select(h.p, 'one'); assert.equal(h.p.data.selectedItem.codeDisplay, '0043'); assert.equal(h.p.data.selectedItem.originalCode, '0034') }
   assert.match(h.p.data.boxStyle, /left:10%/); h.p.openProduction(); assert.equal(h.routes[0], '/pages/unit/index?unit_id=unit-a')
   assert.equal(JSON.stringify(corrected), before); assert.equal(h.p.mapItems[0].code_text, '0034'); h.unchanged()
   const unchanged = scene(); await unchanged.p.reload(); await unchanged.p.openMap('map-a'); select(unchanged.p, 'one'); assert.equal(unchanged.p.data.selectedItem.originalCode, '')

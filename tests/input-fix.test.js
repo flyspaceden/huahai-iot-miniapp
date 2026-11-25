@@ -40,3 +40,15 @@ test('原因3：保存中照常保留所填内容，不吞字；输入框不随�
  const wxml=fs.readFileSync(path.join(__dirname,'../miniprogram/pages/equipment/index.wxml'),'utf8')
  for(const tag of wxml.match(/<(input|textarea)\b[^>]*bindinput="input"[^>]*>/g))assert.doesNotMatch(tag,/disabled="\{\{[^"]*\b(saving|loading)\b/)
 })
+
+test('原因4：设备搜索打字期间保留旧列表，停顿后只筛一次；键盘“搜索”立即筛',async()=>{
+ const {SEARCH_FILTER_DELAY}=require('../miniprogram/services/input-draft'),fx=farm(),p=countingSetData(page('equipment',fx.f))
+ const rows=[{rowId:'a',name:'一号盒',placeLabel:'东基地',identityLabel:''},{rowId:'b',name:'二号盒',placeLabel:'西基地',identityLabel:''}]
+ p.data.rows=rows;p.data.shownRows=rows
+ for(const value of ['二','二号'])p.search({detail:{value}})
+ assert.equal(p.data.search,'二号');assert.equal(p.data.shownRows.length,2,'打字期间不每键替换列表')
+ await wait(SEARCH_FILTER_DELAY+50)
+ assert.deepEqual(p.data.shownRows.map(row=>row.rowId),['b']);assert.equal(p.setDataCalls.filter(keys=>keys.includes('shownRows')).length,1)
+ p.search({detail:{value:'东'}});p.applySearch();assert.deepEqual(p.data.shownRows.map(row=>row.rowId),['a'])
+ await wait(SEARCH_FILTER_DELAY+50);assert.equal(p.setDataCalls.filter(keys=>keys.includes('shownRows')).length,2,'立即筛后挂起的那次被取消')
+})

@@ -28,7 +28,7 @@
       <view class="map-job-status" aria-live="polite"><view class="map-job-label">{{jobDisplay}}</view><view class="map-job-message">{{jobMessage}}</view></view>
       <button wx:if="{{analysisAllowed}}" class="ui-action primary map-analyze" bindtap="startAnalysis" loading="{{mutationBusy}}" disabled="{{mutationBusy || pendingKind || detailLoading}}">{{latestJob.state==='FAILED_BEFORE_ATTEMPT'?'重新发起识别':'开始识别塘号与面积'}}</button>
       <view wx:if="{{canAnalyze && !providerConfigured}}" class="map-upload-hint">识别服务暂未接入，原图可正常保存和查看</view>
-      <view class="map-search"><image src="/assets/ui/search.png" aria-hidden="true"/><input aria-label="搜索塘号" placeholder="输入塘号，如0034" value="{{search}}" bindinput="search"/></view>
+      <view class="map-search"><image src="/assets/ui/search.png" aria-hidden="true"/><input aria-label="搜索塘号" placeholder="输入塘号，如0034" value="{{search}}" bindinput="search" bindconfirm="applySearch" confirm-type="search"/></view>
       <view class="map-stage" wx:if="{{imageUrl && !imageFailed}}" aria-role="button" aria-label="放大基地地图原图" bindtap="preview"><image class="map-original" src="{{imageUrl}}" mode="widthFix" data-ticket="{{imageTicket}}" binderror="imageError"/><view wx:if="{{boxStyle}}" class="map-pond-box" style="{{boxStyle}}" aria-hidden="true"><text>{{selectedItem.codeDisplay}}</text></view></view>
       <hh-empty wx:else text="{{imageFailed?'原图加载失败，请重新读取':'原图暂不可用'}}"/>
       <button class="ui-action map-enlarge" bindtap="preview" loading="{{previewLoading}}" disabled="{{previewLoading || detailLoading}}">{{previewLoading?'正在打开原图…':'放大原图'}}</button>

@@ -1,5 +1,7 @@
 // 输入框共用小工具：按键只记值，草稿停顿后再落盘；setData 只发真的变了的字段，避免每个按键重渲染整页（安卓上会闪、跳、吞字）。
 const DRAFT_SAVE_DELAY = 400
+// 本页内存里筛选的搜索框：停顿后再刷新列表，打字期间保留旧列表
+const SEARCH_FILTER_DELAY = 250
 
 // 防抖执行：schedule 重新计时；flush 立即执行尚未执行的那一次（失焦 / 离开页面时用）；cancel 丢掉尚未执行的那一次（清草稿 / 提交后用）。
 function debounce(run, wait = DRAFT_SAVE_DELAY) {
@@ -39,4 +41,4 @@ function setChanged(page, change) {
   return !!next
 }
 
-module.exports = { DRAFT_SAVE_DELAY, debounce, readPath, changedOnly, setChanged }
+module.exports = { DRAFT_SAVE_DELAY, SEARCH_FILTER_DELAY, debounce, readPath, changedOnly, setChanged }

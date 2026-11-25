@@ -19,8 +19,8 @@
         <button class="company-enter primary" data-id="{{item.organization_id}}" bindtap="quickEnter" disabled="{{busy || unknown || item.status === 'INACTIVE'}}">{{forPeople ? '看人员' : '进入'}}</button>
       </view>
     </view>
-    <view wx:if="{{!companies.length && !loading}}" class="empty">{{search ? '没有找到名称包含「' + search + '」的公司' : '没有公司'}}</view>
-    <button wx:if="{{more}}" bindtap="more" disabled="{{loading}}">加载更多公司</button>
+    <view wx:if="{{!companies.length && !loading && !searching}}" class="empty">{{search ? '没有找到名称包含「' + search + '」的公司' : '没有公司'}}</view>
+    <button wx:if="{{more}}" bindtap="more" disabled="{{loading || searching}}">加载更多公司</button>
   </block>
 </view>
 

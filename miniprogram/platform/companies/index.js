@@ -1,6 +1,6 @@
 const p=require('../shared')
 // 全部公司管理：每行直接“进入”；点公司名从底部弹出卡片（列表再长也在眼前）；搜索在服务端全部公司里找。
-const initial={companies:[],cursor:'',more:false,search:'',status:'',statusIndex:0,statusChoices:['全部状态','正常','停用'],forPeople:false,editor:false,editing:false,target:'',name:'',credit:'',adminName:'',adminPhone:'',version:0,detail:null}
+const initial={companies:[],cursor:'',more:false,search:'',searching:false,status:'',statusIndex:0,statusChoices:['全部状态','正常','停用'],forPeople:false,editor:false,editing:false,target:'',name:'',credit:'',adminName:'',adminPhone:'',version:0,detail:null}
 const SEARCH_DELAY=400
 // management_summary=true 走服务端目录查询：支持按名称搜索、按名称排序。游标与搜索词绑定，所以记下本次结果用的搜索词。
 async function load(page,ctx,append=false){const sequence=page.listSequence=(page.listSequence||0)+1;const q=append?(page.listQuery||''):page.data.search.trim();const result=p.pageResult(await ctx.admin('/organizations'+p.query({management_summary:'true',sort:'name',limit:30,q,status:page.data.status,cursor:append?page.data.cursor:''})));if(!ctx.active()||sequence!==page.listSequence)return;if(append&&result.has_more&&result.next_cursor===page.data.cursor)throw Error('分页游标未前进，请重新读取。');page.listQuery=q;ctx.set({companies:(append?page.data.companies:[]).concat(result.items.map(p.company)),cursor:result.next_cursor||'',more:result.has_more})}
@@ -10,9 +10,10 @@ Page({...base,
  onHide(){if(this.searchTimer){clearTimeout(this.searchTimer);this.searchTimer=null}return base.onHide.call(this)},
  noop(){},
  search(e){const value=String(e.detail.value||'');this.listSearch=value;this.setData({search:value});if(this.searchTimer)clearTimeout(this.searchTimer);this.searchTimer=setTimeout(()=>{this.searchTimer=null;this.refreshList()},SEARCH_DELAY)},
- async refreshList(){const ctx=this.ctx;if(!ctx||!ctx.active()||!this.data.authorized)return;ctx.set({loading:true,error:''});let sequence;try{const running=load(this,ctx);sequence=this.listSequence;await running}catch(e){if(sequence===this.listSequence)ctx.set({error:p.err(e)})}finally{if(sequence===this.listSequence)ctx.set({loading:false})}},
+ // 打字停顿后的搜索：用 searching 而不是 loading，页顶不出“正在读取”（会把搜索框顶下去）；旧列表保留到新结果回来
+ async refreshList(){const ctx=this.ctx;if(!ctx||!ctx.active()||!this.data.authorized)return;ctx.set({searching:true,error:''});let sequence;try{const running=load(this,ctx);sequence=this.listSequence;await running}catch(e){if(sequence===this.listSequence)ctx.set({error:p.err(e)})}finally{if(sequence===this.listSequence)ctx.set({searching:false})}},
  async status(e){if(this.data.busy||this.data.unknown)return;const index=Number(e.detail.value);if(!Number.isInteger(index)||index<0||index>2)return;this.listStatus=['','ACTIVE','INACTIVE'][index];return this.reload()},
- async more(){if(this.data.loading||!this.data.more)return;this.setData({loading:true,error:''});try{await load(this,this.ctx,true)}catch(e){this.ctx.set({error:p.err(e)})}finally{this.ctx.set({loading:false})}},
+ async more(){if(this.data.loading||this.data.searching||!this.data.more)return;this.setData({loading:true,error:''});try{await load(this,this.ctx,true)}catch(e){this.ctx.set({error:p.err(e)})}finally{this.ctx.set({loading:false})}},
  create(){if(this.data.busy||this.data.unknown)return;this.detailSequence=(this.detailSequence||0)+1;this.setData({editor:true,editing:false,target:'',name:'',credit:'',adminName:'',adminPhone:'',version:0,detail:null,error:'',notice:''})},
  row(e){const target=p.id(e.currentTarget.dataset.id);return target&&this.data.companies.find(item=>item.organization_id===target)||null},
  // 行右侧“进入”：一步进入公司（“人员”入口则进入人员名单），不再弹确认框。
