@@ -1,3 +1,5 @@
+/* 自定义底栏不在 page 节点下，拿不到 app.wxss 里 page 上的设计令牌（会变成透明底、黑字）；这里按 app.wxss 同值重新声明本组件用到的令牌 */
+.tabbar{--surface:#FFFFFF;--line:#E2E7EA;--muted:#5A6A75;--accent-strong:#0B6E6F;--accent-weak:#EAF4F4;--crit:#D3261C;--fs-14:28rpx}
 .tabbar{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--surface);padding:10rpx 10rpx calc(10rpx + env(safe-area-inset-bottom));border-top:1rpx solid var(--line);z-index:100}
 .tab-item{position:relative;flex:1;display:flex;align-items:center;flex-direction:column;justify-content:center;text-align:center;font-size:var(--fs-14);line-height:1.3;color:var(--muted);min-height:48px;padding:10rpx 4rpx}
 .tab-item.active{color:var(--accent-strong);font-weight:650}
