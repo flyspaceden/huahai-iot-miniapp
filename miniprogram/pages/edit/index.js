@@ -48,7 +48,8 @@ Page({
  draftContext(){const s=f.session.snapshot();return [s.userId,s.organizationId,this.id].join(':')},
  rememberDraft(){if(this.markDraft())this.saveDraftNow()},
  // 按键只标记未保存（已标记就不再 setData），草稿停顿后再落盘；失焦/离开页面立即落盘
- draftMark(){if(!this.data.detail||this.data.pendingCommandId||this.detailContext!==this.draftContext())return null;const version=this.data.draftVersion??this.data.detail.record.current_version;return this.data.dirty&&this.data.draftVersion===version?{}:{dirty:true,draftVersion:version}},
+ // 保存中（含保存成功后重读完成前）只记值不标草稿，免得把刚重读的内容存成“未保存修改”
+ draftMark(){if(!this.data.detail||this.data.pendingCommandId||this.data.saving||this.detailContext!==this.draftContext())return null;const version=this.data.draftVersion??this.data.detail.record.current_version;return this.data.dirty&&this.data.draftVersion===version?{}:{dirty:true,draftVersion:version}},
  markDraft(){const mark=this.draftMark();if(!mark)return false;if(Object.keys(mark).length)this.setData(mark);return true},
  scheduleDraft(){(this.draftSaver||(this.draftSaver=inputDraft.debounce(()=>this.saveDraftNow()))).schedule()},
  flushDraft(){if(this.draftSaver)this.draftSaver.flush()},

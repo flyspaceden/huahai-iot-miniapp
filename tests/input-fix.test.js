@@ -61,3 +61,16 @@ test('原因5：添加人员打字时没有错误/提示就不 setData 清空，
  assert.deepEqual(p.setDataCalls.at(-1).sort(),['error','notice','phone']);assert.equal(p.data.error,'');assert.equal(p.data.notice,'')
  p.input(input('phone','13800'));assert.deepEqual(p.setDataCalls.at(-1),['phone'])
 })
+
+test('原因3补充：检测资料保存在联网检查期间清空名称/原因，提交的仍是校验通过时的内容',async()=>{
+ const fx=farm();let network
+ const p=page('reports/materials/edit',fx.f,{getNetworkType:options=>{network=options}})
+ fx.permissions(['lab.edit']);p.options={id:'doc-1'};p.sequence=1;p.loadedGeneration=fx.f.session.snapshot().generation;p.rawVersion={unit_id:'unit-a'};p.catalog={unit_options:[],batch_options:[]};p.serverVersion=3
+ Object.assign(p.data,{access:{can_edit_lab:true},unitId:'unit-a',batchId:'',assetId:'aaaaaaaa-1111-4222-8333-444444444444',title:'水质检测',reason:'更正采样点',samplePrecision:'UNKNOWN',resultDraft:null,results:[],sample:{},status:'ACTIVE'})
+ p.retry=()=>{};p.ordinaryReady=true;p.ordinaryScope=fx.f.session.snapshot();p.persistOrdinaryDraft=()=>true
+ const saving=p.save();await wait(0);assert.equal(typeof (network&&network.success),'function','停在联网检查：'+p.data.error)
+ p.input({currentTarget:{dataset:{field:'title'}},detail:{value:''}});p.input({currentTarget:{dataset:{field:'reason'}},detail:{value:''}})
+ assert.equal(p.data.title,'','联网检查期间输入照常保留')
+ network.success({networkType:'wifi'});await saving
+ assert.equal(p.command.body.title,'水质检测');assert.equal(p.command.body.reason,'更正采样点');assert.equal(p.command.fields.title,'水质检测')
+})
