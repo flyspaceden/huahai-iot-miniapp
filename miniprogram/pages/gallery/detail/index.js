@@ -5,6 +5,7 @@ const {allItems}=require('../../../services/pagination')
 const {photoView}=require('../../../services/photo-dates')
 const {advanced}=require('../../../services/record-time')
 const {cycleView}=require('../../history/display')
+const inputDraft=require('../../../services/input-draft')
 const timeSourceNames={DEVICE:'设备拍摄时间',USER_REPORTED:'本人补充',EXIF:'照片元数据',UNKNOWN:'未知'}
 const coordinateNames={GCJ02:'腾讯／高德地图坐标',WGS84:'GPS原始坐标'}
 const draftFields=['note','reason','category','categoryIndex','captureAtDraft','latitudeDraft','longitudeDraft','accuracyDraft','coordinateSystemDraft','coordinateSystemIndex','timeDirty','positionDirty','assignmentUnit','assignmentCycle','assignmentUnitIndex','assignmentCycleIndex','cycles','showMetadata']
@@ -55,16 +56,28 @@ function accuracyLabel(value){return hasNumber(value)?String(value)+' 米':'未�
 function historyDisplay(rows,original,categoryNames){return contentVersions(rows,original).map(row=>({...row,changes:row.changes.map(change=>({...change,value:change.field==='category_code'?(categoryNames[row.category_code]||'未知类别'):change.field==='time_basis'?(timeSourceNames[row.time_basis]||'未知'):change.field==='location_override'?locationLabel(row.location_override||{})+' · 坐标来源 '+(coordinateNames[(row.location_override||{}).coordinate_system]||'未知')+' · 精度 '+accuracyLabel((row.location_override||{}).accuracy_m):change.value}))}))}
 Page({
  data:{photo:{},history:[],contentHistory:[],captureDateHistory:[],photoDateView:{},note:'',reason:'',url:'',error:'',loading:false,busy:false,local:false,canCorrect:false,canVoid:false,units:[],assignmentUnitsError:'',cycles:[],assignmentUnit:null,assignmentCycle:null,assignmentUnitIndex:0,assignmentCycleIndex:0,assignmentHasTime:false,category:'NORMAL',categoryIndex:0,coordinateSystemIndex:0,showMetadata:false,timeDirty:false,positionDirty:false,captureAtDraft:'',latitudeDraft:'',longitudeDraft:'',accuracyDraft:'',coordinateSystemDraft:'',positionLabel:'未知（照片未提供完整定位）',accuracyLabel:'未知',timeSourceLabel:'未知',showDetails:false,editing:false,showHistory:false,dirty:false,draftVersion:null,draftAssignmentVersion:null,draftConflict:false,pendingCommandId:null,pendingState:'',pendingConflict:false,pendingVersion:null,coordinateSystems:[{code:'GCJ02',name:'腾讯／高德地图坐标'},{code:'WGS84',name:'GPS原始坐标'}]},
- onLoad(o){this.id=o.id||''},onShow(){this.hidden=false;return this.reload()},onHide(){this.hidden=true;this.sequence=(this.sequence||0)+1},onUnload(){this.onHide();this.assignmentSequence=(this.assignmentSequence||0)+1},
+ onLoad(o){this.id=o.id||''},onShow(){this.hidden=false;return this.reload()},onHide(){this.flushDraft();this.hidden=true;this.sequence=(this.sequence||0)+1},onUnload(){this.onHide();this.assignmentSequence=(this.assignmentSequence||0)+1},
  draftContext(){const scope=f.session.snapshot();return [scope.userId,scope.organizationId,this.id].join(':')},
- rememberDraft(){
-  if(this.data.pendingCommandId||this.photoContext!==this.draftContext()||!(this.data.local||this.data.photo.photo_id))return
+ rememberDraft(){if(this.markDraft())this.saveDraftNow()},
+ // 按键只标记未保存（已标记就不再 setData），草稿停顿后再落盘；失焦/离开页面立即落盘
+ draftMark(){
+  if(this.data.pendingCommandId||this.photoContext!==this.draftContext()||!(this.data.local||this.data.photo.photo_id))return null
   const local=this.data.local,version=this.data.draftVersion??(local?0:this.data.photo.current_version),assignmentVersion=this.data.draftAssignmentVersion??this.data.photo.assignment_version
-  this.setData({dirty:true,draftVersion:version,draftAssignmentVersion:assignmentVersion})
+  return inputDraft.changedOnly(this.data,{dirty:true,draftVersion:version,draftAssignmentVersion:assignmentVersion})||{}
+ },
+ markDraft(){const mark=this.draftMark();if(!mark)return false;if(Object.keys(mark).length)this.setData(mark);return true},
+ scheduleDraft(){(this.draftSaver||(this.draftSaver=inputDraft.debounce(()=>this.saveDraftNow()))).schedule()},
+ flushDraft(){if(this.draftSaver)this.draftSaver.flush()},
+ saveDraftNow(){
+  if(this.draftSaver)this.draftSaver.cancel()
+  if(!this.data.dirty||this.data.pendingCommandId||this.photoContext!==this.draftContext()||!(this.data.local||this.data.photo.photo_id))return
+  const local=this.data.local,version=this.data.draftVersion??(local?0:this.data.photo.current_version),assignmentVersion=this.data.draftAssignmentVersion??this.data.photo.assignment_version
   const values=Object.fromEntries(draftFields.map(key=>[key,this.data[key]]))
   try{f.session.save('draft:photo-detail:'+this.id,{photoId:this.id,local,version,assignmentVersion,signature:local?JSON.stringify(this.data.localItem.payload):null,values})}catch(e){f.error(this,e)}
  },
- clearDraft(){f.session.save('draft:photo-detail:'+this.id,null);this.setData({dirty:false,draftVersion:null,draftAssignmentVersion:null,draftConflict:false})},
+ // 每键一次 setData：只写这个值（及首次的未保存标记），草稿防抖落盘
+ applyInput(change){const mark=this.draftMark();const next=inputDraft.changedOnly(this.data,{...change,...(mark||{})});if(next)this.setData(next);if(mark)this.scheduleDraft()},
+ clearDraft(){if(this.draftSaver)this.draftSaver.cancel();f.session.save('draft:photo-detail:'+this.id,null);this.setData({dirty:false,draftVersion:null,draftAssignmentVersion:null,draftConflict:false})},
  discardDraft(){if(this.data.busy||this.data.pendingCommandId||this.photoContext!==this.draftContext())return;this.clearDraft();this.setData({editing:false});return this.reload()},
  beginEdit(){if(!this.data.busy&&!this.data.loading&&!this.data.pendingCommandId&&(this.data.canCorrect||this.data.canVoid)){this.setData({editing:true})}},
  cancelEdit(){if(!this.data.busy&&!this.data.pendingCommandId&&!this.data.dirty)this.setData({editing:false})},
@@ -74,7 +87,7 @@ Page({
  async reload(){
   if(!f.requireCompany(this))return
   const context=this.draftContext()
-  if(this.photoContext!==context){this.photoContext=context;this.setData({dirty:false,draftVersion:null,draftAssignmentVersion:null,draftConflict:false,editing:false,showHistory:false,note:'',reason:'',captureAtDraft:'',latitudeDraft:'',longitudeDraft:'',accuracyDraft:'',coordinateSystemDraft:'',timeDirty:false,positionDirty:false,assignmentUnit:null,assignmentCycle:null,cycles:[],pendingCommandId:null});this.pendingMutation=null}
+  if(this.photoContext!==context){if(this.draftSaver)this.draftSaver.cancel();this.photoContext=context;this.setData({dirty:false,draftVersion:null,draftAssignmentVersion:null,draftConflict:false,editing:false,showHistory:false,note:'',reason:'',captureAtDraft:'',latitudeDraft:'',longitudeDraft:'',accuracyDraft:'',coordinateSystemDraft:'',timeDirty:false,positionDirty:false,assignmentUnit:null,assignmentCycle:null,cycles:[],pendingCommandId:null});this.pendingMutation=null}
   const inMemoryDraft=this.data.dirty&&(this.data.local||this.data.photo.photo_id)?{photoId:this.id,local:this.data.local,version:this.data.draftVersion,assignmentVersion:this.data.draftAssignmentVersion,signature:this.data.localItem?JSON.stringify(this.data.localItem.payload):null,values:Object.fromEntries(draftFields.map(key=>[key,this.data[key]]))}:null
   const scope=f.session.snapshot(),generation=scope.generation,sequence=(this.sequence||0)+1;this.sequence=sequence;this.assignmentSequence=(this.assignmentSequence||0)+1
   if(this.mutationGeneration!==generation){this.mutationGeneration=generation;this.setData({busy:false})}
@@ -122,7 +135,7 @@ Page({
  },
  photoError(e,generation,sequence){const current=f.session.snapshot();if(sequence!==this.sequence||(current.generation!==generation&&!(e.status===401&&current.generation===generation+1&&!current.userId&&!current.organizationId&&!current.token)))return;if(e.status===401||e.status===403&&e.reason_code!=='MEDIA_ACCESS_INVALID')this.setData({loading:false,loadingMore:false,local:false,localItem:null,photo:{},url:'',history:[],contentHistory:[],captureDateHistory:[],photoDateView:{},note:'',reason:'',canCorrect:false,canVoid:false,units:[],assignmentUnitsError:'',cycles:[],assignmentUnit:null,assignmentCycle:null,assignmentUnitIndex:0,assignmentCycleIndex:0,assignmentHasTime:false,category:'NORMAL',categoryIndex:0,coordinateSystemIndex:0,showMetadata:false,timeDirty:false,positionDirty:false,captureAtDraft:'',latitudeDraft:'',longitudeDraft:'',accuracyDraft:'',coordinateSystemDraft:'',positionLabel:'未知（照片未提供完整定位）',accuracyLabel:'未知',timeSourceLabel:'未知',showDetails:false,permissions:{}});if(/^MEDIA_ACCESS_/.test(e.reason_code||''))this.setData({url:''});f.error(this,e)},
  toggleDetails(){if(this.data.local||this.data.photo.photo_id)this.setData({showDetails:!this.data.showDetails})},
- input(e){if(!this.data.busy&&!this.data.pendingCommandId&&this.photoContext===this.draftContext()){this.setData({[e.currentTarget.dataset.field]:e.detail.value});this.rememberDraft()}},
+ input(e){if(!this.data.busy&&!this.data.pendingCommandId&&this.photoContext===this.draftContext())this.applyInput({[e.currentTarget.dataset.field]:e.detail.value})},
  async assignmentUnit(e){
   if(this.hidden||this.data.busy||this.data.pendingCommandId||this.photoContext!==this.draftContext())return
   const unit=this.data.units[Number(e.detail.value)];if(!unit)return
@@ -134,12 +147,12 @@ Page({
   const when=captureTime(this.data),unit=this.data.assignmentUnit&&this.data.units.find(row=>row.unit_id===this.data.assignmentUnit.unit_id),generation=f.session.snapshot().generation,sequence=(this.assignmentSequence||0)+1,context=this.photoContext
   this.assignmentSequence=sequence
   const active=()=>!this.hidden&&sequence===this.assignmentSequence&&generation===f.session.snapshot().generation&&context===this.photoContext&&when===captureTime(this.data)
-  this.setData({assignmentHasTime:!!when,assignmentCycle:null,assignmentCycleIndex:0,cycles:unit&&when?null:[],error:''});this.rememberDraft()
+  this.setData({assignmentHasTime:!!when,assignmentCycle:null,assignmentCycleIndex:0,cycles:unit&&when?null:[],error:''});if(this.markDraft())this.scheduleDraft()
   if(!unit||!when)return
   try{advanced(when)}catch(_){return}
   try{const cycles=await assignmentCycles(f.api,unit,f.session.load('bootstrap',{}),active);if(active()){this.setData({cycles,assignmentUnitsError:''});this.rememberDraft()}}catch(error){if(active())f.error(this,error)}
  },
- assignmentCycle(e){if(!this.data.busy&&!this.data.pendingCommandId&&this.photoContext===this.draftContext()){const row=this.data.cycles&&this.data.cycles[Number(e.detail.value)];if(!row)return;if(row.state==='VOIDED'){this.setData({error:'已作废的轮次不能用于照片归档'});return}this.setData({assignmentCycle:row,assignmentCycleIndex:Number(e.detail.value)});this.rememberDraft()}},photoCategory(e){if(!this.data.busy&&!this.data.pendingCommandId&&this.photoContext===this.draftContext()){const row=this.data.photoCategories[Number(e.detail.value)];if(!row)return;this.setData({category:row.code,categoryIndex:Number(e.detail.value)});this.rememberDraft()}},toggleMetadata(){if(!this.data.busy&&!this.data.pendingCommandId)this.setData({showMetadata:!this.data.showMetadata})},metadata(e){if(!this.data.busy&&!this.data.pendingCommandId&&this.photoContext===this.draftContext()){this.setData({[e.currentTarget.dataset.field]:e.detail.value,[e.currentTarget.dataset.field==='captureAtDraft'?'timeDirty':'positionDirty']:true});if(e.currentTarget.dataset.field==='captureAtDraft')return this.refreshAssignmentCycles();this.rememberDraft()}},coordinateSystem(e){if(!this.data.busy&&!this.data.pendingCommandId&&this.photoContext===this.draftContext()){const row=this.data.coordinateSystems[Number(e.detail.value)];if(!row)return;this.setData({coordinateSystemDraft:row.code,coordinateSystemIndex:Number(e.detail.value),positionDirty:true});this.rememberDraft()}},async preview(){
+ assignmentCycle(e){if(!this.data.busy&&!this.data.pendingCommandId&&this.photoContext===this.draftContext()){const row=this.data.cycles&&this.data.cycles[Number(e.detail.value)];if(!row)return;if(row.state==='VOIDED'){this.setData({error:'已作废的轮次不能用于照片归档'});return}this.setData({assignmentCycle:row,assignmentCycleIndex:Number(e.detail.value)});this.rememberDraft()}},photoCategory(e){if(!this.data.busy&&!this.data.pendingCommandId&&this.photoContext===this.draftContext()){const row=this.data.photoCategories[Number(e.detail.value)];if(!row)return;this.setData({category:row.code,categoryIndex:Number(e.detail.value)});this.rememberDraft()}},toggleMetadata(){if(!this.data.busy&&!this.data.pendingCommandId)this.setData({showMetadata:!this.data.showMetadata})},metadata(e){if(!this.data.busy&&!this.data.pendingCommandId&&this.photoContext===this.draftContext()){if(e.currentTarget.dataset.field==='captureAtDraft'){this.setData({captureAtDraft:e.detail.value,timeDirty:true});return this.refreshAssignmentCycles()}this.applyInput({[e.currentTarget.dataset.field]:e.detail.value,positionDirty:true})}},coordinateSystem(e){if(!this.data.busy&&!this.data.pendingCommandId&&this.photoContext===this.draftContext()){const row=this.data.coordinateSystems[Number(e.detail.value)];if(!row)return;this.setData({coordinateSystemDraft:row.code,coordinateSystemIndex:Number(e.detail.value),positionDirty:true});this.rememberDraft()}},async preview(){
   if(!this.data.url||this.data.loading)return
   if(this.previewPending&&this.previewPending.generation===f.session.snapshot().generation&&this.previewPending.sequence===this.sequence)return
   const scope=f.session.snapshot(),sequence=this.sequence,url=this.data.url,active=()=>!this.hidden&&scope.generation===f.session.snapshot().generation&&sequence===this.sequence&&url===this.data.url
