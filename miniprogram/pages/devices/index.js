@@ -55,7 +55,8 @@ Page({
   noop() {},
   input(e) {
     const field = e.currentTarget.dataset.field
-    if (field === 'title' || field === 'detail') this.setData({ ['form.' + field]: e.detail.value, sheetError: '' })
+    // 错误提示已经是空就不再清，免得每个按键都触发重排
+    if (field === 'title' || field === 'detail') this.setData({ ['form.' + field]: e.detail.value, ...(this.data.sheetError ? { sheetError: '' } : {}) })
   },
   // 现场照片：在线直传到设备所在塘（没装在塘里的设备不能拍）。失败只在表单里说明，不影响不带照片提交。
   async addPhoto(e) {

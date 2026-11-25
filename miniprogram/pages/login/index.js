@@ -3,6 +3,7 @@ const { takePending } = require('../../services/qr-login')
 const { allItems } = require('../../services/pagination')
 const { configuredRun } = require('../../services/alert-drill')
 const { platformUser } = require('../../services/admin-auth')
+const inputDraft = require('../../services/input-draft')
 const same = scope => { const now = f.session.snapshot(); return now.userId === scope.userId && now.organizationId === scope.organizationId && now.generation === scope.generation }
 const expiredScope = (error, scope) => f.sessionExpired(error, scope) || error.status === 403 && error.reason_code === 'ADMIN_PLATFORM_REQUIRED' && f.sessionExpired({ status: 401 }, scope)
 const visible = (page, scope, epoch) => !page.hidden && (page.actionEpoch || 0) === epoch && same(scope)
@@ -42,7 +43,7 @@ Page({
     if (typeof wx.hideHomeButton === 'function') wx.hideHomeButton()
     return false
   },
-  onHide() { this.hidden = true; this.cancelSearch(); this.cancelAdminLogin(); this.setData({ loading: false, searchLoading: false }); this.sequence = (this.sequence || 0) + 1 },
+  onHide() { this.flushJoinDraft(); this.hidden = true; this.cancelSearch(); this.cancelAdminLogin(); this.setData({ loading: false, searchLoading: false }); this.sequence = (this.sequence || 0) + 1 },
   onUnload() { this.onHide() },
   async reload() {
     const sequence = this.sequence = (this.sequence || 0) + 1
@@ -226,19 +227,21 @@ Page({
     const field = e.currentTarget.dataset.field
     if (!['query', 'note', 'applicantName', 'contactPhone'].includes(field) || this.data.joinPending) return
     if (field === 'note') {
-      const id = e.currentTarget.dataset.id
-      if (!id || !this.data.results.some(item => item.organization_id === id)) return
-      const joinNotes = { ...this.data.joinNotes, [id]: e.detail.value }
-      this.setData({ joinNotes, results: this.data.results.map(item => ({ ...item, joinNote: joinNotes[item.organization_id] || '' })) })
+      // 只改这一家的说明：不再每个按键重建整张搜索结果列表
+      const id = e.currentTarget.dataset.id, index = this.data.results.findIndex(item => item.organization_id === id)
+      if (!id || index < 0) return
+      this.setData({ joinNotes: { ...this.data.joinNotes, [id]: e.detail.value }, ['results[' + index + '].joinNote']: e.detail.value })
     } else this.setData({ [field]: e.detail.value })
     if (field !== 'query') {
       // 改了填写内容，旁边的旧错误提示就收起，免得人以为还没改对。
       if (this.data.joinError && (this.data.joinErrorAt === 'form' || this.data.joinErrorAt.startsWith('app-'))) this.setData({ joinError: '', joinErrorAt: '' })
-      try { this.saveJoinDraft() } catch (error) { f.error(this, error) }; return
+      // 申请草稿停顿后再存（同步写本机存储很慢），失焦 / 离开页面立即存
+      this.scheduleJoinDraft(); return
     }
     this.cancelSearch()
     const scope = f.session.snapshot(), sequence = this.searchSequence
-    this.setData({ results: [], searched: false, searchLoading: !!scope.userId && !this.hidden, searchError: '', searchPage: 1, searchHasMore: false })
+    // 打字时保留上一次的结果（按钮在查找中禁用），停顿后再查，不再每个按键把列表清空
+    inputDraft.setChanged(this, { searchLoading: !!scope.userId && !this.hidden, searchError: '' })
     if (!scope.userId || this.hidden) return
     this.searchTimer = setTimeout(() => {
       this.searchTimer = null
@@ -262,7 +265,7 @@ Page({
     const active = () => !this.hidden && same(scope) && sequence === this.searchSequence && this.data.query.trim() === query
     this.searchCursors = (this.searchCursors || ['']).slice(0, page)
     this.searchCursors[page - 1] = cursor
-    this.setData({ searchLoading: true, searchError: '', results: [], searched: false, searchPage: page, searchHasMore: false })
+    this.setData({ searchLoading: true, searchError: '', searchPage: page, searchHasMore: false })
     try {
       const result = await identityApi.get('/companies/public-search?q=' + encodeURIComponent(query) + '&limit=20' + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''))
       if (!active()) return
@@ -273,7 +276,7 @@ Page({
       this.setData({ results: rows, searched: true, searchHasMore: !!result.has_more }); this.updateSearchMembership()
     } catch (error) {
       if (!active()) return
-      this.setData({ searchError: f.displayError(error), searched: true })
+      this.setData({ searchError: f.displayError(error), results: [], searched: true })
       if (error.reason_code === 'AUTH_REQUIRED') f.error(this, error)
     } finally { if (active()) this.setData({ searchLoading: false }) }
   },
@@ -328,7 +331,16 @@ Page({
       this.setData({ ...this.newJoinValues(), ...(editing ? { applicantName: editing.applicantName, contactPhone: editing.contactPhone } : {}), query: this.joinDraft.query || '', selectedJoinCompanyId: this.joinDraft.selectedJoinCompanyId || '', joinPendingName: command && command.organizationName || '', joinNotes: this.joinDraft.joinNotes || {}, editRequestId: this.joinDraft.editRequestId || '', editRequestVersion: editing && editing.version || null, joinPending: !!this.joinDraft.command, joinRejected: !!this.joinDraft.rejected && !(command && command.wasUnknown) })
     } catch (error) { f.error(this, error) }
   },
+  scheduleJoinDraft() {
+    // 打字时记下当时的账号；停顿后账号已切换就不再存（也不弹“账号已切换”）
+    const scope = f.session.snapshot(), context = scope.authMode + ':' + scope.userId
+    this.joinDraftContext = context
+    if (!this.joinDraftSaver) this.joinDraftSaver = inputDraft.debounce(() => { const now = f.session.snapshot(); if (this.joinDraftContext !== now.authMode + ':' + now.userId) return; try { this.saveJoinDraft() } catch (error) { f.error(this, error) } })
+    this.joinDraftSaver.schedule()
+  },
+  flushJoinDraft() { if (this.joinDraftSaver) this.joinDraftSaver.flush() },
   saveJoinDraft() {
+    if (this.joinDraftSaver) this.joinDraftSaver.cancel()
     const scope = f.session.snapshot()
     if (!this.joinReady) throw new Error('申请资料还没读出来，请点“刷新”后再试')
     if (this.joinContext !== scope.authMode + ':' + scope.userId) throw new Error('账号已切换，请点“刷新”')

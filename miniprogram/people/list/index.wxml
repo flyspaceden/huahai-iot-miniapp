@@ -35,7 +35,7 @@
       </view>
       <text class="people-tag {{item.active?'':'is-off'}}">{{item.statusName}}</text>
     </view>
-    <hh-empty wx:if="{{!members.length && !loading && !error}}" text="{{query ? '没有找到“' + query + '”' : filter==='STOPPED' ? '没有已停用的人' : noStations ? '还没有人员' : '还没有人员。点“添加人员”把第一个人加进来。'}}"/>
+    <hh-empty wx:if="{{!members.length && !loading && !searching && !error}}" text="{{query ? '没有找到“' + query + '”' : filter==='STOPPED' ? '没有已停用的人' : noStations ? '还没有人员' : '还没有人员。点“添加人员”把第一个人加进来。'}}"/>
     <button class="btn btn-ghost people-more" wx:if="{{hasMore}}" bindtap="more" disabled="{{loadingMore}}" loading="{{loadingMore}}">加载更多</button>
     <view class="people-meta people-tip">办公室大屏幕账号请在电脑后台创建和管理</view>
     <button wx:if="{{!noStations}}" class="btn btn-primary people-fab" bindtap="add">添加人员</button>

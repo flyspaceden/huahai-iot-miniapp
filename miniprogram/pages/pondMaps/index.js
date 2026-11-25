@@ -1,5 +1,6 @@
 const {displayError}=require('../../services/labels')
 const f = require('../../services/farm')
+const inputDraft = require('../../services/input-draft')
 
 const states = { AUTO_CREATED: '已建档', CREATED: '已建档', MATCHED: '已匹配', NEEDS_REVIEW: '待核对', CORRECTED: '已更正', KEPT_EXISTING: '保留原档案', IGNORED: '已忽略' }
 const jobs = { QUEUED: '等待识别', RUNNING: '正在识别', SUCCEEDED: '已整理', FAILED_BEFORE_ATTEMPT: '暂未完成识别', UNKNOWN: '未取得可用识别结果', HELD_PERMISSION: '等待负责人核对' }
@@ -55,7 +56,7 @@ Page({
   data: { failedCommands: [], session: {}, available: false, unavailable: false, stations: [], groups: [], canUpload: false, canAnalyze: false, canResolve: false, canCorrectCode: false, canRegistry: false, canAssignGroup: false, providerConfigured: false, stationOptions: [{ name: '全部基地', station_id: '' }], stationId: '', stationIndex: 0, stationPickerOpen: false, stationDraftIndex: 0, stationPickerTicket: 0, stationPickerOptions: [], stationPickerTitle: '选择基地', maps: [], filteredMaps: [], hasMore: false, cursor: '', loading: false, loadingMore: false, detailLoading: false, previewLoading: false, error: '', currentMap: null, selectedMapId: '', itemCount: 0, filteredItems: [], selectedItem: null, search: '', imageUrl: '', imageFailed: false, imageTicket: 0, boxStyle: '', jobDisplay: '', jobMessage: '', latestJob: null, analysisAllowed: false, uploadOpen: false, uploadTitle: '', uploadStationId: '', uploadStationName: '', uploadGroupId: '', uploadGroupName: '不指定管理组', uploadImage: '', captureBusy: false, mutationBusy: false, pendingKind: '', pendingCanRetry: false, commandMessage: '', reviewCode: '', reviewArea: '', reviewUnit: '', reviewReason: '', reviewGroupId: '', reviewGroupName: '' },
   onLoad(options) { this.initialStation = text(options.station_id) },
   onShow() { this.hidden = false; return this.reload(false) },
-  onHide() { this.hidden = true; this.stopPoll(); this.cancelStationPicker(); this.mutation = null; this.setData({ mutationBusy: false }) },
+  onHide() { if (this.searchFilter) this.searchFilter.cancel(); this.hidden = true; this.stopPoll(); this.cancelStationPicker(); this.mutation = null; this.setData({ mutationBusy: false }) },
   onUnload() { this.onHide(); this.unloaded = true; this.pendingCapture = null; this.captureTicket = (this.captureTicket || 0) + 1; this.sequence = (this.sequence || 0) + 1; this.detailSequence = (this.detailSequence || 0) + 1; this.mapItems = [] },
   clearReads(error = '', unavailable = false) {
     this.stopPoll(); this.mutation = null; this.captureTicket = (this.captureTicket || 0) + 1; this.pendingCapture = null; this.uploadFile = null; this.pendingCommand = null
@@ -212,7 +213,7 @@ Page({
     this.setData({ uploadOpen: false, uploadImage: '', captureBusy: false })
     if (!this.pendingCommand) { this.uploadFile = null; this.setData({ uploadTitle: '', uploadStationId: '', uploadStationName: '', uploadGroupId: '', uploadGroupName: '不指定管理组' }) }
   },
-  uploadTitleInput(event) { if (this.writeAllowed('upload') && !this.pendingCommand && !this.data.mutationBusy) this.setData({ uploadTitle: text(event.detail.value).slice(0, 200) }) },
+  uploadTitleInput(event) { if (this.writeAllowed('upload') && !this.pendingCommand) this.setData({ uploadTitle: text(event.detail.value) }) },
   openUploadStationPicker() {
     if (!this.writeAllowed('upload') || !this.data.uploadOpen || this.pendingCommand || this.data.mutationBusy) return
     this.openPicker('uploadStation', this.data.stations, this.data.stations.findIndex(row => row.station_id === this.data.uploadStationId), '上传到哪个基地')
@@ -251,7 +252,7 @@ Page({
   async saveUpload() {
     if (!this.writeAllowed('upload') || this.data.mutationBusy || this.data.captureBusy || !this.data.uploadOpen) return
     if (this.pendingCommand) { if (this.pendingCommand.kind === 'create') return this.retryCommand(); return }
-    const scope = f.session.snapshot(), station = this.data.stations.find(row => row.station_id === this.data.uploadStationId), group = this.data.uploadGroupId && this.data.groups.find(row => row.group_id === this.data.uploadGroupId && row.station_id === this.data.uploadStationId), title = this.data.uploadTitle.trim()
+    const scope = f.session.snapshot(), station = this.data.stations.find(row => row.station_id === this.data.uploadStationId), group = this.data.uploadGroupId && this.data.groups.find(row => row.group_id === this.data.uploadGroupId && row.station_id === this.data.uploadStationId), title = this.data.uploadTitle.slice(0, 200).trim()
     if (!station || !title || !sameOwner(scope, this.uploadFile) || (this.data.uploadGroupId && (!this.data.canAssignGroup || !group))) { this.setData({ error: '请选原图、基地并填写图名；管理组须属于该基地' }); return }
     const body = { client_command_id: f.uuid(), station_id: station.station_id, title }
     if (group) body.default_group_id = group.group_id
@@ -265,9 +266,10 @@ Page({
     if (this.rememberCommand(command, scope)) return this.retryCommand()
   },
   reviewInput(event) {
-    if (!this.writeAllowed('resolve') || this.pendingCommand || this.data.mutationBusy) return
+    // 提交中照常记下所填内容（不吞字），提交按钮自己拦重复提交；已提交待核对时只读
+    if (!this.writeAllowed('resolve') || this.pendingCommand) return
     const field = event.currentTarget.dataset.field
-    if (['reviewCode', 'reviewArea', 'reviewReason'].includes(field)) this.setData({ [field]: text(event.detail.value).slice(0, field === 'reviewReason' ? 2000 : 64) })
+    if (['reviewCode', 'reviewArea', 'reviewReason'].includes(field)) this.setData({ [field]: text(event.detail.value) })
   },
   reviewGroupPicker() {
     if (!this.canReview('CREATE') || this.pendingCommand || this.data.mutationBusy) return
@@ -286,7 +288,8 @@ Page({
   async resolveAction(event) {
     const decision = typeof event === 'string' ? event : event.currentTarget.dataset.decision
     if (!['CREATE', 'CORRECT_AREA', 'CORRECT_CODE', 'KEEP_EXISTING', 'IGNORE'].includes(decision) || !this.canReview(decision) || this.pendingCommand || this.data.detailLoading || this.data.mutationBusy) return
-    const item = this.data.selectedItem, reason = this.data.reviewReason.trim(), code = this.data.reviewCode.trim(), value = this.data.reviewArea.trim(), unit = this.data.reviewUnit
+    // 长度上限由输入框原生 maxlength 控制，提交时仍按原上限截断
+    const item = this.data.selectedItem, reason = this.data.reviewReason.slice(0, 2000).trim(), code = this.data.reviewCode.slice(0, 64).trim(), value = this.data.reviewArea.slice(0, 64).trim(), unit = this.data.reviewUnit
     if (!reason) { this.setData({ error: '请填写核对原因' }); return }
     const body = { client_command_id: f.uuid(), expected_version: item.version, decision, reason }
     if (['CREATE', 'CORRECT_CODE'].includes(decision)) {
@@ -441,7 +444,9 @@ Page({
       else this.handleError(error, scope, sequence, detail)
     } finally { if (active()) this.setData({ detailLoading: false }) }
   },
-  search(event) { this.setData({ search: event.detail.value }); this.filterItems() },
+  // 搜索框：按键只记搜索词，停顿后再筛列表（打字期间保留旧列表，不每键重渲染）；键盘“搜索”立即筛
+  search(event) { this.setData({ search: event.detail.value }); (this.searchFilter || (this.searchFilter = inputDraft.debounce(() => this.filterItems(), inputDraft.SEARCH_FILTER_DELAY))).schedule() },
+  applySearch() { if (this.searchFilter) this.searchFilter.cancel(); this.filterItems() },
   filterItems() {
     const query = this.data.search.trim(), rows = (this.mapItems || []).filter(row => !query || row.codeDisplay.includes(query) || text(row.code_text).includes(query) || text((row.matched_unit || {}).code).includes(query))
     // 清单只传可见字段，避免1000项的原文/疑点被重复传入视图层。

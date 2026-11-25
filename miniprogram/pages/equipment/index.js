@@ -1,5 +1,6 @@
 const {displayError}=require('../../services/labels')
 const f = require('../../services/farm')
+const inputDraft = require('../../services/input-draft')
 const recordTime = require('../../services/record-time')
 const root = '/collection', pendingKey = 'collection-command-v1'
 const actions = { REGISTER: ['register', '确认登记探头'], DEPLOY: ['deploy', '整盒换塘'], TRANSFER: ['transfer', '更换盒子'], CORRECT: ['correct', '更正登记'], VOID: ['void', '撤销登记'], REVIEW: ['review', '事后复核'], CONTROL_PAUSE: ['control_pause', '暂停原控制关系'], CONTROL_RECONFIRM: ['control_reconfirm', '重新确认控制关系'] }
@@ -50,7 +51,7 @@ Page({
   data: { available: false, permissions: {}, canRead: false, canChanges: false, catalogActions: [], sourceAction: '', kind: 'GATEWAY', rows: [], shownRows: [], selected: null, loading: false, detailLoading: false, saving: false, error: '', notice: '', cursor: '', search: '', operation: '', operationLabel: '', actionButtons: [], form: { occurredAt: '', reason: '', targetId: '', stationId: '', busId: '', address: '', candidate: '', targetMode: 'NEW', targetCandidate: '', decision: 'VERIFIED' }, optionsReady: false, needsOptions: false, showTime: false, showTarget: false, showTransfer: false, showRegister: false, showReview: false, timeZone: 'UNKNOWN', timeStationName: '', targetLabel: '', stationLabel: '', inheritedPlace: '', busLabel: '', candidateLabel: '', targetCandidateLabel: '', pending: false, canRetry: false, receipt: null, outputs: [], history: [], discrepancyReview: false, relatedChanges: [], canPendingReadings: false, readingsOpen: false, readingsLoading: false, readingsRows: [], readingsCursor: '', readingsFrom: '', readingsTo: '', readingsWindow: null, readingsError: '', readingsZone: 'UNKNOWN', pickerOpen: false, pickerTitle: '', pickerRows: [], pickerIndex: 0, pickerTicket: 0 },
   onLoad() { this.readingSequence = 0; this.readingBusy = false; this.sequence = 0; this.optionSequence = 0; this.detailSequence = 0 },
   onShow() { this.hidden = false; return this.reload() },
-  onHide() { this.clearReadings(); this.hidden = true; this.sequence++; this.detailSequence++; this.optionSequence++; this.mutation = null; this.cancelPicker(); this.setData({ saving: false }) },
+  onHide() { if (this.searchFilter) this.searchFilter.cancel(); this.clearReadings(); this.hidden = true; this.sequence++; this.detailSequence++; this.optionSequence++; this.mutation = null; this.cancelPicker(); this.setData({ saving: false }) },
   onUnload() { this.onHide(); this.unloaded = true },
   current(scope, ticket) { return same(scope) && ticket === this.sequence && !this.hidden && !this.unloaded },
   clearReadings() { this.readingSequence = (this.readingSequence || 0) + 1; this.readingBusy = false; this.setData({ canPendingReadings: false, readingsOpen: false, readingsLoading: false, readingsRows: [], readingsCursor: '', readingsFrom: '', readingsTo: '', readingsWindow: null, readingsError: '', readingsZone: 'UNKNOWN' }) },
@@ -104,7 +105,9 @@ Page({
   async tab(event) { const kind = event.currentTarget.dataset.kind; if (!this.ready() || !['GATEWAY', 'SENSOR', 'CHANGES'].includes(kind) || kind === 'CHANGES' && !this.data.canChanges || this.data.saving || this.data.pending || kind === this.data.kind) return; this.setData({ kind, search: '' }); return this.reload() },
   async sourceAction(event) { const action = event.currentTarget.dataset.action; if (!this.ready() || this.data.canRead || this.data.loading || this.data.saving || this.data.pending || !this.data.catalogActions.some(row => row.key === action)) return; this.setData({ sourceAction: action, search: '' }); return this.reload() },
   filterRows() { const search = this.data.search.trim().toLowerCase(); this.setData({ shownRows: this.data.rows.filter(row => [row.name, row.placeLabel, row.identityLabel].join(' ').toLowerCase().includes(search)) }) },
-  search(event) { this.setData({ search: text(event.detail.value) }); this.filterRows() },
+  // 搜索框：按键只记搜索词，停顿后再筛列表（打字期间保留旧列表，不每键重渲染）；键盘“搜索”立即筛
+  search(event) { this.setData({ search: text(event.detail.value) }); (this.searchFilter || (this.searchFilter = inputDraft.debounce(() => this.filterRows(), inputDraft.SEARCH_FILTER_DELAY))).schedule() },
+  applySearch() { if (this.searchFilter) this.searchFilter.cancel(); this.filterRows() },
   async open(event) {
     if (!this.ready() || this.data.loading || this.data.saving || this.data.pending) return
     const related = event.currentTarget.dataset.change, source = this.reviewSource()
@@ -151,7 +154,7 @@ Page({
     } catch (error) { if (this.failureCurrent(error, scope, ticket) && option === this.optionSequence) { if ([401, 403].includes(error.status)) this.deny(error); else this.setData({ error: message(error) }) } }
     finally { if (this.current(scope, ticket) && option === this.optionSequence) this.setData({ loading: false }) }
   },
-  input(event) { const field = event.currentTarget.dataset.field; if (!this.data.saving && !this.data.pending && this.allowed(this.data.operation) && ['reason', 'address'].includes(field) && (field !== 'address' || this.data.form.targetMode !== 'EXISTING')) this.setData({ ['form.' + field]: text(event.detail.value).slice(0, field === 'reason' ? 2000 : 3) }) },
+  input(event) { const field = event.currentTarget.dataset.field; if (!this.data.pending && this.allowed(this.data.operation) && ['reason', 'address'].includes(field) && (field !== 'address' || this.data.form.targetMode !== 'EXISTING')) this.setData({ ['form.' + field]: text(event.detail.value) }) },
   timeChange(event) { if (this.data.saving || this.data.pending || !this.allowed(this.data.operation) || event.detail.value === this.data.form.occurredAt) return; this.setData({ 'form.occurredAt': event.detail.value }); return this.loadOptions() },
   targetMode(event) { const mode = event.currentTarget.dataset.mode; if (this.ready() && this.options && this.data.optionsReady && this.data.showTransfer && !this.data.saving && !this.data.pending && !this.data.loading && ['NEW', 'EXISTING'].includes(mode)) { this.cancelPicker(); this.setData({ 'form.targetMode': mode, 'form.targetCandidate': '', 'form.busId': '', 'form.address': '', targetCandidateLabel: '', busLabel: '' }) } },
   decision(event) { const value = event.currentTarget.dataset.value; if (!this.data.saving && !this.data.pending && ['VERIFIED', 'NEEDS_CORRECTION'].includes(value)) this.setData({ 'form.decision': value }) },
@@ -192,15 +195,17 @@ Page({
     const action = this.data.operation, selected = this.rawSelected, form = this.data.form, options = this.options
     if (!this.allowed(action) || !selected || this.data.loading || this.data.detailLoading || this.data.saving || this.data.pending || this.hidden || this.unloaded || this.data.needsOptions && !this.data.optionsReady) return
     try {
-      if (!form.reason.trim()) throw new Error('请填写原因')
-      const expected = JSON.parse(JSON.stringify(options ? options.expected : selected.expected)), body = { client_command_id: f.uuid(), reason: form.reason.trim(), expected }
+      // 长度上限由输入框原生 maxlength 控制，提交时仍按原上限截断
+      const reasonText = form.reason.slice(0, 2000).trim()
+      if (!reasonText) throw new Error('请填写原因')
+      const expected = JSON.parse(JSON.stringify(options ? options.expected : selected.expected)), body = { client_command_id: f.uuid(), reason: reasonText, expected }
       let path, kind = action === 'CORRECT' ? (options.change || selected).change_kind : action
       if (this.data.showTime) body.occurred_at = recordTime.advanced(form.occurredAt)
       if (kind === 'DEPLOY') { const target = options.units.find(row => row.unit_id === form.targetId); if (!target) throw new Error('请选择目标塘'); body.target_unit_id = target.unit_id }
       if (kind === 'TRANSFER') {
         const target = options.gateways.find(row => row.gateway_id === form.targetId), candidate = form.targetMode === 'EXISTING' ? targetCandidates(target, options.source).find(row => row.technical_asset_id === form.targetCandidate) : undefined
         if (form.targetMode === 'EXISTING' && !candidate) throw new Error('请明确选择目标已配置的这支探头')
-        const busId = candidate ? candidate.bus_id : form.busId, addressText = candidate ? String(candidate.modbus_address) : form.address, address = Number(addressText)
+        const busId = candidate ? candidate.bus_id : form.busId, addressText = candidate ? String(candidate.modbus_address) : form.address.slice(0, 3), address = Number(addressText)
         if (!target || !Number.isSafeInteger(target.version) || !target.buses.some(row => row.bus_id === busId) || !/^\d+$/.test(addressText) || !Number.isInteger(address) || address < 1 || address > 247) throw new Error('请选择目标盒、实际总线和1至247的实际地址')
         body.target_gateway_id = target.gateway_id; body.target_bus_id = busId; body.target_modbus_address = address
         mergeExpected(expected, [{ kind: 'GATEWAY', id: target.gateway_id, version: target.version }]); mergeExpected(expected, candidate && candidate.expected || []); if (candidate) body.target_technical_asset_id = candidate.technical_asset_id

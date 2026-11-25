@@ -13,7 +13,8 @@ Page({
       this.setData({ phone: shown })
     } catch (_) { /* 只是提示，读不到不影响设密码 */ }
   },
-  input(e) { this.setData({ [e.currentTarget.dataset.field]: e.detail.value, error: '' }) },
+  // 错误提示已经是空就不再清，免得每个按键都触发重排
+  input(e) { this.setData({ [e.currentTarget.dataset.field]: e.detail.value, ...(this.data.error ? { error: '' } : {}) }) },
   async save() {
     if (this.data.saving) return
     const { password, again } = this.data
