@@ -134,13 +134,14 @@ Page({
     } catch (error) { if (active() || f.sessionExpired(error, scope)) { if (error.status === 404) this.setData({ selected: null, formOpen: false, history: [] }); this.fail(error, scope, sequence) } } finally { if (active()) this.setData({ detailLoading: false }, userSelected && loaded ? () => this.scrollToForm(scope, sequence, detail, id) : undefined) }
   },
   moreHistory() { if (this.data.selected && !this.data.detailLoading && !this.hidden && !this.unloaded && this.generation === f.session.snapshot().generation) { this.historyLimit += 100; this.setData({ history: (this.profileHistory || []).slice(0, this.historyLimit), historyMore: (this.profileHistory || []).length > this.historyLimit }) } },
-  input(event) { if (this.data.available && !this.data.saving && !this.command && this.generation === f.session.snapshot().generation && (this.data.creating ? this.data.canCreate : this.data.canUpdate)) { const field = event.currentTarget.dataset.field; if (['formCode', 'formName', 'formArea', 'formReason'].includes(field)) this.setData({ [field]: text(event.detail.value).slice(0, field === 'formReason' ? 2000 : field === 'formName' ? 200 : 64) }) } },
+  input(event) { if (this.data.available && !this.data.saving && !this.command && this.generation === f.session.snapshot().generation && (this.data.creating ? this.data.canCreate : this.data.canUpdate)) { const field = event.currentTarget.dataset.field; if (['formCode', 'formName', 'formArea', 'formReason'].includes(field)) this.setData({ [field]: text(event.detail.value) }) } },
   cancelForm() { if (!this.data.saving) { this.detailSequence = (this.detailSequence || 0) + 1; this.cancelPicker(); this.setData({ formOpen: false, selected: null, history: [], detailLoading: false }) } },
   async save(event) {
     if (!this.data.available || this.data.loading || this.data.detailLoading || this.data.saving || this.command || this.hidden || this.unloaded || this.generation !== f.session.snapshot().generation) return
     const status = event && event.currentTarget && event.currentTarget.dataset.status, row = this.data.selected, creating = this.data.creating
     if (creating ? !this.data.canCreate : !this.data.canUpdate || !row) return
-    const code = this.data.formCode.trim(), name = this.data.formName.trim(), value = this.data.formArea.trim(), unit = this.data.formUnit, reason = this.data.formReason.trim(), body = { client_command_id: f.uuid() }
+    // 长度上限由输入框原生 maxlength 控制，提交时仍按原上限截断
+    const code = this.data.formCode.slice(0, 64).trim(), name = this.data.formName.slice(0, 200).trim(), value = this.data.formArea.slice(0, 64).trim(), unit = this.data.formUnit, reason = this.data.formReason.slice(0, 2000).trim(), body = { client_command_id: f.uuid() }
     if (creating) {
       const group = this.data.groups.find(x => x.group_id === this.data.formGroupId && x.station_id === this.data.formStationId && x.status !== 'INACTIVE'), station = this.data.stations.find(x => x.station_id === this.data.formStationId && x.status !== 'INACTIVE')
       if (!group || !station || !code || /[\x00-\x1f\x7f]/.test(code) || !validArea(value, unit)) { this.setData({ error: '请选择基地和管理组，填写塘号与正数面积、最多3位小数及单位' }); return }

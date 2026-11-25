@@ -151,7 +151,7 @@ Page({
     } catch (error) { if (this.failureCurrent(error, scope, ticket) && option === this.optionSequence) { if ([401, 403].includes(error.status)) this.deny(error); else this.setData({ error: message(error) }) } }
     finally { if (this.current(scope, ticket) && option === this.optionSequence) this.setData({ loading: false }) }
   },
-  input(event) { const field = event.currentTarget.dataset.field; if (!this.data.saving && !this.data.pending && this.allowed(this.data.operation) && ['reason', 'address'].includes(field) && (field !== 'address' || this.data.form.targetMode !== 'EXISTING')) this.setData({ ['form.' + field]: text(event.detail.value).slice(0, field === 'reason' ? 2000 : 3) }) },
+  input(event) { const field = event.currentTarget.dataset.field; if (!this.data.saving && !this.data.pending && this.allowed(this.data.operation) && ['reason', 'address'].includes(field) && (field !== 'address' || this.data.form.targetMode !== 'EXISTING')) this.setData({ ['form.' + field]: text(event.detail.value) }) },
   timeChange(event) { if (this.data.saving || this.data.pending || !this.allowed(this.data.operation) || event.detail.value === this.data.form.occurredAt) return; this.setData({ 'form.occurredAt': event.detail.value }); return this.loadOptions() },
   targetMode(event) { const mode = event.currentTarget.dataset.mode; if (this.ready() && this.options && this.data.optionsReady && this.data.showTransfer && !this.data.saving && !this.data.pending && !this.data.loading && ['NEW', 'EXISTING'].includes(mode)) { this.cancelPicker(); this.setData({ 'form.targetMode': mode, 'form.targetCandidate': '', 'form.busId': '', 'form.address': '', targetCandidateLabel: '', busLabel: '' }) } },
   decision(event) { const value = event.currentTarget.dataset.value; if (!this.data.saving && !this.data.pending && ['VERIFIED', 'NEEDS_CORRECTION'].includes(value)) this.setData({ 'form.decision': value }) },
@@ -192,15 +192,17 @@ Page({
     const action = this.data.operation, selected = this.rawSelected, form = this.data.form, options = this.options
     if (!this.allowed(action) || !selected || this.data.loading || this.data.detailLoading || this.data.saving || this.data.pending || this.hidden || this.unloaded || this.data.needsOptions && !this.data.optionsReady) return
     try {
-      if (!form.reason.trim()) throw new Error('请填写原因')
-      const expected = JSON.parse(JSON.stringify(options ? options.expected : selected.expected)), body = { client_command_id: f.uuid(), reason: form.reason.trim(), expected }
+      // 长度上限由输入框原生 maxlength 控制，提交时仍按原上限截断
+      const reasonText = form.reason.slice(0, 2000).trim()
+      if (!reasonText) throw new Error('请填写原因')
+      const expected = JSON.parse(JSON.stringify(options ? options.expected : selected.expected)), body = { client_command_id: f.uuid(), reason: reasonText, expected }
       let path, kind = action === 'CORRECT' ? (options.change || selected).change_kind : action
       if (this.data.showTime) body.occurred_at = recordTime.advanced(form.occurredAt)
       if (kind === 'DEPLOY') { const target = options.units.find(row => row.unit_id === form.targetId); if (!target) throw new Error('请选择目标塘'); body.target_unit_id = target.unit_id }
       if (kind === 'TRANSFER') {
         const target = options.gateways.find(row => row.gateway_id === form.targetId), candidate = form.targetMode === 'EXISTING' ? targetCandidates(target, options.source).find(row => row.technical_asset_id === form.targetCandidate) : undefined
         if (form.targetMode === 'EXISTING' && !candidate) throw new Error('请明确选择目标已配置的这支探头')
-        const busId = candidate ? candidate.bus_id : form.busId, addressText = candidate ? String(candidate.modbus_address) : form.address, address = Number(addressText)
+        const busId = candidate ? candidate.bus_id : form.busId, addressText = candidate ? String(candidate.modbus_address) : form.address.slice(0, 3), address = Number(addressText)
         if (!target || !Number.isSafeInteger(target.version) || !target.buses.some(row => row.bus_id === busId) || !/^\d+$/.test(addressText) || !Number.isInteger(address) || address < 1 || address > 247) throw new Error('请选择目标盒、实际总线和1至247的实际地址')
         body.target_gateway_id = target.gateway_id; body.target_bus_id = busId; body.target_modbus_address = address
         mergeExpected(expected, [{ kind: 'GATEWAY', id: target.gateway_id, version: target.version }]); mergeExpected(expected, candidate && candidate.expected || []); if (candidate) body.target_technical_asset_id = candidate.technical_asset_id

@@ -212,7 +212,7 @@ Page({
     this.setData({ uploadOpen: false, uploadImage: '', captureBusy: false })
     if (!this.pendingCommand) { this.uploadFile = null; this.setData({ uploadTitle: '', uploadStationId: '', uploadStationName: '', uploadGroupId: '', uploadGroupName: '不指定管理组' }) }
   },
-  uploadTitleInput(event) { if (this.writeAllowed('upload') && !this.pendingCommand && !this.data.mutationBusy) this.setData({ uploadTitle: text(event.detail.value).slice(0, 200) }) },
+  uploadTitleInput(event) { if (this.writeAllowed('upload') && !this.pendingCommand && !this.data.mutationBusy) this.setData({ uploadTitle: text(event.detail.value) }) },
   openUploadStationPicker() {
     if (!this.writeAllowed('upload') || !this.data.uploadOpen || this.pendingCommand || this.data.mutationBusy) return
     this.openPicker('uploadStation', this.data.stations, this.data.stations.findIndex(row => row.station_id === this.data.uploadStationId), '上传到哪个基地')
@@ -251,7 +251,7 @@ Page({
   async saveUpload() {
     if (!this.writeAllowed('upload') || this.data.mutationBusy || this.data.captureBusy || !this.data.uploadOpen) return
     if (this.pendingCommand) { if (this.pendingCommand.kind === 'create') return this.retryCommand(); return }
-    const scope = f.session.snapshot(), station = this.data.stations.find(row => row.station_id === this.data.uploadStationId), group = this.data.uploadGroupId && this.data.groups.find(row => row.group_id === this.data.uploadGroupId && row.station_id === this.data.uploadStationId), title = this.data.uploadTitle.trim()
+    const scope = f.session.snapshot(), station = this.data.stations.find(row => row.station_id === this.data.uploadStationId), group = this.data.uploadGroupId && this.data.groups.find(row => row.group_id === this.data.uploadGroupId && row.station_id === this.data.uploadStationId), title = this.data.uploadTitle.slice(0, 200).trim()
     if (!station || !title || !sameOwner(scope, this.uploadFile) || (this.data.uploadGroupId && (!this.data.canAssignGroup || !group))) { this.setData({ error: '请选原图、基地并填写图名；管理组须属于该基地' }); return }
     const body = { client_command_id: f.uuid(), station_id: station.station_id, title }
     if (group) body.default_group_id = group.group_id
@@ -267,7 +267,7 @@ Page({
   reviewInput(event) {
     if (!this.writeAllowed('resolve') || this.pendingCommand || this.data.mutationBusy) return
     const field = event.currentTarget.dataset.field
-    if (['reviewCode', 'reviewArea', 'reviewReason'].includes(field)) this.setData({ [field]: text(event.detail.value).slice(0, field === 'reviewReason' ? 2000 : 64) })
+    if (['reviewCode', 'reviewArea', 'reviewReason'].includes(field)) this.setData({ [field]: text(event.detail.value) })
   },
   reviewGroupPicker() {
     if (!this.canReview('CREATE') || this.pendingCommand || this.data.mutationBusy) return
@@ -286,7 +286,8 @@ Page({
   async resolveAction(event) {
     const decision = typeof event === 'string' ? event : event.currentTarget.dataset.decision
     if (!['CREATE', 'CORRECT_AREA', 'CORRECT_CODE', 'KEEP_EXISTING', 'IGNORE'].includes(decision) || !this.canReview(decision) || this.pendingCommand || this.data.detailLoading || this.data.mutationBusy) return
-    const item = this.data.selectedItem, reason = this.data.reviewReason.trim(), code = this.data.reviewCode.trim(), value = this.data.reviewArea.trim(), unit = this.data.reviewUnit
+    // 长度上限由输入框原生 maxlength 控制，提交时仍按原上限截断
+    const item = this.data.selectedItem, reason = this.data.reviewReason.slice(0, 2000).trim(), code = this.data.reviewCode.slice(0, 64).trim(), value = this.data.reviewArea.slice(0, 64).trim(), unit = this.data.reviewUnit
     if (!reason) { this.setData({ error: '请填写核对原因' }); return }
     const body = { client_command_id: f.uuid(), expected_version: item.version, decision, reason }
     if (['CREATE', 'CORRECT_CODE'].includes(decision)) {

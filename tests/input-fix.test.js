@@ -22,3 +22,12 @@ test('原因1：更正页连续输入只在停顿后存一次草稿，离开页�
  p.input(input('note','现场说明'));p.clearDraft();await wait(DRAFT_SAVE_DELAY+50)
  assert.equal(writes.at(-1),null,'清草稿后挂起的保存被取消，不会把草稿写回来')
 })
+
+test('原因2：设备地址/原因不再用 JS 截断回写，长度上限交给输入框原生 maxlength',()=>{
+ const fs=require('node:fs'),path=require('node:path'),fx=farm(),p=page('equipment',fx.f)
+ p.allowed=()=>true;p.data.form={...p.data.form,targetMode:'NEW',reason:'',address:''}
+ p.input(input('address','1234'));assert.equal(p.data.form.address,'1234','JS 不再截成 3 位（原生输入框本身打不进第 4 位）')
+ const typing='现场核对ｘｉａｎｇ'.repeat(300);p.input(input('reason',typing));assert.equal(p.data.form.reason,typing,'拼音输入中的串不被截断回写')
+ const wxml=fs.readFileSync(path.join(__dirname,'../miniprogram/pages/equipment/index.wxml'),'utf8')
+ assert.match(wxml,/maxlength="3" value="\{\{form\.address\}\}"/);assert.match(wxml,/value="\{\{form\.reason\}\}"[^>]*maxlength="2000"/)
+})
