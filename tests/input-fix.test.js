@@ -52,3 +52,12 @@ test('原因4：设备搜索打字期间保留旧列表，停顿后只筛一次�
  p.search({detail:{value:'东'}});p.applySearch();assert.deepEqual(p.data.shownRows.map(row=>row.rowId),['a'])
  await wait(SEARCH_FILTER_DELAY+50);assert.equal(p.setDataCalls.filter(keys=>keys.includes('shownRows')).length,2,'立即筛后挂起的那次被取消')
 })
+
+test('原因5：添加人员打字时没有错误/提示就不 setData 清空，有才清一次',()=>{
+ const fx=farm(),p=countingSetData(page('../people/add',fx.f))
+ p.input(input('name','张'));p.input(input('name','张三'))
+ assert.deepEqual(p.setDataCalls,[['name'],['name']],'没有提示时每键只写这个值')
+ p.data.error='手机号已被占用';p.data.notice='提示';p.input(input('phone','1380'))
+ assert.deepEqual(p.setDataCalls.at(-1).sort(),['error','notice','phone']);assert.equal(p.data.error,'');assert.equal(p.data.notice,'')
+ p.input(input('phone','13800'));assert.deepEqual(p.setDataCalls.at(-1),['phone'])
+})

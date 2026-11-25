@@ -23,7 +23,8 @@ Page({
     // 发过验证码后又改了手机号：旧验证码作废，必须给新号码重新获取，避免拿旧号的码去验新号。
     const reset = field === 'phone' && this.data.challengeId && e.detail.value !== this.data.phone ? { challengeId: '', sentTo: '', code: '', countdown: 0 } : {}
     if (reset.challengeId === '' && this.timer) { clearInterval(this.timer); this.timer = null }
-    this.setData({ [field]: e.detail.value, error: '', ...reset })
+    // 错误提示已经是空就不再清，免得每个按键都触发重排
+    this.setData({ [field]: e.detail.value, ...(this.data.error ? { error: '' } : {}), ...reset })
   },
   tick() {
     if (this.timer) clearInterval(this.timer)

@@ -4,6 +4,7 @@
 //   member=<id>   改职责和塘：只有一页
 // 出错时错误显示在底部按钮正上方，点了按钮就能看到原因。
 const f = require('../../services/farm')
+const inputDraft = require('../../services/input-draft')
 const P = require('../../services/people')
 const OUTCOME = { CREATED: '已添加', ADDED_EXISTING: '已添加', RESTORED: '已恢复', NEW_PERSON: '已添加' }
 const ADMIN_WARNING = '他现在是公司超级管理员，改成其他职责会失去全部管理权限'
@@ -52,7 +53,8 @@ Page({
   },
   leave() { wx.navigateBack() },
   touch() { this.cmd = null },
-  input(e) { this.touch(); this.setData({ [e.currentTarget.dataset.field]: e.detail.value, error: '', check: null, stoppedName: '', newPersonHint: '', ifStopped: '', canMemberLink: false, notice: '' }) },
+  // 改了内容：旧的检查结果和提示作废；只清还没清掉的那几项，免得每个按键都重排版面
+  input(e) { this.touch(); this.setData({ [e.currentTarget.dataset.field]: e.detail.value, ...inputDraft.changedOnly(this.data, { error: '', check: null, stoppedName: '', newPersonHint: '', ifStopped: '', canMemberLink: false, notice: '' }) }) },
   // 第①步：手机号检查；第②步：提交。
   async next() {
     if (this.data.checking || this.data.saving) return
