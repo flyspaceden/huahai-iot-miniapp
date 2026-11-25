@@ -212,7 +212,7 @@ Page({
     this.setData({ uploadOpen: false, uploadImage: '', captureBusy: false })
     if (!this.pendingCommand) { this.uploadFile = null; this.setData({ uploadTitle: '', uploadStationId: '', uploadStationName: '', uploadGroupId: '', uploadGroupName: '不指定管理组' }) }
   },
-  uploadTitleInput(event) { if (this.writeAllowed('upload') && !this.pendingCommand && !this.data.mutationBusy) this.setData({ uploadTitle: text(event.detail.value) }) },
+  uploadTitleInput(event) { if (this.writeAllowed('upload') && !this.pendingCommand) this.setData({ uploadTitle: text(event.detail.value) }) },
   openUploadStationPicker() {
     if (!this.writeAllowed('upload') || !this.data.uploadOpen || this.pendingCommand || this.data.mutationBusy) return
     this.openPicker('uploadStation', this.data.stations, this.data.stations.findIndex(row => row.station_id === this.data.uploadStationId), '上传到哪个基地')
@@ -265,7 +265,8 @@ Page({
     if (this.rememberCommand(command, scope)) return this.retryCommand()
   },
   reviewInput(event) {
-    if (!this.writeAllowed('resolve') || this.pendingCommand || this.data.mutationBusy) return
+    // 提交中照常记下所填内容（不吞字），提交按钮自己拦重复提交；已提交待核对时只读
+    if (!this.writeAllowed('resolve') || this.pendingCommand) return
     const field = event.currentTarget.dataset.field
     if (['reviewCode', 'reviewArea', 'reviewReason'].includes(field)) this.setData({ [field]: text(event.detail.value) })
   },

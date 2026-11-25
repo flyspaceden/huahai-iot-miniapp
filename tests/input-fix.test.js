@@ -31,3 +31,12 @@ test('原因2：设备地址/原因不再用 JS 截断回写，长度上限交�
  const wxml=fs.readFileSync(path.join(__dirname,'../miniprogram/pages/equipment/index.wxml'),'utf8')
  assert.match(wxml,/maxlength="3" value="\{\{form\.address\}\}"/);assert.match(wxml,/value="\{\{form\.reason\}\}"[^>]*maxlength="2000"/)
 })
+
+test('原因3：保存中照常保留所填内容，不吞字；输入框不随保存中/读取中翻转 disabled，已提交待核对仍只读',()=>{
+ const fs=require('node:fs'),path=require('node:path'),fx=farm()
+ const equipment=page('equipment',fx.f);equipment.allowed=()=>true;equipment.data.form={...equipment.data.form,targetMode:'NEW',reason:''};equipment.data.saving=true
+ equipment.input(input('reason','现场核对'));assert.equal(equipment.data.form.reason,'现场核对','保存中按键不再被丢掉')
+ equipment.data.pending=true;equipment.input(input('reason','改动'));assert.equal(equipment.data.form.reason,'现场核对','已提交待核对仍只读')
+ const wxml=fs.readFileSync(path.join(__dirname,'../miniprogram/pages/equipment/index.wxml'),'utf8')
+ for(const tag of wxml.match(/<(input|textarea)\b[^>]*bindinput="input"[^>]*>/g))assert.doesNotMatch(tag,/disabled="\{\{[^"]*\b(saving|loading)\b/)
+})

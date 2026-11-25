@@ -34,7 +34,7 @@
 <large-selector range="{{allocationSources}}" range-key="label" value="{{allocationSourceIndex}}" title="选择领料来源" bindchange="allocationSourceChange" disabled="{{saving || pendingCommandId || allocationLoading || !canCorrect}}"><view class="allocation-choice"><text>{{allocationSourceLabel}}</text><image src="/assets/ui/arrow.png" mode="aspectFit" aria-hidden="true"/></view></large-selector>
 <label class="label">分到塘口</label>
 <large-selector range="{{allocationUnits}}" range-key="label" value="{{allocationUnitIndex}}" title="选择目标塘" bindchange="allocationUnitChange" disabled="{{saving || pendingCommandId || allocationLoading || !canCorrect}}"><view class="allocation-choice"><text>{{allocationUnitLabel}}</text><image src="/assets/ui/arrow.png" mode="aspectFit" aria-hidden="true"/></view></large-selector>
-<label class="label">本次分料（公斤）</label><input type="digit" value="{{allocationQuantity}}" data-field="allocationQuantity" bindinput="input" bindblur="flushDraft" disabled="{{saving || pendingCommandId || !canCorrect}}"/>
+<label class="label">本次分料（公斤）</label><input type="digit" value="{{allocationQuantity}}" data-field="allocationQuantity" bindinput="input" bindblur="flushDraft" disabled="{{pendingCommandId || !canCorrect}}"/>
 <button wx:if="{{canCorrect}}" class="ui-action ui-action-left secondary-action" bindtap="readAllocationOptions" disabled="{{saving || pendingCommandId || allocationLoading}}">重新读取可选来源和塘口</button>
 <view wx:if="{{draft || draftConflict || dirty}}" class="allocation-current">服务器当前：{{detail.allocation.unit_name}}，{{detail.allocation.quantity_kg}} 公斤，批号 {{detail.allocation.lot_number}}</view>
 </block>
