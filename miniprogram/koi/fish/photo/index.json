@@ -1,4 +1,6 @@
 {
   "navigationBarTitleText": "拍鱼照片",
-  "usingComponents": {}
+  "usingComponents": {
+    "record-time": "/components/record-time/index"
+  }
 }
