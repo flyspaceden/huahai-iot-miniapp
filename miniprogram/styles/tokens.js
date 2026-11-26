@@ -3,6 +3,8 @@
 module.exports = {
   accent: '#0E8586',
   crit: '#D3261C',
+  warn: '#B86E00',
+  ok: '#13805B',
   info: '#1B4F8C',
   'info-weak': '#E1ECF9',
   muted: '#5A6A75',

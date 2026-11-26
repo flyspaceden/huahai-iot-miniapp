@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "指标详情",
+  "usingComponents": {
+    "koi-chart": "/components/koi-chart/index"
+  }
+}
