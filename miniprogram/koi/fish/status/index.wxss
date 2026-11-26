@@ -1,2 +1,12 @@
-/* 锦鲤“我的鱼”改状态页：占位，后续任务填内容。 */
-.koi-fish-status{display:block;padding:var(--sp-3)}
+/* 锦鲤“我的鱼”改状态页；颜色全部取 app.wxss 令牌，触控区不小于 88rpx（44px）。 */
+.koi-fish-status{display:block;padding:var(--sp-3) var(--sp-3) var(--sp-8)}
+.kfs-label{margin:var(--sp-3) 0 var(--sp-1);color:var(--ink);font-size:var(--fs-16);font-weight:650}
+.kfs-label:first-child{margin-top:0}
+.kfs-chips{display:flex;flex-wrap:wrap;gap:var(--sp-1)}
+.kfs-chip{flex:0 0 calc((100% - 8rpx) / 2);box-sizing:border-box;min-width:0;min-height:88rpx;display:flex;align-items:center;justify-content:center;background:var(--surface);border:1rpx solid var(--line);border-radius:var(--r-sm);color:var(--ink);font-size:var(--fs-14);white-space:nowrap}
+.kfs-chip.is-chosen{background:var(--accent-strong);border-color:var(--accent-strong);color:var(--on-accent);font-weight:650}
+.kfs-choice{box-sizing:border-box;display:flex;align-items:center;min-height:96rpx;padding:0 var(--sp-2);background:var(--bg);border:1rpx solid var(--line);border-radius:var(--r-sm);color:var(--ink);font-size:var(--fs-16)}
+.kfs-hint{margin-top:var(--sp-1);color:var(--muted);font-size:var(--fs-12)}
+.kfs-notice{margin-bottom:var(--sp-2);padding:var(--sp-2);background:var(--accent-weak);border-radius:var(--r-sm);color:var(--muted);font-size:var(--fs-14);line-height:1.5}
+.kfs-error{margin:var(--sp-3) 0 0;padding:var(--sp-2);background:var(--crit-weak);color:var(--crit-strong);border-radius:var(--r-sm);font-size:var(--fs-14);line-height:1.5;overflow-wrap:anywhere}
+.kfs-save{width:100%;margin-top:var(--sp-3)}

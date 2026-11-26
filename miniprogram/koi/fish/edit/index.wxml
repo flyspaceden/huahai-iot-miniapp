@@ -1,1 +1,50 @@
-<view class="page koi-fish-edit"><view class="empty">正在建设</view></view>
+<view class="page koi-fish-edit">
+  <view wx:if="{{loadError}}" class="ui-feedback is-error"><view>资料暂不可用<view class="ui-feedback-detail">{{loadError}}</view></view><button bindtap="reload" class="ui-action">重试</button></view>
+  <view wx:if="{{loading && !loaded}}" class="ui-loading">正在读取…</view>
+  <view wx:if="{{loaded}}" class="card">
+    <view wx:if="{{!canManage}}" class="kfe-notice">当前账号没有管理鱼档案的权限，只能查看</view>
+
+    <view class="kfe-label">编号<text class="kfe-required">必填</text></view>
+    <input class="kfe-input {{codeError ? 'is-invalid' : ''}}" value="{{code}}" bindinput="codeInput" maxlength="32" placeholder="如 K-012" disabled="{{saving || !canManage}}" aria-label="编号，必填"/>
+    <view wx:if="{{codeError}}" class="kfe-field-error" aria-role="alert">{{codeError}}</view>
+
+    <view class="kfe-label">品种<text class="kfe-required">必选</text></view>
+    <large-selector range="{{varieties}}" range-key="label" value="{{varietyIndex}}" title="选择品种" bindchange="varietyChange" disabled="{{saving || !canManage}}">
+      <view class="kfe-choice {{varietyIndex >= 0 ? '' : 'is-empty'}}">{{varietyIndex >= 0 ? varieties[varietyIndex].label : '选择品种'}}</view>
+    </large-selector>
+
+    <block wx:if="{{!editing}}">
+      <view class="kfe-label">所在鱼池<text class="kfe-required">必选</text></view>
+      <view wx:if="{{!pools.length}}" class="kfe-notice">没有可选的鱼池，请先建鱼池或联系场长分配负责范围</view>
+      <large-selector wx:else range="{{pools}}" range-key="name" value="{{poolIndex}}" title="选择所在鱼池" bindchange="poolChange" disabled="{{saving || !canManage}}">
+        <view class="kfe-choice {{poolIndex >= 0 ? '' : 'is-empty'}}">{{poolIndex >= 0 ? pools[poolIndex].name : '选择鱼池'}}</view>
+      </large-selector>
+    </block>
+
+    <view class="kfe-label">出生年份<text class="kfe-optional">选填</text></view>
+    <large-selector range="{{years}}" range-key="label" value="{{yearIndex}}" title="选择出生年份" bindchange="yearChange" disabled="{{saving || !canManage}}">
+      <view class="kfe-choice {{yearIndex > 0 ? '' : 'is-empty'}}">{{years[yearIndex].label}}</view>
+    </large-selector>
+
+    <view class="kfe-label">性别<text class="kfe-optional">选填</text></view>
+    <view class="kfe-chips">
+      <view wx:for="{{sexes}}" wx:key="name" aria-role="button" aria-selected="{{item.code === sex}}" class="kfe-chip {{item.code === sex ? 'is-chosen' : ''}}" data-code="{{item.code}}" bindtap="pickSex">{{item.name}}</view>
+    </view>
+
+    <view class="kfe-label">来源<text class="kfe-optional">选填</text></view>
+    <view class="kfe-chips">
+      <view wx:for="{{origins}}" wx:key="name" aria-role="button" aria-selected="{{item.code === origin}}" class="kfe-chip {{item.code === origin ? 'is-chosen' : ''}}" data-code="{{item.code}}" bindtap="pickOrigin">{{item.name}}</view>
+    </view>
+
+    <block wx:if="{{origin === 'PURCHASED'}}">
+      <view class="kfe-label">生产者<text class="kfe-optional">选填</text></view>
+      <input class="kfe-input" value="{{breeder}}" bindinput="breederInput" maxlength="60" placeholder="如某某渔场" disabled="{{saving || !canManage}}" aria-label="生产者，选填"/>
+    </block>
+
+    <view class="kfe-label">备注<text class="kfe-optional">选填</text></view>
+    <textarea class="kfe-textarea" value="{{note}}" bindinput="noteInput" maxlength="200" placeholder="最多 200 字" disabled="{{saving || !canManage}}" auto-height aria-label="备注，选填"/>
+
+    <view wx:if="{{error}}" class="kfe-error" aria-role="alert">{{error}}</view>
+    <button class="btn kfe-save" bindtap="save" disabled="{{saving || !canManage}}" loading="{{saving}}">{{saving ? '正在保存…' : '保存'}}</button>
+  </view>
+</view>

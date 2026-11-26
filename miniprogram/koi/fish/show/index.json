@@ -1,4 +1,6 @@
 {
   "navigationBarTitleText": "参赛记录",
-  "usingComponents": {}
+  "usingComponents": {
+    "large-selector": "/components/large-selector/index"
+  }
 }
