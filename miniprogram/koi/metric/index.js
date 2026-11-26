@@ -144,6 +144,9 @@ Page({
     const key = e.currentTarget.dataset.key
     if (!key || key === this.key) return
     this.key = key
+    // 新指标结果回来前，先收起上一个指标的“改预警线 / 去填数”，免得点到旧探头。
+    this.alertTarget = null
+    this.setData({ showAlertButton: false, showManualButton: false })
     if (wx.pageScrollTo) wx.pageScrollTo({ scrollTop: 0, duration: 0 })
     return this.reload()
   },

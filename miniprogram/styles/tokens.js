@@ -5,6 +5,7 @@ module.exports = {
   crit: '#D3261C',
   warn: '#B86E00',
   ok: '#13805B',
+  'ok-weak': '#E3F0EB',
   info: '#1B4F8C',
   'info-weak': '#E1ECF9',
   muted: '#5A6A75',

@@ -137,3 +137,20 @@ test('去填数：没有提交权限或缺 can_submit_manual 字段时不显示'
   h.p.onLoad({ unit_id: 'p1', key: 'do' }); h.p.onShow(); await flush()
   assert.equal(h.p.data.showManualButton, false)
 })
+
+test('切到关联指标时立刻清掉上一个指标的预警目标和按钮，新结果到达前点改预警线不跳转', async () => {
+  let wait
+  const h = load(url => { if (url.includes('/indicators/temp')) { wait = deferred(); return wait.promise } return detail('do', '1d', { can_submit_manual: true, current: item('do', '溶解氧', { manual_allowed: true }) }) })
+  h.p.onLoad({ unit_id: 'p1', key: 'do' }); h.p.onShow(); await flush()
+  assert.equal(h.p.data.showAlertButton, true)
+  assert.equal(h.p.data.showManualButton, true)
+  h.p.openRelated({ currentTarget: { dataset: { key: 'temp' } } }); await flush()
+  assert.equal(h.p.data.showAlertButton, false)
+  assert.equal(h.p.data.showManualButton, false)
+  const before = h.routes.length
+  h.p.openAlert()
+  assert.equal(h.routes.length, before)
+  wait.resolve(detail('temp', '1d', { alert_target: { gateway_id: 'g2', channel_id: 'c9' } })); await flush()
+  h.p.openAlert()
+  assert.equal(h.routes.at(-1), '/pages/alerts/pond/index?unit_id=p1&gateway_id=g2&channel_id=c9')
+})

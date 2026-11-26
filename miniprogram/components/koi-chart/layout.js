@@ -13,10 +13,16 @@ function timeText(value, format = 'time') {
   return format === 'date' ? md : format === 'datetime' ? md + ' ' + hm : hm
 }
 
+// 读数值只认数字或非空的数字字符串；null、空串、非数字一律丢掉（Number(null) 是 0，不能直接转）。
+function numeric(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null
+  if (typeof v === 'string' && v.trim() !== '') { const n = Number(v); return Number.isFinite(n) ? n : null }
+  return null
+}
 // 读数点整理成 {ms, v}，丢掉时间或数值不合法的，按时间排好。
 function clean(points) {
   return (Array.isArray(points) ? points : [])
-    .map(p => ({ ms: Date.parse(p && p.t), v: p && Number(p.v) }))
+    .map(p => ({ ms: Date.parse(p && p.t), v: p ? numeric(p.v) : null }))
     .filter(p => Number.isFinite(p.ms) && finite(p.v))
     .sort((a, b) => a.ms - b.ms)
 }

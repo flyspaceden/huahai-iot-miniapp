@@ -19,7 +19,9 @@ Component({
   methods: {
     draw() {
       const { series, manualPoints, bands, alertLine } = this.data
-      const empty = !(series || []).length && !(manualPoints || []).length
+      // 是否“没有数据”按布局结果判断：读数全是无效值时也算空，显示提示文字（尺寸随意，只看有没有点）。
+      const probe = chartLayout({ series, manualPoints, bands, alertLine, width: 100, height: 100, padding: PADDING })
+      const empty = !probe || (!probe.line.length && !probe.dots.length)
       if (empty !== this.data.empty) this.setData({ empty })
       this.createSelectorQuery().select('#koi-chart').fields({ node: true, size: true }).exec(res => {
         const hit = res && res[0]
@@ -37,9 +39,9 @@ Component({
         const left = PADDING.l, right = hit.width - PADDING.r
         // 优秀区间
         if (l.bandRect) {
-          ctx.globalAlpha = 0.12; ctx.fillStyle = tokens.ok
+          // 与图例色块同一个令牌（--ok-weak），先画底，刻度线压在上面。
+          ctx.fillStyle = tokens['ok-weak']
           ctx.fillRect(left, l.bandRect.y, right - left, l.bandRect.h)
-          ctx.globalAlpha = 1
         }
         // 横向刻度线和 y 轴数字
         ctx.font = '10px sans-serif'; ctx.fillStyle = tokens.muted; ctx.strokeStyle = tokens.line; ctx.lineWidth = 1

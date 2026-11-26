@@ -55,3 +55,12 @@ test('没有优秀区间时 bandRect 为 null；双边预警线两条', () => {
   assert.equal(l.bandRect, null)
   assert.equal(l.alertYs.length, 2)
 })
+
+test('空值、空串、非数字的读数直接丢掉，不当成 0 画', () => {
+  const series = pts([7, null, 7.2, '', '  ', 'abc', undefined, '7.1'])
+  const l = chartLayout({ ...BASE, series })
+  assert.equal(l.line.length, 3)
+  assert.ok(l.yMin > 6.9, 'yMin 不应被 0 拉低：' + l.yMin)
+  // 全部无效：没有优秀区间/预警线时返回 null。
+  assert.equal(chartLayout({ ...BASE, series: pts([null, '']) }), null)
+})
