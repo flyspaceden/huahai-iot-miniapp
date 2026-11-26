@@ -13,7 +13,7 @@
   <view wx:if="{{loading && !cards.length}}" class="empty">正在读取鱼档案…</view>
   <view wx:if="{{empty && !loading && !error}}" class="empty kfl-empty">
     <view>{{emptyText}}</view>
-    <view wx:if="{{canManage && emptyText==='还没有鱼档案'}}" class="kfl-new kfl-first" aria-role="button" bindtap="create">新建第一条</view>
+    <view wx:if="{{canManage && noFish}}" class="kfl-new kfl-first" aria-role="button" bindtap="create">新建第一条</view>
   </view>
 
   <view wx:for="{{cards}}" wx:key="id" class="kfl-card" aria-role="button" aria-label="{{item.title}}" data-id="{{item.id}}" bindtap="open">

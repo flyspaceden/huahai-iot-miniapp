@@ -23,7 +23,7 @@ function cardView(row = {}) {
 Component({
   data: {
     filters: FILTERS, status: 'KEEPING', query: '',
-    loading: false, loaded: false, error: '', cards: [], countText: '', canManage: false, truncated: false, empty: false, emptyText: '',
+    loading: false, loaded: false, error: '', cards: [], countText: '', canManage: false, truncated: false, empty: false, noFish: false, emptyText: '',
   },
   lifetimes: {
     attached() { this.gone = false; this.downloads = []; this.downloading = 0 },
@@ -44,14 +44,16 @@ Component({
       try {
         const result = (await fish.api.list(f, { status: this.data.status, q: this.data.query.trim() })) || {}
         if (!active()) return
-        const cards = f.items(result).map(cardView), counts = result.counts || {}
+        // 封面没变（同一条鱼、同一张图）且已下好的卡片沿用旧临时文件，不再重下，返回页面时不闪白
+        const old = new Map(this.data.cards.filter(c => c.thumb).map(c => [c.id + '|' + c.asset, c.thumb]))
+        const cards = f.items(result).map(cardView).map(c => old.has(c.id + '|' + c.asset) ? { ...c, thumb: old.get(c.id + '|' + c.asset) } : c), counts = result.counts || {}
         const total = Number(counts.total) || 0
         this.setData({
           cards, loaded: true, canManage: result.can_manage === true, truncated: result.truncated === true,
           countText: '在养 ' + (Number(counts.keeping) || 0) + ' 条 · 已建档 ' + total + ' 条',
-          empty: !cards.length, emptyText: total === 0 ? '还没有鱼档案' : '没有符合条件的鱼',
+          empty: !cards.length, noFish: total === 0, emptyText: total === 0 ? '还没有鱼档案' : '没有符合条件的鱼',
         })
-        cards.forEach(card => { if (card.asset) this.downloads.push({ id: card.id, asset: card.asset, scope, active }) })
+        cards.forEach(card => { if (card.asset && !card.thumb) this.downloads.push({ id: card.id, asset: card.asset, scope, active }) })
         this.pump()
       } catch (error) {
         if (!active()) return
@@ -79,8 +81,10 @@ Component({
     },
     patchCard(job, patch) {
       if (!job.active()) return
-      if (!this.data.cards.some(c => c.id === job.id && c.asset === job.asset)) return
-      this.setData({ cards: this.data.cards.map(c => c.id === job.id && c.asset === job.asset ? { ...c, ...patch } : c) })
+      // 只写这一张卡片的两个字段，不整表 setData
+      const i = this.data.cards.findIndex(c => c.id === job.id && c.asset === job.asset)
+      if (i < 0) return
+      this.setData({ ['cards[' + i + '].thumb']: patch.thumb, ['cards[' + i + '].thumbFailed']: patch.thumbFailed })
     },
     pickStatus(e) {
       const code = e.currentTarget.dataset.code

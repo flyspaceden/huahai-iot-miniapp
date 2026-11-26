@@ -18,7 +18,10 @@ function component(f, timers) {
   const setTimeout = (fn, ms) => { timers.push({ fn, ms }); return timers.length }, clearTimeout = id => { if (timers[id - 1]) timers[id - 1].fn = null }
   vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { Component: d => { def = d }, console, setTimeout, clearTimeout, require: name => name.endsWith('/farm') ? f : require(path.resolve(path.dirname(filename), name)) })
   const props = Object.fromEntries(Object.entries(def.properties || {}).map(([k, v]) => [k, v.value]))
-  const c = { data: { ...props, ...structuredClone(def.data) }, setData(values, cb) { Object.assign(this.data, values); if (cb) cb() } }
+  // setData 支持 'cards[0].thumb' 这种按路径写
+  const c = { data: { ...props, ...structuredClone(def.data) }, setData(values, cb) {
+    for (const [key, value] of Object.entries(values)) { const parts = key.replace(/\[(\d+)\]/g, '.$1').split('.'); let t = this.data; for (const k of parts.slice(0, -1)) t = t[k]; t[parts.at(-1)] = value }
+    if (cb) cb() } }
   for (const [k, fn] of Object.entries(def.methods)) c[k] = fn.bind(c)
   const bind = o => Object.fromEntries(Object.entries(o || {}).map(([k, fn]) => [k, fn.bind(c)]))
   c.lifetimes = bind(def.lifetimes); c.pageLifetimes = bind(def.pageLifetimes)
@@ -93,7 +96,8 @@ test('没有管理权限时没有新建入口；空列表显示“还没有鱼�
   assert.deepEqual(h.routes, [])
   const wxml = fs.readFileSync(path.join(ROOT, 'components/koi-fish-list/index.wxml'), 'utf8')
   assert.match(wxml, /wx:if="\{\{canManage\}\}"[^>]*>新建鱼档案/)
-  assert.match(wxml, /新建第一条/)
+  assert.match(wxml, /wx:if="\{\{canManage && noFish\}\}"[^>]*>新建第一条/)
+  assert.equal(h.list.data.noFish, true)
 })
 
 test('读取失败显示错误，重试后成功；只显示前 500 条时有提示', async () => {
@@ -145,4 +149,16 @@ test('从锦鲤切回水产：isKoi 变回 false，标题改回“农事照片�
   assert.equal(h.p.data.isKoi, false)
   assert.equal(h.titles.at(-1), '农事照片')
   assert.ok(h.requests.some(r => r.path.startsWith('/photos')))
+})
+
+test('同一会话再次显示：封面没变的不再下载，沿用旧小图；封面换了的重下', async () => {
+  let cover2 = 't-f2'
+  const h = setup('KOI', () => listOf([row('f1', 'K-001'), row('f2', 'K-002', { cover: { photo_id: 'x', asset_id: 'a-f2', thumb_asset_id: cover2, taken_at: '2026-11-01T00:00:00Z' } })]))
+  await h.p.reload(); await flush()
+  assert.deepEqual(h.downloads, ['t-f1', 't-f2'])
+  cover2 = 't-f2-new'
+  await h.p.reload(); await flush()
+  assert.deepEqual(h.downloads, ['t-f1', 't-f2', 't-f2-new'])
+  assert.equal(h.list.data.cards[0].thumb, '/tmp/t-f1')
+  assert.equal(h.list.data.cards[1].thumb, '/tmp/t-f2-new')
 })
