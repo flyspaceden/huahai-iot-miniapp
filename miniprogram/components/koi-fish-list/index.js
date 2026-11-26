@@ -13,6 +13,7 @@ const ALL_VARIETY = { code: '', label: '全部品种' }
 const SEARCH_DELAY = 300
 const MAX_DOWNLOADS = 4
 const PAGE_SIZE = 50
+const MAX_LIMIT = 100 // 返回页面恢复已加载条数时每批读的条数（接口上限）
 const MORE_FAILED = '加载失败，点这里重试'
 
 function cardView(row = {}) {
@@ -57,14 +58,15 @@ Component({
     hide() { this.sequence = (this.sequence || 0) + 1; this.downloads = []; this.disconnect(); if (this.searchTimer) { clearTimeout(this.searchTimer); this.searchTimer = null } },
   },
   methods: {
-    // gallery 页 onShow（锦鲤公司）调这里：照片数、封面、鱼池会变，每次显示都重读筛选项和第一批
-    reload() { return this.refresh(true) },
-    fetch(offset) {
-      const d = this.data
-      return fish.api.list(f, { status: d.status, unitId: d.unitId, variety: d.variety, q: d.query.trim(), offset, limit: PAGE_SIZE })
-    },
+    // gallery 页 onShow（锦鲤公司）调这里：照片数、封面、鱼池会变，每次显示都重读筛选项；
+    // 同一会话、筛选没变时重读到之前已加载的条数为止（从详情返回不缩回第一批），否则只读第一批
+    reload() { return this.refresh(true, true) },
+    // 本次读取用的筛选条件快照：loadMore 用它接着读，不受搜索框里还没生效的输入影响
+    filtersNow() { const d = this.data; return { status: d.status, unitId: d.unitId, variety: d.variety, q: d.query.trim() } },
+    listKey(scope, filters) { return JSON.stringify([scope.userId, scope.organizationId, scope.generation, filters]) },
+    fetch(filters, offset, limit = PAGE_SIZE) { return fish.api.list(f, { ...filters, offset, limit }) },
     // 从第一批重读；withOptions 时同时重读鱼池/品种选项（只改筛选时沿用已读到的选项）
-    async refresh(withOptions) {
+    async refresh(withOptions, restore = false) {
       if (this.searchTimer) { clearTimeout(this.searchTimer); this.searchTimer = null }
       const sequence = this.sequence = (this.sequence || 0) + 1, scope = f.session.snapshot()
       const active = () => !this.gone && sequence === this.sequence && f.session.matches(scope)
@@ -73,27 +75,52 @@ Component({
       const org = scope.organizationId || ''
       // 换了公司：鱼池取这家公司记下的，品种回到全部，选项重读
       if (this.poolOrg !== org) {
-        this.poolOrg = org; this.optionsReady = false
+        this.poolOrg = org; this.optionsReady = false; this.hasOptions = false
         this.setData({ unitId: fish.savedFishPool(org), pools: [ALL_POOL], poolIndex: 0, variety: '', varieties: [ALL_VARIETY], varietyIndex: 0 })
       }
+      const filters = this.filters = this.filtersNow(), key = this.listKey(scope, filters)
+      // 要恢复的条数：只在页面重新显示、同一会话、筛选没变且已加载超过一批时才多读
+      const target = restore && this.shownKey === key ? this.data.cards.length : 0
+      const many = target > PAGE_SIZE, limit = many ? MAX_LIMIT : PAGE_SIZE
       this.setData({ loading: true, error: '', moreError: '', loadingMore: false })
       try {
-        const [options, result] = await Promise.all([withOptions || !this.optionsReady ? fish.api.options(f) : null, this.fetch(0)])
+        // 选项单独兜底：这家公司以前读到过就沿用旧选项照常显示列表，下次再读；本公司第一次就失败才整页报错
+        const optionsRead = withOptions || !this.optionsReady ? fish.api.options(f).catch(error => ({ failed: error })) : null
+        const [options, result] = await Promise.all([optionsRead, this.fetch(filters, 0, limit)])
         if (!active()) return
-        // 记下的鱼池已停用/移出范围（或品种已不在选项里）：回到“全部”后用新条件重读，这次结果作废
-        if (options && this.applyOptions(org, options || {})) return this.refresh(false)
+        if (options && options.failed) {
+          this.optionsReady = false
+          if (!this.hasOptions) throw options.failed
+        } else if (options && this.applyOptions(org, options)) return this.refresh(false)  // 鱼池/品种已不在选项里：回到“全部”后重读，这次结果作废
+        let data = result || {}, items = Array.from(f.items(data)), nextOffset = nextOf(data, 0), moreError = ''
+        // 恢复之前的条数：每批最多 100 条连续读，到原条数或到底为止；中途失败就先显示读到的，底部可重试
+        while (many && nextOffset !== null && items.length < target) {
+          try {
+            const page = (await this.fetch(filters, nextOffset, MAX_LIMIT)) || {}
+            if (!active()) return
+            items = items.concat(Array.from(f.items(page))); data = page; nextOffset = nextOf(page, nextOffset)
+          } catch (error) {
+            if (!active()) return
+            moreError = MORE_FAILED
+            break
+          }
+        }
+        // 多读出来的截到原条数，下一批从原条数接着读（触底再加载），保持用户看到的范围不变
+        if (many && items.length > target) { items = items.slice(0, target); nextOffset = target }
         // 封面没变（同一条鱼、同一张图）且已下好的卡片沿用旧临时文件，不再重下，返回页面时不闪白
         const old = new Map(this.data.cards.filter(c => c.thumb).map(c => [c.id + '|' + c.asset, c.thumb]))
-        const data = result || {}, counts = data.counts || {}, all = Number(counts.total) || 0
-        const cards = freshCards(f.items(data), new Set()).map(c => old.has(c.id + '|' + c.asset) ? { ...c, thumb: old.get(c.id + '|' + c.asset) } : c)
+        const counts = data.counts || (result && result.counts) || {}, all = Number(counts.total) || 0
+        const cards = freshCards(items, new Set()).map(c => old.has(c.id + '|' + c.asset) ? { ...c, thumb: old.get(c.id + '|' + c.asset) } : c)
+        this.shownKey = key
         this.setData({
-          cards, loaded: true, canManage: data.can_manage === true, countText: countLine(counts),
+          cards, loaded: true, canManage: (result && result.can_manage) === true, countText: countLine(counts),
           empty: !cards.length, noFish: all === 0, emptyText: all === 0 ? '还没有鱼档案' : '没有符合条件的鱼',
-          ...this.pageState(data, 0, cards.length),
+          moreError, ...this.pageState(data, nextOffset, cards.length),
         }, () => this.observe())
       } catch (error) {
         if (!active()) return
         // 404：后端还没上鱼档案接口（或没开通），给一句能看懂的话；其它错误照旧。
+        this.shownKey = null
         this.setData({ error: error && error.status === 404 ? NOT_OPEN : displayError(error), cards: [], empty: false, nextOffset: null, endText: '' })
         if (error && error.reason_code === 'AUTH_REQUIRED') f.error(this, error)
       } finally {
@@ -101,8 +128,8 @@ Component({
       }
     },
     // 分批状态：下一批起点、总条数、到底文字
-    pageState(result, offset, shown) {
-      const nextOffset = nextOf(result, offset), raw = result.total
+    pageState(result, nextOffset, shown) {
+      const raw = result.total
       const total = Number.isInteger(raw) && raw >= 0 ? raw : shown
       return { nextOffset, total, endText: nextOffset === null && shown > 0 ? '已经到底了（共 ' + total + ' 条）' : '' }
     },
@@ -113,7 +140,7 @@ Component({
       const before = this.data.unitId, beforeVariety = this.data.variety
       const unitId = fish.checkFishPool(org, before, pools.slice(1))
       const variety = varieties.some(v => v.code && v.code === beforeVariety) ? beforeVariety : ''
-      this.optionsReady = true
+      this.optionsReady = true; this.hasOptions = true
       this.setData({
         pools, varieties, unitId, variety,
         poolIndex: Math.max(0, pools.findIndex(p => p.unit_id === unitId)),
@@ -125,10 +152,10 @@ Component({
     async loadMore() {
       const d = this.data, active = this.active
       if (!active || !active() || !d.loaded || d.loading || d.loadingMore || d.error || d.nextOffset === null) return
-      const offset = d.nextOffset
+      const offset = d.nextOffset, filters = this.filters
       this.setData({ loadingMore: true, moreError: '' })
       try {
-        const result = (await this.fetch(offset)) || {}
+        const result = (await this.fetch(filters, offset)) || {}
         if (!active()) return
         const cards = this.data.cards, rows = freshCards(f.items(result), new Set(cards.map(c => c.id)))
         // 只按下标追加新卡片，不整表 setData
@@ -136,7 +163,7 @@ Component({
         rows.forEach((card, k) => { patch['cards[' + (cards.length + k) + ']'] = card })
         if (result.counts) patch.countText = countLine(result.counts)
         if (typeof result.can_manage === 'boolean') patch.canManage = result.can_manage
-        Object.assign(patch, this.pageState(result, offset, cards.length + rows.length))
+        Object.assign(patch, this.pageState(result, nextOf(result, offset), cards.length + rows.length))
         this.setData(patch, () => this.observe())
       } catch (error) {
         if (!active()) return

@@ -364,3 +364,101 @@ test('水产公司照片页触底仍走原 /photos 分页（水产不变）', as
   assert.equal(fishRequests(h).length, 0)
   assert.equal(h.list.data.loaded, false)
 })
+
+// ——— 修复轮 1：选项失败兜底、loadMore 用筛选快照、返回页面恢复已加载条数 ———
+test('fish-options 读失败：以前读到过就沿用旧选项照常显示列表，下次再读；本公司第一次就失败才整页报错', async () => {
+  let optionsFail = false
+  const h = setup('KOI', () => listOf(rows(1, 2)), { options: () => { if (optionsFail) throw failure('UPSTREAM_UNAVAILABLE', 503); return OPTIONS } })
+  await h.p.reload(); await flush()
+  await h.list.pickPool({ detail: { value: 2 } }); await flush()
+  optionsFail = true
+  await h.p.reload(); await flush()
+  assert.equal(h.list.data.error, '')
+  assert.deepEqual(ids(h), ['f1', 'f2'])
+  assert.equal(h.list.data.loading, false)
+  assert.deepEqual(Array.from(h.list.data.pools, p => p.name), ['全部鱼池', '1号锦鲤池', '2号锦鲤池'])
+  assert.equal(h.list.data.poolIndex, 2)
+  assert.equal(fishRequests(h).at(-1).path, '/koi/fish?status=KEEPING&unit_id=p2&offset=0&limit=50')
+  // 失败后下次改筛选时再读一次选项
+  const before = h.requests.filter(r => r.path === '/koi/fish-options').length
+  optionsFail = false
+  await h.list.pickStatus({ currentTarget: { dataset: { code: 'ALL' } } }); await flush()
+  assert.equal(h.requests.filter(r => r.path === '/koi/fish-options').length, before + 1)
+  // 本公司第一次读选项就失败：整页报错
+  const first = setup('KOI', () => listOf(rows(1, 2)), { options: () => { throw failure('UPSTREAM_UNAVAILABLE', 503) } })
+  await first.p.reload(); await flush()
+  assert.ok(first.list.data.error)
+  assert.equal(first.list.data.cards.length, 0)
+})
+
+test('搜索停顿 300ms 内触底：loadMore 仍用本次读取的筛选条件接着读，不拿新编号接旧 offset', async () => {
+  const h = setup('KOI', url => param(url, 'offset') === '0' ? listOf(rows(1, 3), { total: 5, next_offset: 3 }) : listOf(rows(4, 5), { total: 5, next_offset: null }))
+  await h.p.reload(); await flush()
+  h.list.searchInput({ detail: { value: 'K-9' } })
+  await h.list.loadMore(); await flush()
+  assert.equal(fishRequests(h).at(-1).path, '/koi/fish?status=KEEPING&offset=3&limit=50')
+  // 停顿到了才用新编号从第一批重读
+  h.timers.filter(t => t.fn).at(-1).fn(); await flush()
+  assert.equal(fishRequests(h).at(-1).path, '/koi/fish?status=KEEPING&q=K-9&offset=0&limit=50')
+})
+
+test('已加载 120 条后返回页面：按 offset 0/100、limit 100 读两批恢复 120 条，小图沿用；改筛选时只读第一批', async () => {
+  let all = rows(1, 120)
+  const h = setup('KOI', url => {
+    const offset = Number(param(url, 'offset')), limit = Number(param(url, 'limit')), items = all.slice(offset, offset + limit)
+    return listOf(items, { total: all.length, next_offset: offset + items.length < all.length ? offset + items.length : null })
+  })
+  await h.p.reload(); await flush()
+  await h.list.loadMore(); await flush()
+  await h.list.loadMore(); await flush()
+  assert.equal(h.list.data.cards.length, 120)
+  see(h, ['f1']); await flush()
+  assert.equal(h.downloads.length, 1)
+  let n = fishRequests(h).length
+  h.list.pageLifetimes.hide()
+  await h.p.reload(); await flush()
+  assert.deepEqual(fishRequests(h).slice(n).map(r => r.path), ['/koi/fish?status=KEEPING&offset=0&limit=100', '/koi/fish?status=KEEPING&offset=100&limit=100'])
+  assert.equal(h.list.data.cards.length, 120)
+  assert.equal(h.list.data.endText, '已经到底了（共 120 条）')
+  assert.equal(h.list.data.cards[0].thumb, '/tmp/t-f1')
+  assert.equal(h.downloads.length, 1)
+  assert.equal(h.list.data.loading, false)
+  // 期间别人又建了 30 条：仍恢复到 120 条，多出来的触底再读（从 offset 120 接着读）
+  all = rows(1, 150)
+  n = fishRequests(h).length
+  await h.p.reload(); await flush()
+  assert.deepEqual(fishRequests(h).slice(n).map(r => r.path), ['/koi/fish?status=KEEPING&offset=0&limit=100', '/koi/fish?status=KEEPING&offset=100&limit=100'])
+  assert.equal(h.list.data.cards.length, 120)
+  assert.equal(h.list.data.nextOffset, 120)
+  await h.list.loadMore(); await flush()
+  assert.equal(fishRequests(h).at(-1).path, '/koi/fish?status=KEEPING&offset=120&limit=50')
+  assert.equal(h.list.data.cards.length, 150)
+  // 改筛选：只读第一批 50 条
+  await h.list.pickStatus({ currentTarget: { dataset: { code: 'ALL' } } }); await flush()
+  assert.equal(fishRequests(h).at(-1).path, '/koi/fish?status=ALL&offset=0&limit=50')
+  assert.equal(h.list.data.cards.length, 50)
+})
+
+test('返回页面恢复时中途一批失败：先显示读到的，底部可重试', async () => {
+  const all = rows(1, 120)
+  let failSecond = false
+  const h = setup('KOI', url => {
+    const offset = Number(param(url, 'offset')), limit = Number(param(url, 'limit'))
+    if (failSecond && offset === 100) throw failure('UPSTREAM_UNAVAILABLE', 503)
+    const items = all.slice(offset, offset + limit)
+    return listOf(items, { total: all.length, next_offset: offset + items.length < all.length ? offset + items.length : null })
+  })
+  await h.p.reload(); await flush()
+  await h.list.loadMore(); await flush()
+  await h.list.loadMore(); await flush()
+  failSecond = true
+  await h.p.reload(); await flush()
+  assert.equal(h.list.data.error, '')
+  assert.equal(h.list.data.cards.length, 100)
+  assert.equal(h.list.data.moreError, '加载失败，点这里重试')
+  assert.equal(h.list.data.nextOffset, 100)
+  failSecond = false
+  await h.list.loadMore(); await flush()
+  assert.equal(h.list.data.cards.length, 120)
+  assert.equal(h.list.data.moreError, '')
+})
