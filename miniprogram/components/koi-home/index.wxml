@@ -1,0 +1,43 @@
+<view class="koi-home">
+  <button wx:if="{{alertCount > 0}}" class="koi-alert-entry" bindtap="openAlerts"><text class="pill-crit koi-alert-pill">预警 {{alertCount}} 条</text><text class="koi-alert-go" aria-hidden="true">›</text></button>
+
+  <view wx:if="{{error}}" class="ui-feedback is-error"><view>鱼池数据暂不可用<view class="ui-feedback-detail">{{error}}</view></view><button bindtap="retry" class="ui-action">重试</button></view>
+  <view wx:if="{{loading && !pools.length && !empty}}" class="empty">正在读取鱼池…</view>
+  <hh-empty wx:if="{{empty && !loading}}" text="还没有鱼池，请管理员到‘我的 → 鱼池管理’里添加"/>
+
+  <block wx:if="{{pools.length}}">
+    <view wx:if="{{pools.length > 1}}" class="koi-pools">
+      <button wx:for="{{pools}}" wx:key="unit_id" class="koi-pool {{item.unit_id === unitId ? 'is-chosen' : ''}}" data-id="{{item.unit_id}}" bindtap="switchPool" aria-selected="{{item.unit_id === unitId}}">
+        <text class="koi-pool-name">{{item.name}}</text>
+        <text wx:if="{{item.danger}}" class="pill-crit koi-pool-badge">{{item.danger}}</text>
+        <text wx:elif="{{item.warn}}" class="pill-warn koi-pool-badge">{{item.warn}}</text>
+      </button>
+    </view>
+    <view wx:else class="koi-pool-title">{{unitName}}</view>
+
+    <view class="koi-summary">
+      <view class="koi-summary-head"><text class="koi-summary-label">今日摘要 · AI</text><text wx:if="{{summary.timeText}}" class="koi-summary-time">{{summary.timeText}}</text></view>
+      <view wx:if="{{summary}}" class="koi-summary-text">{{summary.text}}</view>
+      <view wx:else class="koi-summary-text koi-summary-none">今天的摘要还没生成</view>
+      <view wx:if="{{summary.ai}}" class="koi-summary-note">AI 生成，仅供参考</view>
+    </view>
+
+    <view wx:if="{{notices.length}}" class="koi-notices">
+      <view wx:for="{{notices}}" wx:key="key" class="koi-notice koi-notice-{{item.tone}}">{{item.text}}</view>
+    </view>
+
+    <view wx:if="{{boardLoading && !groups.length}}" class="empty">正在读取水质…</view>
+    <view wx:if="{{groups.length}}" class="koi-board {{boardLoading ? 'is-loading' : ''}}">
+      <view wx:for="{{groups}}" wx:for-item="group" wx:key="key" class="koi-group">
+        <view class="koi-group-head"><text class="koi-group-title">{{group.title}}</text><text class="koi-group-hint">{{group.hint}}</text></view>
+        <view class="koi-grid">
+          <view wx:for="{{group.tiles}}" wx:for-item="tile" wx:key="key" class="koi-tile" data-key="{{tile.key}}" data-group="{{group.key}}" bindtap="openTile" aria-role="button" aria-label="{{tile.name}} {{tile.valueText}}{{tile.unit}} {{tile.pillText}}">
+            <view class="koi-tile-name">{{tile.name}}<text wx:if="{{tile.hint}}" class="koi-tile-hint">{{tile.hint}}</text></view>
+            <view class="koi-tile-value"><text class="num">{{tile.valueText}}</text><text wx:if="{{tile.unit && tile.valueText !== '—'}}" class="koi-tile-unit">{{tile.unit}}</text></view>
+            <text wx:if="{{tile.pillText}}" class="pill-{{tile.tone}} koi-tile-pill">{{tile.pillText}}</text>
+          </view>
+        </view>
+      </view>
+    </view>
+  </block>
+</view>

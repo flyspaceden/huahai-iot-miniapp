@@ -20,7 +20,7 @@ function alertSummary(value){
   return {state:value.state,items:value.items||[],counts,tone,dot:value.state==='AVAILABLE'&&active>0,countText,error:value.error?displayError(value.error):'',soundError:value.soundError||''}
 }
 Page({
-  data: { approvalCount:0,screenOnly:false,roleKnown:false,locationCard:locationCard({}),alertCenter:null,alertRetrying:false,overviewIssuesOpen:false,overview:null,overviewError:'',overviewLoading:false,overviewMore:false,scopeMode:'COMPANY',followOpen:false,followUnits:[],followDraft:[],followVersion:0,followLoading:false,followError:'',followPending:false, session: {}, unit: null, events: [], pending: 0, error: '', loading: false, recordsReadable: false, canRecord: false },
+  data: { isKoi:false,approvalCount:0,screenOnly:false,roleKnown:false,locationCard:locationCard({}),alertCenter:null,alertRetrying:false,overviewIssuesOpen:false,overview:null,overviewError:'',overviewLoading:false,overviewMore:false,scopeMode:'COMPANY',followOpen:false,followUnits:[],followDraft:[],followVersion:0,followLoading:false,followError:'',followPending:false, session: {}, unit: null, events: [], pending: 0, error: '', loading: false, recordsReadable: false, canRecord: false },
   onShow() { this.hidden = false; this.overviewReady=false;this.alertContext=f.session.snapshot();this.setData({followOpen:false,followLoading:false}); if(f.alerts)this.alertUnsubscribe=f.alerts.subscribe(value=>{if(this.hidden)return;if(!same(this.alertContext)||value.errorStatus===401||value.errorStatus===403){this.deny(new Error(value.error||'登录或公司已切换，请重新读取'));this.setData({alertCenter:null});return}if(this.alertReadDenied)return;this.setData({alertCenter:alertSummary(value)});return this.syncOverviewAlerts(value)}); f.tab(this, 0); this.loadApprovals(); return this.reload() },
   onHide() { this.hidden = true; this.locationSequence=(this.locationSequence||0)+1;if(this.data.locationCard.busy)this.setLocation(this.locationSettled||{phase:'IDLE'});if(this.unsubscribeQueue){this.unsubscribeQueue();this.unsubscribeQueue=null}this.overviewReady=false;this.overviewRefreshPending=false; if(this.alertUnsubscribe){this.alertUnsubscribe();this.alertUnsubscribe=null} this.sequence = (this.sequence || 0) + 1 },
   onUnload() { this.unloaded = true; this.onHide() },
@@ -74,6 +74,9 @@ Page({
       const boot = await f.api.get('/bootstrap')
       if (!active()) return
       f.session.save('bootstrap', boot)
+      // 锦鲤公司：工作台换成鱼池首页，跳过概览、定位和天气；预警订阅照旧，用来给鱼池首页传预警数。
+      if (f.isKoi()) return this.reloadKoi(boot, active)
+      if (this.data.isKoi) this.setData({ isKoi: false })
       this.setData({ screenOnly: isScreenViewer(boot), roleKnown: true })
       if (isScreenViewer(boot)) { this.setData({ bootstrap: boot, permissions: {}, loading: false, overviewLoading: false }); return }
       const permissions = f.permissionState(boot)
@@ -99,6 +102,25 @@ Page({
       if (error.reason_code === 'SCOPE_FORBIDDEN' || error.reason_code === 'RESOURCE_NOT_FOUND') { f.setUnit(null); this.setData({ unit: null, loading: false }) }
       this.setData({overviewLoading:false,roleKnown:true});f.error(this, error)
     } finally { if (active()) this.setData({ loading: false }) }
+  },
+  // 等 wx:if 把 <koi-home> 渲染出来（setData 回调）再取组件，切公司后组件是新建的也能拿到。
+  reloadKoi(boot, active) {
+    const permissions = f.permissionState(boot)
+    this.alertReadDenied = !permissions['iot.alerts.read']
+    if (this.overviewRequest) { this.overviewSequence = (this.overviewSequence || 0) + 1; this.overviewRequest = null }
+    this.setData({ bootstrap: boot, permissions, roleKnown: true, screenOnly: false, overview: null, overviewLoading: false, overviewError: '', ...(this.alertReadDenied ? { alertCenter: null } : {}) })
+    if (!this.alertReadDenied && this.alertUnsubscribe && f.alerts) f.alerts.start()
+    f.tab(this, 0)
+    return new Promise(resolve => this.setData({ isKoi: true }, () => {
+      const koi = active() && typeof this.selectComponent === 'function' ? this.selectComponent('#koi') : null
+      resolve(koi ? koi.reload() : undefined)
+    }))
+  },
+  // 下拉刷新只给鱼池首页用；水产工作台行为不变，拉下来立即收起。
+  onPullDownRefresh() {
+    const stop = () => { if (typeof wx.stopPullDownRefresh === 'function') wx.stopPullDownRefresh() }
+    if (!this.data.isKoi) { stop(); return }
+    return Promise.resolve(this.reload()).catch(() => {}).then(stop)
   },
   async retryAlerts() {
     if (this.hidden || this.data.alertRetrying || !this.data.permissions['iot.alerts.read'] || !f.alerts) return

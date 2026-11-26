@@ -1,0 +1,88 @@
+// 工作台：锦鲤公司显示鱼池首页，水产公司和以前完全一样。
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs'), vm = require('node:vm'), path = require('node:path')
+const { farm, page } = require('./production-page-harness')
+
+const flush = async () => { for (let i = 0; i < 24; i++) await Promise.resolve() }
+const PERMS = ['production.read', 'iot.telemetry.read', 'iot.alerts.read']
+const pools = { ranges_version: 1, items: [{ unit_id: 'p1', name: '一号池', warn_count: 0, danger_count: 0 }, { unit_id: 'p2', name: '二号池', warn_count: 1, danger_count: 0 }] }
+const board = unit => ({ unit: { unit_id: unit, name: unit }, summary: null, can_submit_manual: true, can_configure_alert: false,
+  notices: [{ key: 'kh', level: 'WARN', text: 'KH 偏低' }],
+  groups: [
+    { key: 'core', title: '核心指标', items: [{ key: 'do', name: '溶解氧', unit: 'mg/L', state: 'OK', level: 'OK', value_text: '6.8', source: 'PROBE' }] },
+    { key: 'important', title: '重要指标', items: [] },
+    { key: 'stability', title: '稳定性', items: [] },
+    { key: 'manual', title: '手工测试', items: [{ key: 'kh', name: 'KH', unit: 'mg/L', state: 'NOT_MEASURED', state_text: '还没测', level: null }] }] })
+const overview = { scope: 'COMPANY', coverage: { selected_unit_count: 0 }, modules: { alerts: { state: 'AVAILABLE', total: 0, items: [] }, telemetry: { state: 'NO_DATA' }, production: { state: 'FORBIDDEN' }, photos: { state: 'FORBIDDEN' }, review: { state: 'FORBIDDEN' }, inventory: { state: 'FORBIDDEN' } }, units: { items: [], has_more: false } }
+
+// 按小程序 Component 的方式装一个 koi-home 实例：properties 并进 data，方法绑到实例上。
+function component(f) {
+  let def
+  const filename = path.join(__dirname, '../miniprogram/components/koi-home/index.js')
+  vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { Component: d => { def = d }, console, require: name => name.endsWith('/farm') ? f : require(path.resolve(path.dirname(filename), name)) })
+  const props = Object.fromEntries(Object.entries(def.properties || {}).map(([k, v]) => [k, v.value]))
+  const c = { data: { ...props, ...structuredClone(def.data) }, setData(values, cb) { Object.assign(this.data, values); if (cb) cb() } }
+  for (const [k, fn] of Object.entries(def.methods)) c[k] = fn.bind(c)
+  return c
+}
+
+function setup(type, handler) {
+  const boot = { organization: { business_type: type }, member: { permissions: PERMS }, units: [] }
+  const h = farm((url, method, body) => url === '/bootstrap' ? boot : handler(url, method, body))
+  h.f.session.save('bootstrap', boot)
+  const p = page('home', h.f), raw = p.setData
+  p.setData = (values, cb) => { raw(values); if (cb) cb() }
+  const koi = component(h.f)
+  p.selectComponent = id => id === '#koi' ? koi : null
+  return { ...h, p, koi }
+}
+
+test('水产公司：首页不变，仍读概览', async () => {
+  const h = setup('AQUACULTURE', url => url.startsWith('/overview') ? overview : { items: [] })
+  await h.p.reload(); await flush()
+  assert.ok(!h.p.data.isKoi)
+  assert.ok(h.requests.some(r => r.path.startsWith('/overview')))
+  assert.ok(!h.requests.some(r => r.path.includes('/koi/')))
+  const wxml = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/home/index.wxml'), 'utf8')
+  assert.match(wxml, /<koi-home id="koi"[^>]*wx:if="\{\{isKoi\}\}"|wx:if="\{\{isKoi\}\}"[^>]*id="koi"/)
+  assert.match(wxml, /wx:else/)
+})
+
+test('锦鲤公司：显示鱼池首页，读鱼池和看板，不读概览', async () => {
+  const h = setup('KOI', url => url === '/koi/pools' ? pools : url.startsWith('/units/') && url.endsWith('/koi/board') ? board(url.split('/')[2]) : { items: [] })
+  await h.p.reload(); await flush()
+  assert.equal(h.p.data.isKoi, true)
+  assert.ok(h.requests.some(r => r.path === '/koi/pools'))
+  assert.ok(h.requests.some(r => r.path === '/units/p1/koi/board'))
+  assert.ok(!h.requests.some(r => r.path.startsWith('/overview')))
+  const d = h.koi.data
+  assert.equal(d.unitId, 'p1')
+  assert.equal(d.pools.length, 2)
+  assert.deepEqual(d.groups.map(g => g.hint), ['探头自动监测', '装了探头就有读数', '系统自动算', '试剂盒测完填数'])
+  assert.equal(d.summary, null)
+  assert.equal(d.notices[0].text, 'KH 偏低')
+
+  // 切鱼池只重读看板
+  await h.koi.switchPool({ currentTarget: { dataset: { id: 'p2' } } }); await flush()
+  assert.equal(h.koi.data.unitId, 'p2')
+  assert.ok(h.requests.some(r => r.path === '/units/p2/koi/board'))
+
+  // 点格子：普通进指标详情，手工组且能填数进填数页
+  h.koi.openTile({ currentTarget: { dataset: { key: 'do', group: 'core' } } })
+  h.koi.openTile({ currentTarget: { dataset: { key: 'kh', group: 'manual' } } })
+  h.koi.openAlerts()
+  assert.ok(h.routes[0].startsWith('/koi/metric/index?') && h.routes[0].includes('unit_id=p2') && h.routes[0].includes('key=do'))
+  assert.ok(h.routes[1].startsWith('/koi/manual/index?') && h.routes[1].includes('key=kh'))
+})
+
+test('锦鲤公司：没有鱼池时提示去添加，不读看板', async () => {
+  const h = setup('KOI', url => url === '/koi/pools' ? { items: [] } : { items: [] })
+  await h.p.reload(); await flush()
+  assert.equal(h.koi.data.empty, true)
+  assert.ok(!h.requests.some(r => r.path.endsWith('/koi/board')))
+  const wxml = fs.readFileSync(path.join(__dirname, '../miniprogram/components/koi-home/index.wxml'), 'utf8')
+  assert.match(wxml, /还没有鱼池，请管理员到‘我的 → 鱼池管理’里添加/)
+  assert.match(wxml, /今天的摘要还没生成/)
+  assert.match(wxml, /AI 生成，仅供参考/)
+})

@@ -1,0 +1,37 @@
+/* 锦鲤鱼池首页；颜色全部取 app.wxss 令牌，触控区不小于 88rpx（44px）。 */
+.koi-home{display:block}
+.koi-alert-entry{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:88rpx;margin:0 0 var(--sp-2);padding:0 var(--sp-3);background:var(--surface);border:1rpx solid var(--line);border-radius:var(--r-md);text-align:left}
+.koi-alert-pill{font-size:var(--fs-14)}
+.koi-alert-go{color:var(--muted);font-size:var(--fs-20)}
+.koi-pools{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin:0 0 var(--sp-3)}
+.koi-pool{display:flex;align-items:center;justify-content:center;gap:var(--sp-1);flex:0 0 calc(50% - 8rpx);box-sizing:border-box;min-height:88rpx;margin:0;padding:0 var(--sp-2);background:var(--surface);border:1rpx solid var(--line);border-radius:var(--r-sm);color:var(--ink);font-size:var(--fs-16);font-weight:500}
+.koi-pool.is-chosen{background:var(--accent-weak);border-color:var(--accent);color:var(--accent-strong);font-weight:650}
+.koi-pool-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.koi-pool-badge{flex-shrink:0}
+.koi-pool-title{margin:0 0 var(--sp-2);color:var(--ink);font-size:var(--fs-20);font-weight:650}
+.koi-summary{margin:0 0 var(--sp-3);padding:var(--sp-3);background:var(--surface);border:1rpx solid var(--line);border-radius:var(--r-md);box-shadow:var(--shadow-1)}
+.koi-summary-head{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);margin-bottom:var(--sp-1)}
+.koi-summary-label{color:var(--accent-strong);font-size:var(--fs-14);font-weight:650}
+.koi-summary-time{color:var(--muted);font-size:var(--fs-13)}
+.koi-summary-text{color:var(--ink);font-size:var(--fs-16);line-height:1.65;overflow-wrap:anywhere}
+.koi-summary-none{color:var(--muted)}
+.koi-summary-note{margin-top:var(--sp-1);color:var(--muted);font-size:var(--fs-12)}
+.koi-notices{display:flex;flex-direction:column;gap:var(--sp-1);margin:0 0 var(--sp-3)}
+.koi-notice{padding:var(--sp-2) var(--sp-3);border-radius:var(--r-sm);font-size:var(--fs-14);line-height:1.55;overflow-wrap:anywhere}
+.koi-notice-warn{background:rgba(184,110,0,.12);color:var(--warn-strong)}
+.koi-notice-crit{background:rgba(211,38,28,.10);color:var(--crit)}
+.koi-board{padding:var(--sp-3);background:var(--surface);border:1rpx solid var(--line);border-radius:var(--r-md);box-shadow:var(--shadow-1)}
+.koi-board.is-loading{opacity:.6}
+.koi-group+.koi-group{margin-top:var(--sp-4);padding-top:var(--sp-3);border-top:1rpx solid var(--line)}
+.koi-group-head{display:flex;align-items:baseline;justify-content:space-between;gap:var(--sp-2);margin-bottom:var(--sp-2)}
+.koi-group-title{color:var(--ink);font-size:var(--fs-16);font-weight:650}
+.koi-group-hint{color:var(--muted);font-size:var(--fs-12)}
+.koi-grid{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+.koi-tile{display:flex;flex-direction:column;align-items:flex-start;gap:4rpx;flex:0 0 calc((100% - 32rpx) / 3);box-sizing:border-box;min-height:88rpx;min-width:0;padding:var(--sp-2);background:var(--bg);border-radius:var(--r-sm)}
+.koi-tile:active{background:var(--accent-weak)}
+.koi-tile-name{display:flex;align-items:center;gap:6rpx;max-width:100%;color:var(--muted);font-size:var(--fs-13);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.koi-tile-hint{flex-shrink:0;padding:0 6rpx;border:1rpx solid var(--line);border-radius:6rpx;font-size:20rpx;line-height:1.4}
+.koi-tile-value{display:flex;align-items:baseline;gap:4rpx;max-width:100%;color:var(--ink);overflow:hidden}
+.koi-tile-value .num{font-size:var(--fs-20);font-weight:700;line-height:1.3;white-space:nowrap}
+.koi-tile-unit{color:var(--muted);font-size:var(--fs-12);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.koi-tile-pill{max-width:100%}
