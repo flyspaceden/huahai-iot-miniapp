@@ -13,6 +13,7 @@ Page({
     version: 0, items: [], recipients: [], recipientsVersion: 0, recipientsFallback: false,
     saving: '', itemsError: '', recipientsError: '', members: [], memberIndex: 0,
     remainingText: '', remainingLow: false, oaText: '', smsText: '', testResults: [], testError: '',
+    words: { unit: '塘' },
   },
   onLoad(options = {}) {
     this.unitId = options.unit_id || ''
@@ -21,11 +22,13 @@ Page({
   },
   onShow() {
     if (!f.requireCompany(this)) return
-    const permissions = f.permissions()
+    const permissions = f.permissions(), words = f.words()
     const unit = this.unitId ? (f.session.load('bootstrap', {}).units || []).find(u => u.unit_id === this.unitId) : null
     this.unit = unit || (this.unitId ? { unit_id: this.unitId } : null)
     const canRead = permissions['iot.alerts.read'] === true, canTelemetry = permissions['iot.telemetry.read'] === true && !!this.unitId
-    this.setData({ unitId: this.unitId, unitName: unit ? unit.name : this.unitId ? '本塘' : '', canRead, canTelemetry, canConfigure: canRead && permissions['iot.alerts.configure'] === true, canPickMembers: permissions['members.read'] === true })
+    // 叫法按公司类型：锦鲤公司“鱼池”，水产公司“塘”；锦鲤公司的列表页导航栏标题跟着改。
+    this.setData({ words, unitId: this.unitId, unitName: unit ? unit.name : this.unitId ? '本' + words.unit : '', canRead, canTelemetry, canConfigure: canRead && permissions['iot.alerts.configure'] === true, canPickMembers: permissions['members.read'] === true })
+    if (!this.unitId && f.isKoi()) wx.setNavigationBarTitle({ title: '本' + words.unit + '提醒' })
     if (!canRead && !canTelemetry) { this.setData({ error: this.unitId ? '当前账号没有监测数据或预警查看权限，请联系场长或公司超级管理员' : '当前账号没有预警查看权限，请联系场长或公司超级管理员' }); return }
     if (this.unitId) wx.setNavigationBarTitle({ title: (unit ? unit.name + ' · ' : '') + (canRead ? '读数与提醒' : '读数') })
     return this.reload()
@@ -162,7 +165,7 @@ Page({
       if (!sameScope(scope)) return
       const taken = new Set(this.data.recipients.map(r => r.user_id))
       const members = f.items(result).filter(m => m.user_id && !taken.has(m.user_id)).map(m => ({ user_id: m.user_id, name: m.display_name || m.applicant_name || '未命名成员' }))
-      this.setData({ members, memberIndex: 0, recipientsError: members.length ? '' : '本塘没有其他可添加的成员' })
+      this.setData({ members, memberIndex: 0, recipientsError: members.length ? '' : '本' + this.data.words.unit + '没有其他可添加的成员' })
     } catch (error) {
       if (sameScope(scope)) this.setData({ recipientsError: f.displayError(error) })
     }

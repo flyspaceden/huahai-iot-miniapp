@@ -42,7 +42,7 @@
       <view class="ui-section-head account-section">现场记录</view>
       <view class="ui-card account-menu">
         <button class="ui-row-link account-link" data-url="/pages/sync/index" bindtap="go"><image class="ui-icon" src="/assets/ui/sync.png" mode="aspectFit" aria-hidden="true"/><view class="account-link-text">我的待同步</view><text class="pending-count">{{pending}}</text><image class="account-arrow" src="/assets/ui/arrow.png" mode="aspectFit" aria-hidden="true"/></button>
-        <button wx:if="{{permissions['production.read']}}" class="ui-row-link account-link" data-url="/pages/history/index" bindtap="go"><image class="ui-icon" src="/assets/ui/batch.png" mode="aspectFit" aria-hidden="true"/><view class="account-link-text">批次与作业历史</view><image class="account-arrow" src="/assets/ui/arrow.png" mode="aspectFit" aria-hidden="true"/></button>
+        <button wx:if="{{showBatchHistory}}" class="ui-row-link account-link" data-url="/pages/history/index" bindtap="go"><image class="ui-icon" src="/assets/ui/batch.png" mode="aspectFit" aria-hidden="true"/><view class="account-link-text">批次与作业历史</view><image class="account-arrow" src="/assets/ui/arrow.png" mode="aspectFit" aria-hidden="true"/></button>
       </view>
     </block>
 
@@ -56,8 +56,16 @@
       </view>
     </block>
 
-    <!-- 报告与检测 -->
-    <block wx:if="{{session.organizationId && (permissions['reports.read'] || permissions['lab.read'] || permissions['lab.edit'])}}">
+    <!-- 鱼池（只有锦鲤公司）：鱼池管理、设备与报修 -->
+    <block wx:if="{{session.organizationId && koiEntries.length}}">
+      <view class="ui-section-head account-section">鱼池</view>
+      <view class="ui-card account-menu">
+        <button wx:for="{{koiEntries}}" wx:key="url" class="ui-row-link account-link" data-url="{{item.url}}" bindtap="go"><image class="ui-icon" src="{{item.icon}}" mode="aspectFit" aria-hidden="true"/><view class="account-link-text">{{item.name}}</view><image class="account-arrow" src="/assets/ui/arrow.png" mode="aspectFit" aria-hidden="true"/></button>
+      </view>
+    </block>
+
+    <!-- 报告与检测（锦鲤公司不显示） -->
+    <block wx:if="{{session.organizationId && showReports}}">
       <view class="ui-section-head account-section">报告与检测</view>
       <view class="ui-card account-menu"><button wx:if="{{permissions['reports.read']}}" class="ui-row-link account-link" data-url="/pages/reports/index" bindtap="go"><image class="ui-icon" src="/assets/ui/record.png" mode="aspectFit" aria-hidden="true"/><view class="account-link-text">养殖报告</view><image class="account-arrow" src="/assets/ui/arrow.png" mode="aspectFit" aria-hidden="true"/></button><button wx:if="{{permissions['lab.read'] || permissions['lab.edit']}}" class="ui-row-link account-link" data-url="/pages/reports/materials/index" bindtap="go"><image class="ui-icon" src="/assets/ui/folder.png" mode="aspectFit" aria-hidden="true"/><view class="account-link-text">检测资料</view><image class="account-arrow" src="/assets/ui/arrow.png" mode="aspectFit" aria-hidden="true"/></button></view>
     </block>

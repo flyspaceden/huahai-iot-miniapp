@@ -48,7 +48,7 @@ Page({
       this.statusIndex = page.statusIndex
       // 场长名下没有基地：添加人员会卡在选范围，直接说明并收起添加入口。
       const noStations = authority.kind === 'STATION_MANAGER' && !authority.allCompany && !authority.stationIds.length
-      this.setData({ allowed: true, authority, noStations, loading: false, searching: false, applications, members: page.items.map(P.memberView), hasMore: page.hasMore, cursor: page.cursor })
+      this.setData({ allowed: true, authority, noStations, loading: false, searching: false, applications, members: page.items.map(m => P.memberView(m, P.koiOf(f))), hasMore: page.hasMore, cursor: page.cursor })
     } catch (error) { if (active()) { this.setData({ searching: false }); f.error(this, error) } }
   },
   // 输入停顿 0.4 秒自动搜索；读取中再搜也照样搜（旧结果按序号丢弃）。
@@ -69,7 +69,7 @@ Page({
       const page = await this.fetch(this.data.filter, this.activeQuery || '', this.statusIndex || 0, this.data.cursor)
       if (this.hidden || sequence !== this.sequence || !f.session.matches(scope)) return
       this.statusIndex = page.statusIndex
-      this.setData({ members: this.data.members.concat(page.items.map(P.memberView)), hasMore: page.hasMore, cursor: page.cursor })
+      this.setData({ members: this.data.members.concat(page.items.map(m => P.memberView(m, P.koiOf(f)))), hasMore: page.hasMore, cursor: page.cursor })
     } catch (error) { if (!this.hidden) this.actionError(error) }
     finally { if (!this.hidden) this.setData({ loadingMore: false }) }
   },

@@ -28,9 +28,11 @@ Page({
       if (!active()) return
       this.structure = structure
       this.extraRole = ''
+      // 锦鲤公司只列“管理员”“员工”两种职责。
+      this.koi = P.koiOf(f)
       const mode = opts.request ? 'request' : opts.member ? 'member' : 'add'
       const units = structure.units.map(u => ({ ...u, checked: false }))
-      const base = { mode, step: mode === 'add' ? 1 : 2, showSteps: mode === 'add', loading: false, ready: true, roles: P.roleCards(authority, ''), stations: structure.stations.map(s => ({ ...s, checked: false })), ...this.unitState(units), title: mode === 'member' ? '改职责和塘' : mode === 'request' ? '通过申请' : '添加人员', submitText: mode === 'request' ? '通过并加入' : mode === 'member' ? '保存' : '添加' }
+      const base = { mode, step: mode === 'add' ? 1 : 2, showSteps: mode === 'add', loading: false, ready: true, roles: P.roleCards(authority, '', '', this.koi), stations: structure.stations.map(s => ({ ...s, checked: false })), ...this.unitState(units), title: mode === 'member' ? '改职责和塘' : mode === 'request' ? '通过申请' : '添加人员', submitText: mode === 'request' ? '通过并加入' : mode === 'member' ? '保存' : '添加' }
       if (mode === 'request') {
         const application = (await P.api.pending(f)).find(row => row.request_id === opts.request)
         if (!active()) return
@@ -47,7 +49,7 @@ Page({
         // 对方现在是公司超级管理员：卡片里也摆出来并默认选中，提醒降职的后果。
         if (member.role_code === 'COMPANY_ADMIN') this.extraRole = 'COMPANY_ADMIN'
         this.setData({ ...base, name: member.display_name, phone: P.phoneText(member), adminWarning: this.extraRole ? ADMIN_WARNING : '' })
-        this.pickRole(P.roleCards(authority, '', this.extraRole).some(r => r.code === member.role_code) ? member.role_code : '', member.scope)
+        this.pickRole(P.roleCards(authority, '', this.extraRole, this.koi).some(r => r.code === member.role_code) ? member.role_code : '', member.scope)
       } else this.setData(base)
     } catch (error) { if (active()) { this.setData({ loading: false }); f.error(this, error); if (P.isDenied(error)) this.setData({ denied: true }) } }
   },
@@ -78,7 +80,7 @@ Page({
         const who = result.display_name || (member && member.display_name) || ''
         // 服务端只报姓名、不给 member：这个人在本公司，但不在你管的基地。
         if (!member) { this.setData({ checking: false, canMemberLink: false, existingId: '', error: '这个手机号已在本公司' + (who ? '（' + who + '）' : '') + '，不在你管理的基地，请联系公司超级管理员' }); return }
-        this.setData({ checking: false, error: '这个手机号已在本公司：' + who + '，' + P.roleName(member.role_code) + (member.can_manage ? '' : '。你不能改他的职责，请联系公司超级管理员'), canMemberLink: !!member.can_manage, existingId: member.membership_id || '' })
+        this.setData({ checking: false, error: '这个手机号已在本公司：' + who + '，' + P.roleName(member.role_code, this.koi) + (member.can_manage ? '' : '。你不能改他的职责，请联系公司超级管理员'), canMemberLink: !!member.can_manage, existingId: member.membership_id || '' })
         return
       }
       if (result.outcome === 'STOPPED') {
@@ -115,7 +117,7 @@ Page({
     const stations = this.data.stations.map(s => ({ ...s, checked: stationIds.has(s.station_id) }))
     // 只有一个基地可选时直接选中，省一步。
     if (mode === 'STATIONS' && stations.length === 1) stations[0].checked = true
-    this.setData({ roleCode: code, roles: P.roleCards(this.authority, code, this.extraRole), scopeOptions: options, scopeMode: mode, scopeTitle: P.scopeTitle(code), scopeNote: code === 'COMPANY_ADMIN' ? '公司超级管理员管全公司，不用选范围' : '', stations, ...this.unitState(this.data.units.map(u => ({ ...u, checked: unitIds.has(u.unit_id) }))) })
+    this.setData({ roleCode: code, roles: P.roleCards(this.authority, code, this.extraRole, this.koi), scopeOptions: options, scopeMode: mode, scopeTitle: P.scopeTitle(code), scopeNote: code === 'COMPANY_ADMIN' ? '公司超级管理员管全公司，不用选范围' : '', stations, ...this.unitState(this.data.units.map(u => ({ ...u, checked: unitIds.has(u.unit_id) }))) })
   },
   chooseRole(e) {
     this.touch()
@@ -149,7 +151,7 @@ Page({
     // 把公司超级管理员改成其他职责：先确认后果。
     if (d.mode === 'member' && d.adminWarning && confirmed !== true) {
       wx.showModal({
-        title: '确定改职责吗', content: d.name + ' 现在是公司超级管理员，改成“' + P.roleName(d.roleCode) + '”后会失去全部管理权限。', confirmText: '确定改', confirmColor: '#D3261C',
+        title: '确定改职责吗', content: d.name + ' 现在是公司超级管理员，改成“' + P.roleName(d.roleCode, this.koi) + '”后会失去全部管理权限。', confirmText: '确定改', confirmColor: '#D3261C',
         success: res => { if (res && res.confirm) return this.submit(true) }
       })
       return
@@ -187,6 +189,6 @@ Page({
       f.error(this, error)
     }
   },
-  again() { this.cmd = null; this.setData({ done: null, step: 1, name: '', phone: '', ifStopped: '', stoppedName: '', notice: '', error: '', roleCode: '', scopeOptions: [], scopeMode: '', scopeNote: '', roles: P.roleCards(this.authority, ''), stations: this.data.stations.map(s => ({ ...s, checked: false })), ...this.unitState(this.data.units.map(u => ({ ...u, checked: false }))) }) },
+  again() { this.cmd = null; this.setData({ done: null, step: 1, name: '', phone: '', ifStopped: '', stoppedName: '', notice: '', error: '', roleCode: '', scopeOptions: [], scopeMode: '', scopeNote: '', roles: P.roleCards(this.authority, '', '', this.koi), stations: this.data.stations.map(s => ({ ...s, checked: false })), ...this.unitState(this.data.units.map(u => ({ ...u, checked: false }))) }) },
   finish() { wx.navigateBack() }
 })

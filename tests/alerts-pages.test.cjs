@@ -45,6 +45,7 @@ function farmStub(handler, permissions = { 'iot.alerts.read': true, 'iot.alerts.
       save() {},
     },
     requireCompany: () => true,
+    isKoi: () => false, words: () => ({ unit: '塘' }), // 与 farm.js 一致：默认水产公司叫法
     permissions: () => permissions,
     displayError: e => e.message,
     uuid: () => 'cmd-' + (++n),

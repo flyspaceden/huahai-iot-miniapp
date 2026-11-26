@@ -44,6 +44,7 @@ function farmStub(handler, permissions = { 'collection.read': true, 'photos.subm
     calls, toasts, setScope: s => { scope = s },
     session: { snapshot: () => scope, load: (key, fallback) => key === 'bootstrap' ? { units: [{ unit_id: 'u1', name: '1号塘' }] } : fallback, save() {} },
     requireCompany: () => true,
+    isKoi: () => false, words: () => ({ unit: '塘' }), // 与 farm.js 一致：默认水产公司叫法
     permissions: () => permissions,
     displayError: e => e.message,
     uuid: () => 'cmd-' + (++n),
