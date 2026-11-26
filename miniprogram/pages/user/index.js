@@ -11,7 +11,13 @@ const link = require('../management-link')
 const tokens = require('../../styles/tokens')
 const same = scope => { const now = f.session.snapshot(); return now.userId === scope.userId && now.organizationId === scope.organizationId && now.generation === scope.generation }
 // 身份卡上显示的职责：公司超级管理员优先；认不出的职责代码不显示（不写“已登录”之类的空话）。
-const roleText = (bootstrap, owner) => { if (owner) return '公司超级管理员'; const code = bootstrap && bootstrap.member && bootstrap.member.role_code; return code && roles.fallback.some(r => r.code === code) ? roles.nameOf(code) : '' }
+// 身份卡上的职责：锦鲤公司按“管理员”“员工”叫（与人员名单同一套叫法，见 services/people.js），水产公司照原名
+const roleText = (bootstrap, owner) => {
+  const koi = businessTypeOf(bootstrap) === 'KOI'
+  if (owner) return koi ? P.roleName('COMPANY_ADMIN', true) : '公司超级管理员'
+  const code = bootstrap && bootstrap.member && bootstrap.member.role_code
+  return code && roles.fallback.some(r => r.code === code) ? (koi ? P.roleName(code, true) : roles.nameOf(code)) : ''
+}
 // 退出或登录失效后清掉上一位用户的资料，免得下一个人短暂看到。
 const signedOut = () => ({ session: {}, me: {}, nickname: '', permissions: {}, pending: 0, profileReady: false, platformReady: false, loading: false, saving: false, phoneText: '', phoneState: '', loginAlertCount: 0, alertChannels: {}, oa: {}, oaBusy: false, people: { show: false, pending: 0 }, roleText: '', companyManage: false, isCompanyOwner: false, nameOpen: false, pcOpen: false, koiEntries: [], showBatchHistory: false, showReports: false })
 // 锦鲤公司“鱼池”一组：鱼池管理要有现有的塘口档案查看或新增权限；设备与报修由设备页自己判断权限。

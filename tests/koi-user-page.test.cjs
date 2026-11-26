@@ -169,3 +169,22 @@ test('锦鲤公司“员工”的职责说明', async () => {
   const P = require('../miniprogram/services/people')
   assert.equal(P.roleCards({ assignable: ['FARMER'] }, '', '', true)[0].desc, '看水质、处理预警、填手工水质、拍照建档和报修')
 })
+
+
+test('“我的”身份卡：锦鲤公司按“管理员”“员工”叫；水产公司照原名', async () => {
+  const withRole = (type, role, owner = false) => {
+    const stub = farmStub(type)
+    const boot = { organization: { business_type: type }, member: { role_code: role, is_company_permission_owner: owner }, units: [] }
+    stub.session.load = (k, d) => k === 'bootstrap' ? boot : d
+    return load('pages/user/index', stub)
+  }
+  // 管理员 = 公司超级管理员（is_company_permission_owner）
+  const cases = [['KOI', 'FARMER', false, '员工'], ['KOI', 'COMPANY_ADMIN', true, '管理员'],
+    ['AQUACULTURE', 'FARMER', false, '养殖员'], ['AQUACULTURE', 'MANAGER', false, '场长'],
+    ['AQUACULTURE', 'COMPANY_ADMIN', true, '公司超级管理员']]
+  for (const [type, role, owner, expected] of cases) {
+    const page = withRole(type, role, owner)
+    await page.reload(); await flush()
+    assert.equal(page.data.roleText, expected, type + ' ' + role)
+  }
+})
