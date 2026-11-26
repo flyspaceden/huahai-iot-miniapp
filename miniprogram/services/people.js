@@ -15,7 +15,12 @@ const DESC = {
   COMPANY_ADMIN: '管全公司的人、塘和设置'
 }
 const SCOPE_LABEL = { ALL_COMPANY: '全公司', STATIONS: '整个基地', UNITS: '指定的塘' }
-const roleName = code => roleDefs.nameOf(code)
+// 锦鲤公司只用两种职责，叫法改成“管理员”“员工”；其余职责（如变成锦鲤公司前就有的）照原名显示。
+const KOI_NAMES = { COMPANY_ADMIN: '管理员', FARMER: '员工' }
+const KOI_DESC = { COMPANY_ADMIN: '管全公司的人、鱼池和设置', FARMER: '鱼池日常记录、拍照和报修' }
+const roleName = (code, koi) => koi === true && KOI_NAMES[code] || roleDefs.nameOf(code)
+// 是否锦鲤公司：由 farm.isKoi() 判断（读不到按水产公司）。
+const koiOf = f => !!(f && typeof f.isKoi === 'function' && f.isKoi() === true)
 const normalizePhone = value => String(value || '').replace(/[\s-]/g, '')
 const phoneValid = phone => /^1[3-9]\d{9}$/.test(phone)
 
@@ -33,7 +38,12 @@ function authorityView(result) {
 }
 // 职责卡片：只列服务端允许的；小程序里不能添加公司超级管理员。
 // extra：改职责时对方现在的职责不在可选里（如公司超级管理员），也摆出来并默认选中，免得看起来像“没职责”。
-function roleCards(authority, selected, extra) {
+// koi：锦鲤公司只列“员工”（养殖员），对方现在是公司超级管理员时把“管理员”也摆出来——仍按原规则，小程序里不能新设公司超级管理员。
+function roleCards(authority, selected, extra, koi) {
+  if (koi === true) {
+    const codes = (extra === 'COMPANY_ADMIN' ? ['COMPANY_ADMIN'] : []).concat(authority.assignable.includes('FARMER') ? ['FARMER'] : [])
+    return codes.map(code => ({ code, name: roleName(code, true), desc: KOI_DESC[code], selected: code === selected }))
+  }
   const codes = ORDER.filter(code => authority.assignable.includes(code))
   if (extra && !codes.includes(extra)) codes.unshift(extra)
   return codes.map(code => ({ code, name: roleName(code), desc: DESC[code] || '', selected: code === selected }))
@@ -90,11 +100,11 @@ function buildScope(mode, stationIds, unitIds) {
   return { error: '请先选范围' }
 }
 const statusName = status => status === 'ACTIVE' ? '在用' : '已停用'
-function memberView(m) {
+function memberView(m, koi) {
   const scope = m.scope || {}
   return {
     ...m,
-    roleName: roleName(m.role_code),
+    roleName: roleName(m.role_code, koi),
     statusName: statusName(m.status),
     active: m.status === 'ACTIVE',
     scopeLabel: scope.label || '未设置',
@@ -140,7 +150,7 @@ const api = {
   },
   // 默认新加入的排最前（-joined_at）；status 只能一个值：ACTIVE / SUSPENDED / LEFT。
   members: (f, { q = '', status = '', sort = '-joined_at', cursor = '', limit = 30 } = {}) => f.api.get('/members' + f.query({ q, status, sort, cursor, limit })),
-  member: async (f, id) => memberView(await f.api.get('/members/' + encodeURIComponent(id))),
+  member: async (f, id) => memberView(await f.api.get('/members/' + encodeURIComponent(id)), koiOf(f)),
   pending: async f => (await allItems(f.api, '/join-requests?status=PENDING')).map(applicationView),
   phoneCheck: (f, phone) => f.api.post('/members/phone-check', { phone }),
   add: (f, body) => f.api.post('/members', body),
@@ -149,4 +159,4 @@ const api = {
   unbind: (f, id, body) => f.api.post('/members/' + encodeURIComponent(id) + '/wechat-unbind', body),
   decide: (f, id, body) => f.api.post('/join-requests/' + encodeURIComponent(id) + '/decision', body)
 }
-module.exports = { api, phoneText, roleName, normalizePhone, phoneValid, authorityView, roleCards, scopeOptions, scopeTitle, scopeDesc, defaultScopeMode, unitGroups, manageRefusal, isDenied, stationChoices, unitChoices, buildScope, memberView, applicationView, statusName, SCOPE_LABEL }
+module.exports = { api, phoneText, roleName, koiOf, normalizePhone, phoneValid, authorityView, roleCards, scopeOptions, scopeTitle, scopeDesc, defaultScopeMode, unitGroups, manageRefusal, isDenied, stationChoices, unitChoices, buildScope, memberView, applicationView, statusName, SCOPE_LABEL }

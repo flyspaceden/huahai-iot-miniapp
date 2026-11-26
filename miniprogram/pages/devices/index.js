@@ -8,16 +8,17 @@ const sameScope = scope => { const now = f.session.snapshot(); return now.userId
 const EMPTY_FORM = { title: '', detail: '' }
 
 Page({
-  data: { unitId: '', unitName: '', loading: false, error: '', denied: false, problems: [], normal: [], records: [], count: 0, sheet: null, form: EMPTY_FORM, photos: [], photoError: '', saving: false, sheetError: '', canPhoto: false, maxPhotos: devices.MAX_PHOTOS },
+  data: { unitId: '', unitName: '', loading: false, error: '', denied: false, problems: [], normal: [], records: [], count: 0, sheet: null, form: EMPTY_FORM, photos: [], photoError: '', saving: false, sheetError: '', canPhoto: false, maxPhotos: devices.MAX_PHOTOS, words: { unit: '塘' } },
   onLoad(options = {}) {
     this.unitId = options.unit_id || ''
     this.commands = alerts.commandIds(() => f.uuid())
   },
   onShow() {
     if (!f.requireCompany(this)) return
-    const permissions = f.permissions()
+    const permissions = f.permissions(), words = f.words()
     const unit = this.unitId ? (f.session.load('bootstrap', {}).units || []).find(u => u.unit_id === this.unitId) : null
-    this.setData({ unitId: this.unitId, unitName: unit ? unit.name : this.unitId ? '本塘' : '', canPhoto: permissions['photos.submit'] === true })
+    // 叫法按公司类型：锦鲤公司“鱼池”，水产公司“塘”。
+    this.setData({ words, unitId: this.unitId, unitName: unit ? unit.name : this.unitId ? '本' + words.unit : '', canPhoto: permissions['photos.submit'] === true })
     if (this.unitId && wx.setNavigationBarTitle) wx.setNavigationBarTitle({ title: (unit ? unit.name + ' · ' : '') + '设备与报修' })
     if (!devices.canView(permissions)) { this.setData({ denied: true, error: '当前账号没有设备查看权限，请联系公司负责人', problems: [], normal: [], records: [] }); return }
     this.setData({ denied: false })
