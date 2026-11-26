@@ -1,7 +1,7 @@
 // 锦鲤鱼池看板的显示换算（纯函数，无需小程序运行时）。
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const { tileView, levelView, boardView, recallPoolFrom, api } = require('../miniprogram/services/koi.js')
+const { tileView, levelView, boardView, recallPoolFrom, api, sortPools, filterPools, poolStatus, groupAlertText, POOL_SEARCH_THRESHOLD } = require('../miniprogram/services/koi.js')
 
 const pick = v => ({ valueText: v.valueText, pillText: v.pillText, tone: v.tone, hint: v.hint })
 
@@ -100,4 +100,36 @@ test('摘要还没有时的说明：核心指标没有探头读数时说要接�
   assert.equal(boardView({ summary: null, groups: [core('MANUAL')] }).summaryHint, '每天 6 点后生成，接上探头才有')
   assert.equal(boardView({ summary: null, groups: [core('PROBE')] }).summaryHint, '今天的摘要还没生成')
   assert.equal(boardView({ summary: { text: '水质平稳。', source: 'RULE' }, groups: [core(null)] }).summaryHint, '')
+})
+
+test('sortPools：危险>注意>正常，同档保持原顺序，不改原数组', () => {
+  const list = [
+    { unit_id: 'a', warn: 0, danger: 0 }, { unit_id: 'b', warn: 2, danger: 0 }, { unit_id: 'c', warn: 0, danger: 1 },
+    { unit_id: 'd', warn: 0, danger: 0 }, { unit_id: 'e', warn: 5, danger: 2 }, { unit_id: 'f', warn: 1, danger: 0 }]
+  const copy = JSON.parse(JSON.stringify(list))
+  assert.deepEqual(sortPools(list).map(p => p.unit_id), ['c', 'e', 'b', 'f', 'a', 'd'])
+  assert.deepEqual(list, copy)
+  assert.notEqual(sortPools(list), list)
+  assert.deepEqual(sortPools(null), [])
+})
+
+test('poolStatus / filterPools', () => {
+  assert.deepEqual(poolStatus({ warn: 3, danger: 2 }), { text: '2 项危险', tone: 'crit' })
+  assert.deepEqual(poolStatus({ warn: 3, danger: 0 }), { text: '3 项注意', tone: 'warn' })
+  assert.deepEqual(poolStatus({}), { text: '正常', tone: 'muted' })
+  const pools = [{ name: 'A区一号' }, { name: 'b区二号' }, { name: 'B区三号' }]
+  assert.deepEqual(filterPools(pools, '  b区 ').map(p => p.name), ['b区二号', 'B区三号'])
+  assert.deepEqual(filterPools(pools, '').length, 3)
+  assert.deepEqual(filterPools(pools, '四号'), [])
+  assert.equal(POOL_SEARCH_THRESHOLD, 8)
+})
+
+test('groupAlertText：危险、注意、两者都有、都没有', () => {
+  const t = tone => ({ tone })
+  assert.equal(groupAlertText([t('crit'), t('crit'), t('info')]), '2 项危险')
+  assert.equal(groupAlertText([t('warn'), t('ok')]), '1 项注意')
+  assert.equal(groupAlertText([t('crit'), t('warn'), t('warn')]), '1 项危险 · 2 项注意')
+  assert.equal(groupAlertText([t('ok'), t('info'), t('muted')]), '')
+  assert.equal(groupAlertText([]), '')
+  assert.equal(groupAlertText(undefined), '')
 })

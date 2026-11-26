@@ -6,14 +6,13 @@
   <hh-empty wx:if="{{empty && !loading}}" text="还没有鱼池，请管理员到‘我的 → 鱼池管理’里添加"/>
 
   <block wx:if="{{pools.length}}">
-    <view wx:if="{{pools.length > 1}}" class="koi-pools">
-      <button wx:for="{{pools}}" wx:key="unit_id" class="koi-pool {{item.unit_id === unitId ? 'is-chosen' : ''}}" data-id="{{item.unit_id}}" bindtap="switchPool" aria-selected="{{item.unit_id === unitId}}">
-        <text class="koi-pool-name">{{item.name}}</text>
-        <text wx:if="{{item.danger}}" class="pill-crit koi-pool-badge">{{item.danger}}</text>
-        <text wx:elif="{{item.warn}}" class="pill-warn koi-pool-badge">{{item.warn}}</text>
-      </button>
+    <!-- 当前鱼池：多口池时是按钮，点开底部面板再选；只有 1 口池时只显示，不可点 -->
+    <button wx:if="{{pools.length > 1}}" class="koi-current" bindtap="openPools" aria-expanded="{{sheetOpen}}" aria-label="当前鱼池 {{unitName}}，{{unitStatus.text}}，点按选择鱼池">
+      <text class="koi-current-name">{{unitName}}</text><text class="koi-current-sep" aria-hidden="true">·</text><text class="koi-status koi-status-{{unitStatus.tone}}">{{unitStatus.text}}</text><text class="koi-current-caret" aria-hidden="true">⌄</text>
+    </button>
+    <view wx:else class="koi-current is-single">
+      <text class="koi-current-name">{{unitName}}</text><text class="koi-current-sep" aria-hidden="true">·</text><text class="koi-status koi-status-{{unitStatus.tone}}">{{unitStatus.text}}</text>
     </view>
-    <view wx:else class="koi-pool-title">{{unitName}}</view>
 
     <view class="koi-summary">
       <view class="koi-summary-head"><text class="koi-summary-label">今日摘要<text wx:if="{{summary.ai}}"> · AI</text></text><text wx:if="{{summary.timeText}}" class="koi-summary-time">{{summary.timeText}}</text></view>
@@ -29,8 +28,17 @@
     <view wx:if="{{boardLoading && !groups.length}}" class="empty">正在读取水质…</view>
     <view wx:if="{{groups.length}}" class="koi-board {{boardLoading ? 'is-loading' : ''}}">
       <view wx:for="{{groups}}" wx:for-item="group" wx:key="key" class="koi-group">
-        <view class="koi-group-head"><text class="koi-group-title">{{group.title}}</text><text class="koi-group-hint">{{group.hint}}</text></view>
-        <view class="koi-grid">
+        <view class="koi-group-head">
+          <view class="koi-group-main">
+            <text class="koi-group-title">{{group.title}}</text>
+            <text wx:if="{{collapsed[group.key] && group.alertText}}" class="koi-status koi-status-{{group.alertTone}} koi-group-alert">{{group.alertText}}</text>
+          </view>
+          <view class="koi-group-side">
+            <text class="koi-group-hint">{{group.hint}}</text>
+            <button class="koi-group-toggle" data-key="{{group.key}}" bindtap="toggleGroup" aria-expanded="{{!collapsed[group.key]}}" aria-label="{{collapsed[group.key] ? '展开' : '收起'}}{{group.title}}">{{collapsed[group.key] ? '展开' : '收起'}}<text class="koi-group-caret" aria-hidden="true">{{collapsed[group.key] ? '⌄' : '⌃'}}</text></button>
+          </view>
+        </view>
+        <view wx:if="{{!collapsed[group.key]}}" class="koi-grid">
           <view wx:for="{{group.tiles}}" wx:for-item="tile" wx:key="key" class="koi-tile" data-key="{{tile.key}}" data-group="{{group.key}}" bindtap="openTile" aria-role="button" aria-label="{{tile.name}} {{tile.valueText}}{{tile.unit}} {{tile.pillText}}">
             <view class="koi-tile-name">{{tile.name}}<text wx:if="{{tile.hint}}" class="koi-tile-hint">{{tile.hint}}</text></view>
             <view class="koi-tile-value"><text class="num">{{tile.valueText}}</text><text wx:if="{{tile.unit && tile.valueText !== '—'}}" class="koi-tile-unit">{{tile.unit}}</text></view>
@@ -38,6 +46,29 @@
           </view>
         </view>
       </view>
+    </view>
+  </block>
+
+  <!-- 鱼池选择面板：遮罩 + 底部面板；危险在前、注意其次、正常最后 -->
+  <block wx:if="{{sheetOpen}}">
+    <view class="koi-sheet-mask" catchtap="closePools" catchtouchmove="preventPageScroll"/>
+    <view class="koi-sheet" aria-role="dialog" aria-modal="true" aria-label="选择鱼池">
+      <view class="koi-sheet-head" catchtouchmove="preventPageScroll">
+        <button class="koi-sheet-cancel" bindtap="closePools">取消</button>
+        <text class="koi-sheet-title">选择鱼池</text>
+        <view class="koi-sheet-gap"/>
+      </view>
+      <view wx:if="{{poolSearch}}" class="koi-sheet-search-row">
+        <input class="koi-sheet-search" type="text" confirm-type="search" placeholder="搜索鱼池名" value="{{poolQuery}}" bindinput="searchPools" aria-label="搜索鱼池名"/>
+      </view>
+      <scroll-view wx:if="{{sheetPools.length}}" class="koi-sheet-list" scroll-y style="height:{{sheetPools.length * 112}}rpx">
+        <button wx:for="{{sheetPools}}" wx:key="unit_id" class="koi-sheet-row {{item.unit_id === unitId ? 'is-current' : ''}}" data-id="{{item.unit_id}}" data-ticket="{{sheetTicket}}" bindtap="pickPool" aria-role="radio" aria-checked="{{item.unit_id === unitId}}">
+          <text class="koi-sheet-name">{{item.name}}</text>
+          <text class="koi-status koi-status-{{item.statusTone}}">{{item.statusText}}</text>
+          <text wx:if="{{item.unit_id === unitId}}" class="koi-sheet-mark">当前</text>
+        </button>
+      </scroll-view>
+      <view wx:else class="koi-sheet-empty">没有匹配的鱼池</view>
     </view>
   </block>
 </view>

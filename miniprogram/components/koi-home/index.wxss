@@ -3,12 +3,16 @@
 .koi-alert-entry{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:88rpx;margin:0 0 var(--sp-2);padding:0 var(--sp-3);background:var(--surface);border:1rpx solid var(--line);border-radius:var(--r-md);text-align:left}
 .koi-alert-pill{font-size:var(--fs-14)}
 .koi-alert-go{color:var(--muted);font-size:var(--fs-20)}
-.koi-pools{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin:0 0 var(--sp-3)}
-.koi-pool{display:flex;align-items:center;justify-content:center;gap:var(--sp-1);flex:0 0 calc(50% - 8rpx);box-sizing:border-box;min-height:88rpx;margin:0;padding:0 var(--sp-2);background:var(--surface);border:1rpx solid var(--line);border-radius:var(--r-sm);color:var(--ink);font-size:var(--fs-16);font-weight:500}
-.koi-pool.is-chosen{background:var(--accent-weak);border-color:var(--accent);color:var(--accent-strong);font-weight:650}
-.koi-pool-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.koi-pool-badge{flex-shrink:0}
-.koi-pool-title{margin:0 0 var(--sp-2);color:var(--ink);font-size:var(--fs-20);font-weight:650}
+/* 当前鱼池：一行按钮“池名 · 状态 ⌄”；只有 1 口池时不可点、不显示箭头 */
+.koi-current{display:flex;align-items:center;gap:var(--sp-1);width:100%;min-height:88rpx;margin:0 0 var(--sp-2);padding:0 var(--sp-3);background:var(--surface);border:1rpx solid var(--line);border-radius:var(--r-md);color:var(--ink);font-size:var(--fs-16);font-weight:500;text-align:left}
+.koi-current.is-single{padding:0;background:transparent;border:0}
+.koi-current-name{min-width:0;flex-shrink:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-20);font-weight:650}
+.koi-current-sep{flex-shrink:0;color:var(--muted)}
+.koi-current-caret{flex-shrink:0;margin-left:auto;color:var(--muted);font-size:var(--fs-20)}
+.koi-status{flex-shrink:0;font-size:var(--fs-14);font-weight:600;white-space:nowrap}
+.koi-status-crit{color:var(--crit-strong)}
+.koi-status-warn{color:var(--warn-strong)}
+.koi-status-muted{color:var(--muted);font-weight:500}
 .koi-summary{margin:0 0 var(--sp-3);padding:var(--sp-3);background:var(--surface);border:1rpx solid var(--line);border-radius:var(--r-md);box-shadow:var(--shadow-1)}
 .koi-summary-head{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);margin-bottom:var(--sp-1)}
 .koi-summary-label{color:var(--accent-strong);font-size:var(--fs-14);font-weight:650}
@@ -24,7 +28,12 @@
 .koi-board{padding:var(--sp-3);background:var(--surface);border:1rpx solid var(--line);border-radius:var(--r-md);box-shadow:var(--shadow-1)}
 .koi-board.is-loading{opacity:.6}
 .koi-group+.koi-group{margin-top:var(--sp-4);padding-top:var(--sp-3);border-top:1rpx solid var(--line)}
-.koi-group-head{display:flex;align-items:baseline;justify-content:space-between;gap:var(--sp-2);margin-bottom:var(--sp-2)}
+.koi-group-head{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);margin-bottom:var(--sp-1)}
+.koi-group-main{display:flex;align-items:baseline;flex-wrap:wrap;gap:var(--sp-1) var(--sp-2);min-width:0}
+.koi-group-alert{font-size:var(--fs-13)}
+.koi-group-side{display:flex;align-items:center;gap:var(--sp-1);flex-shrink:0}
+.koi-group-toggle{display:flex;align-items:center;gap:4rpx;min-height:88rpx;min-width:88rpx;margin:0;padding:0 var(--sp-1);background:transparent;color:var(--accent-strong);font-size:var(--fs-14);font-weight:600}
+.koi-group-caret{font-size:var(--fs-14)}
 .koi-group-title{color:var(--ink);font-size:var(--fs-16);font-weight:650}
 .koi-group-hint{color:var(--muted);font-size:var(--fs-12)}
 .koi-grid{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
@@ -36,3 +45,17 @@
 .koi-tile-value .num{font-size:var(--fs-20);font-weight:700;line-height:1.3;white-space:nowrap}
 .koi-tile-unit{color:var(--muted);font-size:var(--fs-12);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .koi-tile-pill{max-width:100%}
+/* 鱼池选择面板（底部弹出，样式与 large-selector 同构，颜色取令牌） */
+.koi-sheet-mask{position:fixed;left:0;right:0;top:0;bottom:0;z-index:250;background:var(--ink);opacity:.48}
+.koi-sheet{position:fixed;left:0;right:0;bottom:0;z-index:251;overflow:hidden;padding-bottom:calc(var(--sp-3) + env(safe-area-inset-bottom));background:var(--surface);border-radius:var(--r-lg) var(--r-lg) 0 0;box-shadow:var(--shadow-2)}
+.koi-sheet-head{display:grid;grid-template-columns:140rpx minmax(0,1fr) 140rpx;align-items:center;gap:var(--sp-2);padding:var(--sp-1) var(--sp-3);border-bottom:1rpx solid var(--line)}
+.koi-sheet-cancel{display:flex;align-items:center;justify-content:center;min-height:88rpx;margin:0;padding:0 var(--sp-1);background:transparent;color:var(--muted);font-size:var(--fs-16);font-weight:500}
+.koi-sheet-title{min-width:0;color:var(--ink);font-size:var(--fs-16);font-weight:650;text-align:center}
+.koi-sheet-search-row{padding:var(--sp-2) var(--sp-3) 0}
+.koi-sheet-search{box-sizing:border-box;width:100%;min-height:88rpx;padding:0 var(--sp-3);background:var(--bg);border:1rpx solid var(--line);border-radius:var(--r-sm);color:var(--ink);font-size:var(--fs-16)}
+.koi-sheet-list{max-height:60vh}
+.koi-sheet-row{display:flex;align-items:center;gap:var(--sp-2);width:100%;min-height:112rpx;margin:0;padding:0 var(--sp-4);border-bottom:1rpx solid var(--line);border-radius:0;background:var(--surface);color:var(--ink);font-size:var(--fs-16);font-weight:500;text-align:left}
+.koi-sheet-row.is-current{background:var(--accent-weak);color:var(--accent-strong);font-weight:650}
+.koi-sheet-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.koi-sheet-mark{flex-shrink:0;color:var(--accent-strong);font-size:var(--fs-13)}
+.koi-sheet-empty{padding:var(--sp-6) var(--sp-3);color:var(--muted);font-size:var(--fs-14);text-align:center}

@@ -76,4 +76,40 @@ function recallPool(orgId, pools) {
   return recallPoolFrom(saved, pools)
 }
 
-module.exports = { api, levelView, tileView, boardView, recallPoolFrom, rememberPool, recallPool, GROUP_HINTS }
+// 鱼池状态文字：有危险说“N 项危险”，否则有注意说“N 项注意”，都没有说“正常”；tone 给样式取色。
+function poolStatus(pool = {}) {
+  const danger = Number(pool.danger) || 0, warn = Number(pool.warn) || 0
+  if (danger > 0) return { text: danger + ' 项危险', tone: 'crit' }
+  if (warn > 0) return { text: warn + ' 项注意', tone: 'warn' }
+  return { text: '正常', tone: 'muted' }
+}
+// 鱼池列表排序：有危险的在前，再有注意的，再正常的；同档保持接口顺序（稳定排序，不改原数组）。
+function poolRank(pool = {}) { return (Number(pool.danger) || 0) > 0 ? 0 : (Number(pool.warn) || 0) > 0 ? 1 : 2 }
+function sortPools(pools) {
+  const list = Array.isArray(pools) ? pools : []
+  return list.map((pool, index) => ({ pool, index, rank: poolRank(pool) }))
+    .sort((a, b) => a.rank - b.rank || a.index - b.index)
+    .map(x => x.pool)
+}
+// 按池名包含匹配：忽略首尾空格和大小写；搜索词为空返回全部（新数组）。
+function filterPools(pools, query) {
+  const list = Array.isArray(pools) ? pools : []
+  const q = String(query === undefined || query === null ? '' : query).trim().toLowerCase()
+  if (!q) return list.slice()
+  return list.filter(p => String((p && p.name) || '').toLowerCase().includes(q))
+}
+// 鱼池超过这个数量时，选择面板顶部才出现搜索框。
+const POOL_SEARCH_THRESHOLD = 8
+
+// 收起的指标组标题旁的摘要：按格子 tone 数 crit（危险）和 warn（注意）；都没有返回空串。
+function groupAlertText(tiles) {
+  const list = Array.isArray(tiles) ? tiles : []
+  const crit = list.filter(t => t && t.tone === LEVELS.DANGER.tone).length
+  const warn = list.filter(t => t && t.tone === LEVELS.WARN.tone).length
+  const parts = []
+  if (crit) parts.push(crit + ' 项危险')
+  if (warn) parts.push(warn + ' 项注意')
+  return parts.join(' · ')
+}
+
+module.exports = { api, levelView, tileView, boardView, recallPoolFrom, rememberPool, recallPool, GROUP_HINTS, poolStatus, sortPools, filterPools, POOL_SEARCH_THRESHOLD, groupAlertText }

@@ -17,23 +17,27 @@ const board = unit => ({ unit: { unit_id: unit, name: unit }, summary: null, can
 const overview = { scope: 'COMPANY', coverage: { selected_unit_count: 0 }, modules: { alerts: { state: 'AVAILABLE', total: 0, items: [] }, telemetry: { state: 'NO_DATA' }, production: { state: 'FORBIDDEN' }, photos: { state: 'FORBIDDEN' }, review: { state: 'FORBIDDEN' }, inventory: { state: 'FORBIDDEN' } }, units: { items: [], has_more: false } }
 
 // 按小程序 Component 的方式装一个 koi-home 实例：properties 并进 data，方法绑到实例上。
-function component(f) {
+// lifetimes / pageLifetimes 挂在 c.lifetimes / c.pageLifetimes 上，测试里手动调；globals 可注入 getCurrentPages 等。
+function component(f, globals = {}) {
   let def
   const filename = path.join(__dirname, '../miniprogram/components/koi-home/index.js')
-  vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { Component: d => { def = d }, console, require: name => name.endsWith('/farm') ? f : require(path.resolve(path.dirname(filename), name)) })
+  vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { ...globals, Component: d => { def = d }, console, require: name => name.endsWith('/farm') ? f : require(path.resolve(path.dirname(filename), name)) })
   const props = Object.fromEntries(Object.entries(def.properties || {}).map(([k, v]) => [k, v.value]))
   const c = { data: { ...props, ...structuredClone(def.data) }, setData(values, cb) { Object.assign(this.data, values); if (cb) cb() } }
   for (const [k, fn] of Object.entries(def.methods)) c[k] = fn.bind(c)
+  const bind = o => Object.fromEntries(Object.entries(o || {}).map(([k, fn]) => [k, fn.bind(c)]))
+  c.lifetimes = bind(def.lifetimes); c.pageLifetimes = bind(def.pageLifetimes)
   return c
 }
 
-function setup(type, handler, platform = {}) {
+function setup(type, handler, platform = {}, globals = {}) {
   const boot = { organization: { business_type: type }, member: { permissions: PERMS }, units: [] }
   const h = farm((url, method, body) => url === '/bootstrap' ? boot : handler(url, method, body))
   h.f.session.save('bootstrap', boot)
   const p = page('home', h.f, platform), raw = p.setData
   p.setData = (values, cb) => { raw(values); if (cb) cb() }
-  const koi = component(h.f)
+  const koi = component(h.f, globals)
+  koi.lifetimes.attached()
   p.selectComponent = id => id === '#koi' ? koi : null
   return { ...h, p, koi }
 }
@@ -150,4 +154,149 @@ test('导航栏标题：锦鲤公司首页叫“鱼池”；水产公司不改�
   await koi.p.reload(); await flush()
   assert.equal(koi.p.data.isKoi, false)
   assert.deepEqual(titles, ['工作台'])
+})
+
+// ---- 鱼池“点开再选”面板 + 指标组收起/展开 ----
+const wxmlOf = () => fs.readFileSync(path.join(__dirname, '../miniprogram/components/koi-home/index.wxml'), 'utf8')
+const manyPools = n => ({ items: Array.from({ length: n }, (_, i) => ({ unit_id: 'p' + (i + 1), name: (i + 1) + '号池', warn_count: i === 4 ? 2 : 0, danger_count: i === 6 ? 1 : 0 })) })
+const tap = (id, ticket) => ({ currentTarget: { dataset: { id, ticket } } })
+const alertBoard = unit => { const b = board(unit); b.groups[0].items.push({ key: 'ph', name: 'pH', state: 'OK', level: 'DANGER', value_text: '9.2' }, { key: 't', name: '水温', state: 'OK', level: 'WARN', value_text: '30' }); return b }
+
+test('当前鱼池一行：多池可点开面板，排序危险>注意>正常，标“当前”；单池不可点', async () => {
+  const bars = []
+  const bar = { setPickerOpen: (owner, open) => bars.push(open) }
+  const h = setup('KOI', url => url === '/koi/pools' ? { items: [{ unit_id: 'p1', name: '一号池', warn_count: 0, danger_count: 0 }, { unit_id: 'p2', name: '二号池', warn_count: 1, danger_count: 0 }, { unit_id: 'p3', name: '三号池', warn_count: 2, danger_count: 3 }] } : url.endsWith('/koi/board') ? board(url.split('/')[2]) : { items: [] },
+    {}, { getCurrentPages: () => [{ getTabBar: () => bar }] })
+  await h.p.reload(); await flush()
+  const d = h.koi.data
+  assert.equal(d.unitId, 'p1')
+  assert.deepEqual({ ...d.unitStatus }, { text: '正常', tone: 'muted' })
+  h.koi.openPools()
+  assert.equal(h.koi.data.sheetOpen, true)
+  assert.deepEqual(bars, [true])
+  assert.deepEqual(h.koi.data.sheetPools.map(p => [p.unit_id, p.statusText, p.statusTone]), [['p3', '3 项危险', 'crit'], ['p2', '1 项注意', 'warn'], ['p1', '正常', 'muted']])
+  assert.equal(h.koi.data.poolSearch, false)
+  const wxml = wxmlOf()
+  assert.match(wxml, /class="koi-current" bindtap="openPools" aria-expanded="\{\{sheetOpen\}\}"/)
+  assert.match(wxml, /aria-role="dialog" aria-modal="true"/)
+  assert.match(wxml, /aria-role="radio" aria-checked="\{\{item\.unit_id === unitId\}\}"/)
+  assert.match(wxml, /class="koi-sheet-mask" catchtap="closePools" catchtouchmove="preventPageScroll"/)
+  assert.match(wxml, /当前<\/text>/)
+  assert.match(wxml, /选择鱼池/)
+  assert.doesNotMatch(wxml, /koi-pools|koi-pool\b/)
+  // 取消：关闭并还原底栏
+  h.koi.closePools()
+  assert.equal(h.koi.data.sheetOpen, false)
+  assert.deepEqual(bars, [true, false])
+
+  // 只有 1 口池：显示但不可点，openPools 不打开
+  const one = setup('KOI', url => url === '/koi/pools' ? { items: [{ unit_id: 'p1', name: '一号池', warn_count: 0, danger_count: 0 }] } : url.endsWith('/koi/board') ? board('p1') : { items: [] })
+  await one.p.reload(); await flush()
+  one.koi.openPools()
+  assert.equal(one.koi.data.sheetOpen, false)
+  assert.match(wxml, /<view wx:else class="koi-current is-single">(?:(?!⌄|bindtap).)*<\/view>/s)
+})
+
+test('面板：选另一口池关闭并切池；选当前池只关闭；读取中不能打开', async () => {
+  const h = setup('KOI', url => url === '/koi/pools' ? pools : url.endsWith('/koi/board') ? board(url.split('/')[2]) : { items: [] })
+  await h.p.reload(); await flush()
+  h.koi.openPools()
+  let before = h.requests.length
+  await h.koi.pickPool(tap('p1', h.koi.data.sheetTicket)); await flush()
+  assert.equal(h.koi.data.sheetOpen, false)
+  assert.equal(h.requests.length, before)
+  assert.equal(h.koi.data.unitId, 'p1')
+  h.koi.openPools()
+  await h.koi.pickPool(tap('p2', h.koi.data.sheetTicket)); await flush()
+  assert.equal(h.koi.data.sheetOpen, false)
+  assert.equal(h.koi.data.unitId, 'p2')
+  assert.ok(h.requests.some(r => r.path === '/units/p2/koi/board'))
+  assert.deepEqual({ ...h.koi.data.unitStatus }, { text: '1 项注意', tone: 'warn' })
+  // 旧票号（面板关了又开）不切
+  h.koi.openPools(); const stale = h.koi.data.sheetTicket - 1
+  before = h.requests.length
+  await h.koi.pickPool(tap('p1', stale)); await flush()
+  assert.equal(h.koi.data.sheetOpen, false)
+  assert.equal(h.koi.data.unitId, 'p2')
+  assert.equal(h.requests.length, before)
+  // 读取中不打开
+  h.koi.setData({ boardLoading: true })
+  h.koi.openPools()
+  assert.equal(h.koi.data.sheetOpen, false)
+})
+
+test('面板：超过 8 口池才有搜索，按池名包含匹配，搜不到显示“没有匹配的鱼池”，每次打开清空', async () => {
+  const h8 = setup('KOI', url => url === '/koi/pools' ? manyPools(8) : url.endsWith('/koi/board') ? board(url.split('/')[2]) : { items: [] })
+  await h8.p.reload(); await flush()
+  h8.koi.openPools()
+  assert.equal(h8.koi.data.poolSearch, false)
+
+  const h = setup('KOI', url => url === '/koi/pools' ? manyPools(12) : url.endsWith('/koi/board') ? board(url.split('/')[2]) : { items: [] })
+  await h.p.reload(); await flush()
+  h.koi.openPools()
+  assert.equal(h.koi.data.poolSearch, true)
+  // 7 号池有危险排第一，5 号池有注意排第二，其余按接口顺序
+  assert.deepEqual(h.koi.data.sheetPools.slice(0, 4).map(p => p.unit_id), ['p7', 'p5', 'p1', 'p2'])
+  h.koi.searchPools({ detail: { value: ' 1 ' } })
+  assert.deepEqual(h.koi.data.sheetPools.map(p => p.name), ['1号池', '10号池', '11号池', '12号池'])
+  h.koi.searchPools({ detail: { value: '没有这口' } })
+  assert.equal(h.koi.data.sheetPools.length, 0)
+  assert.match(wxmlOf(), /没有匹配的鱼池/)
+  assert.match(wxmlOf(), /wx:if="\{\{poolSearch\}\}"/)
+  h.koi.closePools(); h.koi.openPools()
+  assert.equal(h.koi.data.poolQuery, '')
+  assert.equal(h.koi.data.sheetPools.length, 12)
+})
+
+test('面板：账号/公司切换、页面隐藏、组件销毁时关闭；打开后会话变了点选只关闭不切', async () => {
+  const h = setup('KOI', url => url === '/koi/pools' ? pools : url.endsWith('/koi/board') ? board(url.split('/')[2]) : { items: [] })
+  await h.p.reload(); await flush()
+  h.koi.openPools()
+  h.f.session.select({}, { organization_id: 'company-b', name: '测试公司B' })
+  assert.equal(h.koi.data.sheetOpen, false)
+
+  const g = setup('KOI', url => url === '/koi/pools' ? pools : url.endsWith('/koi/board') ? board(url.split('/')[2]) : { items: [] })
+  await g.p.reload(); await flush()
+  g.koi.openPools(); const ticket = g.koi.data.sheetTicket
+  g.koi.openScope = 'other-user:other-company:0'   // 模拟打开时的会话快照已不是当前会话
+  const before = g.requests.length
+  await g.koi.pickPool(tap('p2', ticket)); await flush()
+  assert.equal(g.koi.data.sheetOpen, false)
+  assert.equal(g.koi.data.unitId, 'p1')
+  assert.equal(g.requests.length, before)
+
+  g.koi.openPools(); g.koi.pageLifetimes.hide()
+  assert.equal(g.koi.data.sheetOpen, false)
+  g.koi.openPools()
+  assert.equal(g.koi.data.sheetOpen, false, '页面隐藏期间不打开')
+  g.koi.pageLifetimes.show(); g.koi.openPools()
+  assert.equal(g.koi.data.sheetOpen, true)
+  g.koi.lifetimes.detached()
+  assert.equal(g.koi.data.sheetOpen, false)
+})
+
+test('指标组：默认全部展开；收起后隐藏格子并显示危险/注意摘要；切鱼池保持；reload 回到全部展开', async () => {
+  const h = setup('KOI', url => url === '/koi/pools' ? pools : url.endsWith('/koi/board') ? alertBoard(url.split('/')[2]) : { items: [] })
+  await h.p.reload(); await flush()
+  assert.deepEqual({ ...h.koi.data.collapsed }, {})
+  assert.deepEqual(h.koi.data.groups.map(g => g.alertText), ['1 项危险 · 1 项注意', '', '', ''])
+  assert.equal(h.koi.data.groups[0].alertTone, 'crit')
+  h.koi.toggleGroup({ currentTarget: { dataset: { key: 'core' } } })
+  assert.equal(h.koi.data.collapsed.core, true)
+  const wxml = wxmlOf()
+  assert.match(wxml, /<view wx:if="\{\{!collapsed\[group\.key\]\}\}" class="koi-grid">/)
+  assert.match(wxml, /wx:if="\{\{collapsed\[group\.key\] && group\.alertText\}\}"/)
+  assert.match(wxml, /aria-expanded="\{\{!collapsed\[group\.key\]\}\}"/)
+  assert.match(wxml, /\{\{collapsed\[group\.key\] \? '展开' : '收起'\}\}/)
+  assert.match(wxml, /koi-group-hint">\{\{group\.hint\}\}/)
+  // 切鱼池保持收起
+  await h.koi.switchPool({ currentTarget: { dataset: { id: 'p2' } } }); await flush()
+  assert.equal(h.koi.data.unitId, 'p2')
+  assert.equal(h.koi.data.collapsed.core, true)
+  // 再点展开
+  h.koi.toggleGroup({ currentTarget: { dataset: { key: 'core' } } })
+  assert.equal(h.koi.data.collapsed.core, undefined)
+  h.koi.toggleGroup({ currentTarget: { dataset: { key: 'manual' } } })
+  await h.koi.reload(); await flush()
+  assert.deepEqual({ ...h.koi.data.collapsed }, {})
 })
