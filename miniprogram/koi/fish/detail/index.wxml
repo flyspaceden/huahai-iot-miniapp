@@ -1,1 +1,75 @@
-<view class="page koi-fish-detail"><view class="empty">正在建设</view></view>
+<view class="page koi-fish-detail">
+  <view wx:if="{{error}}" class="ui-feedback is-error"><view>鱼档案暂不可用<view class="ui-feedback-detail">{{error}}</view></view><view wx:if="{{fishId}}" class="kfd-retry" aria-role="button" bindtap="retry">重试</view></view>
+  <view wx:if="{{loading && !loaded}}" class="empty">正在读取鱼档案…</view>
+
+  <block wx:if="{{loaded && fish}}">
+    <!-- 资料卡 -->
+    <view class="card kfd-profile">
+      <image wx:if="{{cover}}" class="kfd-cover" src="{{cover}}" mode="aspectFill"/>
+      <view wx:elif="{{fish.coverAsset}}" class="kfd-cover kfd-cover-blank" aria-hidden="true"></view>
+      <view wx:else class="kfd-cover kfd-cover-none">还没拍照</view>
+      <view class="kfd-info">
+        <view class="kfd-title-row"><text class="kfd-title">{{fish.title}}</text><text class="pill-{{fish.tone}}">{{fish.statusLabel}}</text></view>
+        <view wx:if="{{fish.line}}" class="kfd-line">{{fish.line}}</view>
+        <view wx:if="{{fish.statusDate}}" class="kfd-line">{{fish.statusLabel}}日期 {{fish.statusDate}}</view>
+        <view wx:for="{{fish.infos}}" wx:key="label" class="kfd-meta"><text class="kfd-meta-label">{{item.label}}</text>{{item.value}}</view>
+      </view>
+    </view>
+
+    <!-- 操作 -->
+    <view wx:if="{{canManage}}" class="kfd-actions">
+      <view wx:if="{{canManage && keeping}}" class="btn kfd-primary" aria-role="button" bindtap="takePhoto">拍新照片</view>
+      <view class="kfd-secondary">
+        <view class="kfd-op" aria-role="button" bindtap="addShow">加参赛记录</view>
+        <large-selector wx:if="{{keeping}}" class="kfd-op-wrap" range="{{poolChoices}}" range-key="name" value="{{-1}}" title="换到哪个鱼池" disabled="{{busy}}" bindchange="pickPool"><view class="kfd-op">换池</view></large-selector>
+        <view class="kfd-op" aria-role="button" bindtap="changeStatus">改状态</view>
+        <view class="kfd-op" aria-role="button" bindtap="editProfile">编辑资料</view>
+      </view>
+    </view>
+
+    <!-- 成长记录 -->
+    <view class="card">
+      <view class="kfd-section">成长记录</view>
+      <view wx:if="{{!photos.length && !pending.length}}" class="kfd-empty">
+        <view wx:if="{{canManage && keeping}}" class="kfd-link" aria-role="button" bindtap="takePhoto">还没有照片，拍第一张</view>
+        <view wx:else>还没有照片</view>
+      </view>
+      <view wx:else class="kfd-grid">
+        <view wx:for="{{photos}}" wx:key="id" class="kfd-cell" data-id="{{item.id}}" bindlongpress="photoMenu">
+          <view class="kfd-shot" aria-role="button" aria-label="看原图 {{item.date}}" data-id="{{item.id}}" bindtap="preview">
+            <image wx:if="{{item.thumb}}" class="kfd-img" src="{{item.thumb}}" mode="aspectFill"/>
+            <view wx:else class="kfd-img kfd-img-blank" aria-hidden="true"></view>
+          </view>
+          <view wx:if="{{canManage}}" class="kfd-more" aria-role="button" aria-label="这张照片的更多操作" data-id="{{item.id}}" catchtap="photoMenu">…</view>
+          <view class="kfd-cap"><text>{{item.date}}</text><text wx:if="{{item.note}}" class="kfd-cap-note">{{item.note}}</text></view>
+        </view>
+        <view wx:for="{{pending}}" wx:key="id" class="kfd-cell" aria-role="button" aria-label="{{item.badge}}的照片" data-id="{{item.id}}" bindtap="openPending">
+          <view class="kfd-shot">
+            <image wx:if="{{item.local}}" class="kfd-img" src="{{item.local}}" mode="aspectFill"/>
+            <view wx:else class="kfd-img kfd-img-blank" aria-hidden="true"></view>
+            <text class="kfd-badge {{item.failed ? 'is-failed' : ''}}">{{item.badge}}</text>
+          </view>
+          <view class="kfd-cap"><text>{{item.failed ? '点这里处理' : '联网后自动上传'}}</text></view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 参赛记录 -->
+    <!-- 没有参赛记录时整块不显示，只留上面操作区的“加参赛记录” -->
+    <view wx:if="{{shows.length}}" class="card">
+      <view class="kfd-section">参赛记录</view>
+      <view wx:for="{{shows}}" wx:key="id" class="kfd-row">
+        <text class="kfd-row-text">{{item.text}}</text>
+        <view wx:if="{{item.canVoid}}" class="kfd-void" aria-role="button" data-id="{{item.id}}" bindtap="voidShow">作废</view>
+      </view>
+    </view>
+
+    <!-- 变动记录 -->
+    <view wx:if="{{events.length}}" class="card">
+      <view class="kfd-section">变动记录</view>
+      <view wx:for="{{events}}" wx:key="id" class="kfd-row"><text class="kfd-row-text">{{item.text}}</text></view>
+    </view>
+
+    <view wx:if="{{canDelete}}" class="kfd-delete" aria-role="button" bindtap="deleteFish">删除这条鱼的档案</view>
+  </block>
+</view>
