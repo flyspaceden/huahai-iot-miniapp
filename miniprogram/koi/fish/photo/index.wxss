@@ -1,2 +1,18 @@
-/* 锦鲤“我的鱼”拍鱼照片页：占位，后续任务填内容。 */
-.koi-fish-photo{display:block;padding:var(--sp-3)}
+/* 锦鲤拍鱼照片：颜色全部取 app.wxss 令牌，触控区不小于 88rpx（44px）。 */
+.koi-fish-photo{display:block;padding:var(--sp-3) var(--sp-3) var(--sp-8)}
+.kfp-title{margin-bottom:var(--sp-2);color:var(--ink);font-size:var(--fs-16);font-weight:650}
+.kfp-gap{margin-top:var(--sp-3)}
+.kfp-guide{display:block;width:100%;height:400rpx;margin-bottom:var(--sp-2);background:var(--bg);border-radius:var(--r-sm)}
+.kfp-tip{display:flex;align-items:flex-start;gap:var(--sp-2);padding:var(--sp-1) 0;color:var(--ink);font-size:var(--fs-14);line-height:1.5}
+.kfp-tip-no{flex:0 0 40rpx;height:40rpx;display:flex;align-items:center;justify-content:center;background:var(--accent-weak);color:var(--accent-strong);border-radius:50%;font-size:var(--fs-12);font-weight:650}
+.kfp-tip-text{flex:1;min-width:0;overflow-wrap:anywhere}
+.kfp-actions{display:flex;flex-direction:column;gap:var(--sp-2)}
+.kfp-action{width:100%;margin:0}
+.kfp-secondary{background:var(--surface);color:var(--accent-strong);border:1rpx solid var(--accent-strong)}
+.kfp-preview{display:block;width:100%;height:480rpx;background:var(--bg);border-radius:var(--r-sm)}
+.kfp-rechoose{width:100%;min-height:88rpx;margin:var(--sp-2) 0 0;display:flex;align-items:center;justify-content:center;background:var(--surface);border:1rpx solid var(--line);border-radius:var(--r-sm);color:var(--ink);font-size:var(--fs-14)}
+.kfp-rechoose::after{border:0}
+.kfp-input{box-sizing:border-box;width:100%;height:96rpx;min-height:88rpx;padding:0 var(--sp-2);background:var(--bg);border:1rpx solid var(--line);border-radius:var(--r-sm);color:var(--ink);font-size:var(--fs-16)}
+.kfp-now{min-height:88rpx;display:flex;align-items:center;padding:0 var(--sp-2);background:var(--bg);border-radius:var(--r-sm);color:var(--muted);font-size:var(--fs-14)}
+.kfp-error{margin:var(--sp-2) 0;padding:var(--sp-2);background:var(--crit-weak);color:var(--crit-strong);border-radius:var(--r-sm);font-size:var(--fs-14);line-height:1.5;overflow-wrap:anywhere}
+.kfp-save{width:100%;margin-top:var(--sp-3)}

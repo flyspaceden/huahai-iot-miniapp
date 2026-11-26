@@ -1,1 +1,29 @@
-<view class="page koi-fish-photo"><view class="empty">正在建设</view></view>
+<view class="page koi-fish-photo">
+  <view class="card">
+    <view class="kfp-title">怎么拍</view>
+    <image class="kfp-guide" src="/koi/fish/photo/guide.png" mode="aspectFit" aria-label="示意图：蓝色圆盆里一条头朝上的鱼，手机在正上方往下拍"/>
+    <view wx:for="{{guide}}" wx:key="*this" class="kfp-tip"><text class="kfp-tip-no">{{index + 1}}</text><text class="kfp-tip-text">{{item}}</text></view>
+  </view>
+
+  <view class="card">
+    <view wx:if="{{code}}" class="kfp-title">给 {{code}} 拍照</view>
+    <view wx:if="{{!preview}}" class="kfp-actions">
+      <button class="btn kfp-action" bindtap="takePhoto" disabled="{{choosing || !canManage || !fishId}}">拍照</button>
+      <button class="btn kfp-action kfp-secondary" bindtap="pickAlbum" disabled="{{choosing || !canManage || !fishId}}">从相册选</button>
+    </view>
+    <block wx:else>
+      <image class="kfp-preview" src="{{preview}}" mode="aspectFit" aria-label="选好的照片"/>
+      <button class="kfp-rechoose" bindtap="rechoose" disabled="{{saving}}">重新选</button>
+
+      <view class="kfp-title kfp-gap">体长（厘米）</view>
+      <input class="kfp-input" type="digit" value="{{lengthText}}" bindinput="lengthInput" disabled="{{saving}}" placeholder="现在不量也可以，以后能补" maxlength="6" aria-label="体长（厘米），现在不量也可以，以后能补"/>
+
+      <view class="kfp-title kfp-gap">拍摄时间</view>
+      <view wx:if="{{source === 'DEVICE'}}" class="kfp-now">刚刚拍的</view>
+      <record-time wx:else value="{{takenAt}}" disabled="{{saving}}" bindchange="timeChange"/>
+    </block>
+
+    <view wx:if="{{error}}" class="kfp-error" aria-role="alert">{{error}}</view>
+    <button wx:if="{{preview}}" class="btn kfp-save" bindtap="save" disabled="{{saving || !canManage}}" loading="{{saving}}">{{saving ? '正在保存…' : '保存'}}</button>
+  </view>
+</view>
