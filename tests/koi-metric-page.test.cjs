@@ -81,7 +81,7 @@ test('快速连点时只采用最后一次请求的结果', async () => {
 })
 
 test('day_stats 为空时 stats 为空数组；不能配预警时不显示改预警线；手工指标显示去填数', async () => {
-  const h = load(() => detail('kh', '1d', { day_stats: null, can_configure_alert: false, alert_target: null, series: [], manual_points: [{ t: '2026-11-25T01:00:00Z', v: 120 }],
+  const h = load(() => detail('kh', '1d', { day_stats: null, can_configure_alert: false, can_submit_manual: true, alert_target: null, series: [], manual_points: [{ t: '2026-11-25T01:00:00Z', v: 120 }],
     indicator: { key: 'kh', name: 'KH', unit: 'mg/L', group: 'manual', kind: 'MANUAL' }, current: item('kh', 'KH', { kind: 'MANUAL', source: 'MANUAL', manual_allowed: true, state: 'NOT_MEASURED', state_text: '还没测', level: null, value: null, value_text: null }) }))
   h.p.onLoad({ unit_id: 'p1', key: 'kh' }); h.p.onShow(); await flush()
   const d = h.p.data
@@ -120,4 +120,20 @@ test('app.json 登记 koi 分包；页面用了曲线组件', () => {
   const json = JSON.parse(fs.readFileSync(path.join(ROOT, 'koi/metric/index.json'), 'utf8'))
   assert.equal(json.usingComponents['koi-chart'], '/components/koi-chart/index')
   assert.match(fs.readFileSync(path.join(ROOT, 'components/koi-chart/index.wxml'), 'utf8'), /这段时间没有数据/)
+})
+
+test('去填数：没有提交权限或缺 can_submit_manual 字段时不显示', async () => {
+  const manual = extra => detail('kh', '1d', { day_stats: null, series: [], indicator: { key: 'kh', name: 'KH', unit: 'mg/L', group: 'manual', kind: 'MANUAL' },
+    current: item('kh', 'KH', { kind: 'MANUAL', source: 'MANUAL', manual_allowed: true }), ...extra })
+  for (const extra of [{ can_submit_manual: false }, {}]) {
+    const h = load(() => manual(extra))
+    h.p.onLoad({ unit_id: 'p1', key: 'kh' }); h.p.onShow(); await flush()
+    assert.equal(h.p.data.showManualButton, false)
+    h.p.openManual()
+    assert.ok(!h.routes.some(r => r.startsWith('/koi/manual/')))
+  }
+  // 有权限但指标不能手工填（探头指标）也不显示。
+  const h = load(() => detail('do', '1d', { can_submit_manual: true }))
+  h.p.onLoad({ unit_id: 'p1', key: 'do' }); h.p.onShow(); await flush()
+  assert.equal(h.p.data.showManualButton, false)
 })

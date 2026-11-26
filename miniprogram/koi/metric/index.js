@@ -88,7 +88,8 @@ function detailView(res = {}) {
     texts: [['指标介绍', 'intro'], ['对锦鲤的影响', 'effect'], ['偏高或偏低了怎么办', 'action']]
       .map(([title, k]) => ({ title, body: (res.texts && res.texts[k]) || '' })).filter(t => t.body),
     showAlertButton: res.can_configure_alert === true && !!(target && target.channel_id),
-    showManualButton: current.manual_allowed === true || indicator.kind === 'MANUAL',
+    // 有提交权限（接口 can_submit_manual，缺字段按 false）且该指标能手工填，才显示“去填数”。
+    showManualButton: res.can_submit_manual === true && (current.manual_allowed === true || indicator.kind === 'MANUAL'),
   }
 }
 
