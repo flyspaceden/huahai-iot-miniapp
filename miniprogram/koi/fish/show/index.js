@@ -63,11 +63,10 @@ Page({
       wx.showToast({ title: '已保存', icon: 'success' })
       wx.navigateBack()
     } catch (error) {
+      // 只在失败时复位 saving；成功后保持 true，防止返回动画期间再点又用新 command_id 写一条。
       if (!active()) return
-      this.setData({ error: displayError(error) })
+      this.setData({ error: displayError(error), saving: false })
       if (error && error.reason_code === 'AUTH_REQUIRED') f.error(this, error)
-    } finally {
-      if (active()) this.setData({ saving: false })
     }
   },
 })

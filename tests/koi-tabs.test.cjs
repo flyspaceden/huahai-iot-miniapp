@@ -47,3 +47,13 @@ test('底栏按公司类型取菜单，图标用 item.icon，有水波图标', (
   const farm = fs.readFileSync(path.join(dir, 'services/farm.js'), 'utf8')
   assert.match(farm, /isScreenViewer\(bootstrap\),businessTypeOf\(bootstrap\)\)/)
 })
+
+test('没有 photos.read 的锦鲤成员看不到“我的鱼”', () => {
+  assert.deepEqual(visibleTabs({ 'structure.unit.read': true }, true, CAPS, false, 'KOI').map(t => t.text), ['鱼池', '我的'])
+  assert.deepEqual(visibleTabs({ 'photos.submit': true }, true, CAPS, false, 'KOI').map(t => t.text), ['鱼池', '我的'])
+})
+
+test('锦鲤公司只看大屏或还没进公司时也看不到“我的鱼”', () => {
+  assert.deepEqual(visibleTabs(ALL, true, CAPS, true, 'KOI').map(t => t.text), ['鱼池', '我的'])
+  assert.deepEqual(visibleTabs(ALL, false, CAPS, false, 'KOI').map(t => t.text), ['鱼池', '我的'])
+})

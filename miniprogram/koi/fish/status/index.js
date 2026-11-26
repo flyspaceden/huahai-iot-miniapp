@@ -74,7 +74,7 @@ Page({
 
   // 校验后返回请求体（不含 command_id）；不对时返回 null 并提示。
   formBody() {
-    const { status, statusDate, today, current, currentDate } = this.data
+    const { status, statusDate, today, current } = this.data
     if (!nameOf(status)) { this.setData({ error: '请选状态' }); return null }
     if (status === 'KEEPING') {
       if (current === 'KEEPING') { this.setData({ error: '状态没有改动' }); return null }
@@ -82,7 +82,8 @@ Page({
     }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(statusDate || '')) { this.setData({ error: '请选日期' }); return null }
     if (today && statusDate > today) { this.setData({ error: '日期不能晚于今天' }); return null }
-    if (status === current && statusDate === currentDate) { this.setData({ error: '状态没有改动' }); return null }
+    // 状态没变只改日期：后端不认这种改动，前端直接拦住。
+    if (status === current) { this.setData({ error: '状态没变；要改日期，请先改回在养再改' }); return null }
     return { status, status_date: statusDate }
   },
 
@@ -117,11 +118,10 @@ Page({
       wx.showToast({ title: '已保存', icon: 'success' })
       wx.navigateBack()
     } catch (error) {
+      // 只在失败时复位 saving；成功后保持 true，防止返回动画期间再点又用新 command_id 写一条。
       if (!active()) return
-      this.setData({ error: displayError(error) })
+      this.setData({ error: displayError(error), saving: false })
       if (error && error.reason_code === 'AUTH_REQUIRED') f.error(this, error)
-    } finally {
-      if (active()) this.setData({ saving: false })
     }
   },
 })

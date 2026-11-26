@@ -116,6 +116,16 @@ test('读取失败显示错误，重试后成功；只显示前 500 条时有提
   assert.match(wxml, /只显示前 500 条，请用编号搜索/)
 })
 
+test('读鱼列表得到 404：提示“鱼档案功能还没开通，请联系平台”；其它错误照旧', async () => {
+  const h = setup('KOI', () => { throw failure('NOT_FOUND', 404) })
+  await h.p.reload(); await flush()
+  assert.equal(h.list.data.error, '鱼档案功能还没开通，请联系平台')
+  const h2 = setup('KOI', () => { throw failure('UPSTREAM_UNAVAILABLE', 503) })
+  await h2.p.reload(); await flush()
+  assert.ok(h2.list.data.error)
+  assert.notEqual(h2.list.data.error, '鱼档案功能还没开通，请联系平台')
+})
+
 test('旧请求晚到被丢弃；小图下载失败显示占位', async () => {
   const slow = deferred()
   let n = 0

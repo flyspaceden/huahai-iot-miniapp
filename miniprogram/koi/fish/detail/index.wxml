@@ -21,7 +21,8 @@
       <view wx:if="{{canManage && keeping}}" class="btn kfd-primary" aria-role="button" bindtap="takePhoto">拍新照片</view>
       <view class="kfd-secondary">
         <view class="kfd-op" aria-role="button" bindtap="addShow">加参赛记录</view>
-        <large-selector wx:if="{{keeping}}" class="kfd-op-wrap" range="{{poolChoices}}" range-key="name" value="{{-1}}" title="换到哪个鱼池" disabled="{{busy}}" bindchange="pickPool"><view class="kfd-op">换池</view></large-selector>
+        <!-- 没有别的在用鱼池可换时不显示“换池” -->
+        <large-selector wx:if="{{keeping && poolChoices.length}}" class="kfd-op-wrap" range="{{poolChoices}}" range-key="name" value="{{-1}}" title="换到哪个鱼池" disabled="{{busy}}" bindchange="pickPool"><view class="kfd-op">换池</view></large-selector>
         <view class="kfd-op" aria-role="button" bindtap="changeStatus">改状态</view>
         <view class="kfd-op" aria-role="button" bindtap="editProfile">编辑资料</view>
       </view>

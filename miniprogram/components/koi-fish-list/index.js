@@ -1,5 +1,6 @@
 const f = require('../../services/farm')
 const { displayError } = require('../../services/labels')
+const NOT_OPEN = '鱼档案功能还没开通，请联系平台'
 const fish = require('../../services/koi-fish')
 
 // 锦鲤“我的鱼”：顶部条数 + 新建入口、在养/已离场/全部筛选、按编号搜索、鱼卡片（小图、标题、资料行、照片数）。
@@ -57,7 +58,8 @@ Component({
         this.pump()
       } catch (error) {
         if (!active()) return
-        this.setData({ error: displayError(error), cards: [], empty: false })
+        // 404：后端还没上鱼档案接口（或没开通），给一句能看懂的话；其它错误照旧。
+        this.setData({ error: error && error.status === 404 ? NOT_OPEN : displayError(error), cards: [], empty: false })
         if (error && error.reason_code === 'AUTH_REQUIRED') f.error(this, error)
       } finally {
         if (active()) this.setData({ loading: false })

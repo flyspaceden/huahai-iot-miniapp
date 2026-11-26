@@ -4,6 +4,7 @@
 // 写操作失败后重试同一件事沿用同一个 command_id（后端据此去重），成功后清掉。
 const f = require('../../../services/farm')
 const fish = require('../../../services/koi-fish')
+const clock = require('../../../services/record-time')
 const { displayError } = require('../../../services/labels')
 
 const ORIGIN_LABELS = { SELF_BRED: '自繁', PURCHASED: '购入' }
@@ -11,8 +12,12 @@ const MAX_DOWNLOADS = 4
 const LENGTH_ERROR = '体长要在 1–150 cm 之间，最多一位小数'
 const present = v => v !== undefined && v !== null && v !== ''
 
-// 北京时间的今天（YYYY-MM-DD），换池日期用。
-function today() { return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10) }
+// 鱼池所在基地业务时区的今天（YYYY-MM-DD），换池日期用；时区读不到按北京时间（取法同 koi/fish/status）。
+function zoneOf(unitId) {
+  const unit = (f.session.load('bootstrap', {}).units || []).find(u => u.unit_id === unitId)
+  return (unit && unit.business_timezone) || 'Asia/Shanghai'
+}
+const today = unitId => clock.inspect(new Date().toISOString(), zoneOf(unitId)).date || new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10)
 
 // 体长：1–150，最多一位小数；空串返回 ''（表示清空），不合法返回 null。
 function parseLength(text) {
@@ -220,7 +225,7 @@ Page({
     if (!v || !pool || !this.data.canManage || !this.data.keeping || this.data.busy) return
     const r = await this.confirm({ title: '换池', content: '把 ' + v.code + ' 从 ' + v.unitName + ' 换到 ' + pool.name + '？', confirmText: '换池', cancelText: '不换' })
     if (!r.confirm) return
-    const movedOn = today(), key = v.id + '|' + pool.unit_id + '|' + movedOn
+    const movedOn = today(v.unitId), key = v.id + '|' + pool.unit_id + '|' + movedOn
     if (!this.moveCommand || this.moveCommand.key !== key) this.moveCommand = { key, id: f.uuid() }
     const body = { command_id: this.moveCommand.id, unit_id: pool.unit_id, moved_on: movedOn }
     return this.act(() => fish.api.move(f, v.id, body), () => {

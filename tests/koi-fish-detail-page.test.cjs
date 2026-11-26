@@ -38,8 +38,9 @@ function fakeQueue(items = []) {
 }
 
 // 装分包页：farm 换成测试桩；modal 依次取 answers 里的回答（{confirm, content}），用完默认点“确定”。
-function load(handler, { answers = [], queue = fakeQueue(), sheet = 0, stack = 2 } = {}) {
-  const boot = { organization: { business_type: 'KOI' }, member: { permissions: ['photos.read', 'koi.fish.manage', 'photos.void'] }, units: [] }
+// units：bootstrap 里的鱼池（带 business_timezone）；now：页面里“现在”的固定时刻（ISO），不给就用真实时间。
+function load(handler, { answers = [], queue = fakeQueue(), sheet = 0, stack = 2, units = [], now } = {}) {
+  const boot = { organization: { business_type: 'KOI' }, member: { permissions: ['photos.read', 'koi.fish.manage', 'photos.void'] }, units }
   const h = farm((url, method, body) => handler(url, method, body))
   h.f.session.save('bootstrap', boot)
   h.f.queue = queue
@@ -54,7 +55,9 @@ function load(handler, { answers = [], queue = fakeQueue(), sheet = 0, stack = 2
     showActionSheet: x => { sheets.push(x); if (x.success) x.success({ tapIndex: typeof sheet === 'function' ? sheet(x) : sheet }) },
     showModal: x => { modals.push(x); const a = answers.length ? answers.shift() : { confirm: true }; if (x.success) x.success({ confirm: !!a.confirm, cancel: !a.confirm, content: a.content }) },
   }
-  vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { Page: x => { def = x }, wx: platform, console, getCurrentPages: () => new Array(stack).fill({}), require: name => name.endsWith('/farm') ? h.f : require(path.resolve(path.dirname(filename), name)) })
+  const fixed = now ? Date.parse(now) : null
+  const PageDate = fixed === null ? Date : class extends Date { constructor(...a) { super(...(a.length ? a : [fixed])) } static now() { return fixed } }
+  vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { Page: x => { def = x }, wx: platform, console, Date: PageDate, getCurrentPages: () => new Array(stack).fill({}), require: name => name.endsWith('/farm') ? h.f : require(path.resolve(path.dirname(filename), name)) })
   const p = def
   p.data = structuredClone(p.data)
   p.setData = (values, cb) => {
@@ -129,6 +132,31 @@ test('换池：发出 moves（unit_id、今天、command_id），失败后同一
   assert.equal(sent[0].body.command_id, sent[1].body.command_id)
   // 成功后重新读详情
   assert.equal(gets(h).length, 2)
+})
+
+test('换池日期用鱼池所在基地的业务时区算“今天”，不是固定北京时间', async () => {
+  // 2026-11-26T20:00Z：北京已是 11-27，洛杉矶还是 11-26
+  const h = load(ok(), { units: [{ unit_id: 'p1', name: '1号锦鲤池', business_timezone: 'America/Los_Angeles' }], now: '2026-11-26T20:00:00Z' })
+  await open(h)
+  await h.p.pickPool({ detail: { value: 0 } }); await flush()
+  assert.equal(posts(h, '/moves')[0].body.moved_on, '2026-11-26')
+  // 读不到时区按北京时间
+  const bj = load(ok(), { now: '2026-11-26T20:00:00Z' })
+  await open(bj)
+  await bj.p.pickPool({ detail: { value: 0 } }); await flush()
+  assert.equal(posts(bj, '/moves')[0].body.moved_on, '2026-11-27')
+})
+
+test('没有别的在用鱼池可换时不显示“换池”', async () => {
+  const only = load((url, method) => url === '/koi/fish-options' ? { ...optionsOf(), pools: [{ unit_id: 'p1', name: '1号锦鲤池' }] } : method === 'GET' ? detailOf() : {})
+  await open(only)
+  assert.equal(only.p.data.keeping, true)
+  assert.deepEqual(only.p.data.poolChoices, [])
+  const h = load(ok())
+  await open(h)
+  assert.equal(h.p.data.poolChoices.length, 1)
+  const wxml = fs.readFileSync(path.join(ROOT, 'koi/fish/detail/index.wxml'), 'utf8')
+  assert.match(wxml, /<large-selector wx:if="\{\{keeping && poolChoices\.length\}\}"[^>]*>\s*<view class="kfd-op">换池<\/view>/)
 })
 
 test('换池确认框点取消不发请求', async () => {

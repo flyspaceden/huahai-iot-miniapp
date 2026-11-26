@@ -64,10 +64,13 @@ test('新建：选了年份、性别、购入和生产者时都带上；来源�
   const body = posts(h, '/koi/fish')[0].body
   assert.equal(body.birth_year, new Date().getFullYear() - 1)
   assert.equal(body.sex, 'MALE'); assert.equal(body.origin, 'PURCHASED'); assert.equal(body.breeder, '某渔场'); assert.equal(body.note, '头部红斑')
-  // 改成自繁后生产者不再传
-  h.p.pickOrigin(tap('SELF_BRED'))
-  await h.p.save(); await flush()
-  assert.equal(posts(h, '/koi/fish')[1].body.breeder, null)
+  // 改成自繁后生产者不再传（保存成功后页面已离开，换一个新页面验证）
+  const h2 = load('edit', (url, method) => method === 'POST' ? { fish_id: 'f9', version: 1 } : options())
+  await open(h2)
+  h2.p.codeInput(typed('K-002')); h2.p.varietyChange(typed(0)); h2.p.poolChange(typed(0))
+  h2.p.pickOrigin(tap('PURCHASED')); h2.p.breederInput(typed('某渔场')); h2.p.pickOrigin(tap('SELF_BRED'))
+  await h2.p.save(); await flush()
+  assert.equal(posts(h2, '/koi/fish')[0].body.breeder, null)
 })
 
 test('缺编号 / 品种 / 鱼池时不发请求并提示', async () => {
@@ -222,4 +225,71 @@ test('参赛记录请求体：年份默认今年、组别空为 null，成功后
   assert.equal(sent.length, 1)
   assert.deepEqual({ ...sent[0].body, command_id: 'x' }, { command_id: 'x', show_name: '全国品评会', show_year: new Date().getFullYear(), class_name: null, placing: '部门一位' })
   assert.deepEqual(h.nav, [['navigateBack']])
+})
+
+// ---------- 保存成功后保持 saving，防止返回动画期间重复写 ----------
+
+test('编辑资料保存成功后 saving 保持 true，再点保存不发请求', async () => {
+  const h = load('edit', (url, method) => method === 'POST' ? { fish_id: 'f1', version: 4 } : url === '/koi/fish/f1' ? detail() : options())
+  await open(h, { fish_id: 'f1' })
+  h.p.noteInput(typed('改备注'))
+  await h.p.save(); await flush()
+  assert.equal(posts(h, '/koi/fish/f1/profile').length, 1)
+  assert.equal(h.p.data.saving, true)
+  await h.p.save(); await flush()
+  assert.equal(posts(h, '/koi/fish/f1/profile').length, 1)
+})
+
+test('新建保存成功后 saving 保持 true，再点保存不发请求', async () => {
+  const h = load('edit', (url, method) => method === 'POST' ? { fish_id: 'f9', version: 1 } : options())
+  await open(h)
+  h.p.codeInput(typed('K-003')); h.p.varietyChange(typed(0)); h.p.poolChange(typed(0))
+  await h.p.save(); await flush()
+  assert.equal(h.p.data.saving, true)
+  await h.p.save(); await flush()
+  assert.equal(posts(h, '/koi/fish').length, 1)
+})
+
+test('改状态保存成功后 saving 保持 true，再点保存不发请求', async () => {
+  const h = load('status', (url, method) => method === 'POST' ? { fish_id: 'f1', status: 'SOLD', version: 4 } : detail())
+  await open(h, { fish_id: 'f1' })
+  h.p.pickStatus(tap('SOLD'))
+  await h.p.save(); await flush()
+  assert.equal(h.p.data.saving, true)
+  await h.p.save(); await flush()
+  assert.equal(posts(h, '/koi/fish/f1/status').length, 1)
+})
+
+test('参赛记录保存成功后 saving 保持 true，再点保存不发请求', async () => {
+  const h = load('show', (url, method) => method === 'POST' ? { show_id: 's1' } : {})
+  await open(h, { fish_id: 'f1' })
+  h.p.nameInput(typed('全国品评会')); h.p.placingInput(typed('部门一位'))
+  await h.p.save(); await flush()
+  assert.equal(h.p.data.saving, true)
+  await h.p.save(); await flush()
+  assert.equal(posts(h, '/koi/fish/f1/shows').length, 1)
+})
+
+test('保存失败后 saving 复位，可以再点', async () => {
+  let n = 0
+  const h = load('status', (url, method) => { if (method === 'POST') { n++; if (n === 1) throw failure('UPSTREAM_UNAVAILABLE', 503); return { fish_id: 'f1' } } return detail() })
+  await open(h, { fish_id: 'f1' })
+  h.p.pickStatus(tap('SOLD'))
+  await h.p.save(); await flush()
+  assert.equal(h.p.data.saving, false)
+  assert.ok(h.p.data.error)
+  await h.p.save(); await flush()
+  assert.equal(posts(h, '/koi/fish/f1/status').length, 2)
+})
+
+// ---------- 状态没变只改日期：前端拦住 ----------
+
+test('状态没变只改日期：直接提示，不发请求', async () => {
+  const h = load('status', (url, method) => method === 'POST' ? { fish_id: 'f1' } : detail({ ...FISH, status: 'SOLD', status_label: '已出售', status_date: '2026-10-01' }))
+  await open(h, { fish_id: 'f1' })
+  h.p.dateChange(typed('2026-10-05'))
+  await h.p.save(); await flush()
+  assert.equal(h.p.data.error, '状态没变；要改日期，请先改回在养再改')
+  assert.equal(posts(h, '/koi/fish/f1/status').length, 0)
+  assert.equal(h.modals.length, 0)
 })

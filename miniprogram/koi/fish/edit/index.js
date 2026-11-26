@@ -138,6 +138,8 @@ Page({
       else wx.navigateBack()
     } catch (error) {
       if (!active()) return
+      // 只在失败时复位 saving；成功后保持 true，防止跳转动画期间再点又用新 command_id 写一条。
+      this.setData({ saving: false })
       const code = error && error.reason_code
       if (code === 'KOI_FISH_CODE_TAKEN') this.setData({ codeError: CODE_TAKEN })
       else if (code === 'VERSION_CONFLICT') conflict = true
@@ -145,8 +147,6 @@ Page({
         this.setData({ error: displayError(error) })
         if (code === 'AUTH_REQUIRED') f.error(this, error)
       }
-    } finally {
-      if (active()) this.setData({ saving: false })
     }
     // 被别人改过：丢掉这次的 command_id，重新读取现有资料再让用户核对。
     if (conflict) {
