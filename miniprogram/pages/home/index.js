@@ -116,12 +116,6 @@ Page({
       resolve(koi ? koi.reload() : undefined)
     }))
   },
-  // 下拉刷新只给鱼池首页用；水产工作台行为不变，拉下来立即收起。
-  onPullDownRefresh() {
-    const stop = () => { if (typeof wx.stopPullDownRefresh === 'function') wx.stopPullDownRefresh() }
-    if (!this.data.isKoi) { stop(); return }
-    return Promise.resolve(this.reload()).catch(() => {}).then(stop)
-  },
   async retryAlerts() {
     if (this.hidden || this.data.alertRetrying || !this.data.permissions['iot.alerts.read'] || !f.alerts) return
     this.setData({alertRetrying:true})

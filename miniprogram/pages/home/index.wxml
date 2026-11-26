@@ -4,9 +4,9 @@
     <button class="company-picker" bindtap="switchCompany"><image class="company-mark" src="/assets/ui/company.png" aria-hidden="true"/><text class="company-name">{{session.company.name || session.company.organization_name || '选择公司'}}</text><text class="company-caret company-name">⌄</text></button>
     <button class="sync-entry" data-url="/pages/sync/index" bindtap="go"><image src="/assets/ui/sync.png" aria-hidden="true" class="sync-icon"/><text>{{pending ? '待同步 ' + pending : '同步'}}</text></button>
  </view>
+  <button wx:if="{{approvalCount > 0}}" class="approval-banner" bindtap="openApprovals"><text>{{approvalCount}} 人申请加入，等你批准</text><text class="approval-go">去处理 ›</text></button>
   <koi-home wx:if="{{isKoi}}" id="koi" alert-count="{{alertCenter.counts.active || 0}}"/>
   <block wx:else>
-  <button wx:if="{{approvalCount > 0}}" class="approval-banner" bindtap="openApprovals"><text>{{approvalCount}} 人申请加入，等你批准</text><text class="approval-go">去处理 ›</text></button>
   <view wx:if="{{screenOnly}}" class="ui-card screen-only-card"><view class="ui-section-head">你的职责是只看大屏</view><view class="alert-remaining">请在电脑上打开大屏</view><button class="ui-action primary" bindtap="scanLogin">扫码登录电脑后台</button></view>
   <block wx:if="{{roleKnown && !screenOnly}}">
   <view class="loc-card loc-card-{{locationCard.phase}}">

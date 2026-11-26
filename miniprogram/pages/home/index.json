@@ -1,1 +1,1 @@
-{"navigationBarTitleText":"工作台","enablePullDownRefresh":true,"usingComponents":{"unit-summary":"/components/unit-summary/index","koi-home":"/components/koi-home/index"}}
+{"navigationBarTitleText":"工作台","usingComponents":{"unit-summary":"/components/unit-summary/index","koi-home":"/components/koi-home/index"}}

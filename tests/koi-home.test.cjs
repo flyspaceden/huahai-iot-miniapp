@@ -86,3 +86,16 @@ test('锦鲤公司：没有鱼池时提示去添加，不读看板', async () =>
   assert.match(wxml, /今天的摘要还没生成/)
   assert.match(wxml, /AI 生成，仅供参考/)
 })
+
+test('锦鲤公司：有人申请加入时首页照样显示提醒条，提醒条不在水产专属块里', async () => {
+  const h = setup('KOI', url => url === '/me/member-authority' ? { kind: 'SUPER_ADMIN', pending_count: 2, assignable_roles: [] } : url === '/koi/pools' ? pools : url.endsWith('/koi/board') ? board('p1') : { items: [] })
+  await h.p.loadApprovals(); await h.p.reload(); await flush()
+  assert.equal(h.p.data.isKoi, true)
+  assert.equal(h.p.data.approvalCount, 2)
+  const wxml = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/home/index.wxml'), 'utf8')
+  const banner = wxml.indexOf('class="approval-banner"'), koi = wxml.indexOf('<koi-home'), other = wxml.indexOf('wx:else')
+  assert.ok(banner > 0 && banner < koi && koi < other)
+  // 水产工作台不加下拉刷新
+  assert.ok(!/enablePullDownRefresh/.test(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/home/index.json'), 'utf8')))
+  assert.ok(!/onPullDownRefresh/.test(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/home/index.js'), 'utf8')))
+})
