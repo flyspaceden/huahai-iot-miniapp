@@ -1,1 +1,25 @@
-/* 占位页，Task 12 替换。 */
+/* 锦鲤手工填数；颜色全部取 app.wxss 令牌，触控区不小于 88rpx（44px）。 */
+.koi-manual{padding:var(--sp-3) var(--sp-3) var(--sp-8)}
+.kmn-title{margin-bottom:var(--sp-2);color:var(--ink);font-size:var(--fs-16);font-weight:650}
+.kmn-gap{margin-top:var(--sp-3)}
+.kmn-chips{display:flex;flex-wrap:wrap;gap:var(--sp-1)}
+.kmn-chip{flex:0 0 calc((100% - 16rpx) / 3);box-sizing:border-box;min-width:0;min-height:88rpx;margin:0;padding:0 4rpx;display:flex;align-items:center;justify-content:center;background:var(--surface);border:1rpx solid var(--line);border-radius:var(--r-sm);color:var(--ink);font-size:var(--fs-14);font-weight:500;line-height:1.3;white-space:nowrap}
+.kmn-chip::after{border:0}
+.kmn-chip.is-chosen{background:var(--accent-strong);border-color:var(--accent-strong);color:var(--on-accent);font-weight:650}
+.kmn-input-row{display:flex;align-items:center;gap:var(--sp-2)}
+.kmn-input{flex:1;min-width:0;box-sizing:border-box;height:96rpx;min-height:88rpx;padding:0 var(--sp-2);background:var(--bg);border:1rpx solid var(--line);border-radius:var(--r-sm);color:var(--ink);font-size:var(--fs-20)}
+.kmn-unit{color:var(--muted);font-size:var(--fs-14)}
+.kmn-error{margin:var(--sp-2) 0;padding:var(--sp-2);background:var(--crit-weak);color:var(--crit-strong);border-radius:var(--r-sm);font-size:var(--fs-14);line-height:1.5;overflow-wrap:anywhere}
+.kmn-save{width:100%;margin-top:var(--sp-2)}
+.kmn-result{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);margin-top:var(--sp-3);padding:var(--sp-2);background:var(--ok-weak);border-radius:var(--r-sm)}
+.kmn-result-text{min-width:0;color:var(--ink);font-size:var(--fs-14);overflow-wrap:anywhere}
+.kmn-result-text .num{font-size:var(--fs-20);font-weight:700}
+.kmn-row{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);min-height:96rpx;padding:var(--sp-2) 0;border-bottom:1rpx solid var(--line)}
+.kmn-row:last-child{border-bottom:0}
+.kmn-row.is-voided .kmn-row-value .num{color:var(--muted);text-decoration:line-through}
+.kmn-row-main{flex:1;min-width:0}
+.kmn-row-value{display:flex;align-items:baseline;flex-wrap:wrap;gap:var(--sp-1);color:var(--ink)}
+.kmn-row-value .num{font-size:var(--fs-20);font-weight:650}
+.kmn-row-meta{margin-top:4rpx;color:var(--muted);font-size:var(--fs-12);overflow-wrap:anywhere}
+.kmn-void{flex:0 0 auto;min-width:120rpx;min-height:88rpx;margin:0;padding:0 var(--sp-3);display:flex;align-items:center;justify-content:center;background:var(--surface);border:1rpx solid var(--line);border-radius:var(--r-sm);color:var(--crit-strong);font-size:var(--fs-14);line-height:1.3}
+.kmn-void::after{border:0}

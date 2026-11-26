@@ -1,1 +1,6 @@
-{"navigationBarTitleText":"手工测试","usingComponents":{}}
+{
+  "navigationBarTitleText": "手工测试",
+  "usingComponents": {
+    "record-time": "/components/record-time/index"
+  }
+}

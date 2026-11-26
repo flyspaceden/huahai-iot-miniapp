@@ -1,1 +1,38 @@
-<view class="empty">手工测试</view>
+<view class="page koi-manual">
+  <view class="card">
+    <view class="kmn-title">测的是哪项</view>
+    <view class="kmn-chips">
+      <button wx:for="{{indicators}}" wx:key="key" class="kmn-chip {{item.key === key ? 'is-chosen' : ''}}" data-key="{{item.key}}" bindtap="pickIndicator" disabled="{{saving}}" aria-selected="{{item.key === key}}">{{item.name}}</button>
+    </view>
+
+    <view class="kmn-title kmn-gap">读数</view>
+    <view class="kmn-input-row">
+      <input class="kmn-input" type="digit" value="{{value}}" bindinput="valueInput" disabled="{{saving}}" placeholder="填试剂盒读数" maxlength="12" aria-label="读数，单位 {{unit}}"/>
+      <text class="kmn-unit">{{unit}}</text>
+    </view>
+
+    <record-time value="{{measuredAt}}" time-zone="{{timeZone}}" disabled="{{saving}}" bindchange="timeChange"/>
+
+    <view wx:if="{{error}}" class="kmn-error" aria-role="alert">{{error}}</view>
+    <button class="btn kmn-save" bindtap="save" disabled="{{saving || !unitId}}" loading="{{saving}}">{{saving ? '正在保存…' : '保存'}}</button>
+
+    <view wx:if="{{result}}" class="kmn-result">
+      <text class="kmn-result-text">已保存：{{result.name}} <text class="num">{{result.valueText}}</text> {{result.unit}}</text>
+      <text class="pill-{{result.tone}}">{{result.levelText}}</text>
+    </view>
+  </view>
+
+  <view class="card">
+    <view class="kmn-title">最近记录</view>
+    <view wx:if="{{listError}}" class="ui-feedback is-error"><view>记录暂不可用<view class="ui-feedback-detail">{{listError}}</view></view><button bindtap="retryList" class="ui-action">重试</button></view>
+    <view wx:if="{{listLoading && !listLoaded}}" class="ui-loading">正在读取记录…</view>
+    <view wx:elif="{{listLoaded && !records.length && !listError}}" class="ui-loading">还没有记录</view>
+    <view wx:for="{{records}}" wx:key="id" class="kmn-row {{item.voided ? 'is-voided' : ''}}">
+      <view class="kmn-row-main">
+        <view class="kmn-row-value"><text class="num">{{item.valueText}}</text><text class="kmn-unit">{{unit}}</text><text wx:if="{{item.voided}}" class="pill-muted">已作废</text><text wx:elif="{{item.levelText}}" class="pill-{{item.tone}}">{{item.levelText}}</text></view>
+        <view class="kmn-row-meta">{{item.timeText}}<text wx:if="{{item.who}}"> · {{item.who}}</text></view>
+      </view>
+      <button wx:if="{{item.canVoid}}" class="kmn-void" data-id="{{item.id}}" bindtap="voidReading" disabled="{{voidingId !== ''}}" loading="{{voidingId === item.id}}">作废</button>
+    </view>
+  </view>
+</view>
