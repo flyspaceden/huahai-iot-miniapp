@@ -43,7 +43,9 @@ test('boardView 分组、摘要、提示', () => {
   assert.equal(v.summary.text, '水质平稳。')
   assert.equal(v.summary.ai, true)
   assert.equal(v.summary.timeText, '07:30')
-  assert.deepEqual(v.notices.map(n => [n.key, n.tone]), [['kh', 'crit'], ['temp', 'warn']])
+  // 低温（越冬）提示是 OK 级，不算故障，用蓝色；WARN/DANGER 才用警示色
+  assert.deepEqual(v.notices.map(n => [n.key, n.tone]), [['kh', 'crit'], ['temp', 'info']])
+  assert.equal(boardView({ notices: [{ key: 'gh', level: 'WARN', text: 'x' }] }).notices[0].tone, 'warn')
   assert.equal(boardView({ summary:{ text:'规则摘要', source:'RULE' }, groups:[] }).summary.ai, false)
   const empty = boardView({})
   assert.equal(empty.summary, null)
@@ -77,8 +79,17 @@ test('“正常”蓝色 pill 对比度够（AA 4.5:1），令牌两处一致', 
   const css = require('node:fs').readFileSync(`${__dirname}/../miniprogram/app.wxss`, 'utf8')
   const tok = n => css.match(new RegExp(`--${n}:(#[0-9A-Fa-f]{6})`))[1]
   assert.ok(ratio(tok('info'), tok('info-weak')) >= 4.5)
+  // 提示条文字和底色（14px 正文）都要 ≥4.5:1
+  assert.ok(ratio(tok('warn-strong'), tok('warn-weak')) >= 4.5)
+  assert.ok(ratio(tok('crit-strong'), tok('crit-weak')) >= 4.5)
+  const wxss = require('node:fs').readFileSync(`${__dirname}/../miniprogram/components/koi-home/index.wxss`, 'utf8')
+  assert.doesNotMatch(wxss, /#[0-9A-Fa-f]{3,8}\b|rgba?\(/)
+  assert.match(wxss, /\.koi-notice-warn\{background:var\(--warn-weak\);color:var\(--warn-strong\)\}/)
+  assert.match(wxss, /\.koi-notice-crit\{background:var\(--crit-weak\);color:var\(--crit-strong\)\}/)
+  assert.match(wxss, /\.koi-notice-info\{background:var\(--info-weak\);color:var\(--info\)\}/)
   assert.match(css, /\.pill-info\{background:var\(--info-weak\);color:var\(--info\)\}/)
   const tokens = require('../miniprogram/styles/tokens')
   assert.equal(tokens.info, tok('info'))
   assert.equal(tokens['info-weak'], tok('info-weak'))
+  for (const n of ['warn-weak', 'crit-weak', 'crit-strong']) assert.equal(tokens[n], tok(n))
 })

@@ -16,7 +16,7 @@
     <view wx:else class="koi-pool-title">{{unitName}}</view>
 
     <view class="koi-summary">
-      <view class="koi-summary-head"><text class="koi-summary-label">今日摘要 · AI</text><text wx:if="{{summary.timeText}}" class="koi-summary-time">{{summary.timeText}}</text></view>
+      <view class="koi-summary-head"><text class="koi-summary-label">今日摘要<text wx:if="{{summary.ai}}"> · AI</text></text><text wx:if="{{summary.timeText}}" class="koi-summary-time">{{summary.timeText}}</text></view>
       <view wx:if="{{summary}}" class="koi-summary-text">{{summary.text}}</view>
       <view wx:else class="koi-summary-text koi-summary-none">今天的摘要还没生成</view>
       <view wx:if="{{summary.ai}}" class="koi-summary-note">AI 生成，仅供参考</view>

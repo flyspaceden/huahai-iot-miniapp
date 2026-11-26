@@ -5,6 +5,9 @@ module.exports = {
   crit: '#D3261C',
   info: '#1B4F8C',
   'info-weak': '#E1ECF9',
+  'warn-weak': '#F6EDE0',
+  'crit-weak': '#FBE9E8',
+  'crit-strong': '#A81E15',
   muted: '#5A6A75',
   line: '#E2E7EA',
 }

@@ -45,7 +45,8 @@ function boardView(board = {}) {
   return {
     groups: (board.groups || []).map(g => ({ key: g.key, title: g.title || '', hint: GROUP_HINTS[g.key] || '', tiles: (g.items || []).map(tileView) })),
     summary: s && s.text ? { text: s.text, ai: s.source === 'AI', timeText: clockText(s.generated_at), date: s.date || '' } : null,
-    notices: (board.notices || []).map(n => ({ key: n.key, text: n.text || '', tone: n.level === 'DANGER' ? 'crit' : 'warn' })),
+    // 提示条：WARN/DANGER 用警示色；OK 级（如低温越冬提醒）不算故障，用蓝色
+    notices: (board.notices || []).map(n => ({ key: n.key, text: n.text || '', tone: n.level === 'DANGER' ? 'crit' : n.level === 'WARN' ? 'warn' : 'info' })),
   }
 }
 

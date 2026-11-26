@@ -35,7 +35,9 @@ Component({
     async loadBoard(unitId, sequence = this.sequence, scope = f.session.snapshot()) {
       const active = () => !this.gone && sequence === this.sequence && f.session.matches(scope)
       const pool = this.data.pools.find(p => p.unit_id === unitId) || {}
-      this.setData({ unitId, unitName: pool.name || '', boardLoading: true, error: '' })
+      // 换了鱼池先清掉上一个鱼池的看板，读取失败时不会把旧水质挂在新鱼池名下
+      const changed = unitId !== this.data.unitId
+      this.setData({ unitId, unitName: pool.name || '', boardLoading: true, error: '', ...(changed ? { groups: [], summary: null, notices: [], canManual: false } : {}) })
       try {
         const board = await koi.api.board(f, unitId)
         if (!active()) return
@@ -55,7 +57,7 @@ Component({
     },
     switchPool(e) {
       const id = e.currentTarget.dataset.id
-      if (!id || id === this.data.unitId || this.data.boardLoading) return
+      if (!id || id === this.data.unitId || this.data.loading || this.data.boardLoading) return
       const sequence = this.sequence = (this.sequence || 0) + 1
       return this.loadBoard(id, sequence, f.session.snapshot())
     },

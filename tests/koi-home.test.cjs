@@ -99,3 +99,36 @@ test('锦鲤公司：有人申请加入时首页照样显示提醒条，提醒�
   assert.ok(!/enablePullDownRefresh/.test(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/home/index.json'), 'utf8')))
   assert.ok(!/onPullDownRefresh/.test(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/home/index.js'), 'utf8')))
 })
+
+test('切鱼池失败时不把上一个鱼池的水质挂在新鱼池名下', async () => {
+  let fail = false
+  const h = setup('KOI', url => {
+    if (url === '/koi/pools') return pools
+    if (url === '/units/p2/koi/board' && fail) throw Object.assign(new Error('看板读取失败'), { status: 503 })
+    return url.endsWith('/koi/board') ? board(url.split('/')[2]) : { items: [] }
+  })
+  await h.p.reload(); await flush()
+  assert.equal(h.koi.data.groups.length, 4)
+  fail = true
+  await h.koi.switchPool({ currentTarget: { dataset: { id: 'p2' } } }); await flush()
+  assert.equal(h.koi.data.unitId, 'p2')
+  assert.ok(h.koi.data.error)
+  // 组件在 vm 里跑，数组跨上下文，按长度比
+  assert.equal(h.koi.data.groups.length, 0)
+  assert.equal(h.koi.data.notices.length, 0)
+  assert.equal(h.koi.data.summary, null)
+  assert.equal(h.koi.data.boardLoading, false)
+})
+
+test('整页读取中不能切鱼池；摘要标签只有 AI 摘要才带“· AI”', async () => {
+  const h = setup('KOI', url => url === '/koi/pools' ? pools : url.endsWith('/koi/board') ? board(url.split('/')[2]) : { items: [] })
+  await h.p.reload(); await flush()
+  const before = h.requests.length
+  h.koi.setData({ loading: true })
+  await h.koi.switchPool({ currentTarget: { dataset: { id: 'p2' } } }); await flush()
+  assert.equal(h.requests.length, before)
+  assert.equal(h.koi.data.unitId, 'p1')
+  const wxml = fs.readFileSync(path.join(__dirname, '../miniprogram/components/koi-home/index.wxml'), 'utf8')
+  assert.match(wxml, /今日摘要<text wx:if="\{\{summary\.ai\}\}"> · AI<\/text>/)
+  assert.doesNotMatch(wxml, /今日摘要 · AI/)
+})
