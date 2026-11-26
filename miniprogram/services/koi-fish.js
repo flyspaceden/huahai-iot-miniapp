@@ -9,7 +9,11 @@ function qs(f, values) { const text = f.query(values); return text === '?' ? '' 
 
 const api = {
   options: f => f.api.get('/koi/fish-options'),
-  list: (f, { status, unitId, q } = {}) => f.api.get('/koi/fish' + qs(f, { status: status || '', unit_id: unitId || '', q: q || '' })),
+  // 分批读：offset 从 0 起，每批 limit 条（后端缺省 50、最多 100）；返回 next_offset 为 null 表示没有下一批了。
+  list: (f, { status, unitId, variety, q, offset, limit } = {}) => f.api.get('/koi/fish' + qs(f, {
+    status: status || '', unit_id: unitId || '', variety: variety || '', q: q || '',
+    offset: Number.isInteger(offset) && offset >= 0 ? offset : '', limit: Number.isInteger(limit) && limit > 0 ? limit : '',
+  })),
   create: (f, body) => f.api.post('/koi/fish', body),
   detail: (f, id) => f.api.get('/koi/fish/' + enc(id)),
   updateProfile: (f, id, body) => f.api.post('/koi/fish/' + enc(id) + '/profile', body),
@@ -57,4 +61,26 @@ function photoCaption(photo = {}) {
 // 显示用的图：有小图用小图，没有用原图。
 function thumbOf(photo) { return (photo && (photo.thumb_asset_id || photo.asset_id)) || '' }
 
-module.exports = { api, photoPath, fishLine, fishTitle, photoCaption, thumbOf, MAX_PHOTO_BYTES }
+// 鱼列表的鱼池筛选按公司记住（照 services/koi.js 的 rememberPool / recallPool）；品种不记。
+const fishPoolKey = orgId => 'koi:fish-pool:' + orgId
+function storage() { return typeof wx !== 'undefined' && wx && typeof wx.getStorageSync === 'function' ? wx : null }
+function rememberFishPool(orgId, unitId) {
+  const s = storage()
+  if (!s || !orgId) return
+  try { s.setStorageSync(fishPoolKey(orgId), unitId || '') } catch (_) { /* 记不住只影响下次默认鱼池，不影响当前显示。 */ }
+}
+// 只读记下的值（不核对是否还在选项里）；核对由 checkFishPool 做。
+function savedFishPool(orgId) {
+  const s = storage()
+  if (!s || !orgId) return ''
+  try { return s.getStorageSync(fishPoolKey(orgId)) || '' } catch (_) { return '' }
+}
+// 记下的鱼池不在当前选项里（停用或移出负责范围）：回到“全部鱼池”并清掉记忆。
+function checkFishPool(orgId, unitId, pools) {
+  if (!unitId) return ''
+  if ((Array.isArray(pools) ? pools : []).some(p => p && p.unit_id === unitId)) return unitId
+  rememberFishPool(orgId, '')
+  return ''
+}
+
+module.exports = { api, photoPath, fishLine, fishTitle, photoCaption, thumbOf, MAX_PHOTO_BYTES, rememberFishPool, savedFishPool, checkFishPool }

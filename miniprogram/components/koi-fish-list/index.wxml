@@ -7,6 +7,14 @@
   <view class="kfl-filters" aria-role="tablist">
     <view wx:for="{{filters}}" wx:key="code" class="kfl-filter {{status===item.code ? 'is-active' : ''}}" aria-role="tab" aria-selected="{{status===item.code}}" data-code="{{item.code}}" bindtap="pickStatus">{{item.name}}</view>
   </view>
+  <view class="kfl-pickers">
+    <view class="kfl-picker"><large-selector range="{{pools}}" range-key="name" value="{{poolIndex}}" title="选择鱼池" bindchange="pickPool">
+      <view class="kfl-pick {{poolIndex > 0 ? 'is-active' : ''}}"><text class="kfl-pick-text">{{pools[poolIndex].name}}</text><text class="kfl-pick-arrow" aria-hidden="true">⌄</text></view>
+    </large-selector></view>
+    <view class="kfl-picker"><large-selector range="{{varieties}}" range-key="label" value="{{varietyIndex}}" title="选择品种" bindchange="pickVariety">
+      <view class="kfl-pick {{varietyIndex > 0 ? 'is-active' : ''}}"><text class="kfl-pick-text">{{varieties[varietyIndex].label}}</text><text class="kfl-pick-arrow" aria-hidden="true">⌄</text></view>
+    </large-selector></view>
+  </view>
   <input class="kfl-search" placeholder="按编号找" value="{{query}}" confirm-type="search" bindinput="searchInput" bindconfirm="search"/>
 
   <view wx:if="{{error}}" class="ui-feedback is-error"><view>鱼档案暂不可用<view class="ui-feedback-detail">{{error}}</view></view><view class="kfl-retry" aria-role="button" bindtap="retry">重试</view></view>
@@ -27,5 +35,7 @@
     </view>
   </view>
 
-  <view wx:if="{{truncated}}" class="kfl-truncated">只显示前 500 条，请用编号搜索</view>
+  <view wx:if="{{loadingMore}}" class="kfl-foot">正在加载…</view>
+  <view wx:elif="{{moreError}}" class="kfl-foot kfl-foot-retry" aria-role="button" bindtap="loadMore">{{moreError}}</view>
+  <view wx:elif="{{endText && !error}}" class="kfl-foot">{{endText}}</view>
 </view>

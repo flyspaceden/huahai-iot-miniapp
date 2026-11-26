@@ -64,3 +64,33 @@ test('fishTitle、thumbOf、photoCaption', () => {
   assert.deepEqual(fish.photoCaption({ taken_at: '2026-10-31T20:00:00Z', length_cm: 48 }), { date: '2026/11', note: '48 cm' })
   assert.deepEqual(fish.photoCaption({ taken_at: '2026-03-02T08:00:00+08:00', length_cm: null }), { date: '2026/03', note: '' })
 })
+
+test('list 带鱼池、品种、分批参数；0 也带上，空值和非法值不带', async () => {
+  const f = fake(), a = fish.api
+  await a.list(f, { status: 'KEEPING', unitId: 'p1', variety: 'KOHAKU', q: 'K', offset: 0, limit: 50 })
+  await a.list(f, { status: 'ALL', offset: 50, limit: 50 })
+  await a.list(f, { variety: '', offset: -1, limit: 0 })
+  assert.deepEqual(f.sent.map(x => x[1]), [
+    '/koi/fish?status=KEEPING&unit_id=p1&variety=KOHAKU&q=K&offset=0&limit=50',
+    '/koi/fish?status=ALL&offset=50&limit=50',
+    '/koi/fish',
+  ])
+})
+
+test('鱼列表的鱼池按公司记住；记下的鱼池不在选项里时回到全部并清掉记忆', () => {
+  const stored = new Map()
+  globalThis.wx = { getStorageSync: k => stored.get(k), setStorageSync: (k, v) => stored.set(k, v) }
+  try {
+    fish.rememberFishPool('org-a', 'p2')
+    fish.rememberFishPool('org-b', 'p9')
+    assert.equal(stored.get('koi:fish-pool:org-a'), 'p2')
+    assert.equal(fish.savedFishPool('org-a'), 'p2')
+    assert.equal(fish.savedFishPool('org-c'), '')
+    assert.equal(fish.checkFishPool('org-a', 'p2', [{ unit_id: 'p1' }, { unit_id: 'p2' }]), 'p2')
+    assert.equal(stored.get('koi:fish-pool:org-a'), 'p2')
+    assert.equal(fish.checkFishPool('org-a', 'p2', [{ unit_id: 'p1' }]), '')
+    assert.equal(fish.savedFishPool('org-a'), '')
+    assert.equal(fish.savedFishPool('org-b'), 'p9')
+    assert.equal(fish.checkFishPool('org-a', '', [{ unit_id: 'p1' }]), '')
+  } finally { delete globalThis.wx }
+})
