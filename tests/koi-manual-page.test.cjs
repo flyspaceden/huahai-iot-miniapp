@@ -149,3 +149,41 @@ test('切换指标后重新取该指标的记录；不认识的 key 按 KH', asy
   // 页面在 vm 里运行，数组跨上下文，拼成字符串比较。
   assert.equal(h.p.data.indicators.map(i => i.name).join('、'), 'KH 碱度、GH 硬度、余氯、氨氮、亚硝酸盐、硝酸盐')
 })
+
+test('后端给了 can_void 就照它显示作废（不再按姓名或本地权限猜）', async () => {
+  const items = [
+    // 同名但后端说不能作废（同名的另一个人录的）
+    { reading_id: 'r1', indicator: 'kh', value: 120, level: 'GREAT', measured_at: '2026-11-25T01:00:00Z', recorded_by_name: '张三', voided: false, can_void: false },
+    // 别人录的、本地没有配置权限，但后端说能作废
+    { reading_id: 'r2', indicator: 'kh', value: 80, level: 'WARN', measured_at: '2026-11-24T01:00:00Z', recorded_by_name: '李四', voided: false, can_void: true },
+  ]
+  const h = load(() => ({ items }))
+  await open(h, { unit_id: 'p1', key: 'kh' })
+  assert.equal(h.p.data.records[0].canVoid, false)
+  assert.equal(h.p.data.records[1].canVoid, true)
+})
+
+test('回到页面时：没挑过时间就把测量时间刷新成现在；挑过时间或有待重试的保存则不动', async () => {
+  const OLD = '2026-01-01T00:00:00.000Z'
+  const recent = text => Math.abs(Date.parse(text) - Date.now()) < 60 * 1000
+  let fail = true
+  const h = load((url, method) => { if (method !== 'POST') return { items: [] }; if (fail) throw failure('UPSTREAM_UNAVAILABLE', 503); return { reading_id: 'r1', indicator: 'kh', value: 120, level: 'OK', warning: null } })
+  await open(h, { unit_id: 'p1', key: 'kh' })
+  // 页面在后台放久了：onLoad 时记下的时间已经是旧的
+  h.p.measuredAt = OLD
+  h.p.onShow(); await flush()
+  assert.ok(recent(h.p.data.measuredAt), h.p.data.measuredAt)
+  // 保存失败、待重试：回到页面不换时间（重试沿用同一个 command_id）
+  h.p.measuredAt = OLD
+  h.p.valueInput(typed('120')); await h.p.save(); await flush()
+  h.p.onShow(); await flush()
+  assert.equal(h.p.data.measuredAt, OLD)
+  fail = false
+  await h.p.save(); await flush()
+  assert.equal(posts(h)[0].body.command_id, posts(h)[1].body.command_id)
+  assert.equal(posts(h)[1].body.measured_at, OLD)
+  // 自己挑了时间：回到页面不动
+  h.p.timeChange({ detail: { value: OLD } })
+  h.p.onShow(); await flush()
+  assert.equal(h.p.data.measuredAt, OLD)
+})

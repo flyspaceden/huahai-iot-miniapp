@@ -43,9 +43,13 @@ Page({
     this.commandBody = ''
     this.voidCommands = {}
     this.measuredAt = new Date().toISOString()
+    this.timePicked = false
   },
   onShow() {
     if (!f.requireCompany(this)) return
+    // 测量时间默认“现在”：没自己挑过时间、也没有待重试的保存时，回到页面就刷新成现在（页面放在后台久了不会停在旧时间）；
+    // 有待重试的保存时不动，免得换时间后重试换了 command_id、后端记成两笔。
+    if (!this.timePicked && !this.commandId && !this.data.saving) this.measuredAt = new Date().toISOString()
     const { zone, unitName } = unitInfo(this.unitId)
     this.setData({ unitId: this.unitId, key: this.key, measuredAt: this.measuredAt, timeZone: zone })
     wx.setNavigationBarTitle({ title: unitName ? unitName + ' · 手工测试' : '手工测试' })
@@ -73,12 +77,14 @@ Page({
       if (active()) this.setData({ listLoading: false })
     }
   },
-  // 作废按钮：有预警配置权限，或是本人录的（有 recorded_by 比用户编号，否则比姓名）；最终以后端 403 为准。
+  // 作废按钮：以后端给的 can_void 为准；旧后端没有这个字段时，按有预警配置权限或本人录的（有 recorded_by 比用户编号，
+  // 否则比姓名）判断，最终以后端 403 为准。
   recordView(item = {}) {
     const level = koi.levelView(item.level)
     const scope = f.session.snapshot(), user = scope.user || {}
     const mine = item.recorded_by ? item.recorded_by === scope.userId : !!item.recorded_by_name && item.recorded_by_name === user.display_name
     const canConfigure = !!f.permissions()['iot.alerts.configure']
+    const allowed = typeof item.can_void === 'boolean' ? item.can_void === true : (canConfigure || mine)
     return {
       id: item.reading_id || '',
       name: nameOf(item.indicator),
@@ -87,7 +93,7 @@ Page({
       timeText: timeText(item.measured_at, 'datetime') || '',
       who: item.recorded_by_name || '',
       voided: item.voided === true,
-      canVoid: item.voided !== true && !!item.reading_id && (canConfigure || mine),
+      canVoid: item.voided !== true && !!item.reading_id && allowed,
     }
   },
 
@@ -99,7 +105,7 @@ Page({
     return this.loadList()
   },
   valueInput(e) { this.setData({ value: e.detail.value, error: '' }) },
-  timeChange(e) { this.measuredAt = e.detail.value; this.setData({ measuredAt: e.detail.value }) },
+  timeChange(e) { this.timePicked = true; this.measuredAt = e.detail.value; this.setData({ measuredAt: e.detail.value }) },
 
   async save() {
     if (this.data.saving) return
@@ -120,6 +126,7 @@ Page({
       this.commandId = null; this.commandBody = ''
       const level = koi.levelView(res.level)
       this.measuredAt = new Date().toISOString()
+      this.timePicked = false
       this.setData({
         value: '', measuredAt: this.measuredAt,
         result: { name: nameOf(indicator), valueText: String(res.value !== undefined && res.value !== null ? res.value : value), unit: UNIT, levelText: level.text || '不评级', tone: level.tone },
