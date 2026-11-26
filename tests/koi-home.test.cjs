@@ -27,11 +27,11 @@ function component(f) {
   return c
 }
 
-function setup(type, handler) {
+function setup(type, handler, platform = {}) {
   const boot = { organization: { business_type: type }, member: { permissions: PERMS }, units: [] }
   const h = farm((url, method, body) => url === '/bootstrap' ? boot : handler(url, method, body))
   h.f.session.save('bootstrap', boot)
-  const p = page('home', h.f), raw = p.setData
+  const p = page('home', h.f, platform), raw = p.setData
   p.setData = (values, cb) => { raw(values); if (cb) cb() }
   const koi = component(h.f)
   p.selectComponent = id => id === '#koi' ? koi : null
@@ -68,12 +68,12 @@ test('锦鲤公司：显示鱼池首页，读鱼池和看板，不读概览', as
   assert.equal(h.koi.data.unitId, 'p2')
   assert.ok(h.requests.some(r => r.path === '/units/p2/koi/board'))
 
-  // 点格子：普通进指标详情，手工组且能填数进填数页
+  // 点格子一律进指标详情（手工组也是，详情页有“去填数”）
   h.koi.openTile({ currentTarget: { dataset: { key: 'do', group: 'core' } } })
   h.koi.openTile({ currentTarget: { dataset: { key: 'kh', group: 'manual' } } })
   h.koi.openAlerts()
   assert.ok(h.routes[0].startsWith('/koi/metric/index?') && h.routes[0].includes('unit_id=p2') && h.routes[0].includes('key=do'))
-  assert.ok(h.routes[1].startsWith('/koi/manual/index?') && h.routes[1].includes('key=kh'))
+  assert.ok(h.routes[1].startsWith('/koi/metric/index?') && h.routes[1].includes('unit_id=p2') && h.routes[1].includes('key=kh'))
 })
 
 test('锦鲤公司：没有鱼池时提示去添加，不读看板', async () => {
@@ -131,4 +131,23 @@ test('整页读取中不能切鱼池；摘要标签只有 AI 摘要才带“· A
   const wxml = fs.readFileSync(path.join(__dirname, '../miniprogram/components/koi-home/index.wxml'), 'utf8')
   assert.match(wxml, /今日摘要<text wx:if="\{\{summary\.ai\}\}"> · AI<\/text>/)
   assert.doesNotMatch(wxml, /今日摘要 · AI/)
+})
+
+
+test('导航栏标题：锦鲤公司首页叫“鱼池”；水产公司不改标题；从锦鲤切回水产改回“工作台”', async () => {
+  const titles = []
+  const platform = { setNavigationBarTitle: x => titles.push(x.title) }
+  const koi = setup('KOI', url => url === '/koi/pools' ? pools : url.endsWith('/koi/board') ? board('p1') : { items: [] }, platform)
+  await koi.p.reload(); await flush()
+  assert.deepEqual(titles, ['鱼池'])
+  titles.length = 0
+  const aqua = setup('AQUACULTURE', url => url.startsWith('/overview') ? overview : { items: [] }, platform)
+  await aqua.p.reload(); await flush()
+  assert.deepEqual(titles, [])
+  // 同一个页面实例：先是锦鲤公司，再切到水产公司
+  koi.f.session.save('bootstrap', { organization: { business_type: 'AQUACULTURE' }, member: { permissions: PERMS }, units: [] })
+  koi.respond((url) => url === '/bootstrap' ? { organization: { business_type: 'AQUACULTURE' }, member: { permissions: PERMS }, units: [] } : url.startsWith('/overview') ? overview : { items: [] })
+  await koi.p.reload(); await flush()
+  assert.equal(koi.p.data.isKoi, false)
+  assert.deepEqual(titles, ['工作台'])
 })

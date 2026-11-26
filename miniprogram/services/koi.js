@@ -40,9 +40,15 @@ function clockText(value) {
   return pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes())
 }
 
+// 摘要还没有时的说明：核心指标一个探头读数都没有（还没接探头）时说明摘要要等接上探头，否则照常说“还没生成”
+const SUMMARY_PENDING = '今天的摘要还没生成'
+const SUMMARY_NEEDS_PROBE = '每天 6 点后生成，接上探头才有'
 function boardView(board = {}) {
   const s = board.summary
+  const core = (board.groups || []).find(g => g && g.key === 'core') || {}
+  const probed = (core.items || []).some(i => i && i.source === 'PROBE')
   return {
+    summaryHint: s && s.text ? '' : (probed ? SUMMARY_PENDING : SUMMARY_NEEDS_PROBE),
     groups: (board.groups || []).map(g => ({ key: g.key, title: g.title || '', hint: GROUP_HINTS[g.key] || '', tiles: (g.items || []).map(tileView) })),
     summary: s && s.text ? { text: s.text, ai: s.source === 'AI', timeText: clockText(s.generated_at), date: s.date || '' } : null,
     // 提示条：WARN/DANGER 用警示色；OK 级（如低温越冬提醒）不算故障，用蓝色

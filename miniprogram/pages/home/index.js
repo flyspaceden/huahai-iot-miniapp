@@ -12,6 +12,8 @@ const recordActions = ['stock', 'supplement', 'transfer', 'harvest', 'mortality'
 const same = scope => { const now = f.session.snapshot(); return now.userId === scope.userId && now.organizationId === scope.organizationId && now.generation === scope.generation }
 const validFollows=result=>result&&Number.isSafeInteger(result.version)&&result.version>=0&&Array.isArray(result.unit_ids)&&result.unit_ids.every(id=>typeof id==='string'&&id.trim())&&new Set(result.unit_ids).size===result.unit_ids.length
 const sameIds=(a,b)=>a.length===b.length&&a.every(id=>b.includes(id))
+// 导航栏标题：锦鲤公司的首页是“鱼池”，水产公司保持“工作台”
+const setTitle=title=>{if(typeof wx!=='undefined'&&wx&&typeof wx.setNavigationBarTitle==='function')wx.setNavigationBarTitle({title})}
 // 工作台预警入口：红点 = 有无人处理的预警；最多列 3 条，点开进详情。
 function alertSummary(value){
   const counts=value.counts||{},active=counts.active||0,handling=counts.handling||0
@@ -76,7 +78,8 @@ Page({
       f.session.save('bootstrap', boot)
       // 锦鲤公司：工作台换成鱼池首页，跳过概览、定位和天气；预警订阅照旧，用来给鱼池首页传预警数。
       if (f.isKoi()) return this.reloadKoi(boot, active)
-      if (this.data.isKoi) this.setData({ isKoi: false })
+      // 从锦鲤公司切回水产公司：标题改回“工作台”（水产公司一直是 index.json 里的“工作台”，不调用）
+      if (this.data.isKoi) { this.setData({ isKoi: false }); setTitle('工作台') }
       this.setData({ screenOnly: isScreenViewer(boot), roleKnown: true })
       if (isScreenViewer(boot)) { this.setData({ bootstrap: boot, permissions: {}, loading: false, overviewLoading: false }); return }
       const permissions = f.permissionState(boot)
@@ -111,6 +114,7 @@ Page({
     this.setData({ bootstrap: boot, permissions, roleKnown: true, screenOnly: false, overview: null, overviewLoading: false, overviewError: '', ...(this.alertReadDenied ? { alertCenter: null } : {}) })
     if (!this.alertReadDenied && this.alertUnsubscribe && f.alerts) f.alerts.start()
     f.tab(this, 0)
+    setTitle('鱼池')
     return new Promise(resolve => this.setData({ isKoi: true }, () => {
       const koi = active() && typeof this.selectComponent === 'function' ? this.selectComponent('#koi') : null
       resolve(koi ? koi.reload() : undefined)

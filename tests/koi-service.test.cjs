@@ -93,3 +93,11 @@ test('“正常”蓝色 pill 对比度够（AA 4.5:1），令牌两处一致', 
   assert.equal(tokens['info-weak'], tok('info-weak'))
   for (const n of ['warn-weak', 'crit-weak', 'crit-strong']) assert.equal(tokens[n], tok(n))
 })
+
+test('摘要还没有时的说明：核心指标没有探头读数时说要接上探头，有探头读数时照常说还没生成', () => {
+  const core = source => ({ key: 'core', title: '核心指标', items: [{ key: 'do', name: '溶解氧', state: source ? 'OK' : 'NOT_CONNECTED', level: source ? 'OK' : null, source }] })
+  assert.equal(boardView({ summary: null, groups: [core(null)] }).summaryHint, '每天 6 点后生成，接上探头才有')
+  assert.equal(boardView({ summary: null, groups: [core('MANUAL')] }).summaryHint, '每天 6 点后生成，接上探头才有')
+  assert.equal(boardView({ summary: null, groups: [core('PROBE')] }).summaryHint, '今天的摘要还没生成')
+  assert.equal(boardView({ summary: { text: '水质平稳。', source: 'RULE' }, groups: [core(null)] }).summaryHint, '')
+})

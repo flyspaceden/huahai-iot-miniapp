@@ -8,7 +8,7 @@ Component({
   properties: {
     alertCount: { type: Number, value: 0 },
   },
-  data: { loading: false, error: '', empty: false, pools: [], unitId: '', unitName: '', groups: [], summary: null, notices: [], canManual: false, boardLoading: false },
+  data: { loading: false, error: '', empty: false, pools: [], unitId: '', unitName: '', groups: [], summary: null, summaryHint: '', notices: [], canManual: false, boardLoading: false },
   lifetimes: {
     detached() { this.gone = true; this.sequence = (this.sequence || 0) + 1 },
   },
@@ -23,7 +23,7 @@ Component({
         if (!active()) return
         const pools = f.items(result).map(p => ({ unit_id: p.unit_id, name: p.name || '未命名鱼池', warn: Number(p.warn_count) || 0, danger: Number(p.danger_count) || 0 }))
         const unitId = koi.recallPool(scope.organizationId, pools)
-        if (!unitId) { this.setData({ pools: [], unitId: '', unitName: '', empty: true, groups: [], summary: null, notices: [], loading: false }); return }
+        if (!unitId) { this.setData({ pools: [], unitId: '', unitName: '', empty: true, groups: [], summary: null, summaryHint: '', notices: [], loading: false }); return }
         this.setData({ pools, empty: false })
         await this.loadBoard(unitId, sequence, scope)
       } catch (error) {
@@ -37,7 +37,7 @@ Component({
       const pool = this.data.pools.find(p => p.unit_id === unitId) || {}
       // 换了鱼池先清掉上一个鱼池的看板，读取失败时不会把旧水质挂在新鱼池名下
       const changed = unitId !== this.data.unitId
-      this.setData({ unitId, unitName: pool.name || '', boardLoading: true, error: '', ...(changed ? { groups: [], summary: null, notices: [], canManual: false } : {}) })
+      this.setData({ unitId, unitName: pool.name || '', boardLoading: true, error: '', ...(changed ? { groups: [], summary: null, summaryHint: '', notices: [], canManual: false } : {}) })
       try {
         const board = await koi.api.board(f, unitId)
         if (!active()) return
@@ -61,11 +61,11 @@ Component({
       const sequence = this.sequence = (this.sequence || 0) + 1
       return this.loadBoard(id, sequence, f.session.snapshot())
     },
+    // 点格子一律进指标详情（手工组也是：详情页有“去填数”，先看清最近读数再去填）
     openTile(e) {
-      const { key, group } = e.currentTarget.dataset
+      const { key } = e.currentTarget.dataset
       if (!key || !this.data.unitId) return
-      const page = group === 'manual' && this.data.canManual ? '/koi/manual/index' : '/koi/metric/index'
-      f.route(page + f.query({ unit_id: this.data.unitId, key }))
+      f.route('/koi/metric/index' + f.query({ unit_id: this.data.unitId, key }))
     },
     openAlerts() { f.route('/pages/alerts/index') },
     retry() { return this.reload() },
