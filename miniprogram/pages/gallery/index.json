@@ -1,6 +1,7 @@
 {
   "navigationBarTitleText": "农事照片",
   "usingComponents": {
-    "large-selector": "/components/large-selector/index"
+    "large-selector": "/components/large-selector/index",
+    "koi-fish-list": "/components/koi-fish-list/index"
   }
 }

@@ -7,7 +7,7 @@ const isScreenViewer=bootstrap=>!!(bootstrap&&bootstrap.member&&bootstrap.member
 // 公司类型来自 bootstrap.organization.business_type；缺失或不认识的值一律按水产公司处理。
 const BUSINESS_TYPES=['AQUACULTURE','KOI']
 function businessTypeOf(bootstrap){const type=bootstrap&&bootstrap.organization&&bootstrap.organization.business_type;return BUSINESS_TYPES.includes(type)?type:'AQUACULTURE'}
-// 锦鲤公司底部只有“鱼池”和“我的”（“我的鱼”后续加，占 id 2）。
-const KOI_TABS=[{id:0,pagePath:'/pages/home/index',text:'鱼池',icon:'koi-pool'},{id:3,pagePath:'/pages/user/index',text:'我的',icon:'3'}]
+// 锦鲤公司底部是“鱼池”“我的鱼”“我的”；“我的鱼”复用照片页（id 2），页面里按公司类型换成鱼列表。
+const KOI_TABS=[{id:0,pagePath:'/pages/home/index',text:'鱼池',icon:'koi-pool'},{id:2,pagePath:'/pages/gallery/index',text:'我的鱼',icon:'koi-fish'},{id:3,pagePath:'/pages/user/index',text:'我的',icon:'3'}]
 function visibleTabs(permissions={},hasCompany=false,capabilities={},screenViewer=false,businessType='AQUACULTURE'){if(businessType==='KOI')return KOI_TABS.map(item=>({...item}));return TABS.filter(item=>item.id===0||item.id===3||hasCompany&&!screenViewer&&(item.id===2?permissions['photos.read']||permissions['photos.submit']:capabilities.pond_maps===true||['structure.unit.read','production.feed','production.supplement','production.read','iot.telemetry.read','iot.alerts.read','iot.advice.read'].some(code=>permissions[code])))}
 module.exports={EVENT_PERMISSIONS,INVENTORY_PERMISSIONS,permissionState,visibleTabs,isScreenViewer,businessTypeOf}

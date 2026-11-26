@@ -1,0 +1,31 @@
+<view class="page koi-fish">
+  <view class="kfl-head">
+    <text class="kfl-count">{{countText}}</text>
+    <view wx:if="{{canManage}}" class="kfl-new" aria-role="button" bindtap="create">新建鱼档案</view>
+  </view>
+
+  <view class="kfl-filters" aria-role="tablist">
+    <view wx:for="{{filters}}" wx:key="code" class="kfl-filter {{status===item.code ? 'is-active' : ''}}" aria-role="tab" aria-selected="{{status===item.code}}" data-code="{{item.code}}" bindtap="pickStatus">{{item.name}}</view>
+  </view>
+  <input class="kfl-search" placeholder="按编号找" value="{{query}}" confirm-type="search" bindinput="searchInput" bindconfirm="search"/>
+
+  <view wx:if="{{error}}" class="ui-feedback is-error"><view>鱼档案暂不可用<view class="ui-feedback-detail">{{error}}</view></view><view class="kfl-retry" aria-role="button" bindtap="retry">重试</view></view>
+  <view wx:if="{{loading && !cards.length}}" class="empty">正在读取鱼档案…</view>
+  <view wx:if="{{empty && !loading && !error}}" class="empty kfl-empty">
+    <view>{{emptyText}}</view>
+    <view wx:if="{{canManage && emptyText==='还没有鱼档案'}}" class="kfl-new kfl-first" aria-role="button" bindtap="create">新建第一条</view>
+  </view>
+
+  <view wx:for="{{cards}}" wx:key="id" class="kfl-card" aria-role="button" aria-label="{{item.title}}" data-id="{{item.id}}" bindtap="open">
+    <image wx:if="{{item.thumb}}" class="kfl-thumb" src="{{item.thumb}}" mode="aspectFill"/>
+    <view wx:elif="{{item.hasPhoto}}" class="kfl-thumb kfl-thumb-blank" aria-hidden="true"></view>
+    <view wx:else class="kfl-thumb kfl-thumb-none">还没拍照</view>
+    <view class="kfl-info">
+      <view class="kfl-title-row"><text class="kfl-title">{{item.title}}</text><text wx:if="{{item.statusLabel}}" class="pill-muted kfl-status">{{item.statusLabel}}</text></view>
+      <view wx:if="{{item.line}}" class="kfl-line">{{item.line}}</view>
+      <view class="kfl-photos">{{item.photoText}}</view>
+    </view>
+  </view>
+
+  <view wx:if="{{truncated}}" class="kfl-truncated">只显示前 500 条，请用编号搜索</view>
+</view>

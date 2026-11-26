@@ -121,7 +121,12 @@
       "root": "koi",
       "pages": [
         "metric/index",
-        "manual/index"
+        "manual/index",
+        "fish/detail/index",
+        "fish/edit/index",
+        "fish/status/index",
+        "fish/show/index",
+        "fish/photo/index"
       ]
     }
   ]

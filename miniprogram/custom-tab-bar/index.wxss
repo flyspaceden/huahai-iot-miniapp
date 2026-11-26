@@ -21,5 +21,9 @@
 .nav-koi-pool::before{inset:3rpx 1rpx;border:2.8rpx solid currentColor;border-radius:12rpx}
 .nav-koi-pool::after{left:8rpx;top:13rpx;width:11rpx;height:6rpx;border-bottom:2.5rpx solid currentColor;border-radius:0 0 11rpx 11rpx}
 .nav-koi-pool .part{left:19rpx;top:17rpx;width:11rpx;height:6rpx;border-top:2.5rpx solid currentColor;border-radius:11rpx 11rpx 0 0}
+/* 锦鲤“我的鱼”：椭圆鱼身 + 右侧三角尾巴 + 一个眼睛 */
+.nav-koi-fish::before{left:2rpx;top:10rpx;width:26rpx;height:19rpx;border:2.8rpx solid currentColor;border-radius:50%}
+.nav-koi-fish::after{left:26rpx;top:12rpx;width:0;height:0;border-top:7.5rpx solid transparent;border-bottom:7.5rpx solid transparent;border-right:11rpx solid currentColor}
+.nav-koi-fish .part{left:8rpx;top:17rpx;width:5rpx;height:5rpx;border-radius:50%;background:currentColor}
 
 .red-dot{position:absolute;top:8rpx;left:calc(50% + 14rpx);width:16rpx;height:16rpx;border-radius:50%;background:var(--crit);z-index:2}

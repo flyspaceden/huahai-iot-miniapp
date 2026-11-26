@@ -1,0 +1,2 @@
+/* 锦鲤“我的鱼”参赛记录页：占位，后续任务填内容。 */
+.koi-fish-show{display:block;padding:var(--sp-3)}

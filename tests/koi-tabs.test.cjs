@@ -1,4 +1,4 @@
-// 锦鲤公司底部菜单只有“鱼池”和“我的”；水产公司菜单与改动前完全一样。
+// 锦鲤公司底部菜单是“鱼池”“我的鱼”“我的”；水产公司菜单与改动前完全一样。
 const test = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs'), path = require('node:path')
@@ -13,9 +13,19 @@ test('水产公司的菜单不变', () => {
   assert.deepEqual(before.map(t => t.text), ['工作台', '我的塘', '照片', '我的'])
 })
 
-test('锦鲤公司只有鱼池和我的', () => {
-  assert.deepEqual(visibleTabs(ALL, true, CAPS, false, 'KOI').map(t => [t.id, t.text]), [[0, '鱼池'], [3, '我的']])
-  assert.deepEqual(visibleTabs(ALL, true, CAPS, false, 'KOI').map(t => t.icon), ['koi-pool', '3'])
+test('水产公司四项与改动前逐项相同（水产不变）', () => {
+  assert.deepEqual(visibleTabs(ALL, true, CAPS, false, 'AQUACULTURE'), [
+    { id: 0, pagePath: '/pages/home/index', text: '工作台' },
+    { id: 1, pagePath: '/pages/ponds/index', text: '我的塘' },
+    { id: 2, pagePath: '/pages/gallery/index', text: '照片' },
+    { id: 3, pagePath: '/pages/user/index', text: '我的' },
+  ])
+})
+
+test('锦鲤公司是鱼池、我的鱼、我的', () => {
+  assert.deepEqual(visibleTabs(ALL, true, CAPS, false, 'KOI').map(t => [t.id, t.text]), [[0, '鱼池'], [2, '我的鱼'], [3, '我的']])
+  assert.deepEqual(visibleTabs(ALL, true, CAPS, false, 'KOI').map(t => t.icon), ['koi-pool', 'koi-fish', '3'])
+  assert.equal(visibleTabs(ALL, true, CAPS, false, 'KOI')[1].pagePath, '/pages/gallery/index')
 })
 
 test('类型缺失或不认识按水产处理', () => {
@@ -33,6 +43,7 @@ test('底栏按公司类型取菜单，图标用 item.icon，有水波图标', (
   assert.match(wxml, /nav-\{\{item\.icon \|\| item\.id\}\}/)
   const wxss = fs.readFileSync(path.join(dir, 'custom-tab-bar/index.wxss'), 'utf8')
   assert.match(wxss, /\.nav-koi-pool/)
+  assert.match(wxss, /\.nav-koi-fish/)
   const farm = fs.readFileSync(path.join(dir, 'services/farm.js'), 'utf8')
   assert.match(farm, /isScreenViewer\(bootstrap\),businessTypeOf\(bootstrap\)\)/)
 })
