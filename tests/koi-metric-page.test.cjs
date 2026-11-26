@@ -154,3 +154,17 @@ test('切到关联指标时立刻清掉上一个指标的预警目标和按钮�
   h.p.openAlert()
   assert.equal(h.routes.at(-1), '/pages/alerts/pond/index?unit_id=p1&gateway_id=g2&channel_id=c9')
 })
+
+test('日变化指标默认看最近七天（最近一天没有曲线）；余氯“优秀：0”不写成 0–0', async () => {
+  const h = load(url => detail('temp_swing', (url.match(/range=(\w+)/) || [])[1], {
+    indicator: { key: 'temp_swing', name: '水温日变化', unit: '℃', group: 'stability', kind: 'DERIVED' },
+    bands: [{ level: 'GREAT', low: 0, high: 0 }, { level: 'DANGER', low: 0.5, high: null }],
+  }))
+  h.p.onLoad({ unit_id: 'p1', key: 'temp_swing' }); h.p.onShow(); await flush()
+  assert.deepEqual(indicatorCalls(h), ['/units/p1/koi/indicators/temp_swing?range=7d'])
+  assert.equal(h.p.data.range, '7d')
+  assert.equal(h.p.data.rangeText, '优秀：0 · 高于 0.5 危险')
+  const ph = load(url => detail('ph_swing', (url.match(/range=(\w+)/) || [])[1]))
+  ph.p.onLoad({ unit_id: 'p1', key: 'ph_swing' }); ph.p.onShow(); await flush()
+  assert.deepEqual(indicatorCalls(ph), ['/units/p1/koi/indicators/ph_swing?range=7d'])
+})

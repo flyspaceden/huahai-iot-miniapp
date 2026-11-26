@@ -9,10 +9,12 @@ const { timeText } = require('../../components/koi-chart/layout')
 
 const RANGES = [{ key: '1d', label: '最近一天' }, { key: '3d', label: '最近三天' }, { key: '7d', label: '最近七天' }, { key: '30d', label: '最近一个月' }]
 const finite = v => typeof v === 'number' && Number.isFinite(v)
+// 日变化指标的“最近一天”没有曲线（每天一个点），默认看最近七天
+const SWING_KEYS = ['temp_swing', 'ph_swing']
 
-// 区间写成“8 以上 / 8 以下 / 6–8”。
+// 区间写成“8 以上 / 8 以下 / 6–8”；上下界相同时只写一个数（如余氯优秀“0”）。
 function span(b) {
-  if (finite(b.low) && finite(b.high)) return b.low + '–' + b.high
+  if (finite(b.low) && finite(b.high)) return b.low === b.high ? String(b.low) : b.low + '–' + b.high
   if (finite(b.low)) return b.low + ' 以上'
   if (finite(b.high)) return b.high + ' 以下'
   return ''
@@ -103,7 +105,7 @@ Page({
   onLoad(options = {}) {
     this.unitId = options.unit_id || ''
     this.key = options.key || ''
-    this.range = '1d'
+    this.range = SWING_KEYS.includes(this.key) ? '7d' : '1d'
   },
   onShow() {
     if (!f.requireCompany(this)) return
