@@ -20,7 +20,8 @@ Component({
     loading: false, error: '', empty: false, pools: [], unitId: '', unitName: '', unitStatus: null, groups: [], summary: null, summaryHint: '', notices: [], canManual: false, boardLoading: false,
     // 鱼池选择面板
     sheetOpen: false, sheetPools: [], poolSearch: false, poolQuery: '', sheetTicket: 0,
-    // 各组收起状态：{ core: true } 表示核心指标已收起；不持久化，reload 回到全部展开，切鱼池保持不变
+    // 各组收起状态：{ core: true } 表示核心指标已收起；不持久化。同一会话内 reload（如从详情返回）和切鱼池都保持，
+    // 换账号/换公司（会话快照变了）或组件新建时回到全部展开
     collapsed: {},
   },
   lifetimes: {
@@ -40,9 +41,11 @@ Component({
     async reload() {
       const sequence = this.sequence = (this.sequence || 0) + 1, scope = f.session.snapshot()
       const active = () => !this.gone && sequence === this.sequence && f.session.matches(scope)
-      // 鱼池列表要重读，先收起面板；指标组回到全部展开
+      // 鱼池列表要重读，先收起面板；会话变了才把指标组回到全部展开
       this.closePools()
-      this.setData({ loading: true, error: '', collapsed: {} })
+      const key = scopeKey(), sameScope = this.collapseScope === key
+      this.collapseScope = key
+      this.setData({ loading: true, error: '', ...(sameScope ? {} : { collapsed: {} }) })
       try {
         const result = await koi.api.pools(f)
         if (!active()) return
@@ -76,7 +79,8 @@ Component({
       }
     },
     fail(error) {
-      this.setData({ error: displayError(error), loading: false })
+      // 被打断的读取不能让 boardLoading 卡住，否则选池面板再也打不开
+      this.setData({ error: displayError(error), loading: false, boardLoading: false })
       // 登录失效等情况交给统一的错误处理（会回登录页）。
       if (error && error.reason_code === 'AUTH_REQUIRED') f.error(this, error)
     },
@@ -86,7 +90,6 @@ Component({
       const sequence = this.sequence = (this.sequence || 0) + 1
       return this.loadBoard(id, sequence, f.session.snapshot())
     },
-    switchPool(e) { return this.switchTo(e.currentTarget.dataset.id) },
 
     // ---- 鱼池选择面板（交互参照 components/large-selector） ----
     setTabBarOverlay(open) {

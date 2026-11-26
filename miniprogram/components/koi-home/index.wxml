@@ -7,7 +7,7 @@
 
   <block wx:if="{{pools.length}}">
     <!-- 当前鱼池：多口池时是按钮，点开底部面板再选；只有 1 口池时只显示，不可点 -->
-    <button wx:if="{{pools.length > 1}}" class="koi-current" bindtap="openPools" aria-expanded="{{sheetOpen}}" aria-label="当前鱼池 {{unitName}}，{{unitStatus.text}}，点按选择鱼池">
+    <button wx:if="{{pools.length > 1}}" class="koi-current {{loading || boardLoading ? 'is-busy' : ''}}" disabled="{{loading || boardLoading}}" bindtap="openPools" aria-expanded="{{sheetOpen}}" aria-label="当前鱼池 {{unitName}}，{{unitStatus.text}}，点按选择鱼池">
       <text class="koi-current-name">{{unitName}}</text><text class="koi-current-sep" aria-hidden="true">·</text><text class="koi-status koi-status-{{unitStatus.tone}}">{{unitStatus.text}}</text><text class="koi-current-caret" aria-hidden="true">⌄</text>
     </button>
     <view wx:else class="koi-current is-single">
@@ -35,7 +35,7 @@
           </view>
           <view class="koi-group-side">
             <text class="koi-group-hint">{{group.hint}}</text>
-            <button class="koi-group-toggle" data-key="{{group.key}}" bindtap="toggleGroup" aria-expanded="{{!collapsed[group.key]}}" aria-label="{{collapsed[group.key] ? '展开' : '收起'}}{{group.title}}">{{collapsed[group.key] ? '展开' : '收起'}}<text class="koi-group-caret" aria-hidden="true">{{collapsed[group.key] ? '⌄' : '⌃'}}</text></button>
+            <view class="koi-group-toggle" data-key="{{group.key}}" bindtap="toggleGroup" aria-role="button" aria-expanded="{{!collapsed[group.key]}}" aria-label="{{collapsed[group.key] ? '展开' : '收起'}}{{group.title}}">{{collapsed[group.key] ? '展开' : '收起'}}<text class="koi-group-caret" aria-hidden="true">{{collapsed[group.key] ? '⌄' : '⌃'}}</text></view>
           </view>
         </view>
         <view wx:if="{{!collapsed[group.key]}}" class="koi-grid">
@@ -54,11 +54,11 @@
     <view class="koi-sheet-mask" catchtap="closePools" catchtouchmove="preventPageScroll"/>
     <view class="koi-sheet" aria-role="dialog" aria-modal="true" aria-label="选择鱼池">
       <view class="koi-sheet-head" catchtouchmove="preventPageScroll">
-        <button class="koi-sheet-cancel" bindtap="closePools">取消</button>
+        <view class="koi-sheet-cancel" bindtap="closePools" aria-role="button">取消</view>
         <text class="koi-sheet-title">选择鱼池</text>
         <view class="koi-sheet-gap"/>
       </view>
-      <view wx:if="{{poolSearch}}" class="koi-sheet-search-row">
+      <view wx:if="{{poolSearch}}" class="koi-sheet-search-row" catchtouchmove="preventPageScroll">
         <input class="koi-sheet-search" type="text" confirm-type="search" placeholder="搜索鱼池名" value="{{poolQuery}}" bindinput="searchPools" aria-label="搜索鱼池名"/>
       </view>
       <scroll-view wx:if="{{sheetPools.length}}" class="koi-sheet-list" scroll-y style="height:{{sheetPools.length * 112}}rpx">
@@ -68,7 +68,7 @@
           <text wx:if="{{item.unit_id === unitId}}" class="koi-sheet-mark">当前</text>
         </button>
       </scroll-view>
-      <view wx:else class="koi-sheet-empty">没有匹配的鱼池</view>
+      <view wx:else class="koi-sheet-empty" catchtouchmove="preventPageScroll">没有匹配的鱼池</view>
     </view>
   </block>
 </view>
