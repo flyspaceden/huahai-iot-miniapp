@@ -44,7 +44,7 @@ Page({
     const restoringScope = f.session.snapshot()
     if (restoringScope.authMode === 'IAM_COOKIE') {
       try { const restored = await f.ensureAdminSession(); if (this.hidden || sequence !== this.sequence || !f.session.matches(restored)) return }
-      catch (error) { if (this.expired(error, restoringScope, sequence)) return; if (!this.hidden && sequence === this.sequence && same(restoringScope)) this.setData({ session: f.session.publicSnapshot(), me: {}, nickname: '', permissions: {}, pending: 0, profileReady: false, loading: false, saving: false, error: displayError(error) }); return }
+      catch (error) { if (this.expired(error, restoringScope, sequence)) return; if (!this.hidden && sequence === this.sequence && same(restoringScope)) this.setData({ session: f.session.publicSnapshot(), me: {}, nickname: '', permissions: {}, koiEntries: [], showBatchHistory: false, showReports: false, pending: 0, profileReady: false, loading: false, saving: false, error: displayError(error) }); return }
     }
     const scope = f.session.snapshot(),owner=[scope.authMode,scope.userId].join(':')
     if(this.profileOwner!==owner){this.clearEditor();this.profileOwner=owner;this.setData({phoneText:'',phoneState:'',loginAlertCount:0,nameOpen:false,pcOpen:false})}

@@ -150,3 +150,22 @@ test('复用页面叫法：锦鲤公司“塘”显示为“鱼池”，导航�
   assert.equal(aquaStructure.data.description, '塘口档案可在这里维护；基地、管理组和设备绑定请在电脑后台管理。')
   assert.deepEqual(titles, [])
 })
+
+test('电脑后台身份恢复失败：清掉权限的同时收起批次历史、报告和鱼池入口', async () => {
+  const farm = farmStub('AQUACULTURE', { permissions: { 'production.read': true, 'reports.read': true } })
+  const page = load('pages/user/index', farm)
+  await page.reload(); await flush()
+  assert.equal(page.data.showBatchHistory, true); assert.equal(page.data.showReports, true)
+  farm.session.snapshot = () => ({ authMode: 'IAM_COOKIE', userId: 'me', organizationId: 'org1', generation: 1 })
+  farm.ensureAdminSession = async () => { throw new Error('后台身份恢复失败') }
+  await page.reload(); await flush()
+  assert.equal(page.data.error, '后台身份恢复失败')
+  assert.deepEqual(page.data.permissions, {})
+  assert.deepEqual(page.data.koiEntries, [])
+  assert.equal(page.data.showBatchHistory, false); assert.equal(page.data.showReports, false)
+})
+
+test('锦鲤公司“员工”的职责说明', async () => {
+  const P = require('../miniprogram/services/people')
+  assert.equal(P.roleCards({ assignable: ['FARMER'] }, '', '', true)[0].desc, '看水质、处理预警、填手工水质、拍照建档和报修')
+})

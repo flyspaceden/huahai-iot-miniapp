@@ -17,7 +17,7 @@ const DESC = {
 const SCOPE_LABEL = { ALL_COMPANY: '全公司', STATIONS: '整个基地', UNITS: '指定的塘' }
 // 锦鲤公司只用两种职责，叫法改成“管理员”“员工”；其余职责（如变成锦鲤公司前就有的）照原名显示。
 const KOI_NAMES = { COMPANY_ADMIN: '管理员', FARMER: '员工' }
-const KOI_DESC = { COMPANY_ADMIN: '管全公司的人、鱼池和设置', FARMER: '鱼池日常记录、拍照和报修' }
+const KOI_DESC = { COMPANY_ADMIN: '管全公司的人、鱼池和设置', FARMER: '看水质、处理预警、填手工水质、拍照建档和报修' }
 const roleName = (code, koi) => koi === true && KOI_NAMES[code] || roleDefs.nameOf(code)
 // 是否锦鲤公司：由 farm.isKoi() 判断（读不到按水产公司）。
 const koiOf = f => !!(f && typeof f.isKoi === 'function' && f.isKoi() === true)
