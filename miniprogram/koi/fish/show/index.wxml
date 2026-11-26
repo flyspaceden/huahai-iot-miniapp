@@ -1,1 +1,20 @@
-<view class="page koi-fish-show"><view class="empty">正在建设</view></view>
+<view class="page koi-fish-show">
+  <view class="card">
+    <view class="kfw-label">比赛名<text class="kfw-required">必填</text></view>
+    <input class="kfw-input" value="{{showName}}" bindinput="nameInput" maxlength="60" placeholder="如 全国锦鲤品评会" disabled="{{saving}}" aria-label="比赛名，必填"/>
+
+    <view class="kfw-label">年份<text class="kfw-required">必选</text></view>
+    <large-selector range="{{years}}" range-key="label" value="{{yearIndex}}" title="选择比赛年份" bindchange="yearChange" disabled="{{saving}}">
+      <view class="kfw-choice">{{years[yearIndex].label}}</view>
+    </large-selector>
+
+    <view class="kfw-label">组别<text class="kfw-optional">选填</text></view>
+    <input class="kfw-input" value="{{className}}" bindinput="classInput" maxlength="40" placeholder="如 紅白 35 部" disabled="{{saving}}" aria-label="组别，选填"/>
+
+    <view class="kfw-label">名次<text class="kfw-required">必填</text></view>
+    <input class="kfw-input" value="{{placing}}" bindinput="placingInput" maxlength="40" placeholder="如 总合优胜、部门一位" disabled="{{saving}}" aria-label="名次，必填"/>
+
+    <view wx:if="{{error}}" class="kfw-error" aria-role="alert">{{error}}</view>
+    <button class="btn kfw-save" bindtap="save" disabled="{{saving || !fishId}}" loading="{{saving}}">{{saving ? '正在保存…' : '保存'}}</button>
+  </view>
+</view>

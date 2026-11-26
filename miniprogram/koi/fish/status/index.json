@@ -1,4 +1,6 @@
 {
   "navigationBarTitleText": "改状态",
-  "usingComponents": {}
+  "usingComponents": {
+    "date-only-picker": "/components/date-only-picker/index"
+  }
 }
