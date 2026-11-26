@@ -1,5 +1,5 @@
 const f=require('../services/farm')
-const {visibleTabs,isScreenViewer}=require('../services/permissions')
+const {visibleTabs,isScreenViewer,businessTypeOf}=require('../services/permissions')
 const P=require('../services/people')
 Component({
   properties: { activeIndex: { type: Number, value: -1 } },
@@ -32,7 +32,7 @@ Component({
     },
     setApprovals(count) { this.setData({ approvalCount: Number(count) || 0 }) },
     setAlert(count) { this.alertAt = Date.now(); this.setData({ loginAlertCount: Number(count) || 0 }) },
-    refreshNavigation(){const scope=f.session.snapshot(),ready=!!scope.organizationId&&f.session.companyReady(scope),bootstrap=ready?f.session.load('bootstrap',{}):{};this.setData({list:visibleTabs(f.permissions(),ready,bootstrap.capabilities||{},isScreenViewer(bootstrap))})},
+    refreshNavigation(){const scope=f.session.snapshot(),ready=!!scope.organizationId&&f.session.companyReady(scope),bootstrap=ready?f.session.load('bootstrap',{}):{};this.setData({list:visibleTabs(f.permissions(),ready,bootstrap.capabilities||{},isScreenViewer(bootstrap),businessTypeOf(bootstrap))})},
     // 多个选择框共用底栏，最后一个关闭后才恢复。
     setPickerOpen(owner, open) {
       if (this.pickerDetached) return

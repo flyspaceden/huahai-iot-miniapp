@@ -17,5 +17,9 @@
 .nav-2 .part{left:7rpx;top:10rpx;width:6rpx;height:6rpx;border:2rpx solid currentColor;border-radius:50%}
 .nav-3::before{left:12rpx;top:0;width:17rpx;height:17rpx;border:2.8rpx solid currentColor;border-radius:50%}
 .nav-3::after{left:4rpx;bottom:1rpx;width:32rpx;height:19rpx;border:2.8rpx solid currentColor;border-radius:19rpx 19rpx 4rpx 4rpx}
+/* 锦鲤“鱼池”：圆角池子里一道水波（一段下弯弧接一段上弯弧） */
+.nav-koi-pool::before{inset:3rpx 1rpx;border:2.8rpx solid currentColor;border-radius:12rpx}
+.nav-koi-pool::after{left:8rpx;top:13rpx;width:11rpx;height:6rpx;border-bottom:2.5rpx solid currentColor;border-radius:0 0 11rpx 11rpx}
+.nav-koi-pool .part{left:19rpx;top:17rpx;width:11rpx;height:6rpx;border-top:2.5rpx solid currentColor;border-radius:11rpx 11rpx 0 0}
 
 .red-dot{position:absolute;top:8rpx;left:calc(50% + 14rpx);width:16rpx;height:16rpx;border-radius:50%;background:var(--crit);z-index:2}

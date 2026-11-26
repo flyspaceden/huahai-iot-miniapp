@@ -4,7 +4,7 @@ const { createApi } = require('./api')
 const { createQueue, uuid } = require('./queue')
 const { createFiles } = require('./files')
 const { createPhotoCapture } = require('./photos')
-const { permissionState, visibleTabs, isScreenViewer } = require('./permissions')
+const { permissionState, visibleTabs, isScreenViewer, businessTypeOf } = require('./permissions')
 const { createFeedSources } = require('./feed-sources')
 const { createAlertCenter } = require('./alert-center')
 const labels = require('./labels')
@@ -49,10 +49,15 @@ function error(page, e) {
     loginRoot(page, e)
   }
 }
-function route(url) { const tabs = ['/pages/home/index', '/pages/ponds/index', '/pages/gallery/index', '/pages/user/index']; if (!tabs.includes(url)) return wx.navigateTo({ url }); const scope=session.snapshot(),ready=!!scope.organizationId&&session.companyReady(scope),bootstrap=ready?session.load('bootstrap',{}):{}; if (!visibleTabs(permissions(),ready,bootstrap.capabilities||{},isScreenViewer(bootstrap)).some(item=>item.pagePath===url)) return wx.showToast({title:'当前账号没有此项权限，请联系公司管理员',icon:'none'}); return wx.switchTab({ url }) }
+function route(url) { const tabs = ['/pages/home/index', '/pages/ponds/index', '/pages/gallery/index', '/pages/user/index']; if (!tabs.includes(url)) return wx.navigateTo({ url }); const scope=session.snapshot(),ready=!!scope.organizationId&&session.companyReady(scope),bootstrap=ready?session.load('bootstrap',{}):{}; if (!visibleTabs(permissions(),ready,bootstrap.capabilities||{},isScreenViewer(bootstrap),businessTypeOf(bootstrap)).some(item=>item.pagePath===url)) return wx.showToast({title:'当前账号没有此项权限，请联系公司管理员',icon:'none'}); return wx.switchTab({ url }) }
 function requireCompany(page) { const s = session.snapshot(); const key = modeOf(s)+':'+s.userId+':'+s.organizationId; if (!page._farmInitial) page._farmInitial = JSON.parse(JSON.stringify(page.data)); if (page._farmContext !== key) { page.setData(JSON.parse(JSON.stringify(page._farmInitial))); page._farmContext = key } page.setData({ session: session.publicSnapshot(), permissions: permissions(), ...displayLabels }); if (!s.userId || !s.organizationId || !session.companyReady(s)) { loginRoot(page); return false } return true }
 function selectedUnit() { return session.load('unit', null) }
 function setUnit(unit) { session.save('unit', unit) }
+// 公司类型：只认 'AQUACULTURE' | 'KOI'，读不到按水产公司。
+function businessType() { return businessTypeOf(session.load('bootstrap', {})) }
+function isKoi() { return businessType() === 'KOI' }
+// 按公司类型取叫法：锦鲤公司叫“鱼池”，水产公司叫“塘”。
+function words() { return { unit: isKoi() ? '鱼池' : '塘' } }
 function tab(page, index) { const bar=page.getTabBar&&page.getTabBar(); if(bar){bar.setData({selected:index});if(typeof bar.refreshNavigation==='function')bar.refreshNavigation()} }
 const photoDownloads = []
 let photoDownloadsActive = 0
@@ -174,4 +179,4 @@ async function logout() {
   if (remoteError) throw Object.assign(remoteError, { localExitSucceeded: true, serverExitSucceeded: false })
   return { localExitSucceeded: true, serverExitSucceeded }
 }
-module.exports = { config, session, api, adminAuth, ensureAdminSession, refreshAdminSession, refreshPlatform, requirePlatform, enterPlatformCompany, logout, alerts, queue, feedSources, files, uuid, items, error, loginRoot, takeLoginNotice, route, requireCompany, selectedUnit, setUnit, tab, query, mediaUrl, photoItems, capturePhotos, permissions, sessionExpired, requireAction, permissionState, labels, displayLabels,displayError }
+module.exports = { config, session, api, adminAuth, ensureAdminSession, refreshAdminSession, refreshPlatform, requirePlatform, enterPlatformCompany, logout, alerts, queue, feedSources, files, uuid, items, error, loginRoot, takeLoginNotice, route, requireCompany, selectedUnit, setUnit, tab, businessType, isKoi, words, query, mediaUrl, photoItems, capturePhotos, permissions, sessionExpired, requireAction, permissionState, labels, displayLabels,displayError }

@@ -1,0 +1,38 @@
+// 锦鲤公司底部菜单只有“鱼池”和“我的”；水产公司菜单与改动前完全一样。
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs'), path = require('node:path')
+const { visibleTabs, businessTypeOf } = require('../miniprogram/services/permissions.js')
+
+const ALL = { 'photos.read': true, 'structure.unit.read': true }
+const CAPS = {}
+
+test('水产公司的菜单不变', () => {
+  const before = visibleTabs(ALL, true, CAPS, false)
+  assert.deepEqual(visibleTabs(ALL, true, CAPS, false, 'AQUACULTURE'), before)
+  assert.deepEqual(before.map(t => t.text), ['工作台', '我的塘', '照片', '我的'])
+})
+
+test('锦鲤公司只有鱼池和我的', () => {
+  assert.deepEqual(visibleTabs(ALL, true, CAPS, false, 'KOI').map(t => [t.id, t.text]), [[0, '鱼池'], [3, '我的']])
+  assert.deepEqual(visibleTabs(ALL, true, CAPS, false, 'KOI').map(t => t.icon), ['koi-pool', '3'])
+})
+
+test('类型缺失或不认识按水产处理', () => {
+  assert.equal(businessTypeOf({}), 'AQUACULTURE')
+  assert.equal(businessTypeOf(undefined), 'AQUACULTURE')
+  assert.equal(businessTypeOf({ organization: { business_type: 'PIG' } }), 'AQUACULTURE')
+  assert.equal(businessTypeOf({ organization: { business_type: 'KOI' } }), 'KOI')
+})
+
+test('底栏按公司类型取菜单，图标用 item.icon，有水波图标', () => {
+  const dir = path.join(__dirname, '../miniprogram')
+  const bar = fs.readFileSync(path.join(dir, 'custom-tab-bar/index.js'), 'utf8')
+  assert.match(bar, /businessTypeOf\(bootstrap\)/)
+  const wxml = fs.readFileSync(path.join(dir, 'custom-tab-bar/index.wxml'), 'utf8')
+  assert.match(wxml, /nav-\{\{item\.icon \|\| item\.id\}\}/)
+  const wxss = fs.readFileSync(path.join(dir, 'custom-tab-bar/index.wxss'), 'utf8')
+  assert.match(wxss, /\.nav-koi-pool/)
+  const farm = fs.readFileSync(path.join(dir, 'services/farm.js'), 'utf8')
+  assert.match(farm, /isScreenViewer\(bootstrap\),businessTypeOf\(bootstrap\)\)/)
+})
