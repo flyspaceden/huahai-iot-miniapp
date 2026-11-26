@@ -64,7 +64,7 @@ Page({
   data: {
     fishId: '', loading: false, loaded: false, error: '',
     fish: null, cover: '', canManage: false, canDelete: false, keeping: false,
-    photos: [], pending: [], shows: [], events: [], poolChoices: [], busy: false, opening: false,
+    photos: [], pending: [], shows: [], events: [], poolChoices: [], pendingError: '', busy: false, opening: false,
   },
   onLoad(options = {}) {
     this.fishId = options.fish_id || ''
@@ -89,19 +89,22 @@ Page({
   watchQueue() {
     this.unwatchQueue()
     this.refreshPending()
-    this.unsubscribe = f.queue.subscribe(() => { if (!this.hidden && this.refreshPending()) this.load() })
+    try { this.unsubscribe = f.queue.subscribe(() => { if (!this.hidden && this.refreshPending()) this.load() }) } catch (_) { this.unsubscribe = null }
   },
   unwatchQueue() { if (this.unsubscribe) { this.unsubscribe(); this.unsubscribe = null } },
   // 返回 true 表示之前待传的照片里有已经同步完成的。
+  // 本机队列读不出来（恢复记录损坏、归属不对等）时只提示一句，不影响详情读取。
   refreshPending() {
-    const own = f.queue.list().filter(item => item.path === fish.photoPath(this.fishId))
+    let own
+    try { own = f.queue.list().filter(item => item.path === fish.photoPath(this.fishId)) }
+    catch (_) { this.pendingIds = new Set(); this.setData({ pending: [], pendingError: '本机待上传照片暂不可读' }); return false }
     const synced = own.some(item => item.state === 'SYNCED' && this.pendingIds.has(item.id))
     const pending = own.filter(item => item.state !== 'SYNCED').map(item => ({
       id: item.id, local: (item.files && item.files[0] && item.files[0].local_path) || '',
       failed: item.state === 'NEEDS_ATTENTION', badge: item.state === 'NEEDS_ATTENTION' ? '上传失败' : '待上传',
     }))
     this.pendingIds = new Set(pending.map(x => x.id))
-    this.setData({ pending })
+    this.setData({ pending, pendingError: '' })
     return synced
   },
 
@@ -193,7 +196,8 @@ Page({
       if (error && error.reason_code === 'AUTH_REQUIRED') f.error(this, error)
       else wx.showToast({ title: displayError(error), icon: 'none' })
     } finally {
-      if (active()) this.setData({ busy: false })
+      // 读取序号变了（换页、重读）也要复位，否则按钮永远点不动；只有页面已卸载时不写。
+      if (!this.unloaded) this.setData({ busy: false })
     }
   },
   confirm(options) {
@@ -233,6 +237,8 @@ Page({
     if (!photo || !photo.asset || this.data.opening) return
     const scope = f.session.snapshot(), sequence = this.sequence
     const active = () => !this.unloaded && !this.hidden && sequence === this.sequence && f.session.matches(scope)
+    // 每次点击一个 token：下载期间重读详情或 onHide（previewImage 本身也会触发）使 active() 失效时，仍由这次点击复位 opening。
+    const token = this.previewToken = {}
     this.setData({ opening: true })
     try {
       const file = await f.files.download(photo.asset, { purpose: 'VIEW', scope, active })
@@ -243,7 +249,7 @@ Page({
       if (error && error.reason_code === 'AUTH_REQUIRED') f.error(this, error)
       else wx.showToast({ title: displayError(error), icon: 'none' })
     } finally {
-      if (active()) this.setData({ opening: false })
+      if (this.previewToken === token && !this.unloaded) { this.previewToken = null; this.setData({ opening: false }) }
     }
   },
   // 长按或点右上角“…”：补填/改体长；can_void 时作废。
@@ -261,7 +267,7 @@ Page({
   async editLength(e) {
     const photo = this.data.photos.find(p => p.id === e.currentTarget.dataset.id)
     if (!photo || !this.data.canManage || this.data.busy) return
-    const r = await this.confirm({ title: photo.lengthCm === null ? '补填体长（cm）' : '改体长（cm）', editable: true, placeholderText: '1–150，最多一位小数', content: photo.lengthCm === null ? '' : String(photo.lengthCm), confirmText: '保存' })
+    const r = await this.confirm({ title: photo.lengthCm === null ? '补填体长（cm）' : '改体长（cm）', editable: true, placeholderText: '1–150，最多一位小数；清空后保存＝删掉体长', content: photo.lengthCm === null ? '' : String(photo.lengthCm), confirmText: '保存' })
     if (!r.confirm) return
     const value = parseLength(r.content)
     if (value === null) { wx.showToast({ title: LENGTH_ERROR, icon: 'none' }); return }
@@ -318,9 +324,9 @@ Page({
   async deleteFish() {
     const v = this.data.fish
     if (!v || !this.data.canDelete || this.data.busy) return
-    const first = await this.confirm({ title: '删除这条鱼的档案？', content: '删除后所有人都看不到这条鱼、它的照片和参赛记录，不能恢复。请输入编号 ' + v.code + ' 确认', confirmText: '继续', confirmColor: '#D3261C', cancelText: '不删除' })
+    const first = await this.confirm({ title: '删除这条鱼的档案？', content: '删除后所有人都看不到这条鱼、它的照片和参赛记录，不能恢复。', confirmText: '继续', confirmColor: '#D3261C', cancelText: '不删除' })
     if (!first.confirm) return
-    const typed = await this.confirm({ title: '输入编号 ' + v.code + ' 确认删除', editable: true, placeholderText: v.code, content: '', confirmText: '删除', confirmColor: '#D3261C', cancelText: '不删除' })
+    const typed = await this.confirm({ title: '请输入编号 ' + v.code + ' 确认', editable: true, placeholderText: v.code, content: '', confirmText: '删除', confirmColor: '#D3261C', cancelText: '不删除' })
     if (!typed.confirm) return
     const code = String(typed.content || '').trim()
     if (code.toLowerCase() !== String(v.code).trim().toLowerCase()) { wx.showToast({ title: '编号不对，没有删除', icon: 'none' }); return }

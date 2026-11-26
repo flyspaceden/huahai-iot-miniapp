@@ -94,10 +94,13 @@ test('不在养时没有“拍新照片”“换池”；can_manage=false 时没
   await open(gone)
   assert.equal(gone.p.data.canManage, true)
   assert.equal(gone.p.data.keeping, false)
-  const wxml = fs.readFileSync(path.join(ROOT, 'koi/fish/detail/index.wxml'), 'utf8')
-  // 模板里“拍新照片”“换池”都挂在 canManage && keeping 下，其余操作挂在 canManage 下，删除挂在 canDelete 下
-  assert.match(wxml, /wx:if="\{\{canManage && keeping\}\}"[^>]*>[\s\S]*拍新照片/)
-  assert.match(wxml, /wx:if="\{\{canDelete\}\}"[^>]*>删除这条鱼的档案/)
+  // 不在养：不请求换池候选；就算硬塞一个候选进去，拍照和换池也不弹窗、不跳转、不发请求
+  assert.ok(!gone.requests.some(r => r.path === '/koi/fish-options'))
+  gone.p.data.poolChoices = [{ unit_id: 'p2', name: '2号锦鲤池' }]
+  await gone.p.takePhoto(); await gone.p.pickPool({ detail: { value: 0 } }); await flush()
+  assert.equal(gone.modals.length, 0)
+  assert.deepEqual(gone.routes, [])
+  assert.equal(posts(gone, '/moves').length, 0)
   const none = load(ok(detailOf({ can_manage: false, can_delete: false })))
   await open(none)
   assert.equal(none.p.data.canManage, false)
@@ -182,7 +185,9 @@ test('删除：输错编号不发请求，输对发出 command_id + confirm_code
   const wrong = load(ok(), { answers: [{ confirm: true }, { confirm: true, content: 'K-013' }] })
   await open(wrong)
   await wrong.p.deleteFish(); await flush()
-  assert.match(wrong.modals[0].content, /删除后所有人都看不到这条鱼、它的照片和参赛记录，不能恢复。请输入编号 K-012 确认/)
+  assert.equal(wrong.modals[0].content, '删除后所有人都看不到这条鱼、它的照片和参赛记录，不能恢复。')
+  assert.equal(wrong.modals[1].title, '请输入编号 K-012 确认')
+  assert.equal(wrong.modals[1].editable, true)
   assert.equal(posts(wrong, '/deletion').length, 0)
   assert.ok(wrong.toasts.some(t => t.title === '编号不对，没有删除'))
 
@@ -205,4 +210,33 @@ test('页面离开后晚到的详情结果被丢弃', async () => {
   later.resolve(detailOf()); await flush()
   assert.equal(h.p.data.loaded, false)
   assert.equal(h.p.data.fish, null)
+})
+
+test('下原图期间队列同步触发重读，完成后 opening 复位，再点一次能再次下载', async () => {
+  const queue = fakeQueue([{ id: 'q1', path: '/koi/fish/f1/photos', state: 'LOCAL_ONLY', files: [{ local_path: '/local/1.jpg' }] }])
+  const h = load(ok(), { queue })
+  await open(h)
+  const slow = deferred(), originals = []
+  h.f.files.download = assetId => { if (assetId === 'a2') { originals.push(assetId); return originals.length === 1 ? slow.promise : Promise.resolve('/tmp/a2') } return Promise.resolve('/tmp/' + assetId) }
+  const first = h.p.preview(ev({ id: 'ph2' })); await flush()
+  assert.equal(h.p.data.opening, true)
+  queue.items[0].state = 'SYNCED'
+  queue.change(); await flush()
+  assert.equal(gets(h).length, 2)
+  slow.resolve('/tmp/a2'); await first; await flush()
+  assert.equal(h.p.data.opening, false)
+  await h.p.preview(ev({ id: 'ph2' })); await flush()
+  assert.equal(originals.length, 2)
+  assert.equal(h.previews.length, 1)
+})
+
+test('本机队列读不出来时详情照常读出，并提示待上传照片暂不可读', async () => {
+  const queue = fakeQueue()
+  queue.list = () => { throw new Error('恢复记录损坏') }
+  const h = load(ok(), { queue })
+  await open(h)
+  assert.equal(h.p.data.loaded, true)
+  assert.equal(h.p.data.fish.title, 'K-012 · 紅白')
+  assert.equal(h.p.data.pending.length, 0)
+  assert.equal(h.p.data.pendingError, '本机待上传照片暂不可读')
 })

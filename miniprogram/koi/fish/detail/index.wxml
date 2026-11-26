@@ -30,6 +30,7 @@
     <!-- 成长记录 -->
     <view class="card">
       <view class="kfd-section">成长记录</view>
+      <view wx:if="{{pendingError}}" class="kfd-pending-error" aria-role="alert">{{pendingError}}</view>
       <view wx:if="{{!photos.length && !pending.length}}" class="kfd-empty">
         <view wx:if="{{canManage && keeping}}" class="kfd-link" aria-role="button" bindtap="takePhoto">还没有照片，拍第一张</view>
         <view wx:else>还没有照片</view>
