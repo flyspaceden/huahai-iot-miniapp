@@ -3,7 +3,7 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs'), vm = require('node:vm'), path = require('node:path')
-const { offline, failure } = require('./production-page-harness')
+const { offline, failure, deferred } = require('./production-page-harness')
 const { page } = require('./page-harness')
 const { modeOf } = require('../miniprogram/services/admin-auth')
 
@@ -55,18 +55,19 @@ function localFile(f, extra = {}) {
   return { owner_auth_mode: modeOf(s), owner_user_id: s.userId, owner_organization_id: s.organizationId, name: '现场照片.jpg', size: 4, mime: 'image/jpeg', client_asset_id: 'ca-1', complete_command_id: 'cc-1', local_path: 'wxfile://usr/koi-1.jpg', device_capture_at: null, ...extra }
 }
 
-function load(h, { file } = {}) {
-  const toasts = [], backs = [], captures = []
-  h.f.files.capture = async (...args) => { captures.push(args); return [file || localFile(h.f, { device_capture_at: args[0][0] === 'camera' ? '2026-11-20T02:03:04.000Z' : null })] }
+// gate：传一个 deferred，capture 等它 resolve 才返回（模拟相机/相册打开期间页面 onHide）。
+function load(h, { file, gate, network = 'wifi', backFails = false } = {}) {
+  const toasts = [], backs = [], captures = [], redirects = []
+  h.f.files.capture = async (...args) => { captures.push(args); if (gate) await gate.promise; return [file || localFile(h.f, { device_capture_at: args[0][0] === 'camera' ? '2026-11-20T02:03:04.000Z' : null })] }
   const filename = path.join(ROOT, 'koi/fish/photo/index.js')
   let def
-  const platform = { setNavigationBarTitle() {}, showToast: x => toasts.push(x.title), navigateBack: x => backs.push(x), getNetworkType: ({ success }) => success({ networkType: 'wifi' }) }
+  const platform = { setNavigationBarTitle() {}, showToast: x => toasts.push(x.title), navigateBack: x => { backs.push(x); if (backFails) x.fail({ errMsg: 'navigateBack:fail' }) }, redirectTo: x => redirects.push(x.url), getNetworkType: ({ success }) => success({ networkType: network }) }
   vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { Page: x => { def = x }, wx: platform, console, require: name => name.endsWith('/farm') ? h.f : require(path.resolve(path.dirname(filename), name)) })
   const p = def
   p.data = structuredClone(p.data)
   p.setData = (values, cb) => { Object.assign(p.data, values); if (cb) cb() }
   p.onLoad({ fish_id: FISH, code: 'K-012' }); p.onShow()
-  return { p, toasts, backs, captures, platform }
+  return { p, toasts, backs, captures, redirects, platform }
 }
 const queued = h => h.f.queue.list().filter(item => item.path === PHOTOS)
 
@@ -122,9 +123,7 @@ test('没网：仍能入队并返回，不抛错；联网后补传依次 票据�
   const steps = h.requests.map(r => r.method + ' ' + r.path)
   assert.deepEqual(steps, ['POST /media/upload-tickets', 'PUT /media/asset-1/content', 'POST /media/asset-1/complete', 'POST ' + PHOTOS])
   assert.equal(h.requests[0].body.purpose, 'DOCUMENT')
-  const body = h.requests[3].body
-  assert.deepEqual(Array.from(body.attachments), ['asset-1'])
-  assert.equal(body.client_command_id, item.id)
+  assert.equal(JSON.stringify(h.requests[3].body), JSON.stringify({ taken_at: '2026-11-20T02:03:04.000Z', time_source: 'DEVICE', length_cm: null, client_command_id: item.id, attachments: ['asset-1'] }))
   assert.equal(queued(h)[0].state, 'SYNCED')
 })
 
@@ -206,4 +205,55 @@ test('同步页：鱼照片项标题“鱼照片”、可重试；水产作业�
   await p.retry({ currentTarget: { dataset: { id: fish.id } } })
   assert.ok(h.requests.some(r => r.path === '/media/upload-tickets'))
   assert.equal(h.f.queue.list().find(x => x.id === fish.id).state, 'RETRYABLE_ERROR')
+})
+
+// 微信打开相机/相册时页面先 onHide、回来再 onShow：选图结果不能被丢掉。
+for (const [name, action, source] of [['拍照', 'takePhoto', 'DEVICE'], ['从相册选', 'pickAlbum', 'USER_REPORTED']]) {
+  test(name + '期间页面隐藏又显示：照片仍然出现在预览里', async () => {
+    const h = farm(() => { throw offline() }); h.online(false)
+    const gate = deferred()
+    const { p } = load(h, { gate })
+    const pending = p[action]()
+    p.onHide()
+    gate.resolve()
+    p.onShow()
+    await pending
+    assert.equal(p.data.preview, 'wxfile://usr/koi-1.jpg')
+    assert.equal(p.data.source, source)
+    assert.equal(p.data.error, '')
+  })
+}
+
+test('页面卸载后才回来的照片丢弃', async () => {
+  const h = farm(() => { throw offline() }); h.online(false)
+  const gate = deferred()
+  const { p } = load(h, { gate })
+  const pending = p.takePhoto()
+  p.onUnload(); gate.resolve(); await pending
+  assert.equal(p.data.preview, '')
+})
+
+test('提示文案：离线“已保存，联网后自动上传”，在线“已保存，正在上传”', async () => {
+  const h = farm(() => { throw offline() }); h.online(false)
+  const off = load(h, { network: 'none' })
+  await off.p.takePhoto(); off.p.save(); await flush()
+  assert.deepEqual(off.toasts, ['已保存，联网后自动上传'])
+  const on = load(h, { network: 'wifi' })
+  await on.p.takePhoto(); on.p.save(); await flush()
+  assert.deepEqual(on.toasts, ['已保存，正在上传'])
+})
+
+test('读不到照片大小时提示重新选，不说超过 20MB', async () => {
+  const h = farm(() => { throw offline() }); h.online(false)
+  const { p } = load(h, { file: localFile(h.f, { size: undefined }) })
+  await p.pickAlbum(); p.save(); await flush()
+  assert.equal(p.data.error, '读取不到照片大小，请重新选')
+  assert.equal(queued(h).length, 0)
+})
+
+test('返回上一页失败时改去鱼详情页', async () => {
+  const h = farm(() => { throw offline() }); h.online(false)
+  const { p, redirects } = load(h, { backFails: true })
+  await p.takePhoto(); p.save(); await flush()
+  assert.deepEqual(redirects, ['/koi/fish/detail/index?fish_id=' + FISH])
 })

@@ -38,6 +38,8 @@ Page({
     this.file = null
     this.saving = false
     this.choosing = false
+    // 选图单独计数：打开相机/相册时页面会先 onHide、回来再 onShow，所以 onHide 不能作废选图结果，只在 onUnload 作废。
+    this.captureSequence = 0
   },
   onShow() {
     this.hidden = false
@@ -48,15 +50,15 @@ Page({
     wx.setNavigationBarTitle({ title: this.code ? this.code + ' · 拍照' : '拍鱼照片' })
   },
   onHide() { this.hidden = true; this.sequence = (this.sequence || 0) + 1 },
-  onUnload() { this.onHide(); this.unloaded = true },
+  onUnload() { this.onHide(); this.unloaded = true; this.captureSequence = (this.captureSequence || 0) + 1 },
 
   takePhoto() { return this.choose('camera') },
   pickAlbum() { return this.choose('album') },
   // 选一张照片：现场拍的用手机拍摄时刻（DEVICE）；相册选的默认现在，由用户改（USER_REPORTED）。
   async choose(source) {
     if (this.choosing || this.saving || !this.fishId || !this.data.canManage) return
-    const scope = f.session.snapshot(), sequence = this.sequence = (this.sequence || 0) + 1
-    const active = () => !this.unloaded && sequence === this.sequence && f.session.matches(scope)
+    const scope = f.session.snapshot(), ticket = this.captureSequence = (this.captureSequence || 0) + 1
+    const active = () => !this.unloaded && ticket === this.captureSequence && f.session.matches(scope)
     this.choosing = true
     this.setData({ choosing: true, error: '' })
     try {
@@ -94,7 +96,8 @@ Page({
     const file = this.file
     if (!this.fishId || !this.data.canManage) return
     if (!file) { this.setData({ error: '请先拍照或从相册选一张' }); return }
-    if (!Number.isFinite(Number(file.size)) || Number(file.size) > koiFish.MAX_PHOTO_BYTES) { this.setData({ error: SIZE_ERROR }); return }
+    if (typeof file.size !== 'number' || !Number.isFinite(file.size) || file.size <= 0) { this.setData({ error: '读取不到照片大小，请重新选' }); return }
+    if (file.size > koiFish.MAX_PHOTO_BYTES) { this.setData({ error: SIZE_ERROR }); return }
     const length = parseLength(this.data.lengthText)
     if (length === undefined) { this.setData({ error: LENGTH_ERROR }); return }
     const device = this.data.source === 'DEVICE'
@@ -113,7 +116,9 @@ Page({
     Promise.resolve().then(() => f.queue.synchronize()).catch(() => {})
     const done = online => {
       wx.showToast({ title: online ? '已保存，正在上传' : '已保存，联网后自动上传', icon: 'none' })
-      if (!this.unloaded) wx.navigateBack({ delta: 1 })
+      // 返回失败（如直接打开本页、没有上一页）时改去鱼详情页，免得按钮一直“正在保存…”。
+      const detail = () => wx.redirectTo({ url: '/koi/fish/detail/index?fish_id=' + encodeURIComponent(this.fishId) })
+      if (!this.unloaded) { try { wx.navigateBack({ delta: 1, fail: detail }) } catch (_) { detail() } }
     }
     try { wx.getNetworkType({ success: r => done(!!r && r.networkType !== 'none'), fail: () => done(false) }) }
     catch (_) { done(false) }
