@@ -1,0 +1,66 @@
+<view class="page koi-metric">
+  <view wx:if="{{error}}" class="ui-feedback is-error"><view>指标数据暂不可用<view class="ui-feedback-detail">{{error}}</view></view><button bindtap="retry" class="ui-action">重试</button></view>
+  <view wx:if="{{loading && !loaded}}" class="empty">正在读取指标…</view>
+
+  <block wx:if="{{loaded}}">
+    <view class="card km-now">
+      <view class="km-now-row">
+        <view class="km-value"><text class="num">{{valueText}}</text><text wx:if="{{unit && valueText !== '—'}}" class="km-unit">{{unit}}</text></view>
+        <view class="km-level">
+          <text class="km-level-label">指标评级</text>
+          <text wx:if="{{levelText}}" class="pill-{{levelTone}}">{{levelText}}</text>
+        </view>
+      </view>
+      <view wx:if="{{rangeText}}" class="km-ranges">{{rangeText}}</view>
+      <view wx:if="{{updatedText}}" class="km-updated">{{updatedText}}<text wx:if="{{sourceHint}}"> · {{sourceHint}}</text></view>
+    </view>
+
+    <view class="card">
+      <view class="km-title">历史数据</view>
+      <view class="km-ranges-bar">
+        <button wx:for="{{ranges}}" wx:key="key" class="km-range {{item.key === range ? 'is-chosen' : ''}}" data-range="{{item.key}}" bindtap="pickRange" aria-selected="{{item.key === range}}">{{item.label}}</button>
+      </view>
+      <view class="km-chart {{loading ? 'is-loading' : ''}}">
+        <koi-chart series="{{series}}" manual-points="{{manualPoints}}" bands="{{bands}}" alert-line="{{alertLine}}"/>
+      </view>
+      <view class="km-legend">
+        <view wx:if="{{hasGreat}}" class="km-legend-item"><text class="km-swatch-band"></text>优秀范围</view>
+        <view wx:if="{{hasAlertLine}}" class="km-legend-item"><text class="km-swatch-alert"></text>预警线</view>
+        <view wx:if="{{manualPoints.length}}" class="km-legend-item"><text class="km-swatch-dot"></text>手工读数</view>
+      </view>
+    </view>
+
+    <view wx:if="{{stats.length}}" class="card">
+      <view class="km-title">当天分析</view>
+      <view class="km-stats">
+        <view wx:for="{{stats}}" wx:key="label" class="km-stat">
+          <view class="km-stat-label">{{item.label}}</view>
+          <view class="km-stat-value"><text class="num">{{item.value}}</text><text wx:if="{{item.unit}}" class="km-unit">{{item.unit}}</text></view>
+        </view>
+      </view>
+    </view>
+
+    <view wx:if="{{related.length}}" class="card">
+      <view class="km-title">关联指标</view>
+      <view class="km-related">
+        <view wx:for="{{related}}" wx:key="key" class="km-tile" data-key="{{item.key}}" bindtap="openRelated" aria-role="button" aria-label="{{item.name}} {{item.valueText}}{{item.unit}} {{item.pillText}}">
+          <view class="km-tile-name">{{item.name}}</view>
+          <view class="km-tile-value"><text class="num">{{item.valueText}}</text><text wx:if="{{item.unit && item.valueText !== '—'}}" class="km-unit">{{item.unit}}</text></view>
+          <text wx:if="{{item.pillText}}" class="pill-{{item.tone}}">{{item.pillText}}</text>
+        </view>
+      </view>
+    </view>
+
+    <view wx:if="{{texts.length}}" class="card">
+      <view wx:for="{{texts}}" wx:key="title" class="km-text">
+        <view class="km-title">{{item.title}}</view>
+        <view class="km-text-body">{{item.body}}</view>
+      </view>
+    </view>
+
+    <view wx:if="{{showAlertButton || showManualButton}}" class="km-actions">
+      <button wx:if="{{showAlertButton}}" class="btn btn-ghost" bindtap="openAlert">改预警线</button>
+      <button wx:if="{{showManualButton}}" class="btn" bindtap="openManual">去填数</button>
+    </view>
+  </block>
+</view>

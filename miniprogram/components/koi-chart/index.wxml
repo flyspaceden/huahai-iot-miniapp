@@ -1,0 +1,4 @@
+<view class="koi-chart">
+  <canvas id="koi-chart" type="2d" class="koi-chart-canvas"></canvas>
+  <view wx:if="{{empty}}" class="koi-chart-empty">这段时间没有数据</view>
+</view>

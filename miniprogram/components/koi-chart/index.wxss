@@ -1,0 +1,4 @@
+/* 曲线固定高度；没有数据时提示文字盖在画布中间。 */
+.koi-chart{position:relative;width:100%}
+.koi-chart-canvas{width:100%;height:360rpx;display:block}
+.koi-chart-empty{position:absolute;left:0;top:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:var(--fs-14)}

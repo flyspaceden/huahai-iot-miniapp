@@ -116,6 +116,13 @@
         "device/index",
         "system/index"
       ]
+    },
+    {
+      "root": "koi",
+      "pages": [
+        "metric/index",
+        "manual/index"
+      ]
     }
   ]
 }
