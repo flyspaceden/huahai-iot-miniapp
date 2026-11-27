@@ -168,3 +168,28 @@ test('日变化指标默认看最近七天（最近一天没有曲线）；余�
   ph.p.onLoad({ unit_id: 'p1', key: 'ph_swing' }); ph.p.onShow(); await flush()
   assert.deepEqual(indicatorCalls(ph), ['/units/p1/koi/indicators/ph_swing?range=7d'])
 })
+
+test('探头来源切换期间：有 series_notice 时曲线区显示提示，null 或缺字段时照常画曲线', async () => {
+  const NOTICE = '探头来源切换中，这段时间的曲线暂不可用'
+  const h = load(() => detail('do', '1d', { series: [], series_notice: NOTICE }))
+  h.p.onLoad({ unit_id: 'p1', key: 'do' }); h.p.onShow(); await flush()
+  assert.equal(h.p.data.seriesNotice, NOTICE)
+  for (const extra of [{ series_notice: null }, {}]) {
+    const o = load(() => detail('do', '1d', extra))
+    o.p.onLoad({ unit_id: 'p1', key: 'do' }); o.p.onShow(); await flush()
+    assert.equal(o.p.data.seriesNotice, '')
+    assert.equal(o.p.data.series.length, 2)
+  }
+  // 模板：有提示时显示提示条（app.wxss 的 .ui-feedback）并替换曲线组件和图例。
+  const wxml = fs.readFileSync(path.join(ROOT, 'koi/metric/index.wxml'), 'utf8')
+  assert.match(wxml, /wx:if="\{\{seriesNotice\}\}" class="ui-feedback[^"]*"><view>\{\{seriesNotice\}\}<\/view>/)
+  assert.match(wxml, /wx:else class="km-chart[^>]*>\s*<koi-chart /)
+  assert.match(wxml, /wx:if="\{\{!seriesNotice\}\}" class="km-legend"/)
+})
+
+test('看板带 source_switching（INFO）notice 时首页提示条用 info 色调显示', () => {
+  const koi = require('../miniprogram/services/koi')
+  const v = koi.boardView({ notices: [{ key: 'source_switching', level: 'INFO', text: '探头来源切换中，部分曲线暂不可用' }] })
+  assert.deepEqual(v.notices.map(n => [n.key, n.tone, n.text]), [['source_switching', 'info', '探头来源切换中，部分曲线暂不可用']])
+  assert.match(fs.readFileSync(path.join(ROOT, 'components/koi-home/index.wxml'), 'utf8'), /wx:for="\{\{notices\}\}"[^>]*class="koi-notice koi-notice-\{\{item\.tone\}\}">\{\{item\.text\}\}/)
+})

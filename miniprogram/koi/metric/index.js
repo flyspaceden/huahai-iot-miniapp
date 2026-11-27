@@ -80,6 +80,8 @@ function detailView(res = {}) {
     rangeText: bandsText(res.bands),
     updatedText: current.observed_at ? timeText(current.observed_at, 'datetime') + ' 更新' : '',
     series: Array.isArray(res.series) ? res.series : [],
+    // 探头来源切换期间后端给 series_notice（取不到曲线的原因），曲线区改显示这句提示；null/缺字段时照旧画曲线。
+    seriesNotice: typeof res.series_notice === 'string' ? res.series_notice.trim() : '',
     manualPoints: Array.isArray(res.manual_points) ? res.manual_points : [],
     bands: Array.isArray(res.bands) ? res.bands : [],
     alertLine: line,
@@ -99,7 +101,7 @@ Page({
   data: {
     key: '', unitId: '', range: '1d', ranges: RANGES, loading: false, error: '', loaded: false,
     name: '', unit: '', valueText: '—', levelText: '', levelTone: 'muted', sourceHint: '', rangeText: '', updatedText: '',
-    series: [], manualPoints: [], bands: [], alertLine: null, hasGreat: false, hasAlertLine: false,
+    series: [], seriesNotice: '', manualPoints: [], bands: [], alertLine: null, hasGreat: false, hasAlertLine: false,
     stats: [], related: [], texts: [], showAlertButton: false, showManualButton: false,
   },
   onLoad(options = {}) {

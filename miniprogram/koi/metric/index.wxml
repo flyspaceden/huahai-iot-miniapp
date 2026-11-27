@@ -20,10 +20,11 @@
       <view class="km-ranges-bar">
         <button wx:for="{{ranges}}" wx:key="key" class="km-range {{item.key === range ? 'is-chosen' : ''}}" data-range="{{item.key}}" bindtap="pickRange" aria-selected="{{item.key === range}}">{{item.label}}</button>
       </view>
-      <view class="km-chart {{loading ? 'is-loading' : ''}}">
+      <view wx:if="{{seriesNotice}}" class="ui-feedback km-series-notice {{loading ? 'is-loading' : ''}}"><view>{{seriesNotice}}</view></view>
+      <view wx:else class="km-chart {{loading ? 'is-loading' : ''}}">
         <koi-chart series="{{series}}" manual-points="{{manualPoints}}" bands="{{bands}}" alert-line="{{alertLine}}"/>
       </view>
-      <view class="km-legend">
+      <view wx:if="{{!seriesNotice}}" class="km-legend">
         <view wx:if="{{hasGreat}}" class="km-legend-item"><text class="km-swatch-band"></text>优秀范围</view>
         <view wx:if="{{hasAlertLine}}" class="km-legend-item"><text class="km-swatch-alert"></text>预警线</view>
         <view wx:if="{{manualPoints.length}}" class="km-legend-item"><text class="km-swatch-dot"></text>手工读数</view>
