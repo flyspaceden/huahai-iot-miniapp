@@ -1,0 +1,18 @@
+/* 锦鲤拍鱼视频：颜色全部取 app.wxss 令牌，触控区不小于 88rpx（44px）。 */
+.koi-fish-video{display:block;padding:var(--sp-3) var(--sp-3) var(--sp-8)}
+.kfv-title{margin-bottom:var(--sp-2);color:var(--ink);font-size:var(--fs-16);font-weight:650}
+.kfv-gap{margin-top:var(--sp-3)}
+.kfv-tip{padding:var(--sp-2);background:var(--accent-weak);color:var(--accent-strong);border-radius:var(--r-sm);font-size:var(--fs-14);line-height:1.5;overflow-wrap:anywhere}
+.kfv-actions{display:flex;flex-direction:column;gap:var(--sp-2)}
+.kfv-action{width:100%;margin:0}
+.kfv-secondary{background:var(--surface);color:var(--accent-strong);border:1rpx solid var(--accent-strong)}
+.kfv-cover-box{position:relative}
+.kfv-cover{display:block;width:100%;height:400rpx;background:var(--bg);border-radius:var(--r-sm)}
+.kfv-duration{position:absolute;right:var(--sp-2);bottom:var(--sp-2);padding:4rpx var(--sp-2);background:var(--ink);color:var(--surface);border-radius:var(--r-sm);font-size:var(--fs-12)}
+.kfv-rechoose{width:100%;min-height:88rpx;margin:var(--sp-2) 0 0;display:flex;align-items:center;justify-content:center;background:var(--surface);border:1rpx solid var(--line);border-radius:var(--r-sm);color:var(--ink);font-size:var(--fs-14)}
+.kfv-rechoose::after{border:0}
+.kfv-now{min-height:88rpx;display:flex;align-items:center;padding:0 var(--sp-2);background:var(--bg);border-radius:var(--r-sm);color:var(--muted);font-size:var(--fs-14)}
+.kfv-error{margin:var(--sp-2) 0;padding:var(--sp-2);background:var(--crit-weak);color:var(--crit-strong);border-radius:var(--r-sm);font-size:var(--fs-14);line-height:1.5;overflow-wrap:anywhere}
+.kfv-save{width:100%;margin-top:var(--sp-3)}
+/* 同照片页：用“页根类 + 按钮类”（0,2,0）盖过 style v2 内置按钮宽度，让满宽按钮占满 */
+.koi-fish-video .kfv-action,.koi-fish-video .kfv-rechoose,.koi-fish-video .kfv-save{width:100%;max-width:none;margin-left:0;margin-right:0}

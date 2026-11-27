@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "拍鱼视频",
+  "usingComponents": {
+    "record-time": "/components/record-time/index"
+  }
+}

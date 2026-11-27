@@ -1,5 +1,6 @@
 const {displayError}=require('../../services/labels')
 const f=require('../../services/farm')
+const {isVideoItem}=require('../../services/koi-fish')
 const {allocationReceiptView}=require('../../services/inventory-receipt-view')
 const {transferQuantitySummary}=require('../../services/production')
 function savedTime(value){const date=new Date(value);if(!Number.isFinite(date.getTime()))return '时间未知';const pad=n=>String(n).padStart(2,'0');return date.getFullYear()+'-'+pad(date.getMonth()+1)+'-'+pad(date.getDate())+' '+pad(date.getHours())+':'+pad(date.getMinutes())+':'+pad(date.getSeconds())}
@@ -26,7 +27,7 @@ function permittedDetailTarget(item){
  const production=!!body.production,inventory=!!body.inventory
  return (production&&!inventory?permissions['production.read']:inventory&&!production?permissions['inventory.read']:permissions['production.read']&&permissions['inventory.read'])?target:null
 }
-function viewItems(){return f.queue.list().slice().reverse().map(item=>{const allocationView=allocationReceiptView(item),unconfirmed=item.state==='RETRYABLE_ERROR'&&['RESPONSE_INCOMPLETE','SYNC_RESULT_UNCONFIRMED','PHOTO_RESULT_UNCONFIRMED'].includes(item.reason_code);return {...item,koiFishPhoto:item.kind==='record'&&/^\/koi\/fish\/[^\/]+\/photos$/.test(item.path||''),allocationView,stateLabel:unconfirmed?'结果待核对':f.queue.states[item.state]||'状态待核对',retryLabel:unconfirmed?'继续本次保存':'重试同步',error:['UPLOADING','SUBMITTING'].includes(item.state)?'':item.error?displayError({message:item.error,reason_code:item.reason_code}):'',savedTimeLabel:savedTime(item.created_at),quantityLabel:allocationView?allocationView.quantityLabel:quantityLabel(item.payload||{}),detailLabel:(permittedDetailTarget(item)||{}).label||''}})}
+function viewItems(){return f.queue.list().slice().reverse().map(item=>{const allocationView=allocationReceiptView(item),unconfirmed=item.state==='RETRYABLE_ERROR'&&['RESPONSE_INCOMPLETE','SYNC_RESULT_UNCONFIRMED','PHOTO_RESULT_UNCONFIRMED'].includes(item.reason_code);return {...item,koiFishPhoto:item.kind==='record'&&/^\/koi\/fish\/[^\/]+\/photos$/.test(item.path||'')&&!isVideoItem(item),koiFishVideo:isVideoItem(item),allocationView,stateLabel:unconfirmed?'结果待核对':f.queue.states[item.state]||'状态待核对',retryLabel:unconfirmed?'继续本次保存':'重试同步',error:['UPLOADING','SUBMITTING'].includes(item.state)?'':item.error?displayError({message:item.error,reason_code:item.reason_code}):'',savedTimeLabel:savedTime(item.created_at),quantityLabel:allocationView?allocationView.quantityLabel:quantityLabel(item.payload||{}),detailLabel:(permittedDetailTarget(item)||{}).label||''}})}
 function viewQueue(focus){
  const items=viewItems(),scope=f.session.snapshot()
  const focused=focus&&focus.userId===scope.userId&&focus.organizationId===scope.organizationId

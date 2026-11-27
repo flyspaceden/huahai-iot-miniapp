@@ -1,0 +1,28 @@
+<view class="page koi-fish-video">
+  <view class="card">
+    <view class="kfv-title">怎么拍</view>
+    <view class="kfv-tip">{{tip}}</view>
+  </view>
+
+  <view class="card">
+    <view wx:if="{{code}}" class="kfv-title">给 {{code}} 拍视频</view>
+    <view wx:if="{{!cover}}" class="kfv-actions">
+      <button class="btn kfv-action" bindtap="takeVideo" disabled="{{choosing || !canManage || !fishId}}">拍视频</button>
+      <button class="btn kfv-action kfv-secondary" bindtap="pickAlbum" disabled="{{choosing || !canManage || !fishId}}">从相册选</button>
+    </view>
+    <block wx:else>
+      <view class="kfv-cover-box">
+        <image class="kfv-cover" src="{{cover}}" mode="aspectFit" aria-label="选好的视频封面"/>
+        <text class="kfv-duration">{{durationLabel}}</text>
+      </view>
+      <button class="kfv-rechoose" bindtap="rechoose" disabled="{{saving}}">重选</button>
+
+      <view class="kfv-title kfv-gap">拍摄时间</view>
+      <view wx:if="{{source === 'DEVICE'}}" class="kfv-now">刚刚拍的</view>
+      <record-time wx:else value="{{takenAt}}" disabled="{{saving}}" bindchange="timeChange"/>
+    </block>
+
+    <view wx:if="{{error}}" class="kfv-error" aria-role="alert">{{error}}</view>
+    <button wx:if="{{cover}}" class="btn kfv-save" bindtap="save" disabled="{{saving || !canManage}}" loading="{{saving}}">{{saving ? '正在保存…' : '保存'}}</button>
+  </view>
+</view>
