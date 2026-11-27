@@ -11,9 +11,9 @@ test('app.json 开启 style v2（内置按钮默认 184px 宽，需组件自行�
  assert.equal(JSON.parse(read('app.json')).style,'v2')
 })
 
-test('选项与取消按钮用两级类选择器占满宽度，优先级高于内置 wx-button:not([size=mini])',()=>{
+test('触发区、选项与取消按钮用两级类选择器占满宽度，优先级高于内置 wx-button:not([size=mini])',()=>{
  const css=read('components/large-selector/index.wxss')
- for(const selector of ['.selector-options .selector-option','.selector-header .selector-cancel']){
+ for(const selector of ['.selector-options .selector-option','.selector-header .selector-cancel','.selector-trigger.selector-trigger']){
   const body=only(css,selector)
   assert.match(body,/(^|;)width:100%(;|$)/,selector+' 宽度')
   assert.match(body,/(^|;)max-width:none(;|$)/,selector+' 最大宽度')
@@ -31,6 +31,7 @@ test('选项文字 20px、“当前”标记 16px，原有基础规则保留',()
  assert.match(option,/min-height:76px/)
  assert.match(only(css,'.selector-current-mark'),/font-size:16px/)
  assert.match(only(css,'.selector-cancel'),/font-size:22px/)
+ assert.match(only(css,'.selector-trigger'),/width:100%;min-height:48px;height:auto;margin:0;padding:0;border:0;border-radius:6px;background:transparent;color:#153F35;text-align:left;font-size:17px/)
  assert.match(only(css,'.selector-header'),/grid-template-columns:76px minmax\(0,1fr\) 76px/)
 })
 
