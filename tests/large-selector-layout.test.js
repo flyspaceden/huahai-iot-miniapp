@@ -47,3 +47,14 @@ test('组件不新增宽度开关属性，水产与锦鲤页面的 large-selecto
  assert(users.some(file=>file.startsWith('koi/')||file.startsWith('components/koi-')),'应有锦鲤页面使用')
  for(const file of users)for(const tag of read(file).match(/<large-selector\b[^>]*>/g))assert(!/\swide(\s|=|>|\/)/.test(tag),file+' 不应传 wide')
 })
+
+test('不可选项用三级类选择器重申颜色，盖过内置 wx-button[disabled]:not([type])（0,2,1）',()=>{
+ const css=read('components/large-selector/index.wxss')
+ const body=only(css,'.selector-options .selector-option.selector-option-unavailable')
+ assert.match(body,/(^|;)color:#526C62(;|$)/)
+ assert.match(body,/(^|;)background:#F6F9F7(;|$)/)
+ assert.match(body,/(^|;)opacity:1(;|$)/)
+ // 原有两级规则保留不动
+ assert.match(only(css,'.selector-option.selector-option-unavailable'),/^color:#526C62;opacity:1;background:#F6F9F7$/)
+ assert.match(read('components/large-selector/index.wxml'),/disabled="\{\{item\.unavailable\}\}"/)
+})

@@ -10,3 +10,5 @@
 .kfs-notice{margin-bottom:var(--sp-2);padding:var(--sp-2);background:var(--accent-weak);border-radius:var(--r-sm);color:var(--muted);font-size:var(--fs-14);line-height:1.5}
 .kfs-error{margin:var(--sp-3) 0 0;padding:var(--sp-2);background:var(--crit-weak);color:var(--crit-strong);border-radius:var(--r-sm);font-size:var(--fs-14);line-height:1.5;overflow-wrap:anywhere}
 .kfs-save{width:100%;margin-top:var(--sp-3)}
+/* style v2 内置 wx-button:not([size=mini]){width:184px;margin-left:auto;margin-right:auto}（0,1,1）会盖过单类宽度；锦鲤分包页没有 .screen button 兜底，用“页根类 + 按钮类”（0,2,0）让满宽按钮占满 */
+.koi-fish-status .kfs-save{width:100%;max-width:none;margin-left:0;margin-right:0}

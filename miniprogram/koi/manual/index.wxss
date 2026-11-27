@@ -23,3 +23,5 @@
 .kmn-row-meta{margin-top:4rpx;color:var(--muted);font-size:var(--fs-12);overflow-wrap:anywhere}
 .kmn-void{flex:0 0 auto;min-width:120rpx;min-height:88rpx;margin:0;padding:0 var(--sp-3);display:flex;align-items:center;justify-content:center;background:var(--surface);border:1rpx solid var(--line);border-radius:var(--r-sm);color:var(--crit-strong);font-size:var(--fs-14);line-height:1.3}
 .kmn-void::after{border:0}
+/* style v2 内置 wx-button:not([size=mini]){width:184px;margin-left:auto;margin-right:auto}（0,1,1）会盖过单类宽度；锦鲤分包页没有 .screen button 兜底，用“页根类 + 按钮类”（0,2,0）让满宽按钮占满 */
+.koi-manual .kmn-save{width:100%;max-width:none;margin-left:0;margin-right:0}

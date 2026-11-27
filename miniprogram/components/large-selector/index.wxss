@@ -3,3 +3,5 @@
 .selector-options .selector-option{width:100%;max-width:none;margin:0}.selector-header .selector-cancel{width:100%;max-width:none;margin:0}
 /* 触发按钮是模板根节点、外面没有容器，用同名双类（0,2,0）盖过内置 184px */
 .selector-trigger.selector-trigger{width:100%;max-width:none;margin:0}
+/* 内置 wx-button[disabled]:not([type])（0,2,1）会盖过 .selector-option.selector-option-unavailable（0,2,0）的底色和文字色，不可选项变成浅灰低对比；三级类（0,3,0）重申原样式 */
+.selector-options .selector-option.selector-option-unavailable{color:#526C62;opacity:1;background:#F6F9F7}
