@@ -2,6 +2,7 @@ const { uuid } = require('./queue')
 const { sha256 } = require('./sha256')
 const { displayError } = require('./labels')
 const { modeOf } = require('./admin-auth')
+const { MAX_VIDEO_SECONDS, MAX_VIDEO_BYTES } = require('./koi-fish')
 function createFiles(platform, api, session, getConfig) {
   function context(scope, active) {
     const current = session.snapshot()
@@ -87,6 +88,44 @@ function createFiles(platform, api, session, getConfig) {
     }
     return saved
   }
+  // 鱼的视频：选一段 30 秒内的视频 → 尽量压缩 → 不超过 20MB → 视频和封面分别存到本机。
+  async function captureVideo(sourceType = ['camera', 'album']) {
+    const s = session.snapshot()
+    if (!s.userId || !s.organizationId) throw new Error('请先登录并选择当前公司')
+    const fs = platform.getFileSystemManager()
+    const sizeOf = filePath => new Promise((resolve, reject) => fs.getFileInfo({ filePath, success: r => resolve(r.size), fail: reject }))
+    const picked = await new Promise((resolve, reject) => platform.chooseMedia({ count: 1, mediaType: ['video'], sourceType, maxDuration: MAX_VIDEO_SECONDS, camera: 'back', success: resolve, fail: reject }))
+    const deviceCaptureAt = sourceType.length === 1 && sourceType[0] === 'camera' ? new Date().toISOString() : null
+    const raw = picked && picked.tempFiles && picked.tempFiles[0]
+    if (!raw || !raw.tempFilePath) throw new Error('没有拿到视频，请重选')
+    const duration = Number(raw.duration) || 0
+    // 留 0.5 秒误差：相机录满 30 秒时报的时长可能略多一点。
+    if (duration > MAX_VIDEO_SECONDS + 0.5) throw new Error('视频超过 30 秒，请剪短后再选')
+    let path = raw.tempFilePath, size = raw.size
+    try {
+      // 压缩失败（含开发者工具不支持 compressVideo）时用原视频。
+      const small = await new Promise((resolve, reject) => platform.compressVideo({ src: raw.tempFilePath, quality: 'medium', success: resolve, fail: reject }))
+      if (small && small.tempFilePath) { path = small.tempFilePath; size = await sizeOf(small.tempFilePath) }
+    } catch (_) { path = raw.tempFilePath; size = raw.size }
+    if (!Number.isSafeInteger(size) || size <= 0) size = await sizeOf(path)
+    if (size > MAX_VIDEO_BYTES) throw new Error('视频超过 20MB，请换一段')
+    if (!raw.thumbTempFilePath) throw new Error('没有拿到视频封面，请重选')
+    const coverSize = await sizeOf(raw.thumbTempFilePath)
+    if (session.snapshot().generation !== s.generation) throw Object.assign(new Error('账号或公司已切换，请重新选择视频'), { reason_code: 'CONTEXT_CHANGED' })
+    // 和 capture 一样按开始时的账号和公司保存；中途切换时把已存下的文件挂在错误上交给页面处理。
+    const savedFiles = []
+    try {
+      const video = await save(path, '鱼的视频.mp4', size, 'video/mp4', s); savedFiles.push(video)
+      const cover = await save(raw.thumbTempFilePath, '视频封面.jpg', coverSize, 'image/jpeg', s); savedFiles.push(cover)
+      if (session.snapshot().generation !== s.generation) throw Object.assign(new Error('账号或公司已切换，原件保留在原账号和原公司'), { reason_code: 'CONTEXT_CHANGED' })
+      return { video: { ...video, device_capture_at: deviceCaptureAt }, cover: { ...cover, device_capture_at: deviceCaptureAt }, duration, device_capture_at: deviceCaptureAt }
+    } catch (error) {
+      const kept = savedFiles.concat(error && error.savedFiles || [])
+      const failure = Object.assign(new Error(displayError(error, '文件尚未保存，请重试')), { reason_code: error && error.reason_code || 'LOCAL_FILE_SAVE_FAILED' })
+      Object.defineProperty(failure, 'savedFiles', { value: kept })
+      throw failure
+    }
+  }
   async function upload(file, kind, options = {}) {
     const scope = session.snapshot()
     function active() { const current = session.snapshot(); if (current.generation !== scope.generation || kind === 'lab_report' && (current.userId !== scope.userId || current.organizationId !== scope.organizationId || current.token !== scope.token || typeof options.active === 'function' && !options.active())) throw Object.assign(new Error(kind === 'lab_report' ? '账号或公司已切换' : '公司已切换'), { reason_code: 'CONTEXT_CHANGED' }) }
@@ -156,6 +195,6 @@ function createFiles(platform, api, session, getConfig) {
     } else await api.post(`/media/${assetId}/complete`, { client_command_id: file.complete_command_id, sha256: digest })
     active(); return { asset_id: assetId }
   }
-  return { save, capture, upload, download }
+  return { save, capture, captureVideo, upload, download }
 }
 module.exports = { createFiles }

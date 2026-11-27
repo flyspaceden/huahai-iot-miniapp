@@ -83,4 +83,28 @@ function checkFishPool(orgId, unitId, pools) {
   return ''
 }
 
-module.exports = { api, photoPath, fishLine, fishTitle, photoCaption, thumbOf, MAX_PHOTO_BYTES, rememberFishPool, savedFishPool, checkFishPool }
+// 鱼的视频：时长上限 30 秒、单个文件 20MB、每条鱼最多 10 段有效视频、手机里待上传视频合计 100MB。
+const MAX_VIDEO_SECONDS = 30
+const MAX_VIDEO_BYTES = 20000000
+const VIDEO_LIMIT = 10
+const PENDING_VIDEO_LIMIT_BYTES = 100 * 1024 * 1024
+
+// 时长显示：18 → "0:18"。
+function durationText(seconds) {
+  const total = Math.max(0, Math.round(Number(seconds) || 0))
+  return Math.floor(total / 60) + ':' + String(total % 60).padStart(2, '0')
+}
+
+// 离线队列里的一段鱼视频：登记到某条鱼的 photoPath，且 media_kind 是 VIDEO。
+const PHOTO_PATH = /^\/koi\/fish\/[^/]+\/photos$/
+function isVideoItem(item) {
+  return !!item && item.kind === 'record' && typeof item.path === 'string' && PHOTO_PATH.test(item.path) && !!item.payload && item.payload.media_kind === 'VIDEO'
+}
+
+// 手机里还没同步的视频项（视频 + 封面）文件大小合计。
+function pendingVideoBytes(items) {
+  return (Array.isArray(items) ? items : []).filter(item => isVideoItem(item) && item.state !== 'SYNCED')
+    .reduce((sum, item) => sum + (Array.isArray(item.files) ? item.files : []).reduce((n, file) => n + (Number(file && file.size) || 0), 0), 0)
+}
+
+module.exports = { api, photoPath, fishLine, fishTitle, photoCaption, thumbOf, MAX_PHOTO_BYTES, rememberFishPool, savedFishPool, checkFishPool, MAX_VIDEO_SECONDS, MAX_VIDEO_BYTES, VIDEO_LIMIT, PENDING_VIDEO_LIMIT_BYTES, durationText, isVideoItem, pendingVideoBytes }
