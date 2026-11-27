@@ -33,3 +33,5 @@
 .km-text-body{color:var(--ink);font-size:var(--fs-14);line-height:1.7;overflow-wrap:anywhere}
 .km-actions{display:flex;gap:var(--sp-2);margin-top:var(--sp-3)}
 .km-actions .btn{flex:1;min-width:0}
+/* 内置 wx-button 184px 定宽与左右 auto 外边距同样会撑宽内容宽度按钮、让末行选项片居中；按原意重申内容宽度和 margin:0（0,2,0 以上） */
+.koi-metric .ui-feedback>.ui-action{width:auto;max-width:none;margin-left:0;margin-right:0}

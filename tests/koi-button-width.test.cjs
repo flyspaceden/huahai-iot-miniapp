@@ -36,9 +36,19 @@ test('原有单类满宽规则保留不动',()=>{
  assert.match(only(photo,'.kfp-rechoose'),/^width:100%;min-height:88rpx;/)
 })
 
-test('横排小按钮与 flex 等分按钮不改成满宽，指标页不加宽度覆盖',()=>{
- const manual=read('koi/manual/index.wxss'),metric=read('koi/metric/index.wxss')
- assert(!/\.koi-manual \.kmn-(chip|void)\b/.test(manual),'选项片和“作废”不应加满宽覆盖')
- assert(!/\.koi-metric \./.test(metric),'指标页按钮靠 flex 布局，不加覆盖')
+const AUTO=/^width:auto;max-width:none;margin-left:0;margin-right:0$/
+test('作废与重试按钮恢复内容宽度，选项片恢复 margin:0（末行靠左），都不改成满宽',()=>{
+ const manual=read('koi/manual/index.wxss')
+ assert.match(only(manual,'.koi-manual .kmn-void,.koi-manual .ui-feedback>.ui-action'),AUTO)
+ assert.match(only(manual,'.koi-manual .kmn-chip'),/^margin-left:0;margin-right:0$/)
+ assert.match(only(manual,'.kmn-void'),/;margin:0;/)
+ assert.match(only(manual,'.kmn-chip'),/;margin:0;/)
+ for(const [page,root] of [['koi/metric/index','koi-metric'],['koi/fish/edit/index','koi-fish-edit'],['koi/fish/status/index','koi-fish-status']]){
+  assert.match(read(page+'.wxml'),/<button[^>]*class="ui-action"/,page+' 有重试按钮')
+  assert.match(only(read(page+'.wxss'),'.'+root+' .ui-feedback>.ui-action'),AUTO)
+ }
+ assert(!/\.kmn-(chip|void)[^{]*\{[^}]*width:100%/.test(manual),'选项片和作废不应满宽')
+ const metric=read('koi/metric/index.wxss')
  assert.match(only(metric,'.km-actions .btn'),/^flex:1;min-width:0$/)
+ assert(!/\.koi-metric \.(km-range|btn)/.test(metric),'指标页 flex 等分按钮不加覆盖')
 })
