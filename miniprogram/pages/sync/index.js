@@ -1,6 +1,6 @@
 const {displayError}=require('../../services/labels')
 const f=require('../../services/farm')
-const {isVideoItem}=require('../../services/koi-fish')
+const {isVideoItem,discardFailedVideo}=require('../../services/koi-fish')
 const {allocationReceiptView}=require('../../services/inventory-receipt-view')
 const {transferQuantitySummary}=require('../../services/production')
 function savedTime(value){const date=new Date(value);if(!Number.isFinite(date.getTime()))return '时间未知';const pad=n=>String(n).padStart(2,'0');return date.getFullYear()+'-'+pad(date.getMonth()+1)+'-'+pad(date.getDate())+' '+pad(date.getHours())+':'+pad(date.getMinutes())+':'+pad(date.getSeconds())}
@@ -27,7 +27,7 @@ function permittedDetailTarget(item){
  const production=!!body.production,inventory=!!body.inventory
  return (production&&!inventory?permissions['production.read']:inventory&&!production?permissions['inventory.read']:permissions['production.read']&&permissions['inventory.read'])?target:null
 }
-function viewItems(){return f.queue.list().slice().reverse().map(item=>{const allocationView=allocationReceiptView(item),unconfirmed=item.state==='RETRYABLE_ERROR'&&['RESPONSE_INCOMPLETE','SYNC_RESULT_UNCONFIRMED','PHOTO_RESULT_UNCONFIRMED'].includes(item.reason_code);return {...item,koiFishPhoto:item.kind==='record'&&/^\/koi\/fish\/[^\/]+\/photos$/.test(item.path||'')&&!isVideoItem(item),koiFishVideo:isVideoItem(item),allocationView,stateLabel:unconfirmed?'结果待核对':f.queue.states[item.state]||'状态待核对',retryLabel:unconfirmed?'继续本次保存':'重试同步',error:['UPLOADING','SUBMITTING'].includes(item.state)?'':item.error?displayError({message:item.error,reason_code:item.reason_code}):'',savedTimeLabel:savedTime(item.created_at),quantityLabel:allocationView?allocationView.quantityLabel:quantityLabel(item.payload||{}),detailLabel:(permittedDetailTarget(item)||{}).label||''}})}
+function viewItems(){return f.queue.list().slice().reverse().map(item=>{const allocationView=allocationReceiptView(item),unconfirmed=item.state==='RETRYABLE_ERROR'&&['RESPONSE_INCOMPLETE','SYNC_RESULT_UNCONFIRMED','PHOTO_RESULT_UNCONFIRMED'].includes(item.reason_code);return {...item,files:(item.files||[]).filter(file=>file&&!file.released),koiFishPhoto:item.kind==='record'&&/^\/koi\/fish\/[^\/]+\/photos$/.test(item.path||'')&&!isVideoItem(item),koiFishVideo:isVideoItem(item),allocationView,stateLabel:unconfirmed?'结果待核对':f.queue.states[item.state]||'状态待核对',retryLabel:unconfirmed?'继续本次保存':'重试同步',error:['UPLOADING','SUBMITTING'].includes(item.state)?'':item.error?displayError({message:item.error,reason_code:item.reason_code}):'',savedTimeLabel:savedTime(item.created_at),quantityLabel:allocationView?allocationView.quantityLabel:quantityLabel(item.payload||{}),detailLabel:(permittedDetailTarget(item)||{}).label||''}})}
 function viewQueue(focus){
  const items=viewItems(),scope=f.session.snapshot()
  const focused=focus&&focus.userId===scope.userId&&focus.organizationId===scope.organizationId
@@ -45,6 +45,8 @@ Page({data:{items:[],pendingCount:0,focusedId:'',error:'',busy:false,states:f.qu
  async synchronize(){if(this.data.busy)return;await this.run(()=>f.queue.synchronize())},
  async retry(e){if(this.data.busy)return;const item=f.queue.list().find(x=>x.id===e.currentTarget.dataset.id);if(!item||!['RETRYABLE_ERROR','WAITING_DEPENDENCY'].includes(item.state))return;await this.run(()=>f.queue.retry(item.id))},
  async run(operation){const generation=f.session.snapshot().generation;this.setData({busy:true,error:''});try{await operation()}catch(e){if(generation===f.session.snapshot().generation)f.error(this,e)}finally{if(generation===f.session.snapshot().generation)this.setData({busy:false,...viewQueue(this.focus)})}},
+ // 上传失败（需要核对）的鱼视频：确认后从队列移除并删掉手机里的视频和封面。照片和其它记录没有这个入口。
+ discardVideo(e){if(this.data.busy)return;const id=e.currentTarget.dataset.id,item=f.queue.list().find(x=>x.id===id);if(!item||!isVideoItem(item)||item.state!=='NEEDS_ATTENTION')return;const generation=f.session.snapshot().generation;wx.showModal({title:'删除这段本机视频',content:'这段视频没有上传成功，删除后手机里的视频和封面都会删掉，不能恢复。',confirmText:'删除',cancelText:'不删',success:r=>{if(!r||!r.confirm||generation!==f.session.snapshot().generation)return;try{discardFailedVideo(f.queue,wx,id)}catch(error){this.setData({error:displayError(error)})}this.setData(viewQueue(this.focus))}})},
  toggleDetails(e){const id=e.currentTarget.dataset.id;if(!f.queue.list().some(item=>item.id===id))return;this.setData({details:{...this.data.details,[id]:!this.data.details[id]}})},
  preview(e){const path=e.currentTarget.dataset.path,file=f.queue.list().flatMap(item=>item.files||[]).find(file=>file.local_path===path);if(!file)return;if(file.mime==='application/pdf'){const generation=f.session.snapshot().generation;wx.openDocument({filePath:path,fileType:'pdf',showMenu:true,fail:()=>{if(generation===f.session.snapshot().generation)this.setData({error:'本机文档暂时无法打开，原文件仍保留'})}})}else{const generation=f.session.snapshot().generation;wx.previewImage({urls:[path],fail:()=>{if(generation===f.session.snapshot().generation)this.setData({error:'本机照片暂时无法预览，原文件仍保留'})}})}}
 })

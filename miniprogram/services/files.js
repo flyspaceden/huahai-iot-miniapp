@@ -98,7 +98,9 @@ function createFiles(platform, api, session, getConfig) {
     const deviceCaptureAt = sourceType.length === 1 && sourceType[0] === 'camera' ? new Date().toISOString() : null
     const raw = picked && picked.tempFiles && picked.tempFiles[0]
     if (!raw || !raw.tempFilePath) throw new Error('没有拿到视频，请重选')
-    const duration = Number(raw.duration) || 0
+    const duration = Number(raw.duration)
+    // 时长读不到（缺失、非数字或几乎为 0）时不保存，免得登记一段时长为 0 的视频。
+    if (!Number.isFinite(duration) || duration < 0.1) throw new Error('读取不到视频时长，请重选')
     // 留 0.5 秒误差：相机录满 30 秒时报的时长可能略多一点。
     if (duration > MAX_VIDEO_SECONDS + 0.5) throw new Error('视频超过 30 秒，请剪短后再选')
     let path = raw.tempFilePath, size = raw.size
@@ -111,12 +113,17 @@ function createFiles(platform, api, session, getConfig) {
     if (size > MAX_VIDEO_BYTES) throw new Error('视频超过 20MB，请换一段')
     if (!raw.thumbTempFilePath) throw new Error('没有拿到视频封面，请重选')
     const coverSize = await sizeOf(raw.thumbTempFilePath)
+    // 封面格式和照片一样按 getImageInfo 判断：只收 JPEG / PNG。
+    const coverInfo = await new Promise(resolve => platform.getImageInfo({ src: raw.thumbTempFilePath, success: resolve, fail: () => resolve(null) }))
+    const coverType = coverInfo && coverInfo.type
+    if (!['jpeg', 'jpg', 'png'].includes(coverType)) throw new Error('视频封面格式不支持，请重选')
+    const coverPng = coverType === 'png'
     if (session.snapshot().generation !== s.generation) throw Object.assign(new Error('账号或公司已切换，请重新选择视频'), { reason_code: 'CONTEXT_CHANGED' })
     // 和 capture 一样按开始时的账号和公司保存；中途切换时把已存下的文件挂在错误上交给页面处理。
     const savedFiles = []
     try {
       const video = await save(path, '鱼的视频.mp4', size, 'video/mp4', s); savedFiles.push(video)
-      const cover = await save(raw.thumbTempFilePath, '视频封面.jpg', coverSize, 'image/jpeg', s); savedFiles.push(cover)
+      const cover = await save(raw.thumbTempFilePath, coverPng ? '视频封面.png' : '视频封面.jpg', coverSize, coverPng ? 'image/png' : 'image/jpeg', s); savedFiles.push(cover)
       if (session.snapshot().generation !== s.generation) throw Object.assign(new Error('账号或公司已切换，原件保留在原账号和原公司'), { reason_code: 'CONTEXT_CHANGED' })
       return { video: { ...video, device_capture_at: deviceCaptureAt }, cover: { ...cover, device_capture_at: deviceCaptureAt }, duration, device_capture_at: deviceCaptureAt }
     } catch (error) {

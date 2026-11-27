@@ -119,6 +119,8 @@ function createQueue(platform, session, api, uploadFile) {
     if (prepare) preparing.add(preparationKey(s, item.id))
     write(items, s); return item
   }
+  // 从队列里删掉一条本地记录（目前只给同步页删除上传失败的鱼视频用，调用方负责删本机文件）。
+  function remove(id, scope = session.snapshot()) { const items = list(scope); const index = items.findIndex(x => x.id === id); if (index < 0) throw new Error('当前公司中没有这条本地记录'); items.splice(index, 1); write(items, scope) }
   function update(id, change, scope = session.snapshot()) { const items = list(scope); const item = items.find(x => x.id === id); if (!item) throw new Error('当前公司中没有这条本地记录'); Object.assign(item, change); write(items, scope) }
   function finishPreparation(id, location, scope) {
     try {
@@ -199,6 +201,6 @@ function createQueue(platform, session, api, uploadFile) {
     running = { generation: scope.generation, promise }
     try { await promise } finally { if (running && running.promise === promise) running = null }
   }
-  return { list, add, update, stagePhotos, recoverPhotos, finishPreparation, subscribe, synchronize, retry(id) { update(id, { state: 'LOCAL_ONLY', error: '' }); return synchronize() }, states: STATES }
+  return { list, add, update, remove, stagePhotos, recoverPhotos, finishPreparation, subscribe, synchronize, retry(id) { update(id, { state: 'LOCAL_ONLY', error: '' }); return synchronize() }, states: STATES }
 }
 module.exports = { createQueue, uuid, STATES }

@@ -128,6 +128,8 @@ Page({
     })
     this.pendingIds = new Set(pending.map(x => x.id))
     this.setData({ pending, pendingError: '' })
+    // 已同步的视频释放手机空间（删本机视频和封面）；放在最后，队列写入引起的再次刷新不会重复判成“新同步”。
+    fish.releaseSyncedVideos(f.queue, wx)
     return synced
   },
 
@@ -238,7 +240,9 @@ Page({
   takeVideo() {
     const v = this.data.fish
     if (!v || !this.data.canManage || !this.data.keeping) return
-    if (this.data.videoCount >= fish.VIDEO_LIMIT) { wx.showToast({ title: VIDEO_FULL, icon: 'none' }); return }
+    // 这条鱼本机还在排队上传的视频（不含上传失败的）也算进 10 段里。
+    const queued = (this.data.pending || []).filter(x => x.isVideo && !x.failed).length
+    if (this.data.videoCount + queued >= fish.VIDEO_LIMIT) { wx.showToast({ title: VIDEO_FULL, icon: 'none' }); return }
     f.route('/koi/fish/video/index?fish_id=' + encodeURIComponent(v.id) + '&code=' + encodeURIComponent(v.code))
   },
   addShow() { if (this.data.fish && this.data.canManage) f.route('/koi/fish/show/index?fish_id=' + encodeURIComponent(this.data.fish.id)) },
@@ -266,7 +270,7 @@ Page({
   async preview(e) {
     const photo = this.data.photos.find(p => p.id === e.currentTarget.dataset.id)
     if (!photo || !photo.asset || this.data.opening) return
-    if (photo.isVideo) { f.route(playUrl({ asset_id: photo.asset, thumb: photo.thumbAsset, duration: photo.durationS })); return }
+    if (photo.isVideo) { this.openPlay(playUrl({ asset_id: photo.asset, thumb: photo.thumbAsset, duration: photo.durationS })); return }
     const scope = f.session.snapshot(), sequence = this.sequence
     const active = () => !this.unloaded && !this.hidden && sequence === this.sequence && f.session.matches(scope)
     // 每次点击一个 token：下载期间重读详情或 onHide（previewImage 本身也会触发）使 active() 失效时，仍由这次点击复位 opening。
@@ -283,6 +287,14 @@ Page({
     } finally {
       if (this.previewToken === token && !this.unloaded) { this.previewToken = null; this.setData({ opening: false }) }
     }
+  },
+  // 进播放页：跳转完成前不响应再次点击（防连点开两个播放页），写法同照片预览的 opening + token。
+  openPlay(url) {
+    if (this.data.opening) return
+    const token = this.previewToken = {}
+    const done = () => { if (this.previewToken === token && !this.unloaded) { this.previewToken = null; this.setData({ opening: false }) } }
+    this.setData({ opening: true })
+    try { wx.navigateTo({ url, complete: done }) } catch (_) { done() }
   },
   // 长按或点右上角“…”：照片补填/改体长；can_void 时作废。视频没有体长，只有“作废这段”。
   photoMenu(e) {
@@ -336,7 +348,7 @@ Page({
     const item = this.data.pending.find(x => x.id === e.currentTarget.dataset.id)
     if (!item) return
     if (item.failed) { f.route('/pages/sync/index'); return }
-    if (item.isVideo) { if (item.video) f.route(playUrl({ local: item.video, duration: item.durationS })); return }
+    if (item.isVideo) { if (item.video) this.openPlay(playUrl({ local: item.video, duration: item.durationS })); return }
     if (item.local) wx.previewImage({ current: item.local, urls: [item.local], fail: () => {} })
   },
 

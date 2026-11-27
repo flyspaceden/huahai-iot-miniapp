@@ -305,6 +305,19 @@ test('满 10 段时点“拍视频”只提示不跳转；不满时进拍视频�
   assert.deepEqual(h.routes, ['/koi/fish/video/index?fish_id=f1&code=K-012'])
 })
 
+test('9 段在线 + 1 段本机待传时点“拍视频”被拦；待传那段上传失败时不算', async () => {
+  const pendingVideo = state => ({ id: 'qv', kind: 'record', path: '/koi/fish/f1/photos', state, payload: { media_kind: 'VIDEO', duration_s: 18 }, files: [{ local_path: '/local/v.mp4' }, { local_path: '/local/v.jpg' }] })
+  const h = load(ok(withVideo({ video_count: 9 })), { queue: fakeQueue([pendingVideo('LOCAL_ONLY')]) })
+  await open(h)
+  h.p.takeVideo()
+  assert.deepEqual(h.routes, [])
+  assert.ok(h.toasts.some(t => t.title === '这条鱼已经有 10 段视频了，请先作废旧的再拍'))
+  const failed = load(ok(withVideo({ video_count: 9 })), { queue: fakeQueue([pendingVideo('NEEDS_ATTENTION')]) })
+  await open(failed)
+  failed.p.takeVideo()
+  assert.deepEqual(failed.routes, ['/koi/fish/video/index?fish_id=f1&code=K-012'])
+})
+
 test('待传视频格子用封面本机路径显示，点了在播放页直接播本机视频', async () => {
   const queue = fakeQueue([{ id: 'qv', kind: 'record', path: '/koi/fish/f1/photos', state: 'LOCAL_ONLY', payload: { media_kind: 'VIDEO', duration_s: 18 }, files: [{ local_path: '/local/v.mp4' }, { local_path: '/local/v.jpg' }] }])
   const h = load(ok(), { queue })

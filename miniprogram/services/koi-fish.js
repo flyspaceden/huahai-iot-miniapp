@@ -101,10 +101,56 @@ function isVideoItem(item) {
   return !!item && item.kind === 'record' && typeof item.path === 'string' && PHOTO_PATH.test(item.path) && !!item.payload && item.payload.media_kind === 'VIDEO'
 }
 
-// 手机里还没同步的视频项（视频 + 封面）文件大小合计。
+// 手机里还要上传的视频项（视频 + 封面）文件大小合计：已同步和需要核对（不会再上传）的不算。
 function pendingVideoBytes(items) {
-  return (Array.isArray(items) ? items : []).filter(item => isVideoItem(item) && item.state !== 'SYNCED')
+  return (Array.isArray(items) ? items : []).filter(item => isVideoItem(item) && item.state !== 'SYNCED' && item.state !== 'NEEDS_ATTENTION')
     .reduce((sum, item) => sum + (Array.isArray(item.files) ? item.files : []).reduce((n, file) => n + (Number(file && file.size) || 0), 0), 0)
 }
 
-module.exports = { api, photoPath, fishLine, fishTitle, photoCaption, thumbOf, MAX_PHOTO_BYTES, rememberFishPool, savedFishPool, checkFishPool, MAX_VIDEO_SECONDS, MAX_VIDEO_BYTES, VIDEO_LIMIT, PENDING_VIDEO_LIMIT_BYTES, durationText, isVideoItem, pendingVideoBytes }
+// 删本机文件：saveFile 存的用 removeSavedFile，失败再试 unlink；都失败就算了（不影响队列）。
+function removeLocal(platform, filePath) {
+  let fs
+  try { fs = platform && platform.getFileSystemManager && platform.getFileSystemManager() } catch (_) { return }
+  if (!fs || !filePath) return
+  const unlink = () => { try { if (fs.unlinkSync) fs.unlinkSync(filePath) } catch (_) {} }
+  try {
+    if (typeof fs.removeSavedFile === 'function') fs.removeSavedFile({ filePath, fail: unlink })
+    else unlink()
+  } catch (_) { unlink() }
+}
+
+// 已同步的视频项：删掉手机里的视频和封面，队列项里标记 released 并去掉 local_path（照片项不动）。
+// 队列写入会通知订阅者（详情页会再调这里），用 releasing 防重入。返回本次释放的项数。
+let releasing = false
+function releaseSyncedVideos(queue, platform) {
+  if (releasing || !queue) return 0
+  releasing = true
+  let count = 0
+  try {
+    let items
+    try { items = queue.list() } catch (_) { return 0 }
+    for (const item of items) {
+      if (!isVideoItem(item) || item.state !== 'SYNCED' || !Array.isArray(item.files)) continue
+      if (!item.files.some(file => file && !file.released)) continue
+      const files = item.files.map(file => {
+        if (!file || file.released) return file
+        removeLocal(platform, file.local_path)
+        const kept = { ...file, released: true }
+        delete kept.local_path
+        return kept
+      })
+      try { queue.update(item.id, { files }); count++ } catch (_) {}
+    }
+  } finally { releasing = false }
+  return count
+}
+
+// 同步页：删除一段“需要核对”的本机视频——先从队列移除，再删手机里的视频和封面。只认视频项。
+function discardFailedVideo(queue, platform, id) {
+  const item = queue.list().find(x => x.id === id)
+  if (!item || !isVideoItem(item) || item.state !== 'NEEDS_ATTENTION') throw new Error('只能删除上传失败的本机视频')
+  queue.remove(id)
+  for (const file of item.files || []) if (file && !file.released) removeLocal(platform, file.local_path)
+}
+
+module.exports = { api, photoPath, fishLine, fishTitle, photoCaption, thumbOf, MAX_PHOTO_BYTES, rememberFishPool, savedFishPool, checkFishPool, MAX_VIDEO_SECONDS, MAX_VIDEO_BYTES, VIDEO_LIMIT, PENDING_VIDEO_LIMIT_BYTES, durationText, isVideoItem, pendingVideoBytes, releaseSyncedVideos, discardFailedVideo }

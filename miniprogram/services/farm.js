@@ -3,6 +3,7 @@ const { createAdminAuth, modeOf, platformUser } = require('./admin-auth')
 const { createApi } = require('./api')
 const { createQueue, uuid } = require('./queue')
 const { createFiles } = require('./files')
+const { releaseSyncedVideos } = require('./koi-fish')
 const { createPhotoCapture } = require('./photos')
 const { permissionState, visibleTabs, isScreenViewer, businessTypeOf } = require('./permissions')
 const { createFeedSources } = require('./feed-sources')
@@ -24,6 +25,8 @@ const queue = createQueue(wx, session, api, files.upload)
 const feedSources = createFeedSources(session, queue)
 const capture = createPhotoCapture(wx, session, files, queue)
 const alerts = createAlertCenter(wx, session, api)
+// 已同步的鱼视频删掉本机文件（app 回到前台时调用）。
+function releaseVideos() { return releaseSyncedVideos(queue, wx) }
 function permissions() { return session.companyReady() ? permissionState(session.load('bootstrap',{})) : {} }
 function sessionExpired(error, scope) { const current = session.snapshot(); return error.status === 401 && current.generation === scope.generation + 1 && !current.userId && !current.organizationId && !current.token }
 function requireAction(code) { if (!permissions()[code]) throw new Error('当前账号没有这项操作权限，请联系公司管理人员') }
@@ -179,4 +182,4 @@ async function logout() {
   if (remoteError) throw Object.assign(remoteError, { localExitSucceeded: true, serverExitSucceeded: false })
   return { localExitSucceeded: true, serverExitSucceeded }
 }
-module.exports = { config, session, api, adminAuth, ensureAdminSession, refreshAdminSession, refreshPlatform, requirePlatform, enterPlatformCompany, logout, alerts, queue, feedSources, files, uuid, items, error, loginRoot, takeLoginNotice, route, requireCompany, selectedUnit, setUnit, tab, businessType, isKoi, words, query, mediaUrl, photoItems, capturePhotos, permissions, sessionExpired, requireAction, permissionState, labels, displayLabels,displayError }
+module.exports = { config, session, api, adminAuth, ensureAdminSession, refreshAdminSession, refreshPlatform, requirePlatform, enterPlatformCompany, logout, alerts, queue, releaseVideos, feedSources, files, uuid, items, error, loginRoot, takeLoginNotice, route, requireCompany, selectedUnit, setUnit, tab, businessType, isKoi, words, query, mediaUrl, photoItems, capturePhotos, permissions, sessionExpired, requireAction, permissionState, labels, displayLabels,displayError }

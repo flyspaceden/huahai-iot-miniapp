@@ -27,6 +27,11 @@ App({
       if (this.foreground) farm.alerts.start()
     } catch (_) { /* 恢复失败时保持队列与预警锁定，等待下次在线核对。 */ }
   },
-  onShow() { this.foreground = true; this.lifecycleEpoch = (this.lifecycleEpoch || 0) + 1; return this.resumeSession() },
+  onShow() {
+    this.foreground = true; this.lifecycleEpoch = (this.lifecycleEpoch || 0) + 1
+    // 每次回到前台扫一遍：已同步的鱼视频删掉本机文件，免得小程序本机空间被占满。
+    try { if (farm.releaseVideos) farm.releaseVideos() } catch (_) {}
+    return this.resumeSession()
+  },
   onHide() { this.foreground = false; this.lifecycleEpoch = (this.lifecycleEpoch || 0) + 1; farm.alerts.stop() }
 })

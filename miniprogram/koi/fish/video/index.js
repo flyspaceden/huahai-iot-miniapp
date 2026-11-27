@@ -107,7 +107,8 @@ Page({
       return
     }
     // 入队即算保存成功；同步不等结果、异常吞掉（失败的项留在待同步列表里可重试）。
-    Promise.resolve().then(() => f.queue.synchronize()).catch(() => {})
+    // 同步完再把已同步的视频从手机里删掉（释放本机空间）。
+    Promise.resolve().then(() => f.queue.synchronize()).then(() => koiFish.releaseSyncedVideos(f.queue, wx)).catch(() => {})
     const done = online => {
       wx.showToast({ title: online ? '已保存，正在上传' : '已保存，联网后自动上传', icon: 'none' })
       // 返回失败（如直接打开本页、没有上一页）时改去鱼详情页，免得按钮一直“正在保存…”。
