@@ -127,7 +127,8 @@
         "fish/status/index",
         "fish/show/index",
         "fish/photo/index",
-        "fish/video/index"
+        "fish/video/index",
+        "fish/play/index"
       ]
     }
   ]

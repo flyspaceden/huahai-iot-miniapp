@@ -268,3 +268,51 @@ test('本机队列读不出来时详情照常读出，并提示待上传照片�
   assert.equal(h.p.data.pending.length, 0)
   assert.equal(h.p.data.pendingError, '本机待上传照片暂不可读')
 })
+
+// —— 鱼视频（Task 8）——
+const videoRow = (extra = {}) => ({ photo_id: 'v1', asset_id: 'av1', thumb_asset_id: 'tv1', taken_at: '2026-11-10T00:00:00Z', length_cm: null, unit_name: '1号锦鲤池', can_void: true, media_kind: 'VIDEO', duration_s: 18, cover_asset_id: 'cv1', ...extra })
+const withVideo = (extra = {}) => { const d = detailOf({ video_count: 1, ...extra }); d.photos.push(videoRow()); return d }
+
+test('视频格子：封面小图、时长 0:18，点了进播放页且参数正确', async () => {
+  const h = load(ok(withVideo()))
+  await open(h)
+  const v = h.p.data.photos.find(x => x.id === 'v1')
+  assert.equal(v.isVideo, true)
+  assert.equal(v.duration, '0:18')
+  assert.ok(h.downloads.includes('tv1'))
+  assert.ok(!h.downloads.includes('av1'))
+  await h.p.preview(ev({ id: 'v1' })); await flush()
+  assert.deepEqual(h.routes, ['/koi/fish/play/index?asset_id=av1&thumb=tv1&duration=18'])
+  assert.equal(h.previews.length, 0)
+})
+
+test('视频的“…”菜单只有“作废这段”，没有体长项', async () => {
+  const h = load(ok(withVideo()))
+  await open(h)
+  await h.p.photoMenu(ev({ id: 'v1' }))
+  assert.deepEqual(Array.from(h.sheets[0].itemList), ['作废这段'])
+})
+
+test('满 10 段时点“拍视频”只提示不跳转；不满时进拍视频页', async () => {
+  const full = load(ok(withVideo({ video_count: 10 })))
+  await open(full)
+  full.p.takeVideo()
+  assert.deepEqual(full.routes, [])
+  assert.ok(full.toasts.some(t => t.title === '这条鱼已经有 10 段视频了，请先作废旧的再拍'))
+  const h = load(ok(withVideo()))
+  await open(h)
+  h.p.takeVideo()
+  assert.deepEqual(h.routes, ['/koi/fish/video/index?fish_id=f1&code=K-012'])
+})
+
+test('待传视频格子用封面本机路径显示，点了在播放页直接播本机视频', async () => {
+  const queue = fakeQueue([{ id: 'qv', kind: 'record', path: '/koi/fish/f1/photos', state: 'LOCAL_ONLY', payload: { media_kind: 'VIDEO', duration_s: 18 }, files: [{ local_path: '/local/v.mp4' }, { local_path: '/local/v.jpg' }] }])
+  const h = load(ok(), { queue })
+  await open(h)
+  const item = h.p.data.pending[0]
+  assert.equal(item.local, '/local/v.jpg')
+  assert.equal(item.isVideo, true)
+  assert.equal(item.badge, '待上传')
+  h.p.openPending(ev({ id: 'qv' }))
+  assert.deepEqual(h.routes, ['/koi/fish/play/index?local=' + encodeURIComponent('/local/v.mp4') + '&duration=18'])
+})

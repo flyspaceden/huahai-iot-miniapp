@@ -1,0 +1,8 @@
+/* 锦鲤鱼视频播放页；颜色取 app.wxss 令牌，触控区不小于 88rpx（44px）。 */
+.koi-fish-play{display:block;padding:var(--sp-3)}
+.kfp-video{display:block;width:100%;height:420rpx;border-radius:var(--r-md);background:var(--ink)}
+.kfp-stage{position:relative;width:100%;height:420rpx;border-radius:var(--r-md);overflow:hidden;background:var(--ink)}
+.kfp-cover{position:absolute;left:0;top:0;width:100%;height:100%}
+.kfp-state{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:space-between;padding:var(--sp-2) var(--sp-3);background:rgba(15,27,35,.55);color:var(--on-accent);font-size:var(--fs-14)}
+.kfp-duration{margin-left:auto;font-variant-numeric:tabular-nums}
+.kfp-retry{flex:0 0 auto;display:flex;align-items:center;min-height:88rpx;padding:0 var(--sp-3);border-radius:var(--r-sm);background:var(--surface);color:inherit;font-size:var(--fs-14)}

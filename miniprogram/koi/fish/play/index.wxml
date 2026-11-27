@@ -1,0 +1,14 @@
+<view class="page koi-fish-play">
+  <video wx:if="{{src}}" class="kfp-video" src="{{src}}" autoplay show-fullscreen-btn binderror="onVideoError"></video>
+  <view wx:else class="kfp-stage">
+    <image wx:if="{{cover}}" class="kfp-cover" src="{{cover}}" mode="aspectFit" aria-label="视频封面"/>
+    <view class="kfp-state">
+      <text wx:if="{{loading}}">正在下载…</text>
+      <text wx:if="{{durationLabel && !error}}" class="kfp-duration">{{durationLabel}}</text>
+    </view>
+  </view>
+  <view wx:if="{{error}}" class="ui-feedback is-error" aria-role="alert">
+    <view>视频暂时打不开<view class="ui-feedback-detail">{{error}}</view></view>
+    <view wx:if="{{!src}}" class="kfp-retry" aria-role="button" bindtap="retry">重试</view>
+  </view>
+</view>

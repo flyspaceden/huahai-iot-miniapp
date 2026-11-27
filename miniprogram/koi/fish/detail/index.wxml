@@ -18,7 +18,10 @@
 
     <!-- 操作 -->
     <view wx:if="{{canManage}}" class="kfd-actions">
-      <view wx:if="{{canManage && keeping}}" class="btn kfd-primary" aria-role="button" bindtap="takePhoto">拍新照片</view>
+      <view wx:if="{{canManage && keeping}}" class="kfd-shoot">
+        <view class="btn kfd-primary" aria-role="button" bindtap="takePhoto">拍新照片</view>
+        <view class="kfd-op kfd-video-op" aria-role="button" bindtap="takeVideo">拍视频</view>
+      </view>
       <view class="kfd-secondary">
         <view class="kfd-op" aria-role="button" bindtap="addShow">加参赛记录</view>
         <!-- 没有别的在用鱼池可换时不显示“换池” -->
@@ -38,17 +41,25 @@
       </view>
       <view wx:else class="kfd-grid">
         <view wx:for="{{photos}}" wx:key="id" class="kfd-cell" data-id="{{item.id}}" bindlongpress="photoMenu">
-          <view class="kfd-shot" aria-role="button" aria-label="看原图 {{item.date}}" data-id="{{item.id}}" bindtap="preview">
+          <view class="kfd-shot" aria-role="button" aria-label="{{item.isVideo ? '播放视频 ' : '看原图 '}}{{item.date}}" data-id="{{item.id}}" bindtap="preview">
             <image wx:if="{{item.thumb}}" class="kfd-img" src="{{item.thumb}}" mode="aspectFill"/>
             <view wx:else class="kfd-img kfd-img-blank" aria-hidden="true"></view>
+            <block wx:if="{{item.isVideo}}">
+              <view class="kfd-play" aria-hidden="true">▶</view>
+              <text wx:if="{{item.duration}}" class="kfd-duration">{{item.duration}}</text>
+            </block>
           </view>
-          <view wx:if="{{canManage}}" class="kfd-more" aria-role="button" aria-label="这张照片的更多操作" data-id="{{item.id}}" catchtap="photoMenu">…</view>
+          <view wx:if="{{canManage && (!item.isVideo || item.canVoid)}}" class="kfd-more" aria-role="button" aria-label="{{item.isVideo ? '这段视频' : '这张照片'}}的更多操作" data-id="{{item.id}}" catchtap="photoMenu">…</view>
           <view class="kfd-cap"><text>{{item.date}}</text><text wx:if="{{item.note}}" class="kfd-cap-note">{{item.note}}</text></view>
         </view>
-        <view wx:for="{{pending}}" wx:key="id" class="kfd-cell" aria-role="button" aria-label="{{item.badge}}的照片" data-id="{{item.id}}" bindtap="openPending">
+        <view wx:for="{{pending}}" wx:key="id" class="kfd-cell" aria-role="button" aria-label="{{item.badge}}的{{item.isVideo ? '视频' : '照片'}}" data-id="{{item.id}}" bindtap="openPending">
           <view class="kfd-shot">
             <image wx:if="{{item.local}}" class="kfd-img" src="{{item.local}}" mode="aspectFill"/>
             <view wx:else class="kfd-img kfd-img-blank" aria-hidden="true"></view>
+            <block wx:if="{{item.isVideo}}">
+              <view class="kfd-play" aria-hidden="true">▶</view>
+              <text wx:if="{{item.duration}}" class="kfd-duration kfd-duration-up">{{item.duration}}</text>
+            </block>
             <text class="kfd-badge {{item.failed ? 'is-failed' : ''}}">{{item.badge}}</text>
           </view>
           <view class="kfd-cap"><text>{{item.failed ? '点这里处理' : '联网后自动上传'}}</text></view>

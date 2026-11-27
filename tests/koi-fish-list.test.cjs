@@ -462,3 +462,9 @@ test('返回页面恢复时中途一批失败：先显示读到的，底部可�
   assert.equal(h.list.data.cards.length, 120)
   assert.equal(h.list.data.moreError, '')
 })
+
+test('鱼列表卡片：有视频时“3 张照片 · 1 段视频”，没有时只写“3 张照片”', async () => {
+  const h = setup('KOI', () => listOf([row('f1', 'K-001', { photo_count: 3, video_count: 1 }), row('f2', 'K-002', { photo_count: 3, video_count: 0 })]))
+  await h.p.reload(); await flush()
+  assert.deepEqual(Array.from(h.list.data.cards, c => c.photoText), ['3 张照片 · 1 段视频', '3 张照片'])
+})

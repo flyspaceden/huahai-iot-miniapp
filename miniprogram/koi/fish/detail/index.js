@@ -1,4 +1,4 @@
-// 锦鲤“我的鱼”鱼档案页：资料卡、操作（拍照/参赛/换池/改状态/编辑）、成长记录（含离线待上传）、参赛记录、变动记录、删除。
+// 锦鲤“我的鱼”鱼档案页：资料卡、操作（拍照/拍视频/参赛/换池/改状态/编辑）、成长记录（照片和视频，含离线待上传）、参赛记录、变动记录、删除。
 // 参数：fish_id。
 // 每次读取记下账号/公司快照和序号，页面切走或又发起新读取时丢弃旧结果；AUTH_REQUIRED 交给 f.error。
 // 写操作失败后重试同一件事沿用同一个 command_id（后端据此去重），成功后清掉。
@@ -10,6 +10,8 @@ const { displayError } = require('../../../services/labels')
 const ORIGIN_LABELS = { SELF_BRED: '自繁', PURCHASED: '购入' }
 const MAX_DOWNLOADS = 4
 const LENGTH_ERROR = '体长要在 1–150 cm 之间，最多一位小数'
+const VIDEO_FULL = '这条鱼已经有 10 段视频了，请先作废旧的再拍'
+const PLAY_PAGE = '/koi/fish/play/index'
 const present = v => v !== undefined && v !== null && v !== ''
 
 // 鱼池所在基地业务时区的今天（YYYY-MM-DD），换池日期用；时区读不到按北京时间（取法同 koi/fish/status）。
@@ -42,13 +44,23 @@ function fishView(row = {}) {
   }
 }
 
+// 成长记录一项：照片或视频。视频的 asset 是 mp4，格子里显示封面小图（没有小图用封面原图），不带体长。
 function photoView(row = {}) {
-  const caption = fish.photoCaption(row)
+  const caption = fish.photoCaption(row), isVideo = row.media_kind === 'VIDEO'
+  const durationS = isVideo && Number.isFinite(Number(row.duration_s)) && row.duration_s !== null ? Number(row.duration_s) : null
   return {
-    id: row.photo_id || '', asset: row.asset_id || '', small: fish.thumbOf(row), thumb: '', thumbFailed: false,
-    takenAt: row.taken_at || '', date: caption.date, note: caption.note,
-    lengthCm: present(row.length_cm) ? Number(row.length_cm) : null, canVoid: row.can_void === true,
+    id: row.photo_id || '', asset: row.asset_id || '', thumb: '', thumbFailed: false,
+    small: isVideo ? (row.thumb_asset_id || row.cover_asset_id || '') : fish.thumbOf(row),
+    takenAt: row.taken_at || '', date: caption.date, note: isVideo ? '' : caption.note,
+    lengthCm: !isVideo && present(row.length_cm) ? Number(row.length_cm) : null, canVoid: row.can_void === true,
+    isVideo, thumbAsset: isVideo ? (row.thumb_asset_id || row.cover_asset_id || '') : '',
+    durationS, duration: durationS === null ? '' : fish.durationText(durationS),
   }
+}
+
+// 播放页地址：线上视频带 asset_id / thumb / duration；本机待传视频带 local / duration。
+function playUrl(params) {
+  return PLAY_PAGE + '?' + Object.entries(params).filter(([, v]) => present(v)).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&')
 }
 
 // “2026 全日本总合锦鲤品评会 · 55 部 · 部门优胜”，没有组别就省掉。
@@ -68,7 +80,7 @@ function eventView(row = {}, index) {
 Page({
   data: {
     fishId: '', loading: false, loaded: false, error: '',
-    fish: null, cover: '', canManage: false, canDelete: false, keeping: false,
+    fish: null, cover: '', canManage: false, canDelete: false, keeping: false, videoCount: 0,
     photos: [], pending: [], shows: [], events: [], poolChoices: [], pendingError: '', busy: false, opening: false,
   },
   onLoad(options = {}) {
@@ -104,10 +116,16 @@ Page({
     try { own = f.queue.list().filter(item => item.path === fish.photoPath(this.fishId)) }
     catch (_) { this.pendingIds = new Set(); this.setData({ pending: [], pendingError: '本机待上传照片暂不可读' }); return false }
     const synced = own.some(item => item.state === 'SYNCED' && this.pendingIds.has(item.id))
-    const pending = own.filter(item => item.state !== 'SYNCED').map(item => ({
-      id: item.id, local: (item.files && item.files[0] && item.files[0].local_path) || '',
-      failed: item.state === 'NEEDS_ATTENTION', badge: item.state === 'NEEDS_ATTENTION' ? '上传失败' : '待上传',
-    }))
+    // 待传视频：files 顺序 [视频, 封面]，格子显示封面，点了播本机视频。
+    const localOf = (item, i) => (item.files && item.files[i] && item.files[i].local_path) || ''
+    const pending = own.filter(item => item.state !== 'SYNCED').map(item => {
+      const isVideo = fish.isVideoItem(item), seconds = isVideo ? Number(item.payload.duration_s) : NaN
+      return {
+        id: item.id, isVideo, local: localOf(item, isVideo ? 1 : 0), video: isVideo ? localOf(item, 0) : '',
+        durationS: Number.isFinite(seconds) ? seconds : null, duration: Number.isFinite(seconds) ? fish.durationText(seconds) : '',
+        failed: item.state === 'NEEDS_ATTENTION', badge: item.state === 'NEEDS_ATTENTION' ? '上传失败' : '待上传',
+      }
+    })
     this.pendingIds = new Set(pending.map(x => x.id))
     this.setData({ pending, pendingError: '' })
     return synced
@@ -131,6 +149,7 @@ Page({
       const cover = view.coverAsset && this.data.fish && this.data.fish.coverAsset === view.coverAsset ? this.data.cover : ''
       this.setData({
         loaded: true, fish: view, cover, canManage, canDelete: res.can_delete === true, keeping, photos,
+        videoCount: Number(res.video_count) || 0,
         shows: (Array.isArray(res.shows) ? res.shows : []).map(showView),
         events: (Array.isArray(res.events) ? res.events : []).map(eventView),
       })
@@ -215,6 +234,13 @@ Page({
     if (!v || !this.data.canManage || !this.data.keeping) return
     f.route('/koi/fish/photo/index?fish_id=' + encodeURIComponent(v.id) + '&code=' + encodeURIComponent(v.code))
   },
+  // 拍视频：满 10 段有效视频时只提示，不进页面（后端同样会拦）。
+  takeVideo() {
+    const v = this.data.fish
+    if (!v || !this.data.canManage || !this.data.keeping) return
+    if (this.data.videoCount >= fish.VIDEO_LIMIT) { wx.showToast({ title: VIDEO_FULL, icon: 'none' }); return }
+    f.route('/koi/fish/video/index?fish_id=' + encodeURIComponent(v.id) + '&code=' + encodeURIComponent(v.code))
+  },
   addShow() { if (this.data.fish && this.data.canManage) f.route('/koi/fish/show/index?fish_id=' + encodeURIComponent(this.data.fish.id)) },
   changeStatus() { const v = this.data.fish; if (v && this.data.canManage) f.route('/koi/fish/status/index?fish_id=' + encodeURIComponent(v.id) + '&status=' + encodeURIComponent(v.status)) },
   editProfile() { if (this.data.fish && this.data.canManage) f.route('/koi/fish/edit/index?fish_id=' + encodeURIComponent(this.data.fish.id)) },
@@ -236,10 +262,11 @@ Page({
   },
 
   // —— 成长记录 ——
-  // 点小图：下载原图后预览。
+  // 点小图：照片下载原图后预览；视频进播放页（由播放页下载）。
   async preview(e) {
     const photo = this.data.photos.find(p => p.id === e.currentTarget.dataset.id)
     if (!photo || !photo.asset || this.data.opening) return
+    if (photo.isVideo) { f.route(playUrl({ asset_id: photo.asset, thumb: photo.thumbAsset, duration: photo.durationS })); return }
     const scope = f.session.snapshot(), sequence = this.sequence
     const active = () => !this.unloaded && !this.hidden && sequence === this.sequence && f.session.matches(scope)
     // 每次点击一个 token：下载期间重读详情或 onHide（previewImage 本身也会触发）使 active() 失效时，仍由这次点击复位 opening。
@@ -257,12 +284,13 @@ Page({
       if (this.previewToken === token && !this.unloaded) { this.previewToken = null; this.setData({ opening: false }) }
     }
   },
-  // 长按或点右上角“…”：补填/改体长；can_void 时作废。
+  // 长按或点右上角“…”：照片补填/改体长；can_void 时作废。视频没有体长，只有“作废这段”。
   photoMenu(e) {
     const photo = this.data.photos.find(p => p.id === e.currentTarget.dataset.id)
     if (!photo || !this.data.canManage) return
-    const items = [{ name: photo.lengthCm === null ? '补填体长' : '改体长', run: () => this.editLength(e) }]
-    if (photo.canVoid) items.push({ name: '作废这张', run: () => this.voidPhoto(e) })
+    const items = photo.isVideo ? [] : [{ name: photo.lengthCm === null ? '补填体长' : '改体长', run: () => this.editLength(e) }]
+    if (photo.canVoid) items.push({ name: photo.isVideo ? '作废这段' : '作废这张', run: () => this.voidPhoto(e) })
+    if (!items.length) return
     return new Promise(resolve => wx.showActionSheet({
       itemList: items.map(x => x.name),
       success: r => { const item = items[r && r.tapIndex]; resolve(item ? item.run() : undefined) },
@@ -271,7 +299,7 @@ Page({
   },
   async editLength(e) {
     const photo = this.data.photos.find(p => p.id === e.currentTarget.dataset.id)
-    if (!photo || !this.data.canManage || this.data.busy) return
+    if (!photo || photo.isVideo || !this.data.canManage || this.data.busy) return
     const r = await this.confirm({ title: photo.lengthCm === null ? '补填体长（cm）' : '改体长（cm）', editable: true, placeholderText: '1–150，最多一位小数；清空后保存＝删掉体长', content: photo.lengthCm === null ? '' : String(photo.lengthCm), confirmText: '保存' })
     if (!r.confirm) return
     const value = parseLength(r.content)
@@ -292,7 +320,9 @@ Page({
   async voidPhoto(e) {
     const photo = this.data.photos.find(p => p.id === e.currentTarget.dataset.id)
     if (!photo || !photo.canVoid || this.data.busy) return
-    const r = await this.confirm({ title: '作废这张照片？', content: (photo.date ? photo.date + ' 拍的这张' : '这张照片') + '作废后不再出现在成长记录里。', confirmText: '作废', cancelText: '不作废' })
+    const r = photo.isVideo
+      ? await this.confirm({ title: '作废这段视频？', content: (photo.date ? photo.date + ' 拍的这段' : '这段视频') + '作废后不再出现在成长记录里，视频文件会被删除。', confirmText: '作废', cancelText: '不作废' })
+      : await this.confirm({ title: '作废这张照片？', content: (photo.date ? photo.date + ' 拍的这张' : '这张照片') + '作废后不再出现在成长记录里。', confirmText: '作废', cancelText: '不作废' })
     if (!r.confirm) return
     const key = 'photo:' + photo.id, commandId = this.voidCommands[key] || (this.voidCommands[key] = f.uuid())
     return this.act(() => fish.api.voidPhoto(f, photo.id, commandId), () => {
@@ -301,11 +331,12 @@ Page({
       return this.load()
     })
   },
-  // 待上传：上传失败的进同步页处理；其余点开看本机原图。
+  // 待上传：上传失败的进同步页处理；视频在播放页直接播本机文件；照片点开看本机原图。
   openPending(e) {
     const item = this.data.pending.find(x => x.id === e.currentTarget.dataset.id)
     if (!item) return
     if (item.failed) { f.route('/pages/sync/index'); return }
+    if (item.isVideo) { if (item.video) f.route(playUrl({ local: item.video, duration: item.durationS })); return }
     if (item.local) wx.previewImage({ current: item.local, urls: [item.local], fail: () => {} })
   },
 

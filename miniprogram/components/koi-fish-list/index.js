@@ -22,7 +22,8 @@ function cardView(row = {}) {
     id: row.fish_id || '',
     title: fish.fishTitle(row),
     line: fish.fishLine(row),
-    photoText: (Number(row.photo_count) || 0) + ' 张照片',
+    // “3 张照片”，有视频时加“ · 1 段视频”；photo_count 只数照片
+    photoText: (Number(row.photo_count) || 0) + ' 张照片' + ((Number(row.video_count) || 0) > 0 ? ' · ' + Number(row.video_count) + ' 段视频' : ''),
     statusLabel: row.status && row.status !== 'KEEPING' ? (row.status_label || '') : '',
     hasPhoto: !!asset, asset, thumb: '', thumbFailed: false,
   }
