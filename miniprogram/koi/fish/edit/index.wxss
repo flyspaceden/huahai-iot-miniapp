@@ -19,4 +19,4 @@
 /* style v2 内置 wx-button:not([size=mini]){width:184px;margin-left:auto;margin-right:auto}（0,1,1）会盖过单类宽度；锦鲤分包页没有 .screen button 兜底，用“页根类 + 按钮类”（0,2,0）让满宽按钮占满 */
 .koi-fish-edit .kfe-save{width:100%;max-width:none;margin-left:0;margin-right:0}
 /* 内置 wx-button 184px 定宽与左右 auto 外边距同样会撑宽内容宽度按钮、让末行选项片居中；按原意重申内容宽度和 margin:0（0,2,0 以上） */
-.koi-fish-edit .ui-feedback>.ui-action{width:auto;max-width:none;margin-left:0;margin-right:0}
+.koi-fish-edit .ui-feedback>.ui-action{flex:0 0 auto;width:auto;max-width:none;margin-left:0;margin-right:0}

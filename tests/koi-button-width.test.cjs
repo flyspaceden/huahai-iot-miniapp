@@ -36,7 +36,7 @@ test('原有单类满宽规则保留不动',()=>{
  assert.match(only(photo,'.kfp-rechoose'),/^width:100%;min-height:88rpx;/)
 })
 
-const AUTO=/^width:auto;max-width:none;margin-left:0;margin-right:0$/
+const AUTO=/^flex:0 0 auto;width:auto;max-width:none;margin-left:0;margin-right:0$/
 test('作废与重试按钮恢复内容宽度，选项片恢复 margin:0（末行靠左），都不改成满宽',()=>{
  const manual=read('koi/manual/index.wxss')
  assert.match(only(manual,'.koi-manual .kmn-void,.koi-manual .ui-feedback>.ui-action'),AUTO)
