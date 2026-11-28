@@ -32,6 +32,7 @@
     "pages/pdfMerge/history/index",
     "pages/login/index",
     "pages/unit/index",
+    "pages/waterAnalysis/index",
     "pages/sync/index",
     "pages/feed/index",
     "pages/knowledge/index",
