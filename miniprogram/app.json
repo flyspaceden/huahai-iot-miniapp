@@ -129,7 +129,9 @@
         "fish/show/index",
         "fish/photo/index",
         "fish/video/index",
-        "fish/play/index"
+        "fish/play/index",
+        "disease/index",
+        "disease/detail/index"
       ]
     }
   ]

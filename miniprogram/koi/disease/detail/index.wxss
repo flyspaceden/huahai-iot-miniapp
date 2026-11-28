@@ -1,0 +1,44 @@
+/* 锦鲤病害详情；版式同水产病原详情页，颜色取 app.wxss 令牌，触控区不小于 88rpx（44px）。 */
+.koi-disease-detail{padding:var(--sp-3) var(--sp-3) calc(300rpx + env(safe-area-inset-bottom));font-size:var(--fs-16);line-height:1.65}
+.kdd-latin{font-style:italic;overflow-wrap:anywhere}
+.kdd-risk{background:var(--accent-weak);color:var(--accent-deep);font-size:var(--fs-14);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-sm);margin:var(--sp-2) 0;overflow-wrap:anywhere}
+/* 上报提示：醒目但不用红色报警样式 */
+.kdd-report{background:var(--info-weak);color:var(--ink);border-left:6rpx solid var(--info);padding:var(--sp-2) var(--sp-3);border-radius:0 var(--r-sm) var(--r-sm) 0;margin:var(--sp-2) 0;overflow-wrap:anywhere}
+.kdd-report-title{color:var(--info);font-weight:650}
+.kdd-gallery{margin:var(--sp-3) 0}
+.kdd-swiper{height:480rpx;border-radius:var(--r-md);overflow:hidden;background:var(--accent-weak)}
+.kdd-frame{width:100%;height:480rpx;display:flex;align-items:center;justify-content:center;border-radius:var(--r-md);background:var(--accent-weak)}
+.kdd-image{width:100%;height:480rpx}
+.kdd-placeholder{color:var(--muted);font-size:var(--fs-14)}
+.kdd-credit{font-size:var(--fs-13);color:var(--muted);margin-top:var(--sp-2);overflow-wrap:anywhere}
+.kdd-caption{color:var(--ink);font-size:var(--fs-14)}
+.kdd-source{word-break:break-all}
+.kdd-h{font-size:var(--fs-20);font-weight:650;color:var(--ink);margin-bottom:var(--sp-2)}
+.kdd-sub{font-weight:600;margin-top:var(--sp-2)}
+.kdd-line{margin:var(--sp-1) 0;overflow-wrap:anywhere}
+.kdd-note{color:var(--accent-deep)}
+.kdd-bullet{position:relative;padding-left:28rpx;margin:var(--sp-1) 0;overflow-wrap:anywhere}
+.kdd-bullet::before{content:'';position:absolute;left:0;top:20rpx;width:10rpx;height:10rpx;border-radius:50%;background:var(--accent)}
+.kdd-step{display:flex;align-items:flex-start;gap:var(--sp-2);margin:var(--sp-1) 0}
+.kdd-step-no{flex-shrink:0;width:40rpx;height:40rpx;margin-top:6rpx;border-radius:50%;background:var(--accent);color:var(--on-accent);font-size:var(--fs-13);line-height:40rpx;text-align:center}
+.kdd-step-text{flex:1;min-width:0;overflow-wrap:anywhere}
+.kdd-drug{border-top:1rpx solid var(--line);padding-top:var(--sp-3);margin-top:var(--sp-3)}
+.kdd-drug-head{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-1)}
+.kdd-drug-name{font-weight:650;color:var(--ink);margin-right:var(--sp-2);overflow-wrap:anywhere}
+.kdd-koi-warning{background:var(--warn-weak);color:var(--warn-strong);font-size:var(--fs-14);padding:var(--sp-1) var(--sp-2);border-radius:var(--r-sm);margin:var(--sp-1) 0;overflow-wrap:anywhere}
+.kdd-rx{background:var(--warn-weak);color:var(--warn-strong)}
+.kdd-warn{color:var(--crit-strong)}
+.kdd-off,.kdd-drug-note{margin-top:var(--sp-2)}
+.kdd-banned{border-left:5rpx solid var(--crit)}
+.kdd-toggle{display:flex;align-items:center;gap:var(--sp-2);width:100%;min-height:88rpx;padding:0;margin:0;background:transparent;border-radius:0;text-align:left;color:var(--ink);font-size:var(--fs-16);font-weight:650;line-height:1.5}
+.kdd-toggle::after{border:0}
+.kdd-toggle-text{flex:1;min-width:0;overflow-wrap:anywhere}
+.kdd-toggle-hint{flex-shrink:0;color:var(--accent-strong);font-size:var(--fs-14);font-weight:500}
+.kdd-back{display:flex;align-items:center;gap:var(--sp-2);width:100%;min-height:88rpx;padding:0 var(--sp-1);margin:var(--sp-3) 0 0;background:transparent;border-radius:0;text-align:left;color:var(--ink);font-size:var(--fs-16);font-weight:400}
+.kdd-back::after{border:0}
+.kdd-back-text{flex:1;min-width:0}
+.kdd-arrow{width:28rpx;height:28rpx;flex-shrink:0;opacity:.5}
+.kdd-disclaimer{position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--warn-weak);color:var(--warn-strong);font-size:var(--fs-13);line-height:1.6;padding:var(--sp-3) var(--sp-4) calc(var(--sp-3) + env(safe-area-inset-bottom));border-top:1rpx solid var(--line)}
+/* 内置 wx-button 184px 定宽与左右 auto 外边距会把满宽按钮挤成中间一条、撑宽重试按钮；按原意重申（0,2,0 以上） */
+.koi-disease-detail .kdd-toggle,.koi-disease-detail .kdd-back{width:100%;max-width:none;margin-left:0;margin-right:0}
+.koi-disease-detail .ui-feedback>.ui-action{flex:0 0 auto;width:auto;max-width:none;margin-left:0;margin-right:0}
