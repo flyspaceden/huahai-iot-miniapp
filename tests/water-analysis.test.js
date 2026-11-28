@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),test=require('node:test')
-const {farm,page,deferred,failure}=require('./production-page-harness')
+const {farm,page,deferred,failure,offline}=require('./production-page-harness')
 const {read,analysisView}=require('../miniprogram/services/water-analysis')
 
 const OK = { status: 'OK', level: 'LOW', analyzed_at: '2026-11-27T07:00:00Z', fraction_text: '6.5%', conclusion: '结论', advice: '建议',
@@ -21,10 +21,11 @@ function setup(water,{permissions=['iot.telemetry.read'],unit=pond}={}){
  const boot={member:{permissions},units:[unit]};h.f.session.save('bootstrap',boot)
  const p=page('unit',h.f);p.onLoad({unit_id:unit.unit_id});return {h,p}
 }
+const sameDay=at=>{const d=new Date(at);return new Date(d.getFullYear(),d.getMonth(),d.getDate(),23,59)}
 const waterCalls=h=>h.requests.filter(x=>x.path.endsWith('/water-analysis'))
 
 test('analysisView：正常', () => {
-  const v = analysisView(OK);
+  const v = analysisView(OK, sameDay(OK.analyzed_at));
   assert.equal(v.ok, true); assert.equal(v.levelText, '低'); assert.equal(v.levelClass, 'is-low');
   assert.deepEqual(v.cells.map(c => [c.label, c.valueText, c.note]), [['氨氮', '0.2', '范围 0.1–0.4'], ['亚硝酸盐', '0.05', '范围 0.01–0.10']]);
   assert.deepEqual(v.cells.map(c => [c.key, c.unit]), [['tan', 'mg/L'], ['no2', 'mg/L']]);
@@ -44,7 +45,7 @@ test('analysisView：中高等级与缺项', () => {
   assert.equal(v.advice, ''); assert.deepEqual(v.cells.map(c => c.key), ['no2']); assert.deepEqual(v.rows.map(r => r.text), ['0.31 mg/L']);
 });
 test('analysisView：暂无分析与坏结构', () => {
-  const v = analysisView(NO_DATA);
+  const v = analysisView(NO_DATA, sameDay(NO_DATA.analyzed_at));
   assert.equal(v.ok, false); assert.equal(v.levelText, ''); assert.equal(v.levelClass, '');
   assert.deepEqual(v.cells.map(c => [c.valueText, c.note]), [['—', '暂无分析'], ['—', '暂无分析']]);
   assert.deepEqual(v.rows.map(r => r.text), ['—', '—']);
@@ -83,4 +84,41 @@ test('塘口页：请求返回前页面已隐藏，结果不写入', async () =>
 test('塘口页：权限撤销后再次读取不再显示卡片', async () => {
   const {h,p}=setup(()=>({water_analysis:OK}));await p.reload();await flush();assert(p.data.waterAnalysis)
   h.f.session.save('bootstrap',{member:{permissions:['iot.alerts.read']},units:[pond]});await p.reload();await flush();assert.equal(p.data.waterAnalysis,null)
+});
+test('analysisView：不是今天的分析显示日期', () => {
+  const d = new Date(OK.analyzed_at), two = n => String(n).padStart(2, '0'), hm = two(d.getHours()) + ':' + two(d.getMinutes())
+  assert.equal(analysisView(OK, new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 0, 1)).analyzedText, two(d.getMonth() + 1) + '-' + two(d.getDate()) + ' ' + hm + ' 分析')
+  assert.equal(analysisView(OK, new Date(d.getFullYear() + 1, d.getMonth(), d.getDate(), 12)).analyzedText, two(d.getMonth() + 1) + '-' + two(d.getDate()) + ' ' + hm + ' 分析')
+  assert.equal(analysisView(OK, sameDay(OK.analyzed_at)).analyzedText, hm + ' 分析')
+});
+function detailPage(water,{permissions=['iot.telemetry.read'],unit=pond}={}){
+ const h=farm(url=>url.endsWith('/water-analysis')?water():{items:[]})
+ h.f.session.save('bootstrap',{member:{permissions},units:[unit]})
+ const p=page('waterAnalysis',h.f);p.onLoad({unit_id:unit.unit_id});return {h,p}
+}
+test('依据页：加载后显示结果表、用到的读数和限制说明', async () => {
+  const {h,p}=detailPage(()=>({water_analysis:OK}));await p.onShow();await flush()
+  assert.deepEqual(waterCalls(h).map(x=>x.path),['/units/pond-a/water-analysis'])
+  assert.equal(p.data.view.detail.table.length,5);assert.match(p.data.view.detail.limitation,/不是探头实测/)
+  assert.deepEqual(p.data.view.detail.inputs,[{label:'水温',text:'20.2 ℃'}]);assert.equal(p.data.unitName,'一号塘')
+  assert.equal(p.data.loading,false);assert.equal(p.data.error,'');assert.equal(p.data.offline,false)
+});
+test('依据页：没有分析时显示空状态', async () => {
+  const {p}=detailPage(()=>({water_analysis:null}));await p.onShow();await flush()
+  assert.equal(p.data.view,null);assert.equal(p.data.error,'');assert.equal(p.data.loading,false)
+});
+test('依据页：读取失败显示错误，离线标记离线；返回前已隐藏不写入', async () => {
+  let {p}=detailPage(()=>Promise.reject(new Error('服务异常')));await p.onShow();await flush()
+  assert.equal(p.data.view,null);assert.equal(p.data.error,'服务异常');assert.equal(p.data.offline,false)
+  ;({p}=detailPage(()=>Promise.reject(offline())));await p.onShow();await flush();assert.equal(p.data.offline,true);assert(p.data.error)
+  ;({p}=detailPage(()=>Promise.reject(failure('SCOPE_FORBIDDEN',403))));await p.onShow();await flush();assert.equal(p.data.view,null);assert(p.data.error)
+  const held=deferred(),r=detailPage(()=>held.promise),pending=r.p.onShow();await flush();r.p.onHide();held.resolve({water_analysis:OK});await pending;await flush();assert.equal(r.p.data.view,null)
+});
+test('依据页：已在 app.json 登记且四个文件齐全', () => {
+  const fs=require('node:fs'),path=require('node:path'),root=path.join(__dirname,'../miniprogram')
+  assert(JSON.parse(fs.readFileSync(path.join(root,'app.json'),'utf8')).pages.includes('pages/waterAnalysis/index'))
+  for (const ext of ['js','json','wxml','wxss']) assert(fs.existsSync(path.join(root,'pages/waterAnalysis/index.'+ext)),ext)
+  const wxml=fs.readFileSync(path.join(root,'pages/waterAnalysis/index.wxml'),'utf8')
+  for (const s of ['夜里溶氧掉得快慢，反映塘里每天新产生多少氨氮；白天溶氧涨多少，反映藻类吃掉多少。','有毒氨占比和警戒线由 pH、水温直接算出，按《渔业水质标准》非离子氨 0.02 mg/L 换算。','盐度能减轻亚硝酸盐毒性。','这口塘暂时没有 AI 分析','view.detail.limitation']) assert(wxml.includes(s),s)
+  assert.equal(/估算/.test(wxml+fs.readFileSync(path.join(root,'pages/waterAnalysis/index.json'),'utf8')),false)
 });

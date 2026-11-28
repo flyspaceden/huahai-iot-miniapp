@@ -10,13 +10,15 @@ function read(f, unitId) {
 const text = value => typeof value === 'string' ? value : ''
 const two = n => (n < 10 ? '0' : '') + n
 
-function analyzedText(at) {
+// 今天的分析只显示时分；不是本机今天的再带上月日。now 可传入，便于测试。
+function analyzedText(at, now = new Date()) {
   const date = new Date(at)
   if (!at || Number.isNaN(date.getTime())) return ''
-  return two(date.getHours()) + ':' + two(date.getMinutes()) + ' 分析'
+  const today = date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate()
+  return (today ? '' : two(date.getMonth() + 1) + '-' + two(date.getDate()) + ' ') + two(date.getHours()) + ':' + two(date.getMinutes()) + ' 分析'
 }
 
-function analysisView(raw) {
+function analysisView(raw, now) {
   if (!raw || typeof raw !== 'object' || (raw.status !== 'OK' && raw.status !== 'NO_DATA') || !Array.isArray(raw.items) || !raw.items.length) return null
   const ok = raw.status === 'OK', items = raw.items.filter(item => item && typeof item === 'object')
   const find = key => items.find(item => item.key === key)
@@ -41,7 +43,7 @@ function analysisView(raw) {
   return {
     ok, levelText: level[0], levelClass: level[1], cells, rows,
     conclusion: ok ? text(raw.conclusion) : '', advice: ok ? text(raw.advice) : '',
-    analyzedText: analyzedText(raw.analyzed_at),
+    analyzedText: analyzedText(raw.analyzed_at, now),
     detail: {
       table,
       inputs: (Array.isArray(raw.inputs) ? raw.inputs : []).filter(item => item && typeof item === 'object').map(item => ({ label: text(item.label), text: text(item.value_text) || DASH })),

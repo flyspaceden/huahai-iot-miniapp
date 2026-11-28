@@ -1,0 +1,29 @@
+<view class="screen water-basis">
+  <view class="water-basis-head"><view class="ui-page-title">AI 分析依据</view><text class="water-basis-tag">AI 分析</text></view>
+  <view class="ui-caption">{{unitName}}<text wx:if="{{view && view.analyzedText}}"> · {{view.analyzedText}}</text></view>
+  <view wx:if="{{loading && !view}}" class="empty">正在读取 AI 分析…</view>
+  <view wx:if="{{error}}" class="ui-feedback {{offline?'is-offline':'is-error'}}"><view>{{error}}</view><button bindtap="reload" class="ui-action">重试</button></view>
+  <hh-empty wx:if="{{!loading && !error && !view}}" text="这口塘暂时没有 AI 分析"/>
+  <block wx:if="{{view}}">
+    <view class="panel">
+      <view class="water-basis-title">分析结果</view>
+      <view wx:for="{{view.detail.table}}" wx:key="label" class="water-basis-row">
+        <view class="water-basis-label">{{item.label}}<view wx:if="{{item.rangeText}}" class="water-basis-range">范围 {{item.rangeText}}</view></view>
+        <view class="water-basis-value">{{item.valueText}}</view>
+        <text wx:if="{{item.gradeText}}" class="water-basis-grade {{item.gradeText==='较准'?'is-firm':''}}">{{item.gradeText}}</text>
+      </view>
+    </view>
+    <view class="panel">
+      <view class="water-basis-title">用到的读数</view>
+      <view wx:for="{{view.detail.inputs}}" wx:key="label" class="water-basis-row"><view class="water-basis-label">{{item.label}}</view><view class="water-basis-value">{{item.text}}</view></view>
+      <view wx:if="{{!view.detail.inputs.length}}" class="ui-caption">暂无可用读数</view>
+    </view>
+    <view class="panel">
+      <view class="water-basis-title">怎么算的</view>
+      <view class="water-basis-text">夜里溶氧掉得快慢，反映塘里每天新产生多少氨氮；白天溶氧涨多少，反映藻类吃掉多少。</view>
+      <view class="water-basis-text">有毒氨占比和警戒线由 pH、水温直接算出，按《渔业水质标准》非离子氨 0.02 mg/L 换算。</view>
+      <view class="water-basis-text">盐度能减轻亚硝酸盐毒性。</view>
+    </view>
+    <view wx:if="{{view.detail.limitation}}" class="warning">{{view.detail.limitation}}</view>
+  </block>
+</view>

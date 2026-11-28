@@ -1,0 +1,12 @@
+.water-basis-head{display:flex;align-items:center;gap:16rpx}
+.water-basis-head .ui-page-title{margin:12rpx 0 8rpx}
+.water-basis-tag{font-size:13px;line-height:1.4;padding:4rpx 14rpx;border-radius:999rpx;color:var(--info);background:var(--info-weak)}
+.water-basis-title{font-size:18px;font-weight:700;color:#153F35;margin-bottom:12rpx}
+.water-basis-row{display:flex;align-items:center;gap:16rpx;min-height:88rpx;padding:12rpx 0;border-top:1rpx solid #EEF4F0}
+.water-basis-title+.water-basis-row{border-top:0}
+.water-basis-label{flex:1;font-size:16px;color:#1F3A32;line-height:1.5}
+.water-basis-range{font-size:13px;color:#627C72}
+.water-basis-value{font-size:16px;font-weight:600;color:#153F35;text-align:right}
+.water-basis-grade{font-size:12px;line-height:1.4;padding:2rpx 12rpx;border-radius:999rpx;color:#627C72;background:#F1F5F3;white-space:nowrap}
+.water-basis-grade.is-firm{color:var(--ok);background:var(--ok-weak)}
+.water-basis-text{font-size:15px;color:#1F3A32;line-height:1.7;margin-bottom:10rpx}
