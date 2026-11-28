@@ -3,7 +3,7 @@ const same = scope => { const now = f.session.snapshot(); return now.userId === 
 // 与平台网页一致的免责声明全文；后端未返回时兜底。
 const DISCLAIMER = '以上用药为参考建议，不构成诊疗处方。用药前请核对药品说明书，并咨询执业兽医；处方药须凭执业兽医处方使用。因用药产生的后果由使用者自行承担，平台不承担法律责任。'
 const TYPE_NAMES = { CHEMICAL: '化学药', TCM: '中药', VACCINE: '疫苗', DISINFECTANT: '消毒剂' }
-const STATUS_NAMES = { APPROVED_DRUGS: '有国家批准用药', VACCINE_PREVENTION: '以疫苗和预防为主', NO_APPROVED_DRUG: '暂无国家批准的针对性药物', NOT_IN_FISH: '不感染鱼类' }
+const STATUS_NAMES = { APPROVED_DRUGS: '有国家批准用药', VACCINE_PREVENTION: '以预防为主', NO_APPROVED_DRUG: '暂无国家批准的针对性药物', NOT_IN_FISH: '食品安全风险，不在鱼体用药' }
 const DETAIL_FIELDS = ['dose', 'course', 'withdrawal', 'not_for', 'notes']
 const list = value => Array.isArray(value) ? value : []
 // 后端 hosts/signs 是字符串，兼容数组。
@@ -39,7 +39,7 @@ Page({
       this.setData({
         entry: { id: entry.id, name: entry.name, latin: entry.latin || '', hosts: text(entry.hosts), signs: Array.isArray(entry.signs) ? entry.signs.filter(item => typeof item === 'string' && item) : [], signsText: Array.isArray(entry.signs) ? '' : text(entry.signs), confirmation: entry.confirmation || '' },
         images: list(entry.images).map(image => ({ file: image.file, caption: image.caption || '', credit: image.credit || '未注明', license: image.license || '未注明', source_url: image.source_url || '', url: '', failed: false })),
-        current: 0, detailEnabled: detail, status: treatment.status || '', statusName: STATUS_NAMES[treatment.status] || '', summary: treatment.summary || '',
+        current: 0, detailEnabled: detail, status: treatment.status || '', statusName: treatment.status === 'VACCINE_PREVENTION' && list(treatment.drugs).some(drug => drug && drug.type === 'VACCINE') ? '有国家批准疫苗' : STATUS_NAMES[treatment.status] || '', summary: treatment.summary || '',
         drugs: list(treatment.drugs).map(drug => drugView(drug, detail)), prevention: list(treatment.prevention), basis: basisText(treatment.basis),
         // basis 新后端为 [{id,title,locator}]；旧后端是来源 id，不显示。
         banned: list(guide.banned).map(item => ({ name: item.name || '', basis: basisText(item.basis).join('；') })),
