@@ -8,7 +8,8 @@ const DETAIL_FIELDS = ['dose', 'course', 'withdrawal', 'not_for', 'notes']
 const list = value => Array.isArray(value) ? value : []
 // 后端 hosts/signs 是字符串，兼容数组。
 const text = value => Array.isArray(value) ? value.filter(item => typeof item === 'string' && item).join('、') : typeof value === 'string' ? value : ''
-const basisText = basis => list(basis).map(item => [item.title, item.locator].filter(Boolean).join(' ')).filter(Boolean)
+// 只显示来源标题；locator 含长文件名和校验值，不给养殖户看。
+const basisText = basis => list(basis).map(item => item && typeof item.title === 'string' ? item.title : '').filter(Boolean)
 function drugView(drug, detail) {
   const view = { name: drug.name || '', typeName: TYPE_NAMES[drug.type] || '', prescription: drug.prescription === true, applies_to: drug.applies_to || '', indication: String(drug.indication || '').replace(/^用于[：:]?/, ''), basis: basisText(drug.basis) }
   // 开关关闭时即使后端多给了字段也不放进页面。
