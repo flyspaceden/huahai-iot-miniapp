@@ -35,6 +35,7 @@
     "pages/sync/index",
     "pages/feed/index",
     "pages/knowledge/index",
+    "pages/knowledge/pathogen",
     "pages/pondMaps/index",
     "pages/pondRegistry/index",
     "pages/equipment/index",

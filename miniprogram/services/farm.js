@@ -8,6 +8,7 @@ const { createPhotoCapture } = require('./photos')
 const { permissionState, visibleTabs, isScreenViewer, businessTypeOf } = require('./permissions')
 const { createFeedSources } = require('./feed-sources')
 const { createAlertCenter } = require('./alert-center')
+const { createKnowledgeMedia } = require('./knowledge-media')
 const labels = require('./labels')
 const { groups: photoGroups } = require('./photo-dates')
 const {feedLabel,displayError, ...displayLabels} = labels
@@ -25,6 +26,7 @@ const queue = createQueue(wx, session, api, files.upload)
 const feedSources = createFeedSources(session, queue)
 const capture = createPhotoCapture(wx, session, files, queue)
 const alerts = createAlertCenter(wx, session, api)
+const knowledgeMedia = createKnowledgeMedia({ config: () => config, session, platform: wx })
 // 已同步的鱼视频删掉本机文件（app 回到前台时调用）。
 function releaseVideos() { return releaseSyncedVideos(queue, wx) }
 function permissions() { return session.companyReady() ? permissionState(session.load('bootstrap',{})) : {} }
@@ -182,4 +184,4 @@ async function logout() {
   if (remoteError) throw Object.assign(remoteError, { localExitSucceeded: true, serverExitSucceeded: false })
   return { localExitSucceeded: true, serverExitSucceeded }
 }
-module.exports = { config, session, api, adminAuth, ensureAdminSession, refreshAdminSession, refreshPlatform, requirePlatform, enterPlatformCompany, logout, alerts, queue, releaseVideos, feedSources, files, uuid, items, error, loginRoot, takeLoginNotice, route, requireCompany, selectedUnit, setUnit, tab, businessType, isKoi, words, query, mediaUrl, photoItems, capturePhotos, permissions, sessionExpired, requireAction, permissionState, labels, displayLabels,displayError }
+module.exports = { config, session, api, knowledgeMedia, adminAuth, ensureAdminSession, refreshAdminSession, refreshPlatform, requirePlatform, enterPlatformCompany, logout, alerts, queue, releaseVideos, feedSources, files, uuid, items, error, loginRoot, takeLoginNotice, route, requireCompany, selectedUnit, setUnit, tab, businessType, isKoi, words, query, mediaUrl, photoItems, capturePhotos, permissions, sessionExpired, requireAction, permissionState, labels, displayLabels,displayError }

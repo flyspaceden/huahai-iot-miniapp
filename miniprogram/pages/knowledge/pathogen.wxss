@@ -1,0 +1,24 @@
+.pathogen-page{font-size:var(--fs-16);line-height:1.65;padding-bottom:calc(300rpx + env(safe-area-inset-bottom))}
+.pathogen-latin{font-style:italic;overflow-wrap:anywhere}
+.pathogen-gallery{margin:var(--sp-3) 0}
+.pathogen-swiper{height:480rpx;border-radius:var(--r-md);overflow:hidden;background:var(--accent-weak)}
+.pathogen-frame{width:100%;height:480rpx;display:flex;align-items:center;justify-content:center;border-radius:var(--r-md);background:var(--accent-weak)}
+.pathogen-image{width:100%;height:480rpx}
+.pathogen-placeholder{color:var(--muted);font-size:var(--fs-14)}
+.pathogen-credit{font-size:var(--fs-13);color:var(--muted);margin-top:var(--sp-2);overflow-wrap:anywhere}
+.pathogen-caption{color:var(--ink);font-size:var(--fs-14)}
+.pathogen-source{word-break:break-all}
+.pathogen-h{font-size:var(--fs-20);font-weight:650;color:var(--ink);margin-bottom:var(--sp-2)}
+.pathogen-sub{font-weight:600;margin-top:var(--sp-2)}
+.pathogen-line{margin:var(--sp-1) 0;overflow-wrap:anywhere}
+.pathogen-bullet{position:relative;padding-left:28rpx;margin:var(--sp-1) 0;overflow-wrap:anywhere}
+.pathogen-bullet::before{content:'';position:absolute;left:0;top:20rpx;width:10rpx;height:10rpx;border-radius:50%;background:var(--accent)}
+.pathogen-drug{border-top:1rpx solid var(--line);padding-top:var(--sp-3);margin-top:var(--sp-3)}
+.pathogen-drug-head{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-1)}
+.pathogen-drug-name{font-weight:650;color:var(--ink);margin-right:var(--sp-2);overflow-wrap:anywhere}
+.pathogen-rx{background:var(--warn-weak);color:var(--warn-strong)}
+.pathogen-warn{color:var(--crit-strong)}
+.pathogen-banned{border-left:5rpx solid var(--crit)}
+.pathogen-back{background:transparent;margin-top:var(--sp-3)}
+.pathogen-back::after{border:0}
+.pathogen-disclaimer{position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--warn-weak);color:var(--warn-strong);font-size:var(--fs-13);line-height:1.6;padding:var(--sp-3) var(--sp-4) calc(var(--sp-3) + env(safe-area-inset-bottom));border-top:1rpx solid var(--line)}

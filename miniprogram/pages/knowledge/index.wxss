@@ -5,3 +5,18 @@
 .knowledge-boundary>view{min-width:0;flex:1}
 .source-toggle,.knowledge-home{white-space:nowrap;overflow:hidden}
 .source-toggle text,.knowledge-home text{overflow:hidden;text-overflow:ellipsis}
+
+/* 病害与用药页签 */
+.knowledge-tabs{display:flex;gap:var(--sp-2);margin:0 0 var(--sp-3);background:var(--surface);border:1rpx solid var(--line);border-radius:var(--r-md);padding:8rpx}
+.knowledge-tab{flex:1;min-height:44px;display:flex;align-items:center;justify-content:center;border-radius:var(--r-sm);color:var(--muted);font-weight:600}
+.knowledge-tab-on{background:var(--accent);color:var(--on-accent)}
+.pathogen-search{display:flex;align-items:center;gap:var(--sp-2);background:var(--surface);border:1rpx solid var(--line);border-radius:var(--r-md);padding:0 var(--sp-3);min-height:48px}
+.pathogen-search .ui-icon{width:22px;height:22px;flex-shrink:0;opacity:.6}
+.pathogen-search-input{flex:1;min-width:0;font-size:var(--fs-16);height:48px}
+.pathogen-categories{white-space:nowrap;display:flex;margin:var(--sp-3) 0 var(--sp-2)}
+.pathogen-category{display:inline-flex;align-items:center;min-height:40px;padding:0 var(--sp-4);margin-right:var(--sp-2);border-radius:var(--r-lg);background:var(--accent-weak);color:var(--accent-strong);flex-shrink:0}
+.pathogen-category-on{background:var(--accent);color:var(--on-accent)}
+.pathogen-list{padding:0;overflow:hidden}
+.pathogen-name{font-size:var(--fs-16);font-weight:650;color:var(--ink);overflow-wrap:anywhere}
+.pathogen-row .ui-caption{overflow-wrap:anywhere;white-space:normal}
+.pathogen-row{line-height:1.5}
