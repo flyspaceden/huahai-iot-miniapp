@@ -1,0 +1,40 @@
+<view class="page koi-disease-detail">
+  <view wx:if="{{denied}}" class="warning">暂无知识资料查看权限，请联系公司负责人。</view>
+  <view wx:if="{{error}}" class="ui-feedback is-error"><view>{{error}}<view wx:if="{{errorDetail}}" class="ui-feedback-detail">{{errorDetail}}</view></view><button bindtap="reload" class="ui-action">重试</button></view>
+  <view wx:if="{{loading}}" class="empty">正在读取病害资料…</view>
+  <view wx:if="{{missing}}" class="empty">没有找到这条病害资料，请返回列表重新选择。</view>
+  <block wx:if="{{entry && !denied}}">
+    <view class="kdd-head"><view class="ui-page-title">{{entry.name}}</view><view wx:if="{{entry.latin}}" class="ui-caption kdd-latin">{{entry.latin}}</view></view>
+    <view wx:if="{{riskLine}}" class="kdd-risk">{{riskLine}}</view>
+    <view wx:if="{{entry.reportable}}" class="kdd-report"><view class="kdd-report-title">需要上报</view><view>{{entry.reportable.text}}</view><view wx:if="{{entry.reportable.basis.length}}" class="ui-caption">依据：<text wx:for="{{entry.reportable.basis}}" wx:for-item="source" wx:key="*this">{{source}}；</text></view></view>
+    <view class="kdd-gallery">
+      <block wx:if="{{images.length}}">
+        <swiper class="kdd-swiper" current="{{current}}" bindchange="swipe" indicator-dots="{{images.length > 1}}">
+          <swiper-item wx:for="{{images}}" wx:key="file"><view class="kdd-frame" data-index="{{index}}" bindtap="preview"><image wx:if="{{item.url}}" class="kdd-image" src="{{item.url}}" mode="aspectFit" aria-label="{{item.caption || entry.name}}"/><view wx:elif="{{item.failed}}" class="kdd-placeholder">图片暂时无法读取</view><view wx:else class="kdd-placeholder">图片读取中…</view></view></swiper-item>
+        </swiper>
+        <view class="kdd-credit"><view wx:if="{{images[current].caption}}" class="kdd-caption">{{images[current].caption}}</view><view>作者：{{images[current].credit}}　授权：{{images[current].license}}</view><view wx:if="{{images[current].source_url}}" class="kdd-source">来源：{{images[current].source_url}}</view></view>
+      </block>
+      <view wx:else class="kdd-frame kdd-placeholder">图片待补</view>
+    </view>
+    <view class="card"><view class="kdd-h">基本情况</view><view wx:if="{{entry.hosts}}" class="kdd-line">常见宿主：{{entry.hosts}}</view><view class="kdd-sub" wx:if="{{entry.signs.length || entry.signsText}}">症状</view><view wx:if="{{entry.signsText}}" class="kdd-line">{{entry.signsText}}</view><view class="kdd-bullet" wx:for="{{entry.signs}}" wx:key="*this">{{item}}</view><view wx:if="{{entry.koiNote}}" class="kdd-line kdd-note">{{entry.koiNote}}</view></view>
+    <view wx:if="{{entry.confirmation}}" class="card"><view class="kdd-h">怎么确认</view><view class="kdd-line">{{entry.confirmation}}</view></view>
+    <view wx:if="{{entry.actions.length}}" class="card"><view class="kdd-h">处置步骤</view><view class="kdd-step" wx:for="{{entry.actions}}" wx:key="*this"><text class="kdd-step-no">{{index + 1}}</text><view class="kdd-step-text">{{item}}</view></view></view>
+    <view class="card"><view class="kdd-h">用药参考</view><view wx:if="{{statusName}}" class="ui-chip">{{statusName}}</view><view wx:if="{{summary}}" class="kdd-line">{{summary}}</view><view wx:if="{{!drugs.length && !summary}}" class="kdd-line">目前没有国家批准的针对性药物。</view><view wx:if="{{guide.edition || guide.reviewed_on}}" class="ui-caption">依据《水产养殖用药明白纸》{{guide.edition}}　核对日：{{guide.reviewed_on}}</view>
+      <view class="kdd-drug" wx:for="{{drugs}}" wx:key="name"><view class="kdd-drug-head"><text class="kdd-drug-name">{{item.name}}</text><text wx:if="{{item.typeName}}" class="ui-chip">{{item.typeName}}</text><text class="ui-chip {{item.prescription ? 'kdd-rx' : ''}}">{{item.prescription ? '处方药' : '非处方药'}}</text></view>
+        <view wx:if="{{item.koiWarning}}" class="kdd-koi-warning">{{item.koiWarning}}</view>
+        <view wx:if="{{item.indication}}" class="kdd-line">用于：{{item.indication}}</view><view wx:if="{{item.applies_to}}" class="kdd-line">适用对象：{{item.applies_to}}</view>
+        <block wx:if="{{detailEnabled}}"><view wx:if="{{item.dose}}" class="kdd-line">用法用量：{{item.dose}}</view><view wx:if="{{item.course}}" class="kdd-line">疗程：{{item.course}}</view><view wx:if="{{item.not_for}}" class="kdd-line kdd-warn">不能用于：{{item.not_for}}</view><view wx:if="{{item.notes}}" class="kdd-line">注意事项：{{item.notes}}</view></block>
+        <view wx:if="{{item.basis.length}}" class="ui-caption">出处：<text wx:for="{{item.basis}}" wx:for-item="source" wx:key="*this">{{source}}；</text></view></view>
+      <view wx:if="{{!detailEnabled && drugs.length}}" class="ui-caption kdd-off">用法用量和疗程请按药品说明书执行，并咨询执业兽医。</view>
+      <view class="ui-caption kdd-drug-note">{{drugNote}}</view>
+    </view>
+    <view wx:if="{{prevention.length}}" class="card"><view class="kdd-h">预防措施</view><view class="kdd-bullet" wx:for="{{prevention}}" wx:key="*this">{{item}}</view></view>
+    <view wx:if="{{banned.length}}" class="card kdd-banned">
+      <button class="kdd-toggle" bindtap="toggleBanned" aria-expanded="{{bannedOpen}}"><text class="kdd-toggle-text">禁用药（不得使用，共 {{banned.length}} 种）</text><text class="kdd-toggle-hint">{{bannedOpen ? '收起' : '展开'}}</text></button>
+      <block wx:if="{{bannedOpen}}"><view class="kdd-line" wx:for="{{banned}}" wx:key="name"><text class="kdd-drug-name">{{item.name}}</text><text wx:if="{{item.basis}}" class="ui-caption">　{{item.basis}}</text></view></block>
+    </view>
+    <view wx:if="{{basis.length}}" class="card"><view class="kdd-h">依据</view><view class="kdd-bullet ui-caption" wx:for="{{basis}}" wx:key="*this">{{item}}</view></view>
+  </block>
+  <button class="kdd-back" bindtap="back"><text class="kdd-back-text">返回病害知识</text><image class="kdd-arrow" src="/assets/ui/arrow.png" mode="aspectFit" aria-hidden="true"/></button>
+  <view class="kdd-disclaimer">{{disclaimer}}</view>
+</view>

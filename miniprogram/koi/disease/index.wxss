@@ -1,0 +1,19 @@
+/* 锦鲤病害知识列表；颜色取 app.wxss 令牌，触控区不小于 88rpx（44px）。 */
+.koi-disease{padding:var(--sp-3) var(--sp-3) calc(var(--sp-8) + env(safe-area-inset-bottom));font-size:var(--fs-16);line-height:1.65}
+.kd-disclaimer{background:var(--warn-weak);color:var(--warn-strong);font-size:var(--fs-13);line-height:1.6;padding:var(--sp-2) var(--sp-3);border-radius:var(--r-sm);margin-bottom:var(--sp-3);overflow-wrap:anywhere}
+.kd-group{margin-top:var(--sp-3)}
+.kd-group-name{color:var(--muted);font-size:var(--fs-14);font-weight:650;margin:0 0 var(--sp-1) var(--sp-1)}
+.kd-list{padding:0;overflow:hidden}
+.kd-row{display:flex;align-items:center;gap:var(--sp-2);width:100%;min-height:88rpx;padding:var(--sp-2) var(--sp-3);margin:0;background:transparent;border-radius:0;text-align:left;line-height:1.5;color:var(--ink);font-size:var(--fs-16);font-weight:400}
+.kd-row::after{border:0}
+.kd-row+.kd-row{border-top:1rpx solid var(--line)}
+.kd-row:active{background:var(--accent-weak)}
+.kd-thumb{width:112rpx;height:112rpx;flex-shrink:0;border-radius:var(--r-sm);overflow:hidden;background:var(--accent-weak)}
+.kd-thumb-image{width:112rpx;height:112rpx}
+.kd-copy{flex:1;min-width:0}
+.kd-name{font-weight:650;color:var(--ink);overflow-wrap:anywhere}
+.kd-sign{color:var(--muted);font-size:var(--fs-14);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.kd-arrow{width:28rpx;height:28rpx;flex-shrink:0;opacity:.5}
+/* 内置 wx-button 184px 定宽与左右 auto 外边距会把满宽行挤成中间一条、撑宽重试按钮；按原意重申（0,2,0 以上） */
+.koi-disease .kd-row{width:100%;max-width:none;margin-left:0;margin-right:0}
+.koi-disease .ui-feedback>.ui-action{flex:0 0 auto;width:auto;max-width:none;margin-left:0;margin-right:0}
