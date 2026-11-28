@@ -6,9 +6,11 @@ const TYPE_NAMES = { CHEMICAL: '化学药', TCM: '中药', VACCINE: '疫苗', DI
 const STATUS_NAMES = { APPROVED_DRUGS: '有国家批准用药', VACCINE_PREVENTION: '以疫苗和预防为主', NO_APPROVED_DRUG: '暂无国家批准的针对性药物', NOT_IN_FISH: '不感染鱼类' }
 const DETAIL_FIELDS = ['dose', 'course', 'withdrawal', 'not_for', 'notes']
 const list = value => Array.isArray(value) ? value : []
+// 后端 hosts/signs 是字符串，兼容数组。
+const text = value => Array.isArray(value) ? value.filter(item => typeof item === 'string' && item).join('、') : typeof value === 'string' ? value : ''
 const basisText = basis => list(basis).map(item => [item.title, item.locator].filter(Boolean).join(' ')).filter(Boolean)
 function drugView(drug, detail) {
-  const view = { name: drug.name || '', typeName: TYPE_NAMES[drug.type] || '', prescription: drug.prescription === true, applies_to: drug.applies_to || '', indication: drug.indication || '', basis: basisText(drug.basis) }
+  const view = { name: drug.name || '', typeName: TYPE_NAMES[drug.type] || '', prescription: drug.prescription === true, applies_to: drug.applies_to || '', indication: String(drug.indication || '').replace(/^用于[：:]?/, ''), basis: basisText(drug.basis) }
   // 开关关闭时即使后端多给了字段也不放进页面。
   if (detail) DETAIL_FIELDS.forEach(key => { if (drug[key]) view[key] = drug[key] })
   return view
@@ -34,11 +36,12 @@ Page({
       if (!entry) throw new Error('没有找到这条病害资料，请返回列表重新选择。')
       const detail = pathogens.detail_enabled === true, guide = pathogens.drug_guide || {}, treatment = entry.treatment || {}
       this.setData({
-        entry: { id: entry.id, name: entry.name, latin: entry.latin || '', hosts: list(entry.hosts).join('、'), signs: list(entry.signs), confirmation: entry.confirmation || '' },
+        entry: { id: entry.id, name: entry.name, latin: entry.latin || '', hosts: text(entry.hosts), signs: Array.isArray(entry.signs) ? entry.signs.filter(item => typeof item === 'string' && item) : [], signsText: Array.isArray(entry.signs) ? '' : text(entry.signs), confirmation: entry.confirmation || '' },
         images: list(entry.images).map(image => ({ file: image.file, caption: image.caption || '', credit: image.credit || '未注明', license: image.license || '未注明', source_url: image.source_url || '', url: '', failed: false })),
         current: 0, detailEnabled: detail, status: treatment.status || '', statusName: STATUS_NAMES[treatment.status] || '', summary: treatment.summary || '',
         drugs: list(treatment.drugs).map(drug => drugView(drug, detail)), prevention: list(treatment.prevention), basis: basisText(treatment.basis),
-        banned: list(guide.banned).map(item => ({ name: item.name || '', basis: item.basis || '' })),
+        // basis 新后端为 [{id,title,locator}]；旧后端是来源 id，不显示。
+        banned: list(guide.banned).map(item => ({ name: item.name || '', basis: basisText(item.basis).join('；') })),
         guide: { version: guide.version || '', reviewed_on: guide.reviewed_on || '', edition: guide.mingbaizhi_edition || '' },
         disclaimer: typeof guide.disclaimer === 'string' && guide.disclaimer ? guide.disclaimer : DISCLAIMER })
       wx.setNavigationBarTitle && wx.setNavigationBarTitle({ title: entry.name })

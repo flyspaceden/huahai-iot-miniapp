@@ -13,11 +13,11 @@ function detailPage(f, wx = {}) {
 }
 const drug = detail => ({ name: '硫酸铜硫酸亚铁粉', type: 'CHEMICAL', prescription: false, applies_to: '淡水养殖鱼类', indication: '车轮虫病', basis: [{ id: 'mbz', title: '明白纸', locator: '1号' }], ...(detail ? { dose: '见产品说明书', course: '1次', withdrawal: '500度日', not_for: '鲟', notes: '晴天上午用' } : {}) })
 const payload = (detail, withImages = true) => ({ items: [{ id: 'protein', title: '蛋白质', facts: ['事实甲'] }], version: 'k1', pathogens: { version: 'p1', detail_enabled: detail,
-  drug_guide: { version: 'g1', reviewed_on: '2026-11-28', mingbaizhi_edition: '2025', disclaimer: DISCLAIMER, banned: [{ name: '孔雀石绿', basis: '公告250号' }] },
+  drug_guide: { version: 'g1', reviewed_on: '2026-11-28', mingbaizhi_edition: '2025', disclaimer: DISCLAIMER, banned: [{ name: '孔雀石绿', basis: [{ id: 'moa-gg250', title: '农业农村部公告第250号', locator: '' }] }] },
   categories: [{ id: 'parasite', name: '寄生虫' }, { id: 'virus', name: '病毒' }],
   entries: [
-    { id: 'trichodina', name: '车轮虫', latin: 'Trichodina', category: 'parasite', hosts: ['草鱼'], signs: ['体表黏液多'], confirmation: '镜检', images: withImages ? [{ file: 'trichodina-1.webp', thumb: 'trichodina-1-thumb.webp', kind: 'MICROSCOPE', caption: '镜下', credit: '张三', license: 'CC BY 4.0', source_url: 'https://example.org/a' }, { file: 'trichodina-2.webp', thumb: 'trichodina-2-thumb.webp', kind: 'FISH', caption: '病鱼', credit: '李四', license: 'CC0', source_url: 'https://example.org/b' }] : [], treatment: { status: 'APPROVED_DRUGS', summary: '有国家批准药物', drugs: [drug(detail)], prevention: ['合理放养'], basis: [{ id: 'mbz', title: '明白纸', locator: '1号' }] } },
-    { id: 'gcrv', name: '草鱼出血病', latin: 'GCRV', category: 'virus', hosts: ['草鱼'], signs: ['出血'], confirmation: 'PCR', images: [], treatment: { status: 'VACCINE_PREVENTION', summary: '以疫苗预防为主', drugs: [], prevention: ['接种疫苗'], basis: [] } },
+    { id: 'trichodina', name: '车轮虫', latin: 'Trichodina', category: 'parasite', hosts: '草鱼、鲤等', signs: '体表黏液多，鳃丝发白', confirmation: '镜检', images: withImages ? [{ file: 'trichodina-1.webp', thumb: 'trichodina-1-thumb.webp', kind: 'MICROSCOPE', caption: '镜下', credit: '张三', license: 'CC BY 4.0', source_url: 'https://example.org/a' }, { file: 'trichodina-2.webp', thumb: 'trichodina-2-thumb.webp', kind: 'FISH', caption: '病鱼', credit: '李四', license: 'CC0', source_url: 'https://example.org/b' }] : [], treatment: { status: 'APPROVED_DRUGS', summary: '有国家批准药物', drugs: [drug(detail)], prevention: ['合理放养'], basis: [{ id: 'mbz', title: '明白纸', locator: '1号' }] } },
+    { id: 'gcrv', name: '草鱼出血病', latin: 'GCRV', category: 'virus', hosts: '草鱼', signs: '肌肉出血', confirmation: 'PCR', images: [], treatment: { status: 'VACCINE_PREVENTION', summary: '以疫苗预防为主', drugs: [], prevention: ['接种疫苗'], basis: [] } },
   ] } })
 function setup(response, load = async file => '/tmp/' + file) {
   const current = { userId: 'farmer', organizationId: 'A', generation: 1 }, routes = [], loads = []
@@ -44,7 +44,7 @@ async function run() {
   { // 3 开关关闭不带剂量；打开带剂量和休药期；免责声明全文
     const off = setup(payload(false)), p = detailPage(off.f, {})
     p.onLoad({ id: 'trichodina' }); await p.onShow(); await flush()
-    assert.equal(p.data.entry.name, '车轮虫'); assert.equal(p.data.drugs.length, 1); assert.equal(p.data.drugs[0].indication, '车轮虫病')
+    assert.equal(p.data.entry.name, '车轮虫'); assert.equal(p.data.entry.hosts, '草鱼、鲤等'); assert.equal(p.data.entry.signsText, '体表黏液多，鳃丝发白'); assert.equal(p.data.banned[0].basis, '农业农村部公告第250号'); assert.equal(p.data.drugs.length, 1); assert.equal(p.data.drugs[0].indication, '车轮虫病')
     assert.equal('dose' in p.data.drugs[0], false); assert.equal('withdrawal' in p.data.drugs[0], false)
     assert.equal(p.data.disclaimer, DISCLAIMER)
     assert(fs.readFileSync(path.join(__dirname, '../miniprogram/pages/knowledge/pathogen.wxml'), 'utf8').includes(DISCLAIMER))

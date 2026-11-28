@@ -21,7 +21,12 @@ function createKnowledgeMedia({ config, session, platform }) {
       const url = base + '/organizations/' + encodeURIComponent(scope.organizationId) + '/knowledge/pathogen-media/' + encodeURIComponent(file)
       try {
         platform.downloadFile({ url, header, timeout: 30000,
-          success: response => response && response.statusCode === 200 && typeof response.tempFilePath === 'string' && response.tempFilePath ? resolve(response.tempFilePath) : reject(new Error('图片读取失败')),
+          success: response => {
+            if (response && response.statusCode === 200 && typeof response.tempFilePath === 'string' && response.tempFilePath) return resolve(response.tempFilePath)
+            // 非 200 也会写出临时文件，顺手删掉。
+            try { if (response && response.tempFilePath && platform.getFileSystemManager) platform.getFileSystemManager().unlink({ filePath: response.tempFilePath, fail: () => {} }) } catch (_) {}
+            reject(new Error('图片读取失败'))
+          },
           fail: () => reject(new Error('图片下载失败，请检查网络')) })
       } catch (_) { reject(new Error('图片下载未启动')) }
     })

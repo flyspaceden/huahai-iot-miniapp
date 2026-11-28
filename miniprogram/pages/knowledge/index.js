@@ -8,7 +8,7 @@ function pathogenList(pathogens) {
   const names = {}
   const categories = (Array.isArray(pathogens.categories) ? pathogens.categories : []).filter(item => item && item.id && item.name)
   categories.forEach(item => { names[item.id] = item.name })
-  const entries = pathogens.entries.filter(item => item && item.id && item.name).map(item => ({ id: item.id, name: item.name, latin: item.latin || '', category: item.category || '', categoryName: names[item.category] || '', hosts: Array.isArray(item.hosts) ? item.hosts.join('、') : '' }))
+  const entries = pathogens.entries.filter(item => item && item.id && item.name).map(item => ({ id: item.id, name: item.name, latin: item.latin || '', category: item.category || '', categoryName: names[item.category] || '', hosts: Array.isArray(item.hosts) ? item.hosts.join('、') : typeof item.hosts === 'string' ? item.hosts : '' }))
   return { categories: [ALL, ...categories], entries }
 }
 function filter(entries, category, query) {
