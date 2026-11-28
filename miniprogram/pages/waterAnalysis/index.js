@@ -4,7 +4,7 @@ const {displayError}=require('../../services/labels')
 const {readUnit,isForbidden}=require('../../services/overview')
 const waterAnalysis=require('../../services/water-analysis')
 Page({
- data:{view:null,unitName:'',loading:false,error:'',offline:false},
+ data:{view:null,unitName:'',loading:true,error:'',offline:false},
  onLoad(options){this.unitId=options.unit_id||''},
  onShow(){this.hidden=false;return this.reload()},
  onHide(){this.hidden=true;this.sequence=(this.sequence||0)+1},onUnload(){this.onHide()},

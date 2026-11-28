@@ -41,7 +41,7 @@ Page({
   }finally{if(active())this.setData({loading:false})}
  },
  async loadOverview(unit,active,scope,sequence){try{const value=overviewView(await f.api.get('/overview'+f.query({scope:'COMPANY',unit_id:unit.unit_id,limit:1})));if(!active())return;const row=value.units.items.find(item=>item.unit_id===unit.unit_id);this.available(row?{...unit,...row}:unit);this.setData({overviewUnit:row||null})}catch(error){if(this.expired(error,scope,sequence,unit.unit_id))return;if(active()){if(isForbidden(error)){this.deny(error);return}if(this.inaccessible(error,unit))return;this.setData({overviewError:displayError(error),overviewOffline:error.reason_code==='NETWORK_ERROR'})}}finally{if(active())this.setData({overviewLoading:false})}},
- // AI 水质分析只是附加卡片：任何失败都只隐藏卡片，不影响页面其他资料和错误提示。
+ // AI 水质分析只是附加卡片：失败时页面只隐藏卡片，不改页面其他资料和错误提示（403 时 api.js 仍会照常冻结公司授权）。
  async loadWaterAnalysis(unit,active){try{const value=waterAnalysis.analysisView(((await waterAnalysis.read(f,unit.unit_id))||{}).water_analysis);if(active())this.setData({waterAnalysis:value})}catch(error){if(active())this.setData({waterAnalysis:null})}},
  waterAnalysisDetail(){if(this.data.unit)f.route('/pages/waterAnalysis/index'+f.query({unit_id:this.data.unit.unit_id}))},
  report(){const scope=f.session.snapshot();if(!this.hidden&&this.data.unit&&this.data.session&&this.data.session.generation===scope.generation&&f.permissions()['reports.read'])f.route('/pages/reports/index'+f.query({unit_id:this.data.unit.unit_id}))},

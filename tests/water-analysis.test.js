@@ -91,6 +91,15 @@ test('analysisView：不是今天的分析显示日期', () => {
   assert.equal(analysisView(OK, new Date(d.getFullYear() + 1, d.getMonth(), d.getDate(), 12)).analyzedText, two(d.getMonth() + 1) + '-' + two(d.getDate()) + ' ' + hm + ' 分析')
   assert.equal(analysisView(OK, sameDay(OK.analyzed_at)).analyzedText, hm + ' 分析')
 });
+test('analysisView：接口没带 limitation 时用固定句兜底', () => {
+  const fixed = '由水温、pH、溶氧推算，不是探头实测。倒藻、连续阴雨、刚换水时误差会变大；用药、换水前请以化验为准。AI 分析结果不触发预警。'
+  assert.equal(analysisView({ ...OK, limitation: undefined }).detail.limitation, fixed)
+  assert.equal(analysisView({ ...NO_DATA, limitation: '' }).detail.limitation, fixed)
+  assert.equal(analysisView(OK).detail.limitation, OK.limitation)
+});
+test('依据页：首帧为读取中，不闪空状态', () => {
+  const h=farm(()=>({items:[]})),p=page('waterAnalysis',h.f);assert.equal(p.data.loading,true);assert.equal(p.data.view,null)
+});
 function detailPage(water,{permissions=['iot.telemetry.read'],unit=pond}={}){
  const h=farm(url=>url.endsWith('/water-analysis')?water():{items:[]})
  h.f.session.save('bootstrap',{member:{permissions},units:[unit]})

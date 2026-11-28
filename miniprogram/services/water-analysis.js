@@ -1,6 +1,7 @@
 // AI 水质分析：读取塘口分析结果并换成页面可直接显示的结构。数值文字一律用接口给的 *_text，不在这里取整。
 const DASH = '—'
 const LEVELS = { LOW: ['低', 'is-low'], MEDIUM: ['中', 'is-medium'], HIGH: ['高', 'is-high'] }
+const LIMITATION = '由水温、pH、溶氧推算，不是探头实测。倒藻、连续阴雨、刚换水时误差会变大；用药、换水前请以化验为准。AI 分析结果不触发预警。'
 const GRADES = { ROUGH: '粗估', FIRM: '较准' }
 
 function read(f, unitId) {
@@ -47,7 +48,7 @@ function analysisView(raw, now) {
     detail: {
       table,
       inputs: (Array.isArray(raw.inputs) ? raw.inputs : []).filter(item => item && typeof item === 'object').map(item => ({ label: text(item.label), text: text(item.value_text) || DASH })),
-      limitation: text(raw.limitation)
+      limitation: text(raw.limitation) || LIMITATION
     }
   }
 }
