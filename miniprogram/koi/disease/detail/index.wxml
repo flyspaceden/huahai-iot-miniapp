@@ -6,7 +6,7 @@
   <block wx:if="{{entry && !denied}}">
     <view class="kdd-head"><view class="ui-page-title">{{entry.name}}</view><view wx:if="{{entry.latin}}" class="ui-caption kdd-latin">{{entry.latin}}</view></view>
     <view wx:if="{{riskLine}}" class="kdd-risk">{{riskLine}}</view>
-    <view wx:if="{{entry.reportable}}" class="kdd-report"><view class="kdd-report-title">需要上报</view><view>{{entry.reportable.text}}</view><view wx:if="{{entry.reportable.basis.length}}" class="ui-caption">依据：<text wx:for="{{entry.reportable.basis}}" wx:for-item="source" wx:key="*this">{{source}}；</text></view></view>
+    <view wx:if="{{entry.reportable}}" class="kdd-report"><view class="kdd-report-title">疫病上报提示</view><view>{{entry.reportable.text}}</view><view wx:if="{{entry.reportable.basis.length}}" class="ui-caption">依据：<text wx:for="{{entry.reportable.basis}}" wx:for-item="source" wx:key="*this">{{source}}；</text></view></view>
     <view class="kdd-gallery">
       <block wx:if="{{images.length}}">
         <swiper class="kdd-swiper" current="{{current}}" bindchange="swipe" indicator-dots="{{images.length > 1}}">
@@ -35,6 +35,6 @@
     </view>
     <view wx:if="{{basis.length}}" class="card"><view class="kdd-h">依据</view><view class="kdd-bullet ui-caption" wx:for="{{basis}}" wx:key="*this">{{item}}</view></view>
   </block>
-  <button class="kdd-back" bindtap="back"><text class="kdd-back-text">返回病害知识</text><image class="kdd-arrow" src="/assets/ui/arrow.png" mode="aspectFit" aria-hidden="true"/></button>
+  <button class="kdd-back" bindtap="back"><text class="kdd-back-text">返回</text><image class="kdd-arrow" src="/assets/ui/arrow.png" mode="aspectFit" aria-hidden="true"/></button>
   <view class="kdd-disclaimer">{{disclaimer}}</view>
 </view>
