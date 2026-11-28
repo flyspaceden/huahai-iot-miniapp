@@ -1,7 +1,7 @@
 // 锦鲤鱼池看板的显示换算（纯函数，无需小程序运行时）。
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const { tileView, levelView, boardView, recallPoolFrom, api, sortPools, filterPools, poolStatus, groupAlertText, POOL_SEARCH_THRESHOLD } = require('../miniprogram/services/koi.js')
+const { tileView, levelView, boardView, recallPoolFrom, api, sortPools, filterPools, poolStatus, groupAlertText, POOL_SEARCH_THRESHOLD, riskView } = require('../miniprogram/services/koi.js')
 
 const pick = v => ({ valueText: v.valueText, pillText: v.pillText, tone: v.tone, hint: v.hint })
 
@@ -132,4 +132,42 @@ test('groupAlertText：危险、注意、两者都有、都没有', () => {
   assert.equal(groupAlertText([t('ok'), t('info'), t('muted')]), '')
   assert.equal(groupAlertText([]), '')
   assert.equal(groupAlertText(undefined), '')
+})
+
+// ---- 病害风险提示 ----
+const NOTE = '根据水质条件给出的环境线索，不是诊断。'
+const w = (entry, name) => ({ entry, name, text: '水温 20℃ 处于高发温度段，同时溶解氧（注意）', reasons: [{ key: 'do', level: 'WARN' }] })
+
+test('riskView：5 条需留意只显示 3 条，其余记在 moreWatch；有需留意时季节提醒说“另外 N 种”', () => {
+  const v = riskView({ version: 1, watch: [w('khv', '锦鲤疱疹病毒病'), w('gill', '烂鳃病'), w('a', 'A'), w('b', 'B'), w('c', 'C')], season: [{ entry: 'ich', name: '小瓜虫' }, { entry: 'd', name: 'D' }], temp_text: '20', note: NOTE }, true)
+  assert.deepEqual(v.watch.map(x => x.entry), ['khv', 'gill', 'a'])
+  assert.deepEqual({ ...v.watch[0] }, { entry: 'khv', name: '锦鲤疱疹病毒病', text: '水温 20℃ 处于高发温度段，同时溶解氧（注意）' })
+  assert.equal(v.moreWatch, 2)
+  assert.deepEqual(v.rest.map(x => x.entry), ['b', 'c'])
+  assert.equal(v.seasonText, '当前水温处于另外 2 种病害的高发温度段')
+  assert.equal(v.has, true)
+})
+
+test('riskView：只有季节提醒时 seasonText 带水温', () => {
+  const v = riskView({ watch: [], season: [{ entry: 'ich', name: '小瓜虫' }, { entry: 'd', name: 'D' }, { entry: 'e', name: 'E' }], temp_text: '20', note: NOTE }, false)
+  assert.equal(v.seasonText, '当前水温 20℃，处于 3 种病害的高发温度段')
+  assert.deepEqual(v.season.map(x => ({ ...x })), [{ entry: 'ich', name: '小瓜虫' }, { entry: 'd', name: 'D' }, { entry: 'e', name: 'E' }])
+  assert.equal(v.watch.length, 0)
+  assert.equal(v.moreWatch, 0)
+  assert.equal(v.has, true)
+})
+
+test('riskView：缺失 / null / 非对象 → 全空、has 为假', () => {
+  for (const x of [null, undefined, 'x', 3, []]) {
+    const v = riskView(x, true)
+    assert.deepEqual(v, { watch: [], rest: [], moreWatch: 0, season: [], seasonText: '', note: '', has: false })
+  }
+  const none = riskView({ watch: [], season: [], temp_text: null, note: NOTE }, true)
+  assert.equal(none.has, false)
+  assert.equal(none.seasonText, '')
+})
+
+test('riskView：note 原样透传', () => {
+  assert.equal(riskView({ watch: [w('khv', 'K')], season: [], temp_text: '20', note: NOTE }, true).note, NOTE)
+  assert.equal(riskView({ watch: [w('khv', 'K')], season: [] }, true).note, '')
 })

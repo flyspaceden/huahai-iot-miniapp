@@ -112,4 +112,20 @@ function groupAlertText(tiles) {
   return parts.join(' · ')
 }
 
-module.exports = { api, levelView, tileView, boardView, recallPoolFrom, rememberPool, recallPool, GROUP_HINTS, poolStatus, sortPools, filterPools, POOL_SEARCH_THRESHOLD, groupAlertText }
+// 病害风险提示区（看板的 disease_risks）：需留意最多显示 3 条，多的收进 rest（点“还有 N 条”展开）；
+// 季节提醒合并成一行 seasonText。旧后端不返回或返回 null / 非对象时全空、has 为假，只剩“病害知识”入口。
+// canOpen（有没有 iot.knowledge.read）不改这里的数据，只由组件决定能不能点进去。
+const RISK_WATCH_LIMIT = 3
+const EMPTY_RISKS = () => ({ watch: [], rest: [], moreWatch: 0, season: [], seasonText: '', note: '', has: false })
+function riskView(risks, canOpen) {
+  if (!risks || typeof risks !== 'object' || Array.isArray(risks)) return EMPTY_RISKS()
+  const valid = x => x && typeof x === 'object' && x.entry
+  const all = (Array.isArray(risks.watch) ? risks.watch : []).filter(valid).map(x => ({ entry: String(x.entry), name: x.name || '', text: x.text || '' }))
+  const season = (Array.isArray(risks.season) ? risks.season : []).filter(valid).map(x => ({ entry: String(x.entry), name: x.name || '' }))
+  const watch = all.slice(0, RISK_WATCH_LIMIT), rest = all.slice(RISK_WATCH_LIMIT)
+  const temp = risks.temp_text !== undefined && risks.temp_text !== null && risks.temp_text !== '' ? String(risks.temp_text) : ''
+  const seasonText = !season.length ? '' : watch.length ? '当前水温处于另外 ' + season.length + ' 种病害的高发温度段' : temp ? '当前水温 ' + temp + '℃，处于 ' + season.length + ' 种病害的高发温度段' : '当前水温处于 ' + season.length + ' 种病害的高发温度段'
+  return { watch, rest, moreWatch: rest.length, season, seasonText, note: typeof risks.note === 'string' ? risks.note : '', has: watch.length > 0 || season.length > 0 }
+}
+
+module.exports = { api, levelView, tileView, boardView, recallPoolFrom, rememberPool, recallPool, GROUP_HINTS, poolStatus, sortPools, filterPools, POOL_SEARCH_THRESHOLD, groupAlertText, riskView, RISK_WATCH_LIMIT }

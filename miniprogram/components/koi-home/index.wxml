@@ -21,6 +21,33 @@
       <view wx:if="{{summary.ai}}" class="koi-summary-note">AI 生成，仅供参考</view>
     </view>
 
+    <!-- 病害风险提示：有需留意/季节提醒时显示整块；都没有只剩“病害知识 ›”一行；没有知识权限时不显示入口和箭头，点了没反应 -->
+    <view wx:if="{{risks.has}}" class="koi-risk">
+      <view class="koi-risk-head">
+        <text class="koi-risk-title">病害风险提示</text>
+        <view wx:if="{{canKnowledge}}" class="koi-risk-link" bindtap="openKnowledge" aria-role="link">病害知识<text class="koi-risk-go" aria-hidden="true">›</text></view>
+      </view>
+      <view wx:for="{{risks.watch}}" wx:key="entry" class="koi-risk-row {{canKnowledge ? 'is-link' : ''}}" data-entry="{{item.entry}}" data-kind="watch" bindtap="openRisk" aria-role="{{canKnowledge ? 'link' : ''}}">
+        <view class="koi-risk-main"><view class="koi-risk-name"><text class="koi-risk-dot" aria-hidden="true">●</text>{{item.name}}</view><view class="koi-risk-text">{{item.text}}</view></view>
+        <text wx:if="{{canKnowledge}}" class="koi-risk-go" aria-hidden="true">›</text>
+      </view>
+      <block wx:if="{{riskAllWatch}}">
+        <view wx:for="{{risks.rest}}" wx:key="entry" class="koi-risk-row {{canKnowledge ? 'is-link' : ''}}" data-entry="{{item.entry}}" data-kind="watch" bindtap="openRisk" aria-role="{{canKnowledge ? 'link' : ''}}">
+          <view class="koi-risk-main"><view class="koi-risk-name"><text class="koi-risk-dot" aria-hidden="true">●</text>{{item.name}}</view><view class="koi-risk-text">{{item.text}}</view></view>
+          <text wx:if="{{canKnowledge}}" class="koi-risk-go" aria-hidden="true">›</text>
+        </view>
+      </block>
+      <view wx:elif="{{risks.moreWatch > 0}}" class="koi-risk-more" bindtap="showAllWatch" aria-role="button">还有 {{risks.moreWatch}} 条<text class="koi-risk-caret" aria-hidden="true">⌄</text></view>
+      <block wx:if="{{risks.season.length}}">
+        <view class="koi-risk-season" bindtap="toggleSeason" aria-role="button" aria-expanded="{{riskSeasonOpen}}"><text class="koi-risk-season-text">{{risks.seasonText}}</text><text class="koi-risk-caret" aria-hidden="true">{{riskSeasonOpen ? '⌃' : '⌄'}}</text></view>
+        <view wx:if="{{riskSeasonOpen}}" class="koi-risk-names">
+          <view wx:for="{{risks.season}}" wx:key="entry" class="koi-risk-chip {{canKnowledge ? 'is-link' : ''}}" data-entry="{{item.entry}}" data-kind="season" bindtap="openRisk" aria-role="{{canKnowledge ? 'link' : ''}}">{{item.name}}<text wx:if="{{canKnowledge}}" class="koi-risk-go" aria-hidden="true">›</text></view>
+        </view>
+      </block>
+      <view wx:if="{{risks.note}}" class="koi-risk-note">{{risks.note}}</view>
+    </view>
+    <view wx:elif="{{canKnowledge}}" class="koi-risk-entry" bindtap="openKnowledge" aria-role="link"><text>病害知识</text><text class="koi-risk-go" aria-hidden="true">›</text></view>
+
     <view wx:if="{{notices.length}}" class="koi-notices">
       <view wx:for="{{notices}}" wx:key="key" class="koi-notice koi-notice-{{item.tone}}">{{item.text}}</view>
     </view>

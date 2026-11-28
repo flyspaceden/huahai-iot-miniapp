@@ -30,8 +30,8 @@ function component(f, globals = {}) {
   return c
 }
 
-function setup(type, handler, platform = {}, globals = {}) {
-  const boot = { organization: { business_type: type }, member: { permissions: PERMS }, units: [] }
+function setup(type, handler, platform = {}, globals = {}, perms = PERMS) {
+  const boot = { organization: { business_type: type }, member: { permissions: perms }, units: [] }
   const h = farm((url, method, body) => url === '/bootstrap' ? boot : handler(url, method, body))
   h.f.session.save('bootstrap', boot)
   const p = page('home', h.f, platform), raw = p.setData
@@ -325,4 +325,87 @@ test('指标组：默认全部展开；收起后隐藏格子并显示危险/注�
   assert.deepEqual({ ...h.koi.data.collapsed }, {})
   // 新建组件默认全部展开
   assert.deepEqual({ ...component(h.f).data.collapsed }, {})
+})
+
+// ---- 病害风险提示 ----
+const RISK_TEXT = '水温 20℃ 处于高发温度段，同时溶解氧（注意）'
+const risks = { version: 1, temp_text: '20', note: '根据水质条件给出的环境线索，不是诊断。',
+  watch: ['khv', 'gill', 'a', 'b'].map(entry => ({ entry, name: entry === 'khv' ? '锦鲤疱疹病毒病' : entry, text: entry === 'khv' ? RISK_TEXT : entry + ' 原因', reasons: [] })),
+  season: [{ entry: 'ich', name: '小瓜虫' }] }
+const riskBoard = unit => ({ ...board(unit), disease_risks: unit === 'p1' ? risks : null })
+const KNOW = [...PERMS, 'iot.knowledge.read']
+const riskTap = (entry, kind) => ({ currentTarget: { dataset: { entry, kind } } })
+
+test('病害风险：看板带 disease_risks 时组件有风险区数据；点需留意带 risk 进详情，点季节名称不带', async () => {
+  const h = setup('KOI', url => url === '/koi/pools' ? pools : url.endsWith('/koi/board') ? riskBoard(url.split('/')[2]) : { items: [] }, {}, {}, KNOW)
+  await h.p.reload(); await flush()
+  const r = h.koi.data.risks
+  assert.equal(r.has, true)
+  assert.equal(h.koi.data.canKnowledge, true)
+  assert.deepEqual(r.watch.map(x => x.entry), ['khv', 'gill', 'a'])
+  assert.equal(r.moreWatch, 1)
+  assert.equal(r.seasonText, '当前水温处于另外 1 种病害的高发温度段')
+  assert.equal(r.note, '根据水质条件给出的环境线索，不是诊断。')
+  h.koi.openRisk(riskTap('khv', 'watch'))
+  assert.equal(h.routes[0], '/koi/disease/detail/index?id=khv&risk=' + encodeURIComponent(RISK_TEXT))
+  h.koi.openRisk(riskTap('b', 'watch'))
+  assert.equal(h.routes[1], '/koi/disease/detail/index?id=b&risk=' + encodeURIComponent('b 原因'))
+  h.koi.openRisk(riskTap('ich', 'season'))
+  assert.equal(h.routes[2], '/koi/disease/detail/index?id=ich')
+  h.koi.openKnowledge()
+  assert.equal(h.routes[3], '/koi/disease/index')
+  // 展开：还有 N 条、季节名称列表；换鱼池后清空，展开状态不保留
+  h.koi.showAllWatch(); h.koi.toggleSeason()
+  assert.equal(h.koi.data.riskAllWatch, true)
+  assert.equal(h.koi.data.riskSeasonOpen, true)
+  await h.koi.switchTo('p2'); await flush()
+  assert.equal(h.koi.data.risks.has, false)
+  assert.equal(h.koi.data.riskAllWatch, false)
+  assert.equal(h.koi.data.riskSeasonOpen, false)
+  const wxml = wxmlOf()
+  const summary = wxml.indexOf('class="koi-summary"'), risk = wxml.indexOf('class="koi-risk"'), notices = wxml.indexOf('class="koi-notices"')
+  assert.ok(summary > 0 && summary < risk && risk < notices, '风险区在今日摘要和提示条之间')
+  assert.match(wxml, /病害风险提示/)
+  assert.match(wxml, /还有 \{\{risks\.moreWatch\}\} 条/)
+  assert.match(wxml, /<view wx:elif="\{\{canKnowledge\}\}" class="koi-risk-entry"/)
+  assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '../miniprogram/components/koi-home/index.wxss'), 'utf8').match(/\.koi-risk[^{]*\{[^}]*\}/g).join(''), /crit/)
+})
+
+test('病害风险：切鱼池时旧看板的风险区先清掉，读取失败也不留着', async () => {
+  let fail = false
+  const h = setup('KOI', url => {
+    if (url === '/koi/pools') return pools
+    if (url === '/units/p2/koi/board' && fail) throw Object.assign(new Error('看板读取失败'), { status: 503 })
+    return url.endsWith('/koi/board') ? riskBoard(url.split('/')[2]) : { items: [] }
+  }, {}, {}, KNOW)
+  await h.p.reload(); await flush()
+  assert.equal(h.koi.data.risks.has, true)
+  fail = true
+  await h.koi.switchTo('p2'); await flush()
+  assert.ok(h.koi.data.error)
+  assert.equal(h.koi.data.risks.has, false)
+  assert.equal(h.koi.data.risks.watch.length, 0)
+})
+
+test('病害风险：旧后端不带 disease_risks 时 has 为假且不报错', async () => {
+  const h = setup('KOI', url => url === '/koi/pools' ? pools : url.endsWith('/koi/board') ? board(url.split('/')[2]) : { items: [] }, {}, {}, KNOW)
+  await h.p.reload(); await flush()
+  assert.equal(h.koi.data.error, '')
+  assert.equal(h.koi.data.risks.has, false)
+  assert.equal(h.koi.data.groups.length, 4)
+  assert.equal(h.koi.data.canKnowledge, true)
+})
+
+test('病害风险：没有 iot.knowledge.read 时提示照常有数据，但点了不跳转、不显示入口', async () => {
+  const h = setup('KOI', url => url === '/koi/pools' ? pools : url.endsWith('/koi/board') ? riskBoard(url.split('/')[2]) : { items: [] })
+  await h.p.reload(); await flush()
+  assert.equal(h.koi.data.risks.has, true)
+  assert.equal(h.koi.data.canKnowledge, false)
+  h.koi.openRisk(riskTap('khv', 'watch'))
+  h.koi.openRisk(riskTap('ich', 'season'))
+  h.koi.openKnowledge()
+  assert.deepEqual(h.routes, [])
+  const wxml = wxmlOf()
+  assert.match(wxml, /<view wx:if="\{\{canKnowledge\}\}" class="koi-risk-link"/)
+  assert.match(wxml, /<text wx:if="\{\{canKnowledge\}\}" class="koi-risk-go"/)
 })

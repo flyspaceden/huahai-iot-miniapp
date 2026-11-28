@@ -2,12 +2,16 @@ const f = require('../../services/farm')
 const { displayError } = require('../../services/labels')
 const koi = require('../../services/koi')
 
-// 锦鲤公司的工作台：预警入口、当前鱼池（点开底部面板再选）、今日摘要、提示条、四组水质格子（可收起）。
+// 锦鲤公司的工作台：预警入口、当前鱼池（点开底部面板再选）、今日摘要、病害风险提示、提示条、四组水质格子（可收起）。
 // 每次读取都记下账号/公司快照和序号，账号公司已切或又发起了新读取时丢弃旧结果。
 const scopeKey = () => { const v = f.session.snapshot(); return [v.userId, v.organizationId, v.generation].join(':') }
 
 // 鱼池列表里每一行要显示的样子：池名 + 状态文字 + 色调
 const poolRow = p => { const s = koi.poolStatus(p); return { unit_id: p.unit_id, name: p.name, statusText: s.text, statusTone: s.tone } }
+
+// 换鱼池 / 没有鱼池时清空病害风险区，展开状态一并收回
+const NO_RISKS = () => ({ risks: koi.riskView(null), riskAllWatch: false, riskSeasonOpen: false })
+const knowledgeOk = () => f.permissions()['iot.knowledge.read'] === true
 
 // 给每组格子加上收起时的摘要文字和色调（有危险用危险色，否则注意色）
 const withAlerts = groups => (groups || []).map(g => ({ ...g, alertText: koi.groupAlertText(g.tiles), alertTone: (g.tiles || []).some(t => t && t.tone === 'crit') ? 'crit' : 'warn' }))
@@ -18,6 +22,8 @@ Component({
   },
   data: {
     loading: false, error: '', empty: false, pools: [], unitId: '', unitName: '', unitStatus: null, groups: [], summary: null, summaryHint: '', notices: [], canManual: false, boardLoading: false,
+    // 病害风险提示：risks 是 koi.riskView 的结果；canKnowledge 有知识权限才显示入口和箭头、才能点进去
+    risks: { watch: [], rest: [], moreWatch: 0, season: [], seasonText: '', note: '', has: false }, canKnowledge: false, riskAllWatch: false, riskSeasonOpen: false,
     // 鱼池选择面板
     sheetOpen: false, sheetPools: [], poolSearch: false, poolQuery: '', sheetTicket: 0,
     // 各组收起状态：{ core: true } 表示核心指标已收起；不持久化。同一会话内 reload（如从详情返回）和切鱼池都保持，
@@ -51,7 +57,7 @@ Component({
         if (!active()) return
         const pools = f.items(result).map(p => ({ unit_id: p.unit_id, name: p.name || '未命名鱼池', warn: Number(p.warn_count) || 0, danger: Number(p.danger_count) || 0 }))
         const unitId = koi.recallPool(scope.organizationId, pools)
-        if (!unitId) { this.setData({ pools: [], unitId: '', unitName: '', unitStatus: null, empty: true, groups: [], summary: null, summaryHint: '', notices: [], loading: false }); return }
+        if (!unitId) { this.setData({ pools: [], unitId: '', unitName: '', unitStatus: null, empty: true, groups: [], summary: null, summaryHint: '', notices: [], ...NO_RISKS(), loading: false }); return }
         this.setData({ pools, empty: false })
         await this.loadBoard(unitId, sequence, scope)
       } catch (error) {
@@ -65,13 +71,14 @@ Component({
       const pool = this.data.pools.find(p => p.unit_id === unitId) || {}
       // 换了鱼池先清掉上一个鱼池的看板，读取失败时不会把旧水质挂在新鱼池名下
       const changed = unitId !== this.data.unitId
-      this.setData({ unitId, unitName: pool.name || '', unitStatus: koi.poolStatus(pool), boardLoading: true, error: '', ...(changed ? { groups: [], summary: null, summaryHint: '', notices: [], canManual: false } : {}) })
+      this.setData({ unitId, unitName: pool.name || '', unitStatus: koi.poolStatus(pool), boardLoading: true, error: '', ...(changed ? { groups: [], summary: null, summaryHint: '', notices: [], canManual: false, ...NO_RISKS() } : {}) })
       try {
         const board = await koi.api.board(f, unitId)
         if (!active()) return
-        const view = koi.boardView(board)
+        const view = koi.boardView(board), canKnowledge = knowledgeOk()
         koi.rememberPool(scope.organizationId, unitId)
-        this.setData({ ...view, groups: withAlerts(view.groups), unitName: (board.unit && board.unit.name) || pool.name || '', canManual: board.can_submit_manual === true })
+        this.setData({ ...view, groups: withAlerts(view.groups), unitName: (board.unit && board.unit.name) || pool.name || '', canManual: board.can_submit_manual === true,
+          risks: koi.riskView(board && board.disease_risks, canKnowledge), canKnowledge })
       } catch (error) {
         if (active()) this.fail(error)
       } finally {
@@ -146,6 +153,20 @@ Component({
       f.route('/koi/metric/index' + f.query({ unit_id: this.data.unitId, key }))
     },
     openAlerts() { f.route('/pages/alerts/index') },
+
+    // ---- 病害风险提示 ----
+    // 没有知识权限时提示照常显示，但入口不显示、点条目没反应（每次点都重新看权限，权限被收回后不再跳）
+    openKnowledge() { if (knowledgeOk()) f.route('/koi/disease/index') },
+    // 需留意条目带上这条提示文字，详情页顶部显示“来自鱼池风险提示：…”；季节提醒进去不带
+    openRisk(e) {
+      const { entry, kind } = e.currentTarget.dataset
+      if (!entry || !knowledgeOk()) return
+      const risks = this.data.risks || {}
+      const item = kind === 'watch' ? [...(risks.watch || []), ...(risks.rest || [])].find(x => x.entry === entry) : null
+      f.route('/koi/disease/detail/index' + f.query(item && item.text ? { id: entry, risk: item.text } : { id: entry }))
+    },
+    showAllWatch() { this.setData({ riskAllWatch: true }) },
+    toggleSeason() { this.setData({ riskSeasonOpen: !this.data.riskSeasonOpen }) },
     retry() { return this.reload() },
   },
 })
