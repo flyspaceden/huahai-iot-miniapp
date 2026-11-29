@@ -1,0 +1,5 @@
+<view class="ins-tabs">
+  <view wx:for="{{items}}" wx:key="key" class="ins-tab {{item.key===active?'active':''}}" aria-role="button" aria-label="{{item.text}}" aria-selected="{{item.key===active}}" data-key="{{item.key}}" bindtap="go">
+    <text>{{item.text}}</text>
+  </view>
+</view>

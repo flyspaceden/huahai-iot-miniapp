@@ -1,0 +1,3 @@
+.ins-tabs{position:fixed;left:0;right:0;bottom:0;z-index:100;display:flex;background:var(--surface);border-top:1rpx solid var(--line);padding:10rpx 10rpx calc(10rpx + env(safe-area-inset-bottom))}
+.ins-tab{flex:1;display:flex;align-items:center;justify-content:center;min-height:48px;font-size:var(--fs-16);color:var(--muted);border-radius:var(--r-md)}
+.ins-tab.active{color:var(--accent-strong);font-weight:650;background:var(--accent-weak)}

@@ -1,0 +1,19 @@
+<import src="../common.wxml"/>
+<view class="ins-screen">
+  <template is="head" data="{{title:'我的',sub:name}}"/>
+  <view class="ins-body">
+    <template is="state" data="{{loading,error}}"/>
+    <view wx:if="{{!loading && !error}}" class="ins-sec">
+      <view class="ins-kv">
+        <text>姓名</text><text>{{name || '未填写'}}</text>
+        <text>所属</text><text>{{insurerName || '未填写'}}</text>
+        <text>身份</text><text>保险公司人员（只读）</text>
+      </view>
+    </view>
+    <view class="ins-sec">
+      <view wx:if="{{logoutError}}" class="error">{{logoutError}}</view>
+      <button class="ui-action" bindtap="confirmLogout">退出登录</button>
+    </view>
+  </view>
+  <ins-tabs active="me"/>
+</view>

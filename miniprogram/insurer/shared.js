@@ -1,0 +1,66 @@
+// 保险公司人员分包的公共底子：身份级接口、页面工厂、授权种类和到期文字。
+// 保险界面只读：这里不提供任何写入、认领、处理、编辑的入口。
+const f = require('../services/farm')
+const HOME = '/insurer/home/index'
+const LOGIN = '/pages/login/index'
+// 只有塘口才有的六类数据；其他类型的单元这几类不显示。
+const POND_ONLY = ['READINGS', 'DEVICES', 'ALERTS', 'AI', 'RECORDS', 'DOCUMENTS']
+// 读到 404 就说明“已不是保险人员”的两个接口：其余接口 404 只是这一项看不到。
+const IDENTITY_PATHS = ['/me', '/home']
+const clone = value => JSON.parse(JSON.stringify(value))
+const statusOf = error => Number(error && (error.status || error.statusCode) || 0)
+
+// 保险接口一律走身份级会话（不带公司）：路径前面补 /insurer。
+function api(f) {
+  return {
+    get: path => f.api.get('/insurer' + path, { company: false }),
+    post: (path, data) => f.api.post('/insurer' + path, data, { company: false }),
+  }
+}
+
+// 不再是保险人员：清掉本机标记，回登录页（登录页会按 /me 重新分流，不会再跳回来）。
+function leave(f) {
+  try { f.session.setInsurer(null) } catch (_) { /* 本机没存上时登录页读 /me 会再清一次 */ }
+  return wx.reLaunch({ url: LOGIN })
+}
+
+function has(unit, code) { return !!unit && Array.isArray(unit.categories) && unit.categories.includes(code) }
+function untilText(unit) { return unit && unit.valid_until ? '可查看到 ' + String(unit.valid_until).slice(0, 10) : '' }
+
+// 页面工厂：onShow 时核对是保险人员，再调 loader(ctx)。页面 data 统一有 loading、error；“重试”调 retry。
+function define(initial, loader) {
+  const defaults = { loading: false, error: '', ...initial }
+  return {
+    data: clone(defaults),
+    onShow() { this.hidden = false; return this.reload() },
+    onHide() { this.hidden = true; this.sequence = (this.sequence || 0) + 1 },
+    onUnload() { this.onHide() },
+    retry() { if (!this.data.loading) return this.reload() },
+    async reload() {
+      const ticket = this.sequence = (this.sequence || 0) + 1
+      const scope = f.session.snapshot()
+      if (!scope.userId || !scope.insurer) { f.loginRoot(this); return }
+      const same = () => { const now = f.session.snapshot(); return now.userId === scope.userId && now.generation === scope.generation && !!now.insurer && now.insurer.insurer_id === scope.insurer.insurer_id }
+      const active = () => !this.hidden && ticket === this.sequence && same()
+      // 记下 404 的接口路径（去掉查询参数），用来判断是不是身份本身没了。
+      let missing = ''
+      const base = api(f)
+      const mark = path => error => { if (statusOf(error) === 404) missing = String(path).split('?')[0]; throw error }
+      const ctx = {
+        active, f,
+        set: patch => { if (active()) this.setData(patch) },
+        api: { get: path => base.get(path).catch(mark(path)), post: (path, data) => base.post(path, data).catch(mark(path)) },
+      }
+      this.ctx = ctx
+      this.setData({ loading: true, error: '' })
+      try { await loader.call(this, ctx) }
+      catch (error) {
+        if (!active()) return
+        if (statusOf(error) === 404 && IDENTITY_PATHS.includes(missing)) { this.setData({ loading: false }); leave(f); return }
+        this.setData({ error: f.displayError ? f.displayError(error) : '读取失败，请重试' })
+      } finally { if (active()) this.setData({ loading: false }) }
+    },
+  }
+}
+
+module.exports = { f, HOME, POND_ONLY, api, define, leave, has, untilText }

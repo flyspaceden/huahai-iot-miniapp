@@ -1,0 +1,6 @@
+<import src="../common.wxml"/>
+<view class="ins-screen">
+  <template is="head" data="{{title:'首页'}}"/>
+  <view class="ins-body"><view class="ins-wait">读取中</view></view>
+  <ins-tabs active="home"/>
+</view>

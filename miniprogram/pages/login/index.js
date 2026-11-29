@@ -15,6 +15,8 @@ const stationText = item => {
   return base ? '申请加入' + base : ''
 }
 const identityApi = { get: path => f.api.get(path, { company: false }) }
+// 保险公司人员的首页（分包 insurer）
+const INSURER_HOME = '/insurer/home/index'
 // 公司是否能进入：没有状态（老接口）按正常算；其他状态一律当作已停用。
 const enterable = company => !company.status || company.status === 'ACTIVE'
 // 等页面画完再滚动；测试环境没有定时器时直接执行。
@@ -69,6 +71,13 @@ Page({
       finally { if (active()) this.setData({ listLoading: false, searchLoading: false }) }
       return
     }
+    // 保险公司的人直接进保险首页，不读公司列表；不再是保险人员时清掉本机标记。读不到 /me 时照原流程走，不卡住养殖公司的人。
+    try {
+      const me = await f.api.get('/me', { company: false })
+      if (this.hidden || sequence !== this.sequence || !same(scope)) return
+      if (me && me.insurer && me.insurer.insurer_id) { f.session.setInsurer(me.insurer); wx.reLaunch({ url: INSURER_HOME }); return }
+      if (scope.insurer) { f.session.setInsurer(null); scope = f.session.snapshot() }
+    } catch (_) { if (this.hidden || sequence !== this.sequence || !same(scope)) return }
     const search = this.search()
     const active = () => !this.hidden && sequence === this.sequence && same(scope)
     try {

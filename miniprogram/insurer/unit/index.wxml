@@ -1,0 +1,5 @@
+<import src="../common.wxml"/>
+<view class="ins-screen no-tabs">
+  <template is="head" data="{{title:'塘详情'}}"/>
+  <view class="ins-body"><view class="ins-wait">读取中</view></view>
+</view>

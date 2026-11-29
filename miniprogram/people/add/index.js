@@ -75,6 +75,8 @@ Page({
     try {
       const result = await P.api.phoneCheck(f, phone)
       if (this.hidden || !f.session.matches(scope)) return
+      // 服务端不让加的手机号（例如保险公司的人）：停在第①步，不往下走。
+      if (result.outcome === 'NOT_ADDABLE') { this.setData({ checking: false, canMemberLink: false, existingId: '', error: '这个手机号不能添加，请联系平台' }); return }
       if (result.outcome === 'ACTIVE_HERE') {
         const member = result.member
         const who = result.display_name || (member && member.display_name) || ''

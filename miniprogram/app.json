@@ -120,6 +120,16 @@
       ]
     },
     {
+      "root": "insurer",
+      "pages": [
+        "home/index",
+        "unit/index",
+        "alerts/index",
+        "alerts/detail/index",
+        "me/index"
+      ]
+    },
+    {
       "root": "koi",
       "pages": [
         "metric/index",

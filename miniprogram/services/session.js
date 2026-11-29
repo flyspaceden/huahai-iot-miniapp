@@ -76,6 +76,14 @@ function createSession(platform, storageNamespace, getConfig = () => ({})) {
       }
     },
     clearCompany() { return invalidate({ ...current, organizationId: '', company: null }) },
+    // 保险公司人员标记：{insurer_id, name} 或 null，随会话一起存在本机；退出、重新登录时随会话清掉。
+    // 只是界面分流用的标记，不改登录身份，所以不换代、不影响正在读取的请求。
+    setInsurer(value) {
+      const insurer = value && typeof value.insurer_id === 'string' && value.insurer_id ? { insurer_id: value.insurer_id, name: String(value.name || '') } : null
+      const next = { ...current, insurer }
+      try { platform.setStorageSync(sessionKey, next) } catch (_) { throw new Error('登录状态暂未保存在本机，请重试') }
+      current = next; notify()
+    },
     logout() { adminVerified = false; return invalidate(empty()) },
     key(name, scope = current) {
       if (!scope.userId || !scope.organizationId || !['WECHAT_BEARER', 'IAM_COOKIE'].includes(modeOf(scope))) throw new Error('请先选择公司')

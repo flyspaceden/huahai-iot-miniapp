@@ -1,0 +1,13 @@
+/* 保险分包公共样式：颜色、间距沿用 app.wxss 的设计令牌。 */
+.ins-screen{min-height:100vh;background:var(--bg);padding-bottom:calc(150rpx + env(safe-area-inset-bottom))}
+.ins-screen.no-tabs{padding-bottom:calc(48rpx + env(safe-area-inset-bottom))}
+.ins-head{background:var(--accent);color:var(--on-accent);padding:var(--sp-4) var(--sp-4) var(--sp-3);display:flex;flex-direction:column;gap:4rpx}
+.ins-head-title{font-size:var(--fs-20);font-weight:700;line-height:1.35}
+.ins-head-sub{font-size:var(--fs-14);opacity:.88;line-height:1.5;word-break:break-word}
+.ins-body{padding:var(--sp-3);display:flex;flex-direction:column;gap:var(--sp-3)}
+.ins-sec{background:var(--surface);border-radius:var(--r-lg);padding:var(--sp-3) var(--sp-3);display:flex;flex-direction:column;gap:var(--sp-2);box-shadow:var(--shadow-1)}
+.ins-kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--sp-1) var(--sp-3);font-size:var(--fs-16);line-height:1.6}
+.ins-kv>text:nth-child(odd){color:var(--muted)}
+.ins-kv>text:nth-child(even){color:var(--ink);font-weight:600;word-break:break-word}
+.ins-sec button{margin:0;width:100%}
+.ins-wait{color:var(--muted);font-size:var(--fs-16);padding:var(--sp-4) 0;text-align:center}

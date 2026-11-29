@@ -35,8 +35,11 @@ function requireAction(code) { if (!permissions()[code]) throw new Error('当前
 async function capturePhotos(options) { requireAction('photos.submit'); return capture(options) }
 function items(result) { return Array.isArray(result) ? result : result && result.items || [] }
 let loginNotice = null
+// 保险公司人员的首页（分包 insurer）：会话里标着保险人员时，回“登录根”一律回这里，不落到“我的公司”页。
+const INSURER_HOME = '/insurer/home/index'
 function loginRoot(page, e) {
-  const { userId, organizationId, generation } = session.snapshot()
+  const { userId, organizationId, generation, insurer } = session.snapshot()
+  if (userId && insurer) { loginNotice = null; return wx.reLaunch({ url: INSURER_HOME }) }
   loginNotice = e ? { userId, organizationId, generation, message: displayError(e) } : null
   const resume = page && typeof page.alertLoginPath === 'function' ? page.alertLoginPath() : ''
   return wx.reLaunch({ url: resume || '/pages/login/index' })

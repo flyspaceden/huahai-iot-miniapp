@@ -99,6 +99,15 @@ test('手机号已在本公司：停在第①步，显示姓名职责，能管�
   fx.page.openExisting(); assert.deepEqual(fx.navs.at(-1), ['redirect', '/people/add/index?member=m1'])
 })
 
+test('手机号不能添加（如保险公司的人）：停在第①步，提示联系平台', async () => {
+  const fx = fixture('people/add', { check: { outcome: 'NOT_ADDABLE' } })
+  await fx.page.onShow(); typed(fx.page, 'name', '王小明'); typed(fx.page, 'phone', '13800000000')
+  await fx.page.next()
+  assert.equal(fx.page.data.step, 1)
+  assert.equal(fx.page.data.error, '这个手机号不能添加，请联系平台')
+  assert.equal(fx.writes.length, 1)
+})
+
 test('手机号是已停用的人：恢复或“是另一个人”（二次确认），选择随提交带上', async () => {
   const stopped = { outcome: 'STOPPED', display_name: '老王', stopped_here: true, can_be_new_person: true }
   const a = fixture('people/add', { check: stopped })

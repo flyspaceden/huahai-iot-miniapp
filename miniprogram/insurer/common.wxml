@@ -1,0 +1,3 @@
+<!-- 保险分包公共模板：页头（标题 + 一行说明）和读取状态（读取中 / 读取失败可重试）。 -->
+<template name="head"><view class="ins-head"><view class="ins-head-title">{{title}}</view><view wx:if="{{sub}}" class="ins-head-sub">{{sub}}</view></view></template>
+<template name="state"><view wx:if="{{loading}}" class="ui-feedback"><view>读取中…</view></view><view wx:elif="{{error}}" class="error">{{error}}<button class="ui-action" bindtap="retry">重试</button></view></template>
