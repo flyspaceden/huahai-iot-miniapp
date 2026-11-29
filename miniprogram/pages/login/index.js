@@ -17,6 +17,12 @@ const stationText = item => {
 const identityApi = { get: path => f.api.get(path, { company: false }) }
 // 保险公司人员的首页（分包 insurer）
 const INSURER_HOME = '/insurer/home/index'
+// 登录后要回到的保险页面：只认 /insurer/ 开头的站内路径；参数可能还是编码过的，先解一次。
+function insurerNext(raw) {
+  let value = String(raw || '')
+  if (value && !value.startsWith('/')) { try { value = decodeURIComponent(value) } catch (_) { return '' } }
+  return value.startsWith('/insurer/') && !value.includes('..') && !value.includes('//') ? value : ''
+}
 // 公司是否能进入：没有状态（老接口）按正常算；其他状态一律当作已停用。
 const enterable = company => !company.status || company.status === 'ACTIVE'
 // 等页面画完再滚动；测试环境没有定时器时直接执行。
@@ -29,7 +35,7 @@ const titleOf = scope => !scope.userId ? '登录' : scope.authMode === 'IAM_COOK
 const errorAnchor = at => at === 'form' ? '#join-form' : at === 'retry' ? '#join-retry' : at === 'withdraw' ? '#withdraw-retry' : at && at.startsWith('app-') ? '#application-' + at.slice(4) : ''
 Page({
   data: { pageTitle: '登录', phoneRequired: false, appsFirst: false, joinError: '', joinErrorAt: '', highlightRequestId: '', joinOpen: false, hasPendingApp: false, verifiedPhone: '', loading: false, listLoading: false, error: '', query: '', applicantName: '', contactPhone: '', joinNotes: {}, selectedJoinCompanyId: '', joinPendingName: '', editRequestId: '', editRequestVersion: null, joinPending: false, joinRejected: false, joinStations: [], joinStationId: '', stationsLoading: false, stationsError: false, applicationsReady: false, withdrawPending: false, withdrawPendingName: '', companies: [], applications: [], results: [], searched: false, searchLoading: false, searchError: '', searchPage: 1, searchHasMore: false, session: {}, adminMode: false, platformReady: false, logoutIncomplete: false, adminOpen: false, adminBusy: false, adminMfa: false, adminUseRecovery: false, adminLoginName: '', adminError: '', localTest: f.config.localTest === true, localRuleDrill: !!configuredRun(f.config) },
-  onLoad(options={}){this.fromBind=options.from==='bind';this.alertCompany=options.alert_company||'';this.alertUnit=options.alert_unit||'';this.alertId=options.alert_id||'';this.alertStatus=['ALL','ACTIVE'].includes(options.alert_status)?options.alert_status:'ALL';this.updateTitle(f.session.snapshot())},
+  onLoad(options={}){this.insurerNext=insurerNext(options.insurer_next);this.fromBind=options.from==='bind';this.alertCompany=options.alert_company||'';this.alertUnit=options.alert_unit||'';this.alertId=options.alert_id||'';this.alertStatus=['ALL','ACTIVE'].includes(options.alert_status)?options.alert_status:'ALL';this.updateTitle(f.session.snapshot())},
   updateTitle(scope) {
     const pageTitle = titleOf(scope || {})
     if (this.data.pageTitle !== pageTitle) this.setData({ pageTitle })
@@ -75,7 +81,8 @@ Page({
     try {
       const me = await f.api.get('/me', { company: false })
       if (this.hidden || sequence !== this.sequence || !same(scope)) return
-      if (me && me.insurer && me.insurer.insurer_id) { f.session.setInsurer(me.insurer); wx.reLaunch({ url: INSURER_HOME }); return }
+      // 从保险提醒过来的（insurer_next）：登录后回到那个保险页面；其余进保险首页。
+      if (me && me.insurer && me.insurer.insurer_id) { const next = this.insurerNext; this.insurerNext = ''; f.session.setInsurer(me.insurer); wx.reLaunch({ url: next || INSURER_HOME }); return }
       if (scope.insurer) { f.session.setInsurer(null); scope = f.session.snapshot() }
     } catch (_) { if (this.hidden || sequence !== this.sequence || !same(scope)) return }
     const search = this.search()

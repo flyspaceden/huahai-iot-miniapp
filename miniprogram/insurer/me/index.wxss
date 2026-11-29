@@ -1,2 +1,12 @@
 @import "../common.wxss";
 .ins-tip{color:var(--muted);font-size:var(--fs-14);line-height:1.5;text-align:center}
+.ins-push-title{font-size:var(--fs-16);font-weight:700;color:var(--ink)}
+.ins-push-row{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);padding:var(--sp-2) 0;border-top:1rpx solid var(--line)}
+.ins-push-row:first-of-type{border-top:0}
+.ins-push-row.is-off{opacity:.5}
+.ins-push-text{display:flex;flex-direction:column;gap:4rpx;min-width:0;flex:1}
+.ins-push-name{font-size:var(--fs-16);color:var(--ink);font-weight:600}
+.ins-push-sub{font-size:var(--fs-14);color:var(--muted);line-height:1.5;word-break:break-word}
+.ins-push-sub.is-warn{color:var(--warn)}
+.ins-sec button.ins-push-btn{width:auto;flex:none;padding:0 var(--sp-3)}
+.ins-push-fail{display:flex;flex-direction:column;gap:var(--sp-2)}
