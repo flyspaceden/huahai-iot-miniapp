@@ -70,7 +70,7 @@ test('1 列表：按分类顺序分组、空组不出、缩略图走 knowledgeMe
   assert.deepEqual(h.routes, ['/koi/disease/detail/index?id=dactylogyrus'])
   const wxml = fs.readFileSync(path.join(ROOT, 'koi/disease/index.wxml'), 'utf8')
   assert.match(wxml, /病害知识/)
-  assert.equal(JSON.parse(fs.readFileSync(path.join(ROOT, 'koi/disease/index.json'), 'utf8')).navigationBarTitleText, '病害知识')
+  assert.equal(JSON.parse(fs.readFileSync(path.join(ROOT, 'koi/disease/index.json'), 'utf8')).navigationBarTitleText, 'AI病害模型')
 })
 
 test('2 详情（开关关）：没有 dose / withdrawal；koiWarning、koi_note、reportable 显示', async () => {
