@@ -47,9 +47,11 @@ function mePage({ channels = CHANNELS, patch, bindToken, subscribe } = {}) {
 test('channelsView 的三种服务号状态', () => {
   const unbound = channelsView({ ...CHANNELS, oa: { available: true, bound: false } })
   assert.equal(unbound.oa.show, true); assert.equal(unbound.oa.text, '未绑定'); assert.equal(unbound.oa.action, 'bind')
-  assert.ok(channelsView({ ...CHANNELS, oa: { available: true, bound: true, subscribed: false } }).oa.text.includes('没有关注'))
+  // 已绑定但没关注：照样能解除绑定（比如绑错了微信），提示文字标成警示色
+  const unfollowed = channelsView({ ...CHANNELS, oa: { available: true, bound: true, subscribed: false } })
+  assert.ok(unfollowed.oa.text.includes('没有关注')); assert.equal(unfollowed.oa.action, 'unbind'); assert.equal(unfollowed.oa.warn, true)
   const ok = channelsView({ ...CHANNELS, oa: { available: true, bound: true, subscribed: true } })
-  assert.equal(ok.oa.text, '已绑定'); assert.equal(ok.oa.action, 'unbind')
+  assert.equal(ok.oa.text, '已绑定'); assert.equal(ok.oa.action, 'unbind'); assert.equal(ok.oa.warn, false)
   assert.equal(channelsView({ ...CHANNELS, oa: { available: false } }).oa.show, false)
   assert.equal(unbound.pushOn, true)
   assert.equal(unbound.miniapp.show, true); assert.equal(unbound.miniapp.text, '还可以提醒 3 次')

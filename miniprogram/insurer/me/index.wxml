@@ -23,7 +23,7 @@
           <switch checked="{{view.pushOn}}" disabled="{{pushBusy}}" color="{{switchColor}}" bindchange="togglePush"/>
         </view>
         <view wx:if="{{view.oa.show}}" class="ins-push-row {{view.pushOn ? '' : 'is-off'}}">
-          <view class="ins-push-text"><text class="ins-push-name">微信服务号</text><text class="ins-push-sub {{view.oa.action ? '' : 'is-warn'}}">{{view.oa.text}}</text></view>
+          <view class="ins-push-text"><text class="ins-push-name">微信服务号</text><text class="ins-push-sub {{view.oa.warn ? 'is-warn' : ''}}">{{view.oa.text}}</text></view>
           <button wx:if="{{view.oa.action === 'bind'}}" class="ui-action primary ins-push-btn" bindtap="bindOa" loading="{{oaBusy}}" disabled="{{oaBusy}}">去绑定</button>
           <button wx:if="{{view.oa.action === 'unbind'}}" class="ui-action ins-push-btn" bindtap="unbindOa" loading="{{oaBusy}}" disabled="{{oaBusy}}">解除绑定</button>
         </view>

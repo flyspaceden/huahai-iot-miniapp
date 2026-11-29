@@ -7,11 +7,12 @@ function templateIds(raw) {
   return mini && Array.isArray(mini.template_ids) ? mini.template_ids.filter(id => typeof id === 'string' && id.trim()) : []
 }
 
+// warn：提示文字用警示色。已绑定但没关注也给“解除绑定”（比如绑错了微信，要能解开重绑）。
 function oaRow(oa) {
-  if (!oa || oa.available !== true) return { show: false, text: '', action: '' }
-  if (oa.bound !== true) return { show: true, text: '未绑定', action: 'bind' }
-  if (oa.subscribed === false) return { show: true, text: '已绑定，但没有关注服务号，收不到提醒', action: '' }
-  return { show: true, text: '已绑定', action: 'unbind' }
+  if (!oa || oa.available !== true) return { show: false, text: '', action: '', warn: false }
+  if (oa.bound !== true) return { show: true, text: '未绑定', action: 'bind', warn: false }
+  if (oa.subscribed === false) return { show: true, text: '已绑定，但没有关注服务号，收不到提醒', action: 'unbind', warn: true }
+  return { show: true, text: '已绑定', action: 'unbind', warn: false }
 }
 
 function channelsView(raw) {
