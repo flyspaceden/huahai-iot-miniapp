@@ -64,6 +64,18 @@ function pond(overrides = {}) {
   }
 }
 
+test('天气：预报没配置时后端给 CONFIGURATION_REQUIRED 的对象（不是 null），天气块照常显示、不列预报', async () => {
+  const forecast = { state: 'CONFIGURATION_REQUIRED', issued_at: null, valid_from: null, valid_until: null, items: [] }
+  const weather = { station_name: '东平基地', current: { state: 'NOT_CONFIGURED', reason_code: 'WEATHER_PROVIDER_NOT_CONFIGURED', location_basis: 'BASE_LOCATION', provider: null, current: null, received_at: null }, forecast }
+  const { page } = load(pond({ '/units/u1/weather': weather }))
+  page.onLoad({ unit_id: 'u1' })
+  await page.onShow()
+  const section = page.data.sections.WEATHER
+  assert.equal(section.state, 'ready')
+  assert.deepEqual(section.forecast, [])
+  assert.notEqual(section.current.statusText, '')
+})
+
 test('sectionOrder 只留开放的种类，顺序固定', () => {
   assert.deepEqual(view().sectionOrder({ categories: ['PROFILE', 'WEATHER', 'ALERTS', 'READINGS'] }), ['PROFILE', 'READINGS', 'ALERTS', 'WEATHER'])
 })
