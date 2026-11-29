@@ -2,6 +2,7 @@
 // 只读页面：没有任何填写、处理、编辑入口。某一块接口 404 只是这一块看不到，不会退回登录页。
 const s = require('../shared')
 const v = require('./view')
+const files = require('../files')
 
 const home = unit => '/units/' + encodeURIComponent(unit.unit_id)
 const failText = error => (s.f.displayError ? s.f.displayError(error) : '') || '读取失败，请重试'
@@ -14,8 +15,24 @@ const LOADERS = {
   ALERTS: async (ctx, unit) => v.alertsView(await ctx.api.get(home(unit) + '/alerts?state=open'), unit.unit_id),
   AI: async (ctx, unit) => v.aiView(await ctx.api.get(home(unit) + '/ai')),
   RECORDS: async (ctx, unit) => ({ ...v.recordsView(await ctx.api.get(home(unit) + '/records')), more: false, moreError: '' }),
+  PHOTOS: async (ctx, unit) => v.photosView(await ctx.api.get(home(unit) + '/photos')),
+  DOCUMENTS: async (ctx, unit) => v.documentsView(await ctx.api.get(home(unit) + '/documents')),
   WEATHER: async (ctx, unit) => v.weatherSectionView(await ctx.api.get(home(unit) + '/weather')),
 }
+// 缩略图：同一时间最多下载 4 张，其余排队；页面离开或重新读取后排队的不再下载。做法照 services/farm.js 的 photoItems。
+const thumbJobs = []
+let thumbRunning = 0
+function pumpThumbs() {
+  while (thumbRunning < 4 && thumbJobs.length) {
+    const job = thumbJobs.shift()
+    if (!job.active()) continue
+    thumbRunning++
+    files.download(s.f, job.unitId, job.assetId, { active: job.active })
+      .then(path => job.done(path), () => job.done(''))
+      .finally(() => { thumbRunning--; pumpThumbs() })
+  }
+}
+
 // 不是塘口的单元，这几类不发请求，直接显示“暂无数据”。
 const skipped = (unit, code) => unit.unit_type !== 'POND' && s.POND_ONLY.includes(code)
 
@@ -41,7 +58,10 @@ Page({
     if (!ctx || !unit || !LOADERS[code] || skipped(unit, code)) return
     const key = 'sections.' + code
     ctx.set({ [key]: { state: 'loading', title } })
-    try { const body = await LOADERS[code](ctx, unit); ctx.set({ [key]: { ...body, state: 'ready', title } }) }
+    try {
+      const body = await LOADERS[code](ctx, unit); ctx.set({ [key]: { ...body, state: 'ready', title } })
+      if (code === 'PHOTOS') this.loadThumbs(ctx, body.items)
+    }
     catch (error) { ctx.set({ [key]: { state: 'error', title, error: failText(error) } }) }
   },
   retrySection(e) { const code = e.currentTarget.dataset.code, now = this.data.sections[code]; if (now && now.state === 'error') return this.loadSection(code) },
@@ -84,5 +104,59 @@ Page({
       const next = v.recordsView(await ctx.api.get(home(this.unit) + '/records?cursor=' + encodeURIComponent(now.nextCursor)))
       ctx.set({ 'sections.RECORDS.events': now.events.concat(next.events), 'sections.RECORDS.nextCursor': next.nextCursor, 'sections.RECORDS.more': false })
     } catch (error) { ctx.set({ 'sections.RECORDS.more': false, 'sections.RECORDS.moreError': failText(error) }) }
+  },
+
+  // 现场照片：缩略图排队下载，下载好一张填一张；失败的那格显示“点此重试”。
+  loadThumbs(ctx, items) {
+    const unitId = this.unit.unit_id
+    for (const item of items) {
+      const active = () => ctx.active() && this.ctx === ctx && this.data.sections.PHOTOS && this.data.sections.PHOTOS.items.some(row => row.id === item.id)
+      thumbJobs.push({ unitId, assetId: item.assetId, active, done: path => {
+        if (!active()) return
+        const rows = this.data.sections.PHOTOS.items.map(row => row.id === item.id ? { ...row, url: path, failed: !path } : row)
+        ctx.set({ 'sections.PHOTOS.items': rows, 'sections.PHOTOS.groups': v.photoGroups(rows) })
+      } })
+    }
+    pumpThumbs()
+  },
+  previewPhoto(e) {
+    const now = this.data.sections.PHOTOS, item = now && now.items[Number(e.currentTarget.dataset.index)]
+    if (!this.ctx || !item) return
+    if (item.failed) {
+      const rows = now.items.map(row => row.id === item.id ? { ...row, failed: false } : row)
+      this.ctx.set({ 'sections.PHOTOS.items': rows, 'sections.PHOTOS.groups': v.photoGroups(rows) })
+      return this.loadThumbs(this.ctx, [item])
+    }
+    if (!item.url) return
+    const urls = now.items.map(row => row.url).filter(Boolean)
+    wx.previewImage({ urls, current: item.url, showmenu: false })
+  },
+  async loadMorePhotos() {
+    const ctx = this.ctx, now = this.data.sections.PHOTOS
+    if (!ctx || !now || now.state !== 'ready' || now.more || !now.nextCursor) return
+    ctx.set({ 'sections.PHOTOS.more': true, 'sections.PHOTOS.moreError': '' })
+    try {
+      const next = v.photosView(await ctx.api.get(home(this.unit) + '/photos?cursor=' + encodeURIComponent(now.nextCursor)))
+      const rows = now.items.concat(next.items.filter(item => !now.items.some(row => row.id === item.id)))
+      ctx.set({ 'sections.PHOTOS.items': rows, 'sections.PHOTOS.groups': v.photoGroups(rows), 'sections.PHOTOS.nextCursor': next.nextCursor, 'sections.PHOTOS.more': false })
+      this.loadThumbs(ctx, next.items.filter(item => rows.includes(item)))
+    } catch (error) { ctx.set({ 'sections.PHOTOS.more': false, 'sections.PHOTOS.moreError': failText(error) }) }
+  },
+
+  // 报告和检测资料：点一行下载后直接打开查看。PDF 用系统文档查看（不带保存菜单），图片用大图预览（不带保存菜单）。
+  async openDocument(e) {
+    const ctx = this.ctx, now = this.data.sections.DOCUMENTS, { kind, index } = e.currentTarget.dataset
+    const row = now && Array.isArray(now[kind]) && now[kind][Number(index)]
+    if (!ctx || !row || now.opening) return
+    if (row.kind === 'other') return wx.showToast({ title: '这种文件暂不能在手机上打开', icon: 'none' })
+    ctx.set({ 'sections.DOCUMENTS.opening': row.assetId })
+    try {
+      const filePath = await files.download(s.f, this.unit.unit_id, row.assetId, { active: ctx.active })
+      if (!ctx.active()) return
+      if (row.kind === 'pdf') await new Promise((resolve, reject) => wx.openDocument({ filePath, fileType: 'pdf', showMenu: false, success: resolve, fail: () => reject(new Error('文件无法打开，请重试')) }))
+      else await new Promise((resolve, reject) => wx.previewImage({ urls: [filePath], current: filePath, showmenu: false, success: resolve, fail: () => reject(new Error('图片无法打开，请重试')) }))
+    } catch (error) {
+      if (ctx.active() && error.reason_code !== 'CONTEXT_CHANGED') wx.showToast({ title: failText(error), icon: 'none' })
+    } finally { ctx.set({ 'sections.DOCUMENTS.opening': '' }) }
   },
 })

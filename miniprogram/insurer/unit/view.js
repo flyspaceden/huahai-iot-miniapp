@@ -114,6 +114,37 @@ function recordsView(res) {
   }
 }
 
+// 现场照片：每张一格，缩略图另外下载后填 url；按拍摄日期分组（接口已按拍摄时间新的在前）。
+function photoView(p) {
+  return { id: text(p.photo_id), assetId: text(p.asset_id), date: day(p.capture_date) || day(p.captured_at), url: '', failed: false }
+}
+function photoGroups(items) {
+  const groups = []
+  items.forEach((item, index) => {
+    const date = item.date || '日期不详', last = groups[groups.length - 1]
+    if (last && last.date === date) last.items.push({ ...item, index })
+    else groups.push({ date, items: [{ ...item, index }] })
+  })
+  return groups
+}
+function photosView(res) {
+  const items = list(res && res.items).filter(p => p.asset_id).map(photoView)
+  return { items, groups: photoGroups(items), nextCursor: text(res && res.next_cursor), more: false, moreError: '' }
+}
+
+// 报告和检测资料：每行标题和日期；报告是 PDF，检测资料按文件类型分 PDF / 图片 / 其他。
+const fileKind = type => /^application\/pdf$/i.test(text(type)) ? 'pdf' : /^image\//i.test(text(type)) ? 'image' : 'other'
+function documentsView(res) {
+  const reports = list(res && res.reports).filter(r => r.asset_id).map(r => ({
+    id: text(r.report_id), assetId: text(r.asset_id), title: text(r.title) || '养殖报告', kind: 'pdf',
+    dateText: r.date_from && r.date_to ? day(r.date_from) + ' 至 ' + day(r.date_to) : day(r.date_to || r.date_from || r.updated_at),
+  }))
+  const labs = list(res && res.lab_documents).filter(d => d.asset_id).map(d => ({
+    id: text(d.document_id), assetId: text(d.asset_id), title: text(d.title) || '检测资料', kind: fileKind(d.content_type), dateText: day(d.updated_at),
+  }))
+  return { reports, labs, empty: !reports.length && !labs.length, opening: '' }
+}
+
 // 预报：每个时点一行（时间、天气、气温、风）。
 function forecastView(forecast) {
   if (!forecast || !Array.isArray(forecast.items)) return []
@@ -130,4 +161,4 @@ function weatherSectionView(res) {
   return { stationName: text(value.station_name), current: weatherView(value.current), forecast: forecastView(value.forecast) }
 }
 
-module.exports = { alertStateText, ORDER, TITLES, RANGES, DISCLAIMER, sectionOrder, profileView, readingsView, seriesView, devicesView, alertsView, aiView, recordsView, eventView, forecastView, weatherSectionView }
+module.exports = { alertStateText, ORDER, TITLES, RANGES, DISCLAIMER, sectionOrder, profileView, readingsView, seriesView, devicesView, alertsView, aiView, recordsView, eventView, photoGroups, photosView, documentsView, forecastView, weatherSectionView }

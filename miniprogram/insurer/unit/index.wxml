@@ -79,6 +79,38 @@
   <button wx:if="{{s.nextCursor}}" class="ui-action" disabled="{{s.more}}" bindtap="loadMoreRecords">{{s.more ? '读取中…' : '加载更多'}}</button>
 </template>
 
+<template name="sec-PHOTOS">
+  <hh-empty wx:if="{{!s.items.length}}" text="还没有照片"/>
+  <view wx:for="{{s.groups}}" wx:key="date" wx:for-item="group" class="u-photo-day">
+    <view class="muted">{{group.date}}</view>
+    <view class="u-photos">
+      <view wx:for="{{group.items}}" wx:key="id" class="u-photo" data-index="{{item.index}}" bindtap="previewPhoto">
+        <image wx:if="{{item.url}}" class="u-photo-img" src="{{item.url}}" mode="aspectFill"/>
+        <text wx:elif="{{item.failed}}" class="u-photo-tip">点此重试</text>
+        <text wx:else class="u-photo-tip">读取中…</text>
+      </view>
+    </view>
+  </view>
+  <view wx:if="{{s.moreError}}" class="error">{{s.moreError}}</view>
+  <button wx:if="{{s.nextCursor}}" class="ui-action" disabled="{{s.more}}" bindtap="loadMorePhotos">{{s.more ? '读取中…' : '加载更多'}}</button>
+</template>
+
+<template name="sec-DOCUMENTS">
+  <hh-empty wx:if="{{s.empty}}" text="还没有报告和检测资料"/>
+  <block wx:else>
+    <view class="u-sub">养殖报告</view>
+    <view wx:if="{{!s.reports.length}}" class="muted">暂无</view>
+    <view wx:for="{{s.reports}}" wx:key="id" class="u-doc row" data-kind="reports" data-index="{{index}}" bindtap="openDocument">
+      <text class="u-doc-title">{{item.title}}</text><text class="muted">{{s.opening===item.assetId ? '打开中…' : item.dateText}}</text>
+    </view>
+    <view class="u-sub">检测资料</view>
+    <view wx:if="{{!s.labs.length}}" class="muted">暂无</view>
+    <view wx:for="{{s.labs}}" wx:key="id" class="u-doc row" data-kind="labs" data-index="{{index}}" bindtap="openDocument">
+      <text class="u-doc-title">{{item.title}}</text><text class="muted">{{s.opening===item.assetId ? '打开中…' : item.dateText}}</text>
+    </view>
+  </block>
+</template>
+
 <template name="sec-WEATHER">
   <view class="u-sub">{{s.current.locationTitle}}<text wx:if="{{s.stationName}}"> · {{s.stationName}}</text></view>
   <view wx:if="{{s.current.statusText}}" class="muted">{{s.current.statusText}}</view>

@@ -8,24 +8,30 @@ const ALL = ['PROFILE', 'READINGS', 'DEVICES', 'ALERTS', 'AI', 'RECORDS', 'PHOTO
 const profile = (extra = {}) => ({ unit_id: 'u1', name: '1 号塘', code: '1', unit_type: 'POND', area_value: 8, area_unit: '亩', station: { station_id: 's1', name: '东平基地' }, organization: { id: 'o1', name: '华海水产' }, categories: ALL, valid_until: '2027-11-16', status: null, species: ['南美白对虾'], geometry: null, ...extra })
 const reading = { channel_key: 'g1~c1', metric_code: 41206, metric_name: '溶解氧', unit: 'mg/L', value_text: '6.2', observed_at: '2026-11-29T08:00:00+08:00', probe_name: '溶氧探头' }
 
+// post 只允许换文件凭据（POST …/media/{asset}/access），其余一律当成写入报错。
+const BASE = 'https://iot.example.com/api/iot/farm/v1'
+const grantFor = p => { const m = /^\/insurer\/units\/[^/]+\/media\/([^/]+)\/access$/.exec(p); if (!m) throw new Error('不应有写入'); return { url: '/api/iot/farm/v1/insurer/media/' + m[1] + '/download', headers: { 'X-Farm-Media-Grant': 'ab.' + 'c'.repeat(64) } } }
 function load(handler) {
-  const calls = []
+  const calls = [], wxCalls = []
   const f = {
     displayError: e => e.message || '读取失败',
     loginRoot() {},
-    session: { snapshot: () => ({ userId: 'u9', generation: 1, insurer: { insurer_id: 'i1', name: '保险公司甲' } }), setInsurer() {} },
+    config: { apiBaseUrl: BASE },
+    session: { snapshot: () => ({ userId: 'u9', generation: 1, insurer: { insurer_id: 'i1', name: '保险公司甲' } }), setInsurer() {}, authHeaders: () => ({ Authorization: 'Bearer t' }) },
     api: {
       get: async p => { const short = p.replace(/^\/insurer/, ''); calls.push(short); return handler(short) },
-      post: async () => { throw new Error('不应有写入') },
+      post: async p => grantFor(p),
     },
   }
   let page
-  global.wx = { reLaunch() {}, navigateTo() {} }
+  const record = name => options => { wxCalls.push({ name, options }); if (options && options.success) options.success({}) }
+  global.wx = { reLaunch() {}, navigateTo() {}, showToast: record('showToast'), openDocument: record('openDocument'), previewImage: record('previewImage'),
+    downloadFile: options => { wxCalls.push({ name: 'downloadFile', options }); options.success({ statusCode: 200, tempFilePath: 'wxfile://tmp/' + options.url.split('/').slice(-2)[0] }) } }
   global.Page = v => { page = v }
   const original = Module._load
   Module._load = function (request, parent, ...rest) { if (request === '../services/farm') return f; return original.call(this, request, parent, ...rest) }
   try {
-    for (const name of ['shared.js', 'unit/view.js', 'unit/index.js']) delete require.cache[path.join(root, name)]
+    for (const name of ['shared.js', 'files.js', 'unit/view.js', 'unit/index.js']) delete require.cache[path.join(root, name)]
     require(path.join(root, 'unit/index.js'))
   } finally { Module._load = original }
   const p = { ...page, data: JSON.parse(JSON.stringify(page.data)) }
@@ -36,7 +42,7 @@ function load(handler) {
       at[parts[0]] = value
     }
   }
-  return { page: p, calls }
+  return { page: p, calls, wxCalls }
 }
 const view = () => { delete require.cache[path.join(root, 'unit/view.js')]; return require(path.join(root, 'unit/view.js')) }
 const tick = () => new Promise(resolve => setImmediate(resolve))
@@ -50,6 +56,8 @@ function pond(overrides = {}) {
     if (p === '/units/u1/alerts?state=open') return { available: true, items: [], next_cursor: null }
     if (p === '/units/u1/ai') return { available: true, analysis: null, advice: [] }
     if (p === '/units/u1/records') return { available: true, cycles: [], daily: [], events: { items: [], next_cursor: null } }
+    if (p === '/units/u1/photos') return { items: [], next_cursor: null }
+    if (p === '/units/u1/documents') return { available: true, reports: [], lab_documents: [] }
     if (p === '/units/u1/weather') return { station_name: '东平基地', current: { state: 'NO_DATA', reason_code: 'WEATHER_PROVIDER_NOT_CONFIGURED', location_basis: 'BASE_LOCATION' }, forecast: null }
     if (p.startsWith('/units/u1/readings/series')) return { range: '24h', points: [{ t: '2026-11-29T07:00:00+08:00', v: '6.1' }] }
     throw new Error('unexpected ' + p)
@@ -64,7 +72,7 @@ test('地块的塘口类种类不发请求', async () => {
   const { page, calls } = load(pond({ '/units/u1': profile({ unit_type: 'FIELD' }) }))
   page.onLoad({ unit_id: 'u1' })
   await page.onShow()
-  assert.deepEqual(calls.sort(), ['/units/u1', '/units/u1/weather'])
+  assert.deepEqual(calls.sort(), ['/units/u1', '/units/u1/photos', '/units/u1/weather'])
   assert.equal(page.data.sections.READINGS.state, 'none')
   assert.equal(page.data.sections.RECORDS.state, 'none')
   assert.equal(page.data.sections.WEATHER.state, 'ready')
@@ -124,4 +132,28 @@ test('档案：地块写“作物”，塘口写“品种”；曲线空值不�
   assert.equal(view().profileView(profile({ unit_type: 'FIELD' })).speciesLabel, '作物')
   assert.equal(view().profileView(profile()).speciesLabel, '品种')
   assert.deepEqual(view().seriesView({ points: [{ v: null }, { v: '' }, { v: '6.1' }] }).points, [6.1])
+})
+
+test('打开报告不带保存菜单', async () => {
+  const { page, wxCalls } = load(pond({ '/units/u1/documents': { available: true, reports: [{ report_id: 'r1', title: '11 月养殖报告', report_type: 'MONTHLY', date_from: '2026-11-01', date_to: '2026-11-30', updated_at: '2026-11-29T08:00:00+08:00', asset_id: 'a7' }], lab_documents: [] } }))
+  page.onLoad({ unit_id: 'u1' })
+  await page.onShow()
+  const docs = page.data.sections.DOCUMENTS
+  assert.equal(docs.state, 'ready')
+  assert.equal(docs.reports[0].title, '11 月养殖报告')
+  await page.openDocument({ currentTarget: { dataset: { kind: 'reports', index: 0 } } })
+  const open = wxCalls.find(c => c.name === 'openDocument')
+  assert.ok(open, '应打开文档')
+  assert.equal(open.options.showMenu, false)
+  assert.equal(open.options.fileType, 'pdf')
+  assert.equal(open.options.filePath, 'wxfile://tmp/a7')
+})
+
+test('没开照片时不请求照片', async () => {
+  const { page, calls } = load(pond({ '/units/u1': profile({ categories: ALL.filter(c => c !== 'PHOTOS') }) }))
+  page.onLoad({ unit_id: 'u1' })
+  await page.onShow()
+  assert.ok(!calls.some(p => p.includes('/photos')))
+  assert.ok(!page.data.order.includes('PHOTOS'))
+  assert.equal(page.data.sections.PHOTOS, undefined)
 })
