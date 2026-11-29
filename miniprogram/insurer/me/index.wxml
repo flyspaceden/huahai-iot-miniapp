@@ -10,6 +10,30 @@
         <text>身份</text><text>保险公司人员（只读）</text>
       </view>
     </view>
+    <view wx:if="{{!loading && !error}}" class="ins-sec">
+      <view class="ins-push-title">预警提醒</view>
+      <view wx:if="{{channelsLoading && !channelsReady}}" class="ins-wait">读取中…</view>
+      <view wx:elif="{{channelsError}}" class="ins-push-fail">
+        <view class="error">{{channelsError}}</view>
+        <button class="ui-action" bindtap="retryChannels">重试</button>
+      </view>
+      <block wx:else>
+        <view class="ins-push-row">
+          <view class="ins-push-text"><text class="ins-push-name">接收预警提醒</text><text class="ins-push-sub">塘出预警时，微信通知我</text></view>
+          <switch checked="{{view.pushOn}}" disabled="{{pushBusy}}" color="{{switchColor}}" bindchange="togglePush"/>
+        </view>
+        <view wx:if="{{view.oa.show}}" class="ins-push-row {{view.pushOn ? '' : 'is-off'}}">
+          <view class="ins-push-text"><text class="ins-push-name">微信服务号</text><text class="ins-push-sub {{view.oa.action ? '' : 'is-warn'}}">{{view.oa.text}}</text></view>
+          <button wx:if="{{view.oa.action === 'bind'}}" class="ui-action primary ins-push-btn" bindtap="bindOa" loading="{{oaBusy}}" disabled="{{oaBusy}}">去绑定</button>
+          <button wx:if="{{view.oa.action === 'unbind'}}" class="ui-action ins-push-btn" bindtap="unbindOa" loading="{{oaBusy}}" disabled="{{oaBusy}}">解除绑定</button>
+        </view>
+        <view wx:if="{{view.miniapp.show}}" class="ins-push-row {{view.pushOn ? '' : 'is-off'}}">
+          <view class="ins-push-text"><text class="ins-push-name">小程序提醒</text><text class="ins-push-sub">{{view.miniapp.text}}</text></view>
+          <button class="ui-action ins-push-btn" bindtap="addReminders" loading="{{subBusy}}" disabled="{{subBusy}}">增加提醒次数</button>
+        </view>
+        <view wx:if="{{!view.oa.show && !view.miniapp.show}}" class="ins-tip">微信提醒暂未开通</view>
+      </block>
+    </view>
     <view class="ins-sec">
       <view wx:if="{{notice}}" class="error">{{notice}}</view>
       <button class="ui-action primary" bindtap="scanLogin">扫码登录大屏</button>

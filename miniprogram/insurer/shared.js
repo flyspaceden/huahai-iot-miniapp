@@ -27,6 +27,16 @@ function leave(f) {
 function has(unit, code) { return !!unit && Array.isArray(unit.categories) && unit.categories.includes(code) }
 function untilText(unit) { return unit && unit.valid_until ? '可查看到 ' + String(unit.valid_until).slice(0, 10) : '' }
 
+// 当前页面的路径和参数（如 /insurer/alerts/detail/index?unit_id=…&alert_id=…）。
+function here(page) {
+  const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : []
+  const top = pages.length ? pages[pages.length - 1] : null
+  const route = page && page.route || top && top.route || HOME.slice(1)
+  const options = page && page.options || top && top.options || {}
+  const keys = Object.keys(options).filter(k => options[k] !== undefined && options[k] !== '')
+  return '/' + String(route).replace(/^\//, '') + (keys.length ? '?' + keys.map(k => encodeURIComponent(k) + '=' + encodeURIComponent(options[k])).join('&') : '')
+}
+
 // 页面工厂：onShow 时核对是保险人员，再调 loader(ctx)。页面 data 统一有 loading、error；“重试”调 retry。
 function define(initial, loader) {
   const defaults = { loading: false, error: '', ...initial }
@@ -39,7 +49,9 @@ function define(initial, loader) {
     async reload() {
       const ticket = this.sequence = (this.sequence || 0) + 1
       const scope = f.session.snapshot()
-      if (!scope.userId || !scope.insurer) { f.loginRoot(this); return }
+      // 没登录（比如点开提醒时登录已过期）：去登录页并带上当前页面，登录后认出是保险人员就回到这里。
+      if (!scope.userId) { wx.reLaunch({ url: LOGIN + '?insurer_next=' + encodeURIComponent(here(this)) }); return }
+      if (!scope.insurer) { f.loginRoot(this); return }
       const same = () => { const now = f.session.snapshot(); return now.userId === scope.userId && now.generation === scope.generation && !!now.insurer && now.insurer.insurer_id === scope.insurer.insurer_id }
       const active = () => !this.hidden && ticket === this.sequence && same()
       // 记下 404 的接口路径（去掉查询参数），用来判断是不是身份本身没了。
