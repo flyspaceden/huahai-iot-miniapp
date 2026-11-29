@@ -12,7 +12,10 @@ function load({ get = async () => ({}) } = {}) {
     displayError: e => e.message || '读取失败',
     loginRoot: page => roots.push(page),
     session: { snapshot: () => ({ ...current }), setInsurer(value) { current = { ...current, insurer: value } } },
-    api: { get: async (p, o) => { calls.push(['get', p, o]); return get(p) }, post: async (p, d, o) => { calls.push(['post', p, d, o]); return {} } },
+    api: {
+      get: async (p, o) => { calls.push(['get', p, o]); return get(p) }, post: async (p, d, o) => { calls.push(['post', p, d, o]); return {} },
+      patch: async (p, d, o) => { calls.push(['patch', p, d, o]); return {} }, request: async (p, o) => { calls.push(['request', p, o]); return {} },
+    },
   }
   global.wx = { reLaunch: o => launches.push(o.url), hideHomeButton() {} }
   const original = Module._load
@@ -53,7 +56,10 @@ test('api 一律走身份级', async () => {
   const fx = load()
   await fx.shared.api(fx.f).get('/home')
   await fx.shared.api(fx.f).post('/units/p1/media/a1/access', { x: 1 })
-  assert.deepEqual(fx.calls, [['get', '/insurer/home', { company: false }], ['post', '/insurer/units/p1/media/a1/access', { x: 1 }, { company: false }]])
+  await fx.shared.api(fx.f).patch('/me', { alert_push: false })
+  await fx.shared.api(fx.f).remove('/me/alert-channels/wechat-oa')
+  assert.deepEqual(fx.calls, [['get', '/insurer/home', { company: false }], ['post', '/insurer/units/p1/media/a1/access', { x: 1 }, { company: false }],
+    ['patch', '/insurer/me', { alert_push: false }, { company: false }], ['request', '/insurer/me/alert-channels/wechat-oa', { method: 'DELETE', company: false }]])
   assert.equal(fx.shared.HOME, '/insurer/home/index')
 })
 

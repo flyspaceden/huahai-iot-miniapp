@@ -1,5 +1,6 @@
 // 保险公司人员分包的公共底子：身份级接口、页面工厂、授权种类和到期文字。
-// 保险界面只读：这里不提供任何写入、认领、处理、编辑的入口。
+// 保险界面对养殖数据只读：这里不提供任何写入、认领、处理、编辑养殖数据的入口；
+// patch / remove 只给“我的”页改本人的提醒设置用。
 const f = require('../services/farm')
 const { alertState } = require('./alert-state')
 const HOME = '/insurer/home/index'
@@ -16,6 +17,8 @@ function api(f) {
   return {
     get: path => f.api.get('/insurer' + path, { company: false }),
     post: (path, data) => f.api.post('/insurer' + path, data, { company: false }),
+    patch: (path, data) => f.api.patch('/insurer' + path, data, { company: false }),
+    remove: path => f.api.request('/insurer' + path, { method: 'DELETE', company: false }),
   }
 }
 

@@ -4,11 +4,8 @@ const tokens = require('../../styles/tokens')
 const { parseScanned } = require('../../services/qr-login')
 const { safeUrl } = require('../../services/oa-binding')
 const { channelsView, templateIds } = require('./view')
-// 改开关用 PATCH、解绑用 DELETE：shared.js 的 api 只有 get、post，这里照它补 /insurer 前缀和 {company:false}。
-const write = {
-  patch: (path, data) => s.f.api.patch('/insurer' + path, data, { company: false }),
-  remove: path => s.f.api.request('/insurer' + path, { method: 'DELETE', company: false }),
-}
+// 改开关用 PATCH、解绑用 DELETE：走 shared.js 的 api（同样补 /insurer 前缀、身份级）。用到时再取。
+const write = () => s.api(s.f)
 const SUB_RESULTS = ['accept', 'reject', 'ban', 'filter']
 const toast = title => wx.showToast({ title, icon: 'none' })
 const errorText = error => s.f.displayError ? s.f.displayError(error) : '没有成功，请再试一次'
@@ -44,7 +41,7 @@ Page({
     if (!ctx || this.pushBusy) { this.setData({ 'view.pushOn': on }); this.setData({ 'view.pushOn': before }); return }
     this.pushBusy = true
     this.setData({ 'view.pushOn': on, pushBusy: true })
-    try { this.applyChannels(ctx, await write.patch('/me', { alert_push: on })) }
+    try { this.applyChannels(ctx, await write().patch('/me', { alert_push: on })) }
     catch (error) {
       this.setData({ 'view.pushOn': before })
       if (!this.hidden) toast(on ? '没能打开提醒，请再试一次' : '没能关掉提醒，请再试一次')
@@ -76,7 +73,7 @@ Page({
       success: async res => {
         if (!res || !res.confirm || !ctx.active() || this.oaBusy) return
         this.oaBusy = true; this.setData({ oaBusy: true })
-        try { this.applyChannels(ctx, await write.remove('/me/alert-channels/wechat-oa')) }
+        try { this.applyChannels(ctx, await write().remove('/me/alert-channels/wechat-oa')) }
         catch (error) { if (ctx.active()) toast(errorText(error)) }
         finally { this.oaBusy = false; this.setData({ oaBusy: false }) }
       },
