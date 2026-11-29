@@ -1,0 +1,164 @@
+// 保险塘 / 地块详情的显示换算：接口结果 → 页面直接能用的文字。只读，没有任何填写或处理的入口。
+// 每一块一个种类代码；页面按 sectionOrder 排块，后续加块只需在 ORDER / TITLES 里已有的位置补换算和读取。
+const { unitTypeNames, eventNames } = require('../../services/labels')
+const { clock } = require('../../services/alerts')
+const { analysisView } = require('../../services/water-analysis')
+const { weatherView } = require('../../services/weather')
+
+const DASH = '—'
+// 固定顺序：档案、读数和曲线、设备状态、预警、AI 分析和建议、养殖记录、现场照片、报告和检测资料、天气。
+const ORDER = ['PROFILE', 'READINGS', 'DEVICES', 'ALERTS', 'AI', 'RECORDS', 'PHOTOS', 'DOCUMENTS', 'WEATHER']
+const TITLES = { PROFILE: '基本档案', READINGS: '读数和曲线', DEVICES: '设备状态', ALERTS: '预警', AI: 'AI 分析和建议', RECORDS: '养殖记录', PHOTOS: '现场照片', DOCUMENTS: '报告和检测资料', WEATHER: '天气' }
+const DISCLAIMER = 'AI 输出仅作参考'
+const RANGES = [{ code: '24h', label: '近 24 小时' }, { code: '7d', label: '近 7 天' }]
+const DEVICE_TONES = { NORMAL: 'ok', DELAYED: 'warn', OFFLINE: 'crit' }
+// 保险端预警状态只分四种，不出现处理人或处理过程。
+function alertStateText(a) {
+  if (a.condition === 'ACTIVE') return a.handling === 'NONE' ? '进行中' : '养殖方处理中'
+  return a.condition === 'RECOVERED' ? '已恢复' : '已结束'
+}
+const STATUS_PILLS = { ALERTING: ['预警中', 'crit'], OFFLINE: ['设备离线', 'warn'] }
+
+const text = value => typeof value === 'string' ? value : value === null || value === undefined ? '' : String(value)
+const list = value => Array.isArray(value) ? value.filter(item => item && typeof item === 'object') : []
+const day = value => text(value).slice(0, 10)
+
+function sectionOrder(unit) {
+  const open = unit && Array.isArray(unit.categories) ? unit.categories : []
+  return ORDER.filter(code => open.includes(code))
+}
+
+function profileView(unit) {
+  const u = unit || {}, org = (u.organization || {}).name, station = (u.station || {}).name
+  const area = u.area_value !== null && u.area_value !== undefined && u.area_value !== '' ? text(u.area_value) + (u.area_unit ? ' ' + u.area_unit : '') : DASH
+  const species = (Array.isArray(u.species) ? u.species : []).filter(Boolean)
+  const pill = STATUS_PILLS[u.status] || ['', '']
+  return {
+    name: text(u.name),
+    placeText: [org, station].filter(Boolean).join(' › ') + (u.valid_until ? ' · 可查看到 ' + day(u.valid_until) : ''),
+    speciesLabel: u.unit_type === 'FIELD' ? '作物' : '品种',
+    typeText: unitTypeNames[u.unit_type] || DASH,
+    areaText: area,
+    speciesText: species.length ? species.join('、') : DASH,
+    locationText: u.geometry ? '已标定地理范围' : '未标定',
+    statusText: pill[0], statusTone: pill[1],
+  }
+}
+
+function readingsView(res) {
+  const items = list(res && res.items).map(r => ({
+    key: text(r.channel_key), name: text(r.metric_name) || DASH,
+    valueText: text(r.value_text) || DASH, unit: text(r.unit), timeText: clock(r.observed_at),
+  }))
+  return { items, empty: !items.length }
+}
+
+function seriesView(res) {
+  const points = list(res && res.points).filter(p => p.v !== null && p.v !== undefined && p.v !== '').map(p => Number(p.v)).filter(Number.isFinite)
+  return { state: 'ready', points, empty: !points.length }
+}
+
+function devicesView(res) {
+  const items = list(res && res.items).map(d => ({
+    name: text(d.name) || DASH, statusText: text(d.status_label), tone: DEVICE_TONES[d.status] || 'muted', timeText: clock(d.last_data_at),
+    probes: list(d.probes).map(p => ({ name: text(p.name) || DASH, metricText: text(p.metric_name), statusText: text(p.status_label), tone: DEVICE_TONES[p.status] || 'muted', timeText: clock(p.last_data_at) })),
+  }))
+  return { items, empty: !items.length }
+}
+
+function alertsView(res, unitId) {
+  const items = list(res && res.items).map(a => ({
+    alertId: text(a.alert_id), title: text(a.metric_name) || '预警',
+    valueText: a.last_value === null || a.last_value === undefined ? '' : text(a.last_value) + (a.unit ? ' ' + a.unit : ''),
+    stateText: alertStateText(a), tone: a.severity === 'CRITICAL' ? 'crit' : 'warn', openedText: clock(a.opened_at),
+    url: '/insurer/alerts/detail/index?unit_id=' + encodeURIComponent(unitId) + '&alert_id=' + encodeURIComponent(text(a.alert_id)),
+  }))
+  return { items, empty: !items.length, endedUrl: '/insurer/alerts/index?unit_id=' + encodeURIComponent(unitId) }
+}
+
+function aiView(res) {
+  const raw = res && res.analysis, analysis = raw ? analysisView(raw) : null
+  const inputs = list(raw && raw.inputs).map(i => ({ label: text(i.label), valueText: text(i.value_text) || DASH, timeText: clock(i.observed_at) }))
+  const advice = list(res && res.advice).map(a => ({ title: text(a.title), content: text(a.content), timeText: clock(a.generated_at) }))
+  return {
+    hasResult: !!analysis || advice.length > 0,
+    levelText: analysis ? analysis.levelText : '', analyzedText: analysis ? analysis.analyzedText : '',
+    conclusion: analysis ? analysis.conclusion : '', adviceText: analysis ? analysis.advice : '',
+    limitation: analysis ? analysis.detail.limitation : '',
+    items: analysis ? analysis.detail.table : [],
+    inputs, advice, disclaimer: DISCLAIMER,
+  }
+}
+
+// 一条养殖记录 → “日期 事件名 数量”；转塘把事件名换成去向或来处。
+function eventView(e) {
+  const others = (Array.isArray(e.other_units) ? e.other_units : []).filter(Boolean).join('、') || '其他塘'
+  let nameText = eventNames[e.event_type] || '记录'
+  if (e.event_type === 'TRANSFER') nameText = e.direction === 'OUT' ? '转出到 ' + others : e.direction === 'IN' ? '从 ' + others + ' 转入' : nameText
+  const amounts = []
+  if (e.event_type === 'FEED') { if (e.feed_kg !== null && e.feed_kg !== undefined) amounts.push(text(e.feed_kg) + ' kg') }
+  else {
+    if (e.count !== null && e.count !== undefined) amounts.push(text(e.count) + ' 尾')
+    if (e.weight_kg !== null && e.weight_kg !== undefined) amounts.push(text(e.weight_kg) + ' kg')
+  }
+  return { id: text(e.record_id), dateText: day(e.business_date), nameText, amountText: amounts.join(' · '), recorderText: text(e.recorder_name) }
+}
+
+function recordsView(res) {
+  const cycles = list(res && res.cycles), current = cycles.find(c => c.state === 'OPEN') || null
+  const events = res && res.events || {}
+  return {
+    cycle: current ? { speciesText: (Array.isArray(current.species) ? current.species : []).filter(Boolean).join('、') || DASH, openedText: day(current.opened_at) || DASH } : null,
+    events: list(events.items).map(eventView),
+    nextCursor: events.next_cursor || '',
+  }
+}
+
+// 现场照片：每张一格，缩略图另外下载后填 url；按拍摄日期分组（接口已按拍摄时间新的在前）。
+function photoView(p) {
+  return { id: text(p.photo_id), assetId: text(p.asset_id), date: day(p.capture_date) || day(p.captured_at), url: '', failed: false }
+}
+function photoGroups(items) {
+  const groups = []
+  items.forEach((item, index) => {
+    const date = item.date || '日期不详', last = groups[groups.length - 1]
+    if (last && last.date === date) last.items.push({ ...item, index })
+    else groups.push({ date, items: [{ ...item, index }] })
+  })
+  return groups
+}
+function photosView(res) {
+  const items = list(res && res.items).filter(p => p.asset_id).map(photoView)
+  return { items, groups: photoGroups(items), nextCursor: text(res && res.next_cursor), more: false, moreError: '' }
+}
+
+// 报告和检测资料：每行标题和日期；报告是 PDF，检测资料按文件类型分 PDF / 图片 / 其他。
+const fileKind = type => /^application\/pdf$/i.test(text(type)) ? 'pdf' : /^image\//i.test(text(type)) ? 'image' : 'other'
+function documentsView(res) {
+  const reports = list(res && res.reports).filter(r => r.asset_id).map(r => ({
+    id: text(r.report_id), assetId: text(r.asset_id), title: text(r.title) || '养殖报告', kind: 'pdf',
+    dateText: r.date_from && r.date_to ? day(r.date_from) + ' 至 ' + day(r.date_to) : day(r.date_to || r.date_from || r.updated_at),
+  }))
+  const labs = list(res && res.lab_documents).filter(d => d.asset_id).map(d => ({
+    id: text(d.document_id), assetId: text(d.asset_id), title: text(d.title) || '检测资料', kind: fileKind(d.content_type), dateText: day(d.updated_at),
+  }))
+  return { reports, labs, empty: !reports.length && !labs.length, opening: '' }
+}
+
+// 预报：每个时点一行（时间、天气、气温、风）。
+function forecastView(forecast) {
+  if (!forecast || !Array.isArray(forecast.items)) return []
+  return list(forecast.items).map(i => ({
+    timeText: clock(i.valid_at), conditionText: text(i.condition_text),
+    temperatureText: i.temperature_c === null || i.temperature_c === undefined ? '' : text(i.temperature_c) + '℃',
+    windText: [i.wind_direction_text, i.wind_power_text].filter(Boolean).join(' '),
+  }))
+}
+
+// 天气：现在的天气交给 weatherView（读不到时它给状态文字；资料不对它会抛错，整块按读取失败处理）。
+function weatherSectionView(res) {
+  const value = res || {}
+  return { stationName: text(value.station_name), current: weatherView(value.current), forecast: forecastView(value.forecast) }
+}
+
+module.exports = { alertStateText, ORDER, TITLES, RANGES, DISCLAIMER, sectionOrder, profileView, readingsView, seriesView, devicesView, alertsView, aiView, recordsView, eventView, photoGroups, photosView, documentsView, forecastView, weatherSectionView }
