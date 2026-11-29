@@ -83,6 +83,7 @@ Page({
     })
   },
   // 增加小程序提醒次数：点按钮时直接调起微信订阅授权（微信要求在点击里同步调用），结果报给后端。
+  // 授权完成时页面已经离开（ctx.active() 为假）也照样报，免得用户允许了的次数丢掉；只是不再更新界面、不弹提示。
   addReminders() {
     const ctx = this.ctx, ids = this.templateIds || []
     if (!ctx || this.subBusy || !this.data.view.miniapp.show || !ids.length) return
@@ -98,9 +99,9 @@ Page({
             try {
               const template_results = {}
               for (const id of ids) if (SUB_RESULTS.includes(res && res[id])) template_results[id] = res[id]
-              if (!Object.keys(template_results).length || !ctx.active()) return
+              if (!Object.keys(template_results).length) return
               this.applyChannels(ctx, await ctx.api.post('/me/alert-subscriptions', { client_command_id: s.f.uuid(), template_results }))
-              if (!Object.values(template_results).includes('accept')) toast('没有允许提醒，次数没有增加')
+              if (ctx.active() && !Object.values(template_results).includes('accept')) toast('没有允许提醒，次数没有增加')
             } catch (error) { if (ctx.active()) toast(errorText(error)) }
             finally { finish() }
           },

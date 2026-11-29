@@ -24,7 +24,7 @@ function run(file, f, wx, extra = {}) {
 
 const CHANNELS = { alert_push: true, oa: { available: true, bound: false, subscribed: false, bound_at: null }, miniapp: { available: true, template_ids: ['t1', 't2'], remaining: 3 } }
 
-function mePage({ channels = CHANNELS, patch, bindToken, subscribe } = {}) {
+function mePage({ channels = CHANNELS, patch, bindToken, subscribe, beforeResult } = {}) {
   const calls = []
   const f = {
     query, uuid: () => 'cmd-' + calls.length, config: { apiBaseUrl: 'https://iot.example.com/api/iot/farm/v1' }, displayError: e => e.message,
@@ -38,7 +38,7 @@ function mePage({ channels = CHANNELS, patch, bindToken, subscribe } = {}) {
   }
   const wx = {
     hideHomeButton() {}, showToast: o => calls.push(['toast', o.title]), navigateTo: o => calls.push(['nav', o.url]), reLaunch: o => calls.push(['relaunch', o.url]),
-    showModal: o => o.success({ confirm: true }), requestSubscribeMessage: o => o.success(subscribe || { errMsg: 'requestSubscribeMessage:ok', t1: 'accept', t2: 'reject' }),
+    showModal: o => o.success({ confirm: true }), requestSubscribeMessage: o => { if (beforeResult) beforeResult(); o.success(subscribe || { errMsg: 'requestSubscribeMessage:ok', t1: 'accept', t2: 'reject' }) },
   }
   const { page } = run('insurer/me/index.js', f, wx)
   return { p: page, calls }
@@ -86,6 +86,20 @@ test('增加提醒次数把授权结果报给后端', async () => {
   assert.equal(sent[2].template_results.t1, 'accept')
   assert.equal(sent[2].template_results.t2, 'reject')
   assert.ok(sent[2].client_command_id)
+})
+
+test('授权完成时页面已经离开：结果照样报给后端，只是不更新界面', async () => {
+  const fx = mePage({ beforeResult: () => fx.p.onHide() })
+  await fx.p.onShow()
+  // 界面上放个记号：要是离开后还拿返回值刷新界面，记号会被盖掉
+  const before = fx.p.data.view.miniapp.text = '记号'
+  fx.calls.length = 0
+  await fx.p.addReminders()
+  const sent = fx.calls.find(c => c[0] === 'post' && c[1] === '/insurer/me/alert-subscriptions')
+  assert.ok(sent, '离开页面也要报给后端')
+  assert.equal(sent[2].template_results.t1, 'accept')
+  assert.equal(fx.p.data.view.miniapp.text, before)
+  assert.ok(!fx.calls.some(c => c[0] === 'toast'))
 })
 
 function aiPage(options, insurer) {
