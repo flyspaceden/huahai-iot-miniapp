@@ -1,17 +1,12 @@
 // 保险预警的显示换算：只用接口白名单字段，状态文字只有四种、不带任何人名。
 const { clock, duration } = require('../../services/alerts')
+const { alertState } = require('../alert-state')
 
 const blank = value => value === null || value === undefined || value === ''
 const withUnit = (value, unit) => blank(value) ? '' : (String(value) + (unit ? ' ' + unit : ''))
 
-function stateText(alert) {
-  if (alert.condition === 'ACTIVE') return alert.handling && alert.handling !== 'NONE' ? '养殖方处理中' : '进行中'
-  return alert.condition === 'RECOVERED' ? '已恢复' : '已结束'
-}
-function toneOf(alert) {
-  if (alert.condition === 'ACTIVE') return alert.severity === 'CRITICAL' ? 'crit' : 'warn'
-  return alert.condition === 'RECOVERED' ? 'ok' : 'muted'
-}
+const stateText = alert => alertState(alert).text
+const toneOf = alert => alertState(alert).tone
 const titleOf = alert => (alert.metric_name || '水质') + (alert.severity === 'CRITICAL' ? '严重预警' : '预警')
 const whereOf = alert => [alert.organization_name, alert.station_name, alert.unit_name].filter(Boolean).join(' › ')
 

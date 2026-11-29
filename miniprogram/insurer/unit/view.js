@@ -4,6 +4,7 @@ const { unitTypeNames, eventNames } = require('../../services/labels')
 const { clock } = require('../../services/alerts')
 const { analysisView } = require('../../services/water-analysis')
 const { weatherView } = require('../../services/weather')
+const { alertState } = require('../alert-state')
 
 const DASH = '—'
 // 固定顺序：档案、读数和曲线、设备状态、预警、AI 分析和建议、养殖记录、现场照片、报告和检测资料、天气。
@@ -12,11 +13,8 @@ const TITLES = { PROFILE: '基本档案', READINGS: '读数和曲线', DEVICES: 
 const DISCLAIMER = 'AI 输出仅作参考'
 const RANGES = [{ code: '24h', label: '近 24 小时' }, { code: '7d', label: '近 7 天' }]
 const DEVICE_TONES = { NORMAL: 'ok', DELAYED: 'warn', OFFLINE: 'crit' }
-// 保险端预警状态只分四种，不出现处理人或处理过程。
-function alertStateText(a) {
-  if (a.condition === 'ACTIVE') return a.handling === 'NONE' ? '进行中' : '养殖方处理中'
-  return a.condition === 'RECOVERED' ? '已恢复' : '已结束'
-}
+// 保险端预警状态只分四种，不出现处理人或处理过程（换算见 ../alert-state.js，与预警页同一份）。
+const alertStateText = a => alertState(a).text
 const STATUS_PILLS = { ALERTING: ['预警中', 'crit'], OFFLINE: ['设备离线', 'warn'] }
 
 const text = value => typeof value === 'string' ? value : value === null || value === undefined ? '' : String(value)
@@ -70,7 +68,7 @@ function alertsView(res, unitId) {
   const items = list(res && res.items).map(a => ({
     alertId: text(a.alert_id), title: text(a.metric_name) || '预警',
     valueText: a.last_value === null || a.last_value === undefined ? '' : text(a.last_value) + (a.unit ? ' ' + a.unit : ''),
-    stateText: alertStateText(a), tone: a.severity === 'CRITICAL' ? 'crit' : 'warn', openedText: clock(a.opened_at),
+    stateText: alertState(a).text, tone: alertState(a).tone, openedText: clock(a.opened_at),
     url: '/insurer/alerts/detail/index?unit_id=' + encodeURIComponent(unitId) + '&alert_id=' + encodeURIComponent(text(a.alert_id)),
   }))
   return { items, empty: !items.length, endedUrl: '/insurer/alerts/index?unit_id=' + encodeURIComponent(unitId) }

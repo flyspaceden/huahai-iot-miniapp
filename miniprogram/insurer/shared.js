@@ -1,6 +1,7 @@
 // 保险公司人员分包的公共底子：身份级接口、页面工厂、授权种类和到期文字。
 // 保险界面只读：这里不提供任何写入、认领、处理、编辑的入口。
 const f = require('../services/farm')
+const { alertState } = require('./alert-state')
 const HOME = '/insurer/home/index'
 const LOGIN = '/pages/login/index'
 // 只有塘口才有的六类数据；其他类型的单元这几类不显示。
@@ -63,4 +64,4 @@ function define(initial, loader) {
   }
 }
 
-module.exports = { f, HOME, POND_ONLY, api, define, leave, has, untilText }
+module.exports = { f, HOME, POND_ONLY, api, define, leave, has, untilText, alertState }

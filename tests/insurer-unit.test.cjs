@@ -124,8 +124,23 @@ test('预警状态只有四种文字', () => {
     { alert_id: 'a3', condition: 'ACTIVE', handling: 'HANDLED', display_state: 'HANDLED' },
     { alert_id: 'a4', condition: 'RECOVERED', handling: 'HANDLED', display_state: 'RECOVERED' },
     { alert_id: 'a5', condition: 'CLOSED', handling: 'NONE', display_state: 'CLOSED' },
-  ] }, 'u1').items.map(a => a.stateText)
-  assert.deepEqual(rows, ['进行中', '养殖方处理中', '养殖方处理中', '已恢复', '已结束'])
+  ] }, 'u1').items
+  assert.deepEqual(rows.map(a => a.stateText), ['进行中', '养殖方处理中', '养殖方处理中', '已恢复', '已结束'])
+  // 已结束的预警不按严重程度上色：已恢复 ok、已关闭 muted
+  assert.deepEqual(rows.map(a => a.tone), ['warn', 'warn', 'warn', 'ok', 'muted'])
+})
+
+test('预警状态换算只有一份：塘详情、预警页和 shared.js 用的是同一个函数', () => {
+  const state = require(path.join(root, 'alert-state.js'))
+  assert.deepEqual(state.alertState({ condition: 'ACTIVE', severity: 'CRITICAL', handling: null }), { text: '进行中', tone: 'crit' })
+  assert.deepEqual(state.alertState({ condition: 'CLOSED', severity: 'CRITICAL' }), { text: '已结束', tone: 'muted' })
+  const fs = require('node:fs')
+  for (const name of ['unit/view.js', 'alerts/view.js']) {
+    const source = fs.readFileSync(path.join(root, name), 'utf8')
+    assert.match(source, /require\('\.\.\/alert-state'\)/, name)
+    assert.doesNotMatch(source, /'养殖方处理中'/, name)
+  }
+  assert.match(fs.readFileSync(path.join(root, 'shared.js'), 'utf8'), /alertState/)
 })
 
 test('档案：地块写“作物”，塘口写“品种”；曲线空值不变成 0', () => {
