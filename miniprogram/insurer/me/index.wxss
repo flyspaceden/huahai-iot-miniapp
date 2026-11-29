@@ -1,1 +1,2 @@
 @import "../common.wxss";
+.ins-tip{color:var(--muted);font-size:var(--fs-14);line-height:1.5;text-align:center}
