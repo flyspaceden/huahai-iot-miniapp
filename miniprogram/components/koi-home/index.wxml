@@ -24,8 +24,8 @@
     <!-- 病害风险提示：有需留意/季节提醒时显示整块；都没有只剩“病害知识 ›”一行；没有知识权限时不显示入口和箭头，点了没反应 -->
     <view wx:if="{{risks.has}}" class="koi-risk">
       <view class="koi-risk-head">
-        <text class="koi-risk-title">病害风险提示</text>
-        <view wx:if="{{canKnowledge}}" class="koi-risk-link" bindtap="openKnowledge" aria-role="link">病害知识<text class="koi-risk-go" aria-hidden="true">›</text></view>
+        <text class="koi-risk-title">AI病害风险提示</text>
+        <view wx:if="{{canKnowledge}}" class="koi-risk-link" bindtap="openKnowledge" aria-role="link">AI病害模型<text class="koi-risk-go" aria-hidden="true">›</text></view>
       </view>
       <view wx:for="{{risks.watch}}" wx:key="entry" class="koi-risk-row {{canKnowledge ? 'is-link' : ''}}" data-entry="{{item.entry}}" data-kind="watch" bindtap="openRisk" aria-role="{{canKnowledge ? 'link' : ''}}">
         <view class="koi-risk-main"><view class="koi-risk-name"><text class="koi-risk-dot" aria-hidden="true">●</text>{{item.name}}</view><view class="koi-risk-text">{{item.text}}</view></view>
@@ -46,7 +46,7 @@
       </block>
       <view wx:if="{{risks.note}}" class="koi-risk-note">{{risks.note}}</view>
     </view>
-    <view wx:elif="{{canKnowledge}}" class="koi-risk-entry" bindtap="openKnowledge" aria-role="link"><text>病害知识</text><text class="koi-risk-go" aria-hidden="true">›</text></view>
+    <view wx:elif="{{canKnowledge}}" class="koi-risk-entry" bindtap="openKnowledge" aria-role="link"><text>AI病害模型</text><text class="koi-risk-go" aria-hidden="true">›</text></view>
 
     <view wx:if="{{notices.length}}" class="koi-notices">
       <view wx:for="{{notices}}" wx:key="key" class="koi-notice koi-notice-{{item.tone}}">{{item.text}}</view>
