@@ -37,6 +37,18 @@ test('保险首页读到 404 就退回登录页，不来回跳', async () => {
   assert.equal(fx.roots.length, 0)
 })
 
+test('跨公司预警接口 404 也说明已不是保险人员；单塘预警 404 只是这一项看不到', async () => {
+  const fx = load({ get: async () => { throw { statusCode: 404 } } })
+  const page = mount(fx.shared.define({ items: [] }, async ctx => { ctx.set({ items: await ctx.api.get('/alerts?state=open') }) }))
+  await page.onShow()
+  assert.deepEqual(fx.launches, ['/pages/login/index'])
+  const other = load({ get: async () => { throw { statusCode: 404 } } })
+  const unit = mount(other.shared.define({ items: [] }, async ctx => { ctx.set({ items: await ctx.api.get('/units/u1/alerts?state=open') }) }))
+  await unit.onShow()
+  assert.deepEqual(other.launches, [])
+  assert.notEqual(unit.data.error, '')
+})
+
 test('api 一律走身份级', async () => {
   const fx = load()
   await fx.shared.api(fx.f).get('/home')

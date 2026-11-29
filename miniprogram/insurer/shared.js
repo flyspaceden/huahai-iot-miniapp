@@ -6,8 +6,8 @@ const HOME = '/insurer/home/index'
 const LOGIN = '/pages/login/index'
 // 只有塘口才有的六类数据；其他类型的单元这几类不显示。
 const POND_ONLY = ['READINGS', 'DEVICES', 'ALERTS', 'AI', 'RECORDS', 'DOCUMENTS']
-// 读到 404 就说明“已不是保险人员”的两个接口：其余接口 404 只是这一项看不到。
-const IDENTITY_PATHS = ['/me', '/home']
+// 读到 404 就说明“已不是保险人员”的接口（这几个对保险人员恒为 200）：其余接口 404 只是这一项看不到。
+const IDENTITY_PATHS = ['/me', '/home', '/alerts']
 const clone = value => JSON.parse(JSON.stringify(value))
 const statusOf = error => Number(error && (error.status || error.statusCode) || 0)
 
