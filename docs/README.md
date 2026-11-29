@@ -13,6 +13,17 @@
 - [静态页面预览](../../outputs/确权小程序整合/页面方案预览.html)
 - [设计审查记录](../../outputs/确权小程序整合/设计审查记录.md)
 
+## 保险公司查看（分包 insurer，第 2 期，2026-11-29）
+
+保险公司的人用小程序只读查看被授权的塘和地块。设计与接口以平台仓库 `docs/plans/INSURER_ACCESS_DESIGN_20261128.md`、`docs/plans/INSURER_ACCESS_PHASE2_PLAN_20261129.md` 的“接口”一节为准。
+
+- **入口**：分包 `miniprogram/insurer/`，五个页面：`home/index`（保险首页）、`unit/index`（塘 / 地块详情九块）、`alerts/index`（预警；不带参数是跨公司列表，带 `unit_id` 是某口塘的预警）、`alerts/detail/index`、`me/index`（我的、退出）。底部切换是分包内组件 `insurer/components/tabs`（首页 / 预警 / 我的），用 `wx.redirectTo`，不用全局 tabBar。
+- **分流规则**：微信登录后登录页（`pages/login/index`）读 `GET /me`，`insurer` 有值就存进会话（`session.setInsurer`）并 `reLaunch` 到保险首页，不读公司列表；`insurer` 为空就清掉本机标记、照原流程进“我的公司”。之后凡是回“登录根”（`f.loginRoot`），会话标着保险人员的一律回保险首页。保险页面读 `/me`、`/home`、`/alerts` 得到 404（这三个对保险人员恒为 200）说明已不是保险人员：清标记、回登录页重新分流，只跳一次。平台管理员（电脑账号登录）不分流。
+- **接口**：一律走身份级会话（`{company:false}`），路径前补 `/insurer`（见 `insurer/shared.js` 的 `api`）；其余接口 404 只表示这一块看不到，页面显示“未开放”或空状态，不退出。文件用 `POST /insurer/units/{塘}/media/{文件}/access` 换 120 秒凭据再下载（`insurer/files.js`），只能查看，不能保存到手机。
+- **不复用主包页面**：保险界面不进入任何主包页面（公司首页、塘页、预警处理、照片、报告等），也不借主包的写入能力；主包只复用 `services/farm`（会话与接口）、纯显示函数（`services/alerts`、`services/weather`、`services/water-analysis`、`services/labels`）和 `styles/tokens`，唯一跳出分包的地方是回登录页 `pages/login/index`。保险界面上没有任何填写、认领、处理、编辑、保存的入口。预警状态的文字和颜色只有一份：`insurer/alert-state.js`（`shared.js` 也导出它）。
+- **测试**：`node --test tests/insurer-*.test.cjs`（页面逻辑用假的 `f`、`wx` 加载）；登录分流见 `tests/insurer-routing.test.cjs`，养殖公司的人登录不受影响见 `tests/login-wechat.test.cjs`。
+- **上线**：后端（迁移 074 + 接口）先上，小程序后上传；旧版小程序遇到保险人员会停在“我的公司”页，不报错。上传、体验版、提审、发布都要用户单独授权，上传前在微信开发者工具或真机走查一遍。
+
 ## 代码边界
 
 前端在本项目 miniprogram 目录实现，使用统一HTTP农户接口。新的数据库、接口和管理页面属于现有物联网后端及 admin-web；实施前核实最新开发基线，不直接在历史发布目录或旧 main 上开发。
