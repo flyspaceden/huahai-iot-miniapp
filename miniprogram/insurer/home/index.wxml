@@ -1,6 +1,39 @@
 <import src="../common.wxml"/>
 <view class="ins-screen">
-  <template is="head" data="{{title:'首页'}}"/>
-  <view class="ins-body"><view class="ins-wait">读取中</view></view>
+  <template is="head" data="{{title:title || '首页',sub:'只读'}}"/>
+  <view class="ins-body">
+    <template is="state" data="{{loading:loading && !view,error}}"/>
+    <block wx:if="{{view && !error}}">
+      <view class="home-stats">
+        <view wx:for="{{view.stats}}" wx:key="label" class="home-stat">
+          <text class="home-stat-value {{item.alert?'alert':''}}">{{item.value}}</text>
+          <text class="home-stat-label">{{item.label}}</text>
+        </view>
+      </view>
+      <view class="home-filters">
+        <view wx:for="{{view.filters}}" wx:key="id" class="home-filter {{item.active?'active':''}}" aria-role="button" aria-label="{{item.label}}" aria-selected="{{item.active}}" data-id="{{item.id}}" bindtap="filter">{{item.label}}</view>
+      </view>
+      <hh-empty wx:if="{{view.empty}}" text="{{view.empty}}"/>
+      <view wx:for="{{view.groups}}" wx:key="title" wx:for-item="group" class="home-group">
+        <view class="home-group-title">{{group.title}}</view>
+        <view wx:for="{{group.units}}" wx:key="unitId" wx:for-item="unit" class="ins-sec home-card" aria-role="button" aria-label="{{unit.name}}" data-id="{{unit.unitId}}" bindtap="open">
+          <view class="home-card-head">
+            <text class="home-card-name">{{unit.name}}</text>
+            <view class="home-card-tags">
+              <hh-pill tone="info" text="{{unit.typeText}}"/>
+              <hh-pill wx:if="{{unit.statusText}}" tone="{{unit.statusTone}}" text="{{unit.statusText}}"/>
+            </view>
+          </view>
+          <view wx:if="{{unit.readings.length}}" class="home-readings">
+            <view wx:for="{{unit.readings}}" wx:key="name" wx:for-item="r" class="home-reading">
+              <text class="home-reading-name">{{r.name}}</text>
+              <text class="home-reading-value">{{r.value}}<text wx:if="{{r.unit}}" class="home-reading-unit"> {{r.unit}}</text></text>
+            </view>
+          </view>
+          <view wx:else class="home-hint">{{unit.hint}}</view>
+        </view>
+      </view>
+    </block>
+  </view>
   <ins-tabs active="home"/>
 </view>
