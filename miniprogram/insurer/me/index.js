@@ -1,7 +1,8 @@
-// 保险公司人员“我的”：姓名、所属保险公司、身份，退出登录。本期没有提醒开关、服务号绑定、扫码登录大屏。
+// 保险公司人员“我的”：姓名、所属保险公司、身份，扫码登录保险大屏，退出登录。
 const s = require('../shared')
 const tokens = require('../../styles/tokens')
-const base = s.define({ name: '', insurerName: '', logoutError: '' }, async function (ctx) {
+const { parseScanned } = require('../../services/qr-login')
+const base = s.define({ name: '', insurerName: '', notice: '', logoutError: '' }, async function (ctx) {
   const me = await ctx.api.get('/me')
   const local = ctx.f.session.snapshot().insurer || {}
   ctx.set({ name: me && me.display_name || '', insurerName: me && me.insurer && me.insurer.name || local.name || '' })
@@ -11,6 +12,21 @@ Page({
   onShow() {
     if (typeof wx.hideHomeButton === 'function') { try { wx.hideHomeButton() } catch (_) {} }
     return base.onShow.call(this)
+  },
+  // 扫大屏上的登录二维码：认出是登录码就去确认页；不是就在按钮上方提示。
+  scanLogin() {
+    wx.scanCode({ scanType: ['qrCode', 'wxCode'], success: res => {
+      const code = parseScanned(res)
+      if (!code) { this.setData({ notice: '这不是大屏的登录码' }); return }
+      this.setData({ notice: '' })
+      wx.navigateTo({ url: '/pages/qrLogin/index' + s.f.query({ code }) })
+    }, fail: err => {
+      // 自己取消不提示；没给相机权限时告诉他去哪里打开。
+      const msg = String(err && err.errMsg || '')
+      if (/cancel/i.test(msg)) return
+      if (/auth|deny|denied|permission|authorize/i.test(msg)) { wx.showModal({ title: '打不开相机', content: '请在微信设置里允许使用相机，再回来扫码。', showCancel: false, confirmText: '知道了' }); return }
+      wx.showToast({ title: '没能打开扫码，请再试一次', icon: 'none' })
+    } })
   },
   confirmLogout() {
     if (this.loggingOut) return

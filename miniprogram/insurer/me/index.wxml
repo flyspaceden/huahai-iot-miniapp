@@ -11,6 +11,11 @@
       </view>
     </view>
     <view class="ins-sec">
+      <view wx:if="{{notice}}" class="error">{{notice}}</view>
+      <button class="ui-action primary" bindtap="scanLogin">扫码登录大屏</button>
+      <view class="ins-tip">扫电脑大屏上的二维码，在手机上确认后登录</view>
+    </view>
+    <view class="ins-sec">
       <view wx:if="{{logoutError}}" class="error">{{logoutError}}</view>
       <button class="ui-action" bindtap="confirmLogout">退出登录</button>
     </view>
