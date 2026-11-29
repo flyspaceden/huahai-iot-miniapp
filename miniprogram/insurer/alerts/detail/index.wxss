@@ -1,1 +1,4 @@
 @import "../../common.wxss";
+.ad-hd{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2)}
+.ad-title{font-size:var(--fs-16);font-weight:700;color:var(--ink);min-width:0;word-break:break-word}
+.ad-sub{font-size:var(--fs-14);color:var(--muted)}
