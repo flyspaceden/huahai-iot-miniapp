@@ -52,6 +52,18 @@ const base = s.define({ head: null, order: [], sections: {}, ranges: v.RANGES },
 Page({
   ...base,
   onLoad(options) { this.unitId = (options && options.unit_id) || '' },
+  // 看大图、打开文档时微信会先 onHide 再 onShow：带着 viewing 标记的这一对不算离开页面，不作废正在下的缩略图、不整页重读。
+  onHide() { if (this.viewing) return; return base.onHide.call(this) },
+  onShow() { if (this.viewing) { this.viewing = false; return } return base.onShow.call(this) },
+  onUnload() { this.viewing = false; return base.onHide.call(this) },
+  // 打开系统预览前设标记；预览没打开（调用失败或抛错）就立即清掉。
+  view(open) {
+    this.viewing = true
+    return new Promise((resolve, reject) => {
+      const fail = error => { this.viewing = false; reject(error) }
+      try { open(resolve, fail) } catch (error) { fail(error) }
+    })
+  },
 
   async loadSection(code) {
     const ctx = this.ctx, unit = this.unit, title = v.TITLES[code]
@@ -92,8 +104,8 @@ Page({
   },
 
   // 预警：点一条进详情；底部进这口塘已结束的预警。
-  openAlert(e) { const url = e.currentTarget.dataset.url; if (url) wx.navigateTo({ url }) },
-  openEnded(e) { const url = e.currentTarget.dataset.url; if (url) wx.navigateTo({ url }) },
+  openAlert(e) { const url = e.currentTarget.dataset.url; if (url) { this.viewing = false; wx.navigateTo({ url }) } },
+  openEnded(e) { const url = e.currentTarget.dataset.url; if (url) { this.viewing = false; wx.navigateTo({ url }) } },
 
   // 养殖记录：按 next_cursor 接着读，追加到时间线后面。
   async loadMoreRecords() {
@@ -129,7 +141,7 @@ Page({
     }
     if (!item.url) return
     const urls = now.items.map(row => row.url).filter(Boolean)
-    wx.previewImage({ urls, current: item.url, showmenu: false })
+    return this.view((resolve, reject) => wx.previewImage({ urls, current: item.url, showmenu: false, success: resolve, fail: reject })).catch(() => wx.showToast({ title: '图片无法打开，请重试', icon: 'none' }))
   },
   async loadMorePhotos() {
     const ctx = this.ctx, now = this.data.sections.PHOTOS
@@ -153,8 +165,8 @@ Page({
     try {
       const filePath = await files.download(s.f, this.unit.unit_id, row.assetId, { active: ctx.active })
       if (!ctx.active()) return
-      if (row.kind === 'pdf') await new Promise((resolve, reject) => wx.openDocument({ filePath, fileType: 'pdf', showMenu: false, success: resolve, fail: () => reject(new Error('文件无法打开，请重试')) }))
-      else await new Promise((resolve, reject) => wx.previewImage({ urls: [filePath], current: filePath, showmenu: false, success: resolve, fail: () => reject(new Error('图片无法打开，请重试')) }))
+      if (row.kind === 'pdf') await this.view((resolve, reject) => wx.openDocument({ filePath, fileType: 'pdf', showMenu: false, success: resolve, fail: () => reject(new Error('文件无法打开，请重试')) }))
+      else await this.view((resolve, reject) => wx.previewImage({ urls: [filePath], current: filePath, showmenu: false, success: resolve, fail: () => reject(new Error('图片无法打开，请重试')) }))
     } catch (error) {
       if (ctx.active() && error.reason_code !== 'CONTEXT_CHANGED') wx.showToast({ title: failText(error), icon: 'none' })
     } finally { ctx.set({ 'sections.DOCUMENTS.opening': '' }) }

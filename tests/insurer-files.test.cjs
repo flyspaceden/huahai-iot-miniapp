@@ -34,3 +34,15 @@ test('带登录头和凭据头下载', async () => {
   assert.equal(downloads[0].header.Authorization, 'Bearer t')
   assert.equal(downloads[0].header['X-Farm-Media-Grant'], KEY)
 })
+
+test('页面已离开就不再下载；凭据头格式不对就拒绝', async () => {
+  const ok = { url: '/api/iot/farm/v1/insurer/media/a1/download', headers: { 'X-Farm-Media-Grant': KEY } }
+  const first = fake(ok)
+  let alive = true
+  first.f.api.post = async () => { alive = false; return ok }
+  await assert.rejects(files.download(first.f, 'u1', 'a1', { active: () => alive }), e => e.reason_code === 'CONTEXT_CHANGED')
+  assert.equal(first.downloads.length, 0)
+  const second = fake({ ...ok, headers: { 'X-Farm-Media-Grant': 'not-a-grant' } })
+  await assert.rejects(files.download(second.f, 'u1', 'a1', { active: () => true }), e => e.reason_code === 'MEDIA_ACCESS_INVALID')
+  assert.equal(second.downloads.length, 0)
+})

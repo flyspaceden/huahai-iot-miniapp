@@ -157,3 +157,24 @@ test('没开照片时不请求照片', async () => {
   assert.ok(!page.data.order.includes('PHOTOS'))
   assert.equal(page.data.sections.PHOTOS, undefined)
 })
+
+test('看大图回来不整页重读、缩略图不重下；平常离开再回来照常重读', async () => {
+  const photos = { items: [{ photo_id: 'p1', asset_id: 'b1', captured_at: '2026-11-29T08:00:00+08:00', capture_date: '2026-11-29' }], next_cursor: null }
+  const { page, calls, wxCalls } = load(pond({ '/units/u1/photos': photos }))
+  page.onLoad({ unit_id: 'u1' })
+  await page.onShow()
+  for (let i = 0; i < 5; i++) await tick()
+  const downloads = () => wxCalls.filter(c => c.name === 'downloadFile').length
+  const before = calls.length, got = downloads()
+  assert.equal(page.data.sections.PHOTOS.items[0].url, 'wxfile://tmp/b1')
+  await page.previewPhoto({ currentTarget: { dataset: { index: 0 } } })
+  page.onHide(); await page.onShow()
+  for (let i = 0; i < 5; i++) await tick()
+  assert.equal(calls.length, before)
+  assert.equal(downloads(), got)
+  assert.equal(page.data.sections.PHOTOS.items[0].url, 'wxfile://tmp/b1')
+  page.onHide(); await page.onShow()
+  for (let i = 0; i < 5; i++) await tick()
+  assert.ok(calls.length > before && calls.filter(p => p === '/units/u1').length === 2)
+  assert.ok(downloads() > got)
+})
