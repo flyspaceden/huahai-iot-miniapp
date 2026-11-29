@@ -64,14 +64,15 @@ function devicesView(res) {
   return { items, empty: !items.length }
 }
 
-function alertsView(res, unitId) {
+function alertsView(res, unitId, unitName) {
   const items = list(res && res.items).map(a => ({
     alertId: text(a.alert_id), title: text(a.metric_name) || '预警',
     valueText: a.last_value === null || a.last_value === undefined ? '' : text(a.last_value) + (a.unit ? ' ' + a.unit : ''),
     stateText: alertState(a).text, tone: alertState(a).tone, openedText: clock(a.opened_at),
     url: '/insurer/alerts/detail/index?unit_id=' + encodeURIComponent(unitId) + '&alert_id=' + encodeURIComponent(text(a.alert_id)),
   }))
-  return { items, empty: !items.length, endedUrl: '/insurer/alerts/index?unit_id=' + encodeURIComponent(unitId) }
+  const nameParam = text(unitName) ? '&unit_name=' + encodeURIComponent(text(unitName)) : ''
+  return { items, empty: !items.length, endedUrl: '/insurer/alerts/index?unit_id=' + encodeURIComponent(unitId) + nameParam }
 }
 
 function aiView(res) {

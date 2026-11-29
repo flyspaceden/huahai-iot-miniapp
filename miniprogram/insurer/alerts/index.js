@@ -8,7 +8,7 @@ const MORE_HINT = '只显示最近 50 条，更早的请到对应的塘里看'
 const enc = encodeURIComponent
 const rows = result => (result && Array.isArray(result.items) ? result.items : []).map(row => view.rowView(row))
 
-const base = s.define({ unitId: '', withTabs: true, state: 'open', items: [], cursor: '', moreHint: '', loadingMore: false, moreError: '' }, async function (ctx) {
+const base = s.define({ unitId: '', title: '预警', withTabs: true, state: 'open', items: [], cursor: '', moreHint: '', loadingMore: false, moreError: '' }, async function (ctx) {
   const unitId = this.data.unitId, state = this.data.state
   if (!unitId) {
     const result = await ctx.api.get('/alerts?state=' + state)
@@ -23,7 +23,13 @@ Page({
   ...base,
   onLoad(options) {
     const unitId = options && options.unit_id ? String(options.unit_id) : ''
-    this.setData({ unitId, withTabs: !unitId })
+    // 单塘预警：标题带塘名（塘详情跳过来时带 unit_name）；没有塘名只写“预警”
+    let unitName = unitId && options.unit_name ? String(options.unit_name) : ''
+    try { unitName = decodeURIComponent(unitName) } catch (_) {}
+    unitName = unitName.trim()
+    const title = unitName ? unitName + ' · 预警' : '预警'
+    this.setData({ unitId, withTabs: !unitId, title })
+    if (unitName && typeof wx.setNavigationBarTitle === 'function') { try { wx.setNavigationBarTitle({ title }) } catch (_) {} }
   },
   onShow() {
     if (!this.data.unitId && typeof wx.hideHomeButton === 'function') { try { wx.hideHomeButton() } catch (_) {} }

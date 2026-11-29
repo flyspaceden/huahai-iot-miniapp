@@ -12,8 +12,8 @@
           <text>开始时间</text><text>{{alert.openedText || '—'}}</text>
           <text wx:if="{{alert.recoveredText}}">恢复时间</text><text wx:if="{{alert.recoveredText}}">{{alert.recoveredText}}</text>
           <text>持续时长</text><text>{{alert.durationText || '—'}}</text>
-          <text>当前值</text><text class="num">{{alert.lastText || '—'}}</text>
-          <text>最高值</text><text class="num">{{alert.peakText || '—'}}</text>
+          <text>{{alert.lastLabel}}</text><text class="num">{{alert.lastText || '—'}}</text>
+          <text>{{alert.peakLabel}}</text><text class="num">{{alert.peakText || '—'}}</text>
         </view>
       </view>
       <view wx:if="{{points.length}}" class="ins-sec">

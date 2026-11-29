@@ -142,6 +142,11 @@ test('预警状态只有四种文字', () => {
   assert.deepEqual(rows.map(a => a.tone), ['warn', 'warn', 'warn', 'ok', 'muted'])
 })
 
+test('塘详情“查看已结束的预警”带塘名', () => {
+  assert.equal(view().alertsView({ items: [] }, 'u1', '3 号塘').endedUrl, '/insurer/alerts/index?unit_id=u1&unit_name=' + encodeURIComponent('3 号塘'))
+  assert.equal(view().alertsView({ items: [] }, 'u1').endedUrl, '/insurer/alerts/index?unit_id=u1')
+})
+
 test('预警状态换算只有一份：塘详情、预警页和 shared.js 用的是同一个函数', () => {
   const state = require(path.join(root, 'alert-state.js'))
   assert.deepEqual(state.alertState({ condition: 'ACTIVE', severity: 'CRITICAL', handling: null }), { text: '进行中', tone: 'crit' })
