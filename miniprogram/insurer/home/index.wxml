@@ -20,7 +20,7 @@
           <view class="home-card-head">
             <text class="home-card-name">{{unit.name}}</text>
             <view class="home-card-tags">
-              <hh-pill tone="info" text="{{unit.typeText}}"/>
+              <hh-pill tone="{{unit.typeTone}}" text="{{unit.typeText}}"/>
               <hh-pill wx:if="{{unit.statusText}}" tone="{{unit.statusTone}}" text="{{unit.statusText}}"/>
             </view>
           </view>

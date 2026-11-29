@@ -41,6 +41,15 @@ test('homeView 出三个数字、分组和状态', () => {
   assert.equal(v.empty, '')
 })
 
+test('开了读数但还没有读数提示“暂无读数”，没开才是“未开放读数”；类型标签用中性色', () => {
+  const pond = { unit_id: 'u9', name: '9号塘', unit_type: 'POND', categories: ['PROFILE', 'READINGS'], status: null }
+  const view = readings => homeView({ groups: [{ organization: { name: '甲' }, station: { name: '东' }, units: [{ ...pond, readings }] }] }, 'all').groups[0].units[0]
+  assert.equal(view([]).hint, '暂无读数')
+  assert.equal(view(null).hint, '未开放读数')
+  assert.equal(view([]).typeTone, 'muted')
+  assert.match(fs.readFileSync(path.join(root, 'insurer/home/index.wxml'), 'utf8'), /tone="\{\{unit\.typeTone\}\}" text="\{\{unit\.typeText\}\}"/)
+})
+
 test('筛选', () => {
   const alert = homeView(RAW, 'alert')
   assert.deepEqual(alert.groups.flatMap(g => g.units.map(u => u.unitId)), ['u1'])
