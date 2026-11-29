@@ -1,7 +1,7 @@
 // 保险塘 / 地块详情的显示换算：接口结果 → 页面直接能用的文字。只读，没有任何填写或处理的入口。
 // 每一块一个种类代码；页面按 sectionOrder 排块，后续加块只需在 ORDER / TITLES 里已有的位置补换算和读取。
 const { unitTypeNames, eventNames } = require('../../services/labels')
-const { clock, stateText } = require('../../services/alerts')
+const { clock } = require('../../services/alerts')
 const { analysisView } = require('../../services/water-analysis')
 const { weatherView } = require('../../services/weather')
 
@@ -12,6 +12,11 @@ const TITLES = { PROFILE: '基本档案', READINGS: '读数和曲线', DEVICES: 
 const DISCLAIMER = 'AI 输出仅作参考'
 const RANGES = [{ code: '24h', label: '近 24 小时' }, { code: '7d', label: '近 7 天' }]
 const DEVICE_TONES = { NORMAL: 'ok', DELAYED: 'warn', OFFLINE: 'crit' }
+// 保险端预警状态只分四种，不出现处理人或处理过程。
+function alertStateText(a) {
+  if (a.condition === 'ACTIVE') return a.handling === 'NONE' ? '进行中' : '养殖方处理中'
+  return a.condition === 'RECOVERED' ? '已恢复' : '已结束'
+}
 const STATUS_PILLS = { ALERTING: ['预警中', 'crit'], OFFLINE: ['设备离线', 'warn'] }
 
 const text = value => typeof value === 'string' ? value : value === null || value === undefined ? '' : String(value)
@@ -31,6 +36,7 @@ function profileView(unit) {
   return {
     name: text(u.name),
     placeText: [org, station].filter(Boolean).join(' › ') + (u.valid_until ? ' · 可查看到 ' + day(u.valid_until) : ''),
+    speciesLabel: u.unit_type === 'FIELD' ? '作物' : '品种',
     typeText: unitTypeNames[u.unit_type] || DASH,
     areaText: area,
     speciesText: species.length ? species.join('、') : DASH,
@@ -48,7 +54,7 @@ function readingsView(res) {
 }
 
 function seriesView(res) {
-  const points = list(res && res.points).map(p => Number(p.v)).filter(Number.isFinite)
+  const points = list(res && res.points).filter(p => p.v !== null && p.v !== undefined && p.v !== '').map(p => Number(p.v)).filter(Number.isFinite)
   return { state: 'ready', points, empty: !points.length }
 }
 
@@ -64,7 +70,7 @@ function alertsView(res, unitId) {
   const items = list(res && res.items).map(a => ({
     alertId: text(a.alert_id), title: text(a.metric_name) || '预警',
     valueText: a.last_value === null || a.last_value === undefined ? '' : text(a.last_value) + (a.unit ? ' ' + a.unit : ''),
-    stateText: stateText(a), tone: a.severity === 'CRITICAL' ? 'crit' : 'warn', openedText: clock(a.opened_at),
+    stateText: alertStateText(a), tone: a.severity === 'CRITICAL' ? 'crit' : 'warn', openedText: clock(a.opened_at),
     url: '/insurer/alerts/detail/index?unit_id=' + encodeURIComponent(unitId) + '&alert_id=' + encodeURIComponent(text(a.alert_id)),
   }))
   return { items, empty: !items.length, endedUrl: '/insurer/alerts/index?unit_id=' + encodeURIComponent(unitId) }
@@ -124,4 +130,4 @@ function weatherSectionView(res) {
   return { stationName: text(value.station_name), current: weatherView(value.current), forecast: forecastView(value.forecast) }
 }
 
-module.exports = { ORDER, TITLES, RANGES, DISCLAIMER, sectionOrder, profileView, readingsView, seriesView, devicesView, alertsView, aiView, recordsView, eventView, forecastView, weatherSectionView }
+module.exports = { alertStateText, ORDER, TITLES, RANGES, DISCLAIMER, sectionOrder, profileView, readingsView, seriesView, devicesView, alertsView, aiView, recordsView, eventView, forecastView, weatherSectionView }

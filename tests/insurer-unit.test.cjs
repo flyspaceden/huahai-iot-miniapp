@@ -108,3 +108,20 @@ test('点一路读数取它的曲线', async () => {
   assert.ok(calls.includes('/units/u1/readings/series?channel_key=g1~c1&range=7d'))
   assert.equal(page.data.sections.READINGS.range, '7d')
 })
+
+test('预警状态只有四种文字', () => {
+  const rows = view().alertsView({ items: [
+    { alert_id: 'a1', condition: 'ACTIVE', handling: 'NONE', display_state: 'OPEN' },
+    { alert_id: 'a2', condition: 'ACTIVE', handling: 'CLAIMED', display_state: 'CLAIMED' },
+    { alert_id: 'a3', condition: 'ACTIVE', handling: 'HANDLED', display_state: 'HANDLED' },
+    { alert_id: 'a4', condition: 'RECOVERED', handling: 'HANDLED', display_state: 'RECOVERED' },
+    { alert_id: 'a5', condition: 'CLOSED', handling: 'NONE', display_state: 'CLOSED' },
+  ] }, 'u1').items.map(a => a.stateText)
+  assert.deepEqual(rows, ['进行中', '养殖方处理中', '养殖方处理中', '已恢复', '已结束'])
+})
+
+test('档案：地块写“作物”，塘口写“品种”；曲线空值不变成 0', () => {
+  assert.equal(view().profileView(profile({ unit_type: 'FIELD' })).speciesLabel, '作物')
+  assert.equal(view().profileView(profile()).speciesLabel, '品种')
+  assert.deepEqual(view().seriesView({ points: [{ v: null }, { v: '' }, { v: '6.1' }] }).points, [6.1])
+})

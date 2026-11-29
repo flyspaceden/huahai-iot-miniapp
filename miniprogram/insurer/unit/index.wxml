@@ -2,7 +2,7 @@
 <!-- 每一块一个模板 sec-<种类代码>，拿到 s（这一块的内容）。之后加块只需补一个同名模板。 -->
 <template name="sec-PROFILE">
   <view wx:if="{{s.statusText}}"><hh-pill tone="{{s.statusTone}}" text="{{s.statusText}}"/></view>
-  <view class="ins-kv"><text>类型</text><text>{{s.typeText}}</text><text>面积</text><text>{{s.areaText}}</text><text>品种</text><text>{{s.speciesText}}</text><text>位置</text><text>{{s.locationText}}</text></view>
+  <view class="ins-kv"><text>类型</text><text>{{s.typeText}}</text><text>面积</text><text>{{s.areaText}}</text><text>{{s.speciesLabel}}</text><text>{{s.speciesText}}</text><text>位置</text><text>{{s.locationText}}</text></view>
 </template>
 
 <template name="sec-READINGS">
