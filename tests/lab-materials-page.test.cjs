@@ -6,7 +6,8 @@ const id = n => '00000000-0000-4000-8000-' + String(n).padStart(12, '0')
 const DOC = id(1), ASSET = id(2), GEN = id(3), UNIT = id(4), STATION = id(5), SAMPLE = id(6), JOB = id(7)
 const emptySample = () => ({ institution: null, report_number: null, sample_number: null, sample_matrix: null, species_name: null, sampled_at: null, sample_date: null, report_date: null, sampling_location: null })
 const permissions = (company = true) => ({ can_read: true, can_generate: false, can_download: true, can_read_lab: true, can_edit_lab: true, can_read_standards: false, can_configure_standards: false, can_edit_company_lab: company })
-const options = company => ({ permissions: permissions(company), unit_options: [{ unit_id: UNIT, station_id: STATION, can_generate: false, can_edit_lab: true, code: 'P1', name: '1号塘', base_name: '东湖基地', business_timezone: 'Asia/Shanghai', timezone_version: 1 }], batch_options: [] })
+const STATION2 = id(8)
+const options = (company, stations) => ({ permissions: permissions(company), ...(stations ? { station_options: stations } : {}), unit_options: [{ unit_id: UNIT, station_id: STATION, can_generate: false, can_edit_lab: true, code: 'P1', name: '1号塘', base_name: '东湖基地', business_timezone: 'Asia/Shanghai', timezone_version: 1 }], batch_options: [] })
 function detail(extra = {}, samples) {
   return { document: { document_id: DOC, current_version: 1 }, is_historical: false, can_open_original: true, permissions: { can_read_lab: true, can_edit_lab: true, can_edit_document: true, can_edit_any_sample: true },
     version: { schema_version: 2, document_id: DOC, version: 1, asset_id: ASSET, asset: { asset_id: ASSET, content_type: 'application/pdf', filename: '原件.pdf', byte_size: 10, sha256: 'a'.repeat(64) }, source: { generation: GEN }, filename: '原件.pdf', title: '资料', status: 'ACTIVE', samples: samples || [{ sample_id: SAMPLE, unit_id: UNIT, batch_id: null, sample: emptySample(), results: [], can_edit: true }], ...extra },
@@ -39,7 +40,7 @@ test('没有公司权限时不出现“公司”，从塘口页进入默认本�
   const fx = farm(path => { if (path === '/quality-report-options') return options(false); throw Error('意外请求 ' + path) })
   fx.permissions(['lab.read', 'lab.edit'])
   const p = await open('reports/materials/edit', fx, { unit_id: UNIT })
-  assert.deepEqual(p.data.scopeLevels.map(r => r.code), ['STATION', 'UNIT'])
+  assert.deepEqual(p.data.scopeLevels.map(r => r.code), ['UNIT'], '旧后端没有基地写权限信息：不显示基地')
   assert.equal(p.data.scopeLevel, 'UNIT'); assert.deepEqual(p.data.scopeUnitIds, [UNIT])
   require('../miniprogram/services/lab-v2').guessFromFile(p, '营业执照.pdf')
   assert.equal(p.data.category, 'QUALIFICATION', '未手选时按文件名猜')
@@ -49,11 +50,11 @@ test('没有公司权限时不出现“公司”，从塘口页进入默认本�
 })
 
 test('旧资料（无分类）按检测报告渲染；EGRESS_WAIT 提示改为手工填写且不显示错误原文', async () => {
-  const old = detail(); old.extraction_job = { job_id: JOB, document_id: DOC, status: 'PENDING', phase: 'QUEUED', error_code: 'EGRESS_WAIT', error: '图片识别服务尚未准备好，原件已保留；可按原件手工填写', is_current_source: true, source_asset_id: ASSET, source_generation: GEN, candidates: [{ candidate_id: 'c1', fields: {}, evidence: {} }], issues: [] }
+  const old = detail(); old.document.category = 'QUALIFICATION'; old.document.scope_level = 'COMPANY'; old.extraction_job = { job_id: JOB, document_id: DOC, status: 'PENDING', phase: 'QUEUED', error_code: 'EGRESS_WAIT', error: '图片识别服务尚未准备好，原件已保留；可按原件手工填写', is_current_source: true, source_asset_id: ASSET, source_generation: GEN, candidates: [{ candidate_id: 'c1', fields: {}, evidence: {} }], issues: [] }
   const fx = farm(path => { if (path === '/quality-report-options') return options(true); if (path === '/lab-documents/' + DOC) return old; throw Error('意外请求 ' + path) })
   fx.permissions(['lab.read', 'lab.edit'])
   const p = await open('reports/materials/edit', fx, { id: DOC })
-  assert.equal(p.data.category, 'LAB_REPORT'); assert.equal(p.data.showSamples, true)
+  assert.equal(p.data.category, 'LAB_REPORT', '只看版本，不退回资料本身'); assert.equal(p.data.showSamples, true)
   assert.equal(p.data.jobLabel, '需对照原件手工填写'); assert.equal(p.data.jobError, '')
 })
 
@@ -80,4 +81,44 @@ test('列表：页签切换后请求带分类，行带分类与归属标签', as
   assert.match(fx.requests.at(-1).path, /[?&]category=QUALIFICATION/)
   await p.scopeLevel({ currentTarget: { dataset: { code: 'STATION' } } })
   assert.match(fx.requests.at(-1).path, /scope_level=STATION/)
+})
+
+test('基地候选只列有基地级写权限的基地；无公司权限时默认基地', async () => {
+  const fx = farm(path => { if (path === '/quality-report-options') return options(false, [{ station_id: STATION, base_name: '东湖基地', can_edit_lab: true }, { station_id: STATION2, base_name: '西湖基地', can_edit_lab: false }]); throw Error('意外请求 ' + path) })
+  fx.permissions(['lab.read', 'lab.edit'])
+  const p = await open('reports/materials/edit', fx, {})
+  assert.equal(p.data.scopeLevel, 'STATION'); assert.deepEqual(p.data.scopeLevels.map(r => r.code), ['STATION', 'UNIT'])
+  assert.deepEqual(p.data.scopeStations.map(r => r.name), ['东湖基地'])
+})
+
+test('非检测报告首次提交被拒（403）：转存失败记录、清掉待办、保留填写并提示改选', async () => {
+  const fx = farm((path, method) => {
+    if (path === '/quality-report-options') return options(true)
+    if (path === '/lab-documents' && method === 'POST') throw Object.assign(Error('没有此范围的写权限'), { status: 403, reason_code: 'SCOPE_FORBIDDEN' })
+    throw Error('意外请求 ' + path)
+  })
+  fx.permissions(['lab.read', 'lab.edit'])
+  const p = await open('reports/materials/edit', fx, {})
+  p.category({ currentTarget: { dataset: { code: 'OTHER' } } })
+  Object.assign(p.data, { title: '合同', assetId: ASSET })
+  await p.save(); await wait(0)
+  const commandId = fx.requests.find(r => r.method === 'POST').body.client_command_id
+  assert.equal(p.data.pending, false); assert.equal(p.command, null)
+  const stored = key => fx.stored.get('farm:page-user:company-a:' + key)
+  assert.equal(stored('lab-document-command:new') ?? null, null, '不留永远重试的待办')
+  assert.equal(stored('lab-save-rejected-command:' + commandId).status, 403)
+  assert.equal(p.data.error, '无权上传该归属的资料，请改选'); assert.equal(p.data.title, '合同')
+})
+
+test('选文件猜分类：样本已填写时不改，只提示；样本为空时改并提示', async () => {
+  const v2 = require('../miniprogram/services/lab-v2')
+  const fx = farm(path => { if (path === '/quality-report-options') return options(true); throw Error('意外请求 ' + path) })
+  fx.permissions(['lab.read', 'lab.edit'])
+  const p = await open('reports/materials/edit', fx, {})
+  p.data.sample.report_number = 'R-1' // 页面上正在填写的样本
+  v2.guessFromFile(p, '营业执照.pdf')
+  assert.equal(p.data.category, 'LAB_REPORT'); assert.equal(p.data.notice, '按文件名看像资质证照，如需请手动切换')
+  p.v2Rows[0].sample.report_number = null; p.data.sample.report_number = null
+  v2.guessFromFile(p, '营业执照.pdf')
+  assert.equal(p.data.category, 'QUALIFICATION'); assert.match(p.data.notice, /资质证照/)
 })

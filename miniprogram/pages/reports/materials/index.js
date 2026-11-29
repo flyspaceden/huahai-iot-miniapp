@@ -7,7 +7,7 @@ Page(createRulePage(f,{
   const unit=options.unit_options.find(row=>row.unit_id===this.options.unit_id),batch=options.batch_options.find(row=>row.batch_id===this.options.batch_id)
   if(this.options.unit_id&&!unit||this.options.batch_id&&!batch)throw Error('原塘口或批次已不在当前资料授权范围，请从我的重新进入')
   this.filter=unit?{unit_id:unit.unit_id}:batch?{batch_id:batch.batch_id}:{}
-  this.setData({access:options.permissions,canAdd:options.permissions.can_edit_lab&&(!unit&&!batch&&options.permissions.can_edit_company_lab===true||(unit?[unit]:batch?[batch]:[...options.unit_options,...options.batch_options]).some(row=>row.can_edit_lab)),showScopeTabs:!unit&&!batch,targetLabel:unit?unit.choiceLabel:batch?batch.choiceLabel:'全部授权资料'})
+  this.setData({access:options.permissions,canAdd:options.permissions.can_edit_lab&&(!unit&&!batch&&(options.permissions.can_edit_company_lab===true||(options.station_options||[]).some(row=>row&&row.can_edit_lab===true))||(unit?[unit]:batch?[batch]:[...options.unit_options,...options.batch_options]).some(row=>row.can_edit_lab)),showScopeTabs:!unit&&!batch,targetLabel:unit?unit.choiceLabel:batch?batch.choiceLabel:'全部授权资料'})
   await this.read(scope,sequence)
  },methods:{
   async read(scope=f.session.snapshot(),sequence=this.sequence,cursor=''){const request=this.listRequest=(this.listRequest||0)+1,active=()=>this.current(scope,sequence)&&request===this.listRequest
