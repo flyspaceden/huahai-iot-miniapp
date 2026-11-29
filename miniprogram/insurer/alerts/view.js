@@ -32,7 +32,11 @@ function detailView(alert, now = Date.now()) {
     openedText: clock(alert.opened_at, now),
     recoveredText: alert.condition === 'RECOVERED' ? clock(alert.recovered_at, now) : '',
     durationText: duration(alert.duration_minutes),
+    // 已结束的预警写“最后数值”，进行中写“当前值”
+    lastLabel: alert.condition === 'ACTIVE' ? '当前值' : '最后数值',
     lastText: withUnit(alert.last_value, alert.unit),
+    // peak_value 是最严重时的数值（溶解氧等偏低类指标是最低值）；接口不给指标方向，统一写“极值”
+    peakLabel: '极值',
     peakText: withUnit(alert.peak_value, alert.unit),
     points: series.filter(p => p && !blank(p.v)).map(p => Number(p.v)).filter(Number.isFinite),
   }

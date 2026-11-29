@@ -12,7 +12,7 @@ const LOADERS = {
   PROFILE: async (ctx, unit) => v.profileView(unit),
   READINGS: async (ctx, unit) => ({ ...v.readingsView(await ctx.api.get(home(unit) + '/readings')), chosen: '', range: '24h', series: null }),
   DEVICES: async (ctx, unit) => v.devicesView(await ctx.api.get(home(unit) + '/devices')),
-  ALERTS: async (ctx, unit) => v.alertsView(await ctx.api.get(home(unit) + '/alerts?state=open'), unit.unit_id),
+  ALERTS: async (ctx, unit) => v.alertsView(await ctx.api.get(home(unit) + '/alerts?state=open'), unit.unit_id, unit.name),
   AI: async (ctx, unit) => v.aiView(await ctx.api.get(home(unit) + '/ai')),
   RECORDS: async (ctx, unit) => ({ ...v.recordsView(await ctx.api.get(home(unit) + '/records')), more: false, moreError: '' }),
   PHOTOS: async (ctx, unit) => v.photosView(await ctx.api.get(home(unit) + '/photos')),

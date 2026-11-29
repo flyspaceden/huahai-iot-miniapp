@@ -86,3 +86,31 @@ test('详情没有曲线时不画', async () => {
   assert.equal(page.data.points.length, 0)
   for (const name of ['claim', 'handle', 'note', 'addNote', 'submit']) assert.equal(page[name], undefined)
 })
+
+test('详情：已结束写“最后数值”、进行中写“当前值”，最严重时的数值写“极值”', () => {
+  const view = require(path.join(root, 'insurer/alerts/view.js'))
+  const active = view.detailView(alert())
+  assert.equal(active.lastLabel, '当前值'); assert.equal(active.peakLabel, '极值')
+  for (const condition of ['RECOVERED', 'CLOSED']) {
+    const ended = view.detailView(alert({ condition }))
+    assert.equal(ended.lastLabel, '最后数值'); assert.equal(ended.peakLabel, '极值')
+  }
+  const wxml = fs.readFileSync(path.join(root, 'insurer/alerts/detail/index.wxml'), 'utf8')
+  assert.ok(wxml.includes('{{alert.lastLabel}}') && wxml.includes('{{alert.peakLabel}}'))
+  assert.ok(!wxml.includes('最高值') && !wxml.includes('>当前值<'))
+})
+
+test('单塘预警页标题带塘名；没有塘名只写“预警”', () => {
+  const titles = []
+  const { page } = load('insurer/alerts', () => ({ items: [] }))
+  global.wx.setNavigationBarTitle = o => titles.push(o.title)
+  page.onLoad({ unit_id: 'u1', unit_name: encodeURIComponent('3 号塘') })
+  assert.equal(page.data.title, '3 号塘 · 预警')
+  assert.deepEqual(titles, ['3 号塘 · 预警'])
+  const bare = load('insurer/alerts', () => ({ items: [] })).page
+  bare.onLoad({ unit_id: 'u1' })
+  assert.equal(bare.data.title, '预警')
+  const tabs = load('insurer/alerts', () => ({ items: [] })).page
+  tabs.onLoad({})
+  assert.equal(tabs.data.title, '预警')
+})
