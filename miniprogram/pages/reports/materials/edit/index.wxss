@@ -1,1 +1,4 @@
 @import "../../../../styles/reports.wxss";
+.report-checks{display:block}
+.report-check{display:flex;align-items:center;gap:var(--sp-2);min-height:50px;font-size:var(--fs-16);overflow-wrap:anywhere}
+.report-check>text{min-width:0}

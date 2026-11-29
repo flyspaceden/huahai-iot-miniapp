@@ -1,1 +1,2 @@
 @import "../../../styles/reports.wxss";
+.report-row-tags{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-2)}
