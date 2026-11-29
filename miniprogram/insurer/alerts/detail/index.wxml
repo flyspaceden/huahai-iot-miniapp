@@ -1,5 +1,25 @@
 <import src="../../common.wxml"/>
 <view class="ins-screen no-tabs">
-  <template is="head" data="{{title:'预警详情'}}"/>
-  <view class="ins-body"><view class="ins-wait">读取中</view></view>
+  <template is="head" data="{{title:alert?alert.title:'预警详情',sub:alert?alert.where:''}}"/>
+  <view class="ins-body">
+    <template is="state" data="{{loading,error}}"/>
+    <block wx:if="{{!loading && !error && alert}}">
+      <view class="ins-sec">
+        <view class="ad-hd"><text class="ad-title">{{alert.title}}</text><hh-pill tone="{{alert.tone}}" text="{{alert.stateText}}"/></view>
+        <view class="ins-kv">
+          <text>所在塘</text><text>{{alert.where || '—'}}</text>
+          <text>状态</text><text>{{alert.stateText}}</text>
+          <text>开始时间</text><text>{{alert.openedText || '—'}}</text>
+          <text wx:if="{{alert.recoveredText}}">恢复时间</text><text wx:if="{{alert.recoveredText}}">{{alert.recoveredText}}</text>
+          <text>持续时长</text><text>{{alert.durationText || '—'}}</text>
+          <text>当前值</text><text class="num">{{alert.lastText || '—'}}</text>
+          <text>最高值</text><text class="num">{{alert.peakText || '—'}}</text>
+        </view>
+      </view>
+      <view wx:if="{{points.length}}" class="ins-sec">
+        <view class="ad-sub">数值变化</view>
+        <hh-sparkline points="{{points}}"/>
+      </view>
+    </block>
+  </view>
 </view>
