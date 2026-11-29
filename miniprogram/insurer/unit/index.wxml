@@ -1,5 +1,106 @@
 <import src="../common.wxml"/>
+<!-- 每一块一个模板 sec-<种类代码>，拿到 s（这一块的内容）。之后加块只需补一个同名模板。 -->
+<template name="sec-PROFILE">
+  <view wx:if="{{s.statusText}}"><hh-pill tone="{{s.statusTone}}" text="{{s.statusText}}"/></view>
+  <view class="ins-kv"><text>类型</text><text>{{s.typeText}}</text><text>面积</text><text>{{s.areaText}}</text><text>品种</text><text>{{s.speciesText}}</text><text>位置</text><text>{{s.locationText}}</text></view>
+</template>
+
+<template name="sec-READINGS">
+  <hh-empty wx:if="{{s.empty}}" text="还没有收到读数"/>
+  <block wx:else>
+    <view class="u-reads">
+      <view wx:for="{{s.items}}" wx:key="key" class="u-read {{s.chosen===item.key?'is-on':''}}" data-key="{{item.key}}" bindtap="pickReading">
+        <text class="u-read-name">{{item.name}}</text>
+        <view><text class="u-read-value">{{item.valueText}}</text><text wx:if="{{item.unit}}" class="u-read-unit"> {{item.unit}}</text></view>
+        <text class="u-read-time">{{item.timeText}}</text>
+      </view>
+    </view>
+    <view wx:if="{{s.chosen}}" class="u-curve">
+      <view class="u-ranges"><text wx:for="{{ranges}}" wx:key="code" class="u-range {{s.range===item.code?'is-on':''}}" data-range="{{item.code}}" bindtap="pickRange">{{item.label}}</text></view>
+      <view wx:if="{{!s.series || s.series.state==='loading'}}" class="ins-wait">读取中…</view>
+      <view wx:elif="{{s.series.state==='error'}}" class="error">{{s.series.error}}<button class="ui-action" bindtap="retrySeries">重试</button></view>
+      <view wx:elif="{{s.series.empty}}" class="ins-wait">这段时间没有读数</view>
+      <hh-sparkline wx:else points="{{s.series.points}}"/>
+    </view>
+    <view wx:else class="muted">点一路读数查看它的曲线</view>
+  </block>
+</template>
+
+<template name="sec-DEVICES">
+  <hh-empty wx:if="{{s.empty}}" text="还没有收到设备数据"/>
+  <view wx:for="{{s.items}}" wx:key="name" wx:for-item="box" class="u-box">
+    <view class="row"><text class="u-strong">{{box.name}}</text><hh-pill tone="{{box.tone}}" text="{{box.statusText}}"/></view>
+    <view wx:if="{{box.timeText}}" class="muted">最后上报 {{box.timeText}}</view>
+    <view wx:for="{{box.probes}}" wx:key="name" wx:for-item="probe" class="u-probe row">
+      <text>{{probe.name}}<text wx:if="{{probe.metricText}}" class="muted"> · {{probe.metricText}}</text></text>
+      <text class="muted">{{probe.statusText}}<text wx:if="{{probe.timeText}}"> · {{probe.timeText}}</text></text>
+    </view>
+  </view>
+</template>
+
+<template name="sec-ALERTS">
+  <hh-empty wx:if="{{s.empty}}" text="现在没有预警"/>
+  <view wx:for="{{s.items}}" wx:key="alertId" class="u-alert" data-url="{{item.url}}" bindtap="openAlert">
+    <view class="row"><text class="u-strong">{{item.title}}<text wx:if="{{item.valueText}}" class="u-alert-value"> {{item.valueText}}</text></text><hh-pill tone="{{item.tone}}" text="{{item.stateText}}"/></view>
+    <view class="muted">{{item.openedText}} 开始</view>
+  </view>
+  <view class="link" data-url="{{s.endedUrl}}" bindtap="openEnded">查看已结束的预警</view>
+</template>
+
+<template name="sec-AI">
+  <hh-empty wx:if="{{!s.hasResult}}" text="暂时没有分析结果"/>
+  <block wx:else>
+    <view wx:if="{{s.levelText || s.analyzedText}}" class="row"><text wx:if="{{s.levelText}}" class="u-strong">风险 {{s.levelText}}</text><text class="muted">{{s.analyzedText}}</text></view>
+    <view wx:if="{{s.conclusion}}" class="u-para">{{s.conclusion}}</view>
+    <view wx:if="{{s.adviceText}}" class="u-para">{{s.adviceText}}</view>
+    <view wx:for="{{s.items}}" wx:key="label" class="u-line row"><text>{{item.label}}</text><text>{{item.valueText}}<text wx:if="{{item.rangeText}}" class="muted"> · {{item.rangeText}}</text><text wx:if="{{item.gradeText}}" class="muted"> · {{item.gradeText}}</text></text></view>
+    <block wx:if="{{s.inputs.length}}">
+      <view class="u-sub">依据的读数</view>
+      <view wx:for="{{s.inputs}}" wx:key="label" class="u-line row"><text>{{item.label}}</text><text>{{item.valueText}}<text wx:if="{{item.timeText}}" class="muted"> · {{item.timeText}}</text></text></view>
+    </block>
+    <block wx:if="{{s.advice.length}}">
+      <view class="u-sub">建议</view>
+      <view wx:for="{{s.advice}}" wx:key="title" class="u-advice"><view class="u-strong">{{item.title}}</view><view wx:if="{{item.content}}" class="u-para">{{item.content}}</view><view wx:if="{{item.timeText}}" class="muted">{{item.timeText}}</view></view>
+    </block>
+    <view wx:if="{{s.limitation}}" class="muted">{{s.limitation}}</view>
+  </block>
+  <view class="u-note">{{s.disclaimer}}</view>
+</template>
+
+<template name="sec-RECORDS">
+  <view class="ins-kv" wx:if="{{s.cycle}}"><text>当前塘期</text><text>{{s.cycle.speciesText}}</text><text>开始日期</text><text>{{s.cycle.openedText}}</text></view>
+  <view wx:else class="muted">没有进行中的塘期</view>
+  <hh-empty wx:if="{{!s.events.length}}" text="还没有养殖记录"/>
+  <view wx:for="{{s.events}}" wx:key="id" class="u-event">
+    <text class="u-event-date">{{item.dateText}}</text>
+    <view class="u-event-main"><text>{{item.nameText}}<text wx:if="{{item.amountText}}"> {{item.amountText}}</text></text><text wx:if="{{item.recorderText}}" class="muted">{{item.recorderText}}</text></view>
+  </view>
+  <view wx:if="{{s.moreError}}" class="error">{{s.moreError}}</view>
+  <button wx:if="{{s.nextCursor}}" class="ui-action" disabled="{{s.more}}" bindtap="loadMoreRecords">{{s.more ? '读取中…' : '加载更多'}}</button>
+</template>
+
+<template name="sec-WEATHER">
+  <view class="u-sub">{{s.current.locationTitle}}<text wx:if="{{s.stationName}}"> · {{s.stationName}}</text></view>
+  <view wx:if="{{s.current.statusText}}" class="muted">{{s.current.statusText}}</view>
+  <view wx:else class="ins-kv"><text>现在</text><text>{{s.current.currentView.conditionText}} {{s.current.currentView.temperatureText}}</text><text>湿度</text><text>{{s.current.currentView.humidityText}}</text><text>更新</text><text>{{s.current.currentView.updatedText}}</text><text>来源</text><text>{{s.current.currentView.sourceText}}</text></view>
+  <block wx:if="{{s.forecast.length}}">
+    <view class="u-sub">未来 24 小时</view>
+    <view wx:for="{{s.forecast}}" wx:key="timeText" class="u-line row"><text>{{item.timeText}}</text><text>{{item.conditionText}} {{item.temperatureText}}<text wx:if="{{item.windText}}" class="muted"> · {{item.windText}}</text></text></view>
+  </block>
+</template>
+
 <view class="ins-screen no-tabs">
-  <template is="head" data="{{title:'塘详情'}}"/>
-  <view class="ins-body"><view class="ins-wait">读取中</view></view>
+  <template is="head" data="{{title: head ? head.name : '塘详情', sub: head ? head.placeText : ''}}"/>
+  <view class="ins-body">
+    <template wx:if="{{!head}}" is="state" data="{{loading: loading, error: error}}"/>
+    <block wx:for="{{order}}" wx:for-item="code" wx:key="*this">
+      <view wx:if="{{sections[code]}}" class="ins-sec">
+        <view class="u-title">{{sections[code].title}}</view>
+        <view wx:if="{{sections[code].state==='loading'}}" class="ins-wait">读取中…</view>
+        <view wx:elif="{{sections[code].state==='error'}}" class="error">{{sections[code].error}}<button class="ui-action" data-code="{{code}}" bindtap="retrySection">重试</button></view>
+        <hh-empty wx:elif="{{sections[code].state==='none'}}" text="暂无数据"/>
+        <template wx:else is="{{'sec-' + code}}" data="{{s: sections[code], ranges: ranges}}"/>
+      </view>
+    </block>
+  </view>
 </view>
