@@ -5,6 +5,7 @@ const { clock } = require('../../services/alerts')
 const { analysisView } = require('../../services/water-analysis')
 const { weatherView } = require('../../services/weather')
 const { alertState } = require('../alert-state')
+const { CATEGORIES, CATEGORY_LABELS, categoryOf } = require('../../services/lab-category')
 
 const DASH = '—'
 // 固定顺序：档案、读数和曲线、设备状态、预警、AI 分析和建议、养殖记录、现场照片、报告和检测资料、天气。
@@ -131,17 +132,24 @@ function photosView(res) {
   return { items, groups: photoGroups(items), nextCursor: text(res && res.next_cursor), more: false, moreError: '' }
 }
 
-// 报告和检测资料：每行标题和日期；报告是 PDF，检测资料按文件类型分 PDF / 图片 / 其他。
+// 报告和检测资料：每行标题和日期；报告是 PDF，资料按文件类型分 PDF / 图片 / 其他。
+// 资料按分类（资质证照 / 检测报告 / 其他资料）分组显示，分类名与资料分类功能同一份映射；没有分类或分类不认识的按检测报告。
+// labs 保持接口原顺序的平铺列表（点开时按序号取），labGroups 只是分组显示用，每条带回它在 labs 里的序号。
 const fileKind = type => /^application\/pdf$/i.test(text(type)) ? 'pdf' : /^image\//i.test(text(type)) ? 'image' : 'other'
+function labGroups(labs) {
+  return CATEGORIES.map(category => ({ category, label: CATEGORY_LABELS[category], items: labs.map((item, index) => ({ ...item, index })).filter(item => item.category === category) }))
+    .filter(group => group.items.length)
+}
 function documentsView(res) {
   const reports = list(res && res.reports).filter(r => r.asset_id).map(r => ({
     id: text(r.report_id), assetId: text(r.asset_id), title: text(r.title) || '养殖报告', kind: 'pdf',
     dateText: r.date_from && r.date_to ? day(r.date_from) + ' 至 ' + day(r.date_to) : day(r.date_to || r.date_from || r.updated_at),
   }))
-  const labs = list(res && res.lab_documents).filter(d => d.asset_id).map(d => ({
-    id: text(d.document_id), assetId: text(d.asset_id), title: text(d.title) || '检测资料', kind: fileKind(d.content_type), dateText: day(d.updated_at),
-  }))
-  return { reports, labs, empty: !reports.length && !labs.length, opening: '' }
+  const labs = list(res && res.lab_documents).filter(d => d.asset_id).map(d => {
+    const category = categoryOf(d.category)
+    return { id: text(d.document_id), assetId: text(d.asset_id), title: text(d.title) || CATEGORY_LABELS[category], kind: fileKind(d.content_type), dateText: day(d.updated_at), category, categoryText: CATEGORY_LABELS[category] }
+  })
+  return { reports, labs, labGroups: labGroups(labs), empty: !reports.length && !labs.length, opening: '' }
 }
 
 // 预报：每个时点一行（时间、天气、气温、风）。
@@ -160,4 +168,4 @@ function weatherSectionView(res) {
   return { stationName: text(value.station_name), current: weatherView(value.current), forecast: forecastView(value.forecast) }
 }
 
-module.exports = { alertStateText, ORDER, TITLES, RANGES, DISCLAIMER, sectionOrder, profileView, readingsView, seriesView, devicesView, alertsView, aiView, recordsView, eventView, photoGroups, photosView, documentsView, forecastView, weatherSectionView }
+module.exports = { alertStateText, ORDER, TITLES, RANGES, DISCLAIMER, sectionOrder, profileView, readingsView, seriesView, devicesView, alertsView, aiView, recordsView, eventView, photoGroups, photosView, labGroups, documentsView, forecastView, weatherSectionView }

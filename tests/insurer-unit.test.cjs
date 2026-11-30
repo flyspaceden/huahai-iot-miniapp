@@ -210,3 +210,53 @@ test('看大图回来不整页重读、缩略图不重下；平常离开再回�
   assert.ok(calls.length > before && calls.filter(p => p === '/units/u1').length === 2)
   assert.ok(downloads() > got)
 })
+
+test('资料按分类分组：资质证照 / 检测报告 / 其他资料，分类名用资料分类功能的同一份映射，没分类按检测报告', () => {
+  const { CATEGORY_LABELS } = require(path.join(root, '../services/lab-category.js'))
+  const res = { available: true, reports: [], lab_documents: [
+    { document_id: 'd1', asset_id: 'a1', title: '水质检测', content_type: 'application/pdf', updated_at: '2026-11-20T08:00:00+08:00', category: 'LAB_REPORT' },
+    { document_id: 'd2', asset_id: 'a2', title: '营业执照', content_type: 'image/jpeg', updated_at: '2026-11-21T08:00:00+08:00', category: 'QUALIFICATION' },
+    { document_id: 'd3', asset_id: 'a3', title: '旧资料', content_type: 'application/pdf', updated_at: '2026-11-22T08:00:00+08:00' },
+    { document_id: 'd4', asset_id: 'a4', title: '', content_type: 'text/plain', updated_at: '2026-11-23T08:00:00+08:00', category: 'OTHER' },
+    { document_id: 'd5', asset_id: 'a5', title: '怪分类', content_type: 'application/pdf', updated_at: '2026-11-24T08:00:00+08:00', category: 'WHATEVER' },
+  ] }
+  const docs = view().documentsView(res)
+  assert.deepEqual(docs.labs.map(d => d.category), ['LAB_REPORT', 'QUALIFICATION', 'LAB_REPORT', 'OTHER', 'LAB_REPORT'])
+  assert.deepEqual(docs.labs.map(d => d.categoryText), ['检测报告', '资质证照', '检测报告', '其他资料', '检测报告'])
+  assert.equal(docs.labs[3].title, '其他资料', '没标题时用分类名')
+  assert.deepEqual(docs.labGroups.map(g => [g.category, g.label]), [['QUALIFICATION', '资质证照'], ['LAB_REPORT', '检测报告'], ['OTHER', '其他资料']])
+  for (const g of docs.labGroups) assert.equal(g.label, CATEGORY_LABELS[g.category])
+  // 每条带回在平铺 labs 里的序号，点开时按序号取到的就是这一条
+  for (const g of docs.labGroups) for (const item of g.items) assert.equal(docs.labs[item.index].id, item.id)
+  assert.deepEqual(docs.labGroups[1].items.map(i => i.id), ['d1', 'd3', 'd5'])
+  // 只有某一类时只出这一组；全没有时不出组
+  assert.deepEqual(view().documentsView({ reports: [], lab_documents: [res.lab_documents[1]] }).labGroups.map(g => g.category), ['QUALIFICATION'])
+  assert.deepEqual(view().documentsView({ reports: [], lab_documents: [] }).labGroups, [])
+})
+
+test('分组后点开资料取到的是那一条（按平铺序号）', async () => {
+  const { page, wxCalls } = load(pond({ '/units/u1/documents': { available: true, reports: [], lab_documents: [
+    { document_id: 'd1', asset_id: 'a1', title: '水质检测', content_type: 'application/pdf', updated_at: '2026-11-20T08:00:00+08:00', category: 'LAB_REPORT' },
+    { document_id: 'd2', asset_id: 'a2', title: '营业执照', content_type: 'image/jpeg', updated_at: '2026-11-21T08:00:00+08:00', category: 'QUALIFICATION' },
+  ] } }))
+  page.onLoad({ unit_id: 'u1' })
+  await page.onShow()
+  const docs = page.data.sections.DOCUMENTS
+  assert.equal(docs.labGroups[0].label, '资质证照')
+  const first = docs.labGroups[0].items[0]
+  await page.openDocument({ currentTarget: { dataset: { kind: 'labs', index: first.index } } })
+  const preview = wxCalls.find(c => c.name === 'previewImage')
+  assert.ok(preview, '营业执照是图片，应大图预览')
+  assert.equal(preview.options.urls[0], 'wxfile://tmp/a2')
+  assert.equal(preview.options.showmenu, false)
+})
+
+test('塘详情资料块按分类分组显示，不再统一写“检测资料”', () => {
+  const fs = require('node:fs')
+  const wxml = fs.readFileSync(path.join(root, 'unit/index.wxml'), 'utf8')
+  const block = wxml.slice(wxml.indexOf('<template name="sec-DOCUMENTS">'), wxml.indexOf('</template>', wxml.indexOf('<template name="sec-DOCUMENTS">')))
+  assert.match(block, /wx:for="\{\{s\.labGroups\}\}"/)
+  assert.match(block, /\{\{group\.label\}\}/)
+  assert.match(block, /data-index="\{\{item\.index\}\}"/)
+  assert.doesNotMatch(block, /<view class="u-sub">检测资料<\/view>/)
+})

@@ -103,11 +103,16 @@
     <view wx:for="{{s.reports}}" wx:key="id" class="u-doc row" data-kind="reports" data-index="{{index}}" bindtap="openDocument">
       <text class="u-doc-title">{{item.title}}</text><text class="muted">{{s.opening===item.assetId ? '打开中…' : item.dateText}}</text>
     </view>
-    <view class="u-sub">检测资料</view>
-    <view wx:if="{{!s.labs.length}}" class="muted">暂无</view>
-    <view wx:for="{{s.labs}}" wx:key="id" class="u-doc row" data-kind="labs" data-index="{{index}}" bindtap="openDocument">
-      <text class="u-doc-title">{{item.title}}</text><text class="muted">{{s.opening===item.assetId ? '打开中…' : item.dateText}}</text>
-    </view>
+    <block wx:if="{{!s.labGroups.length}}">
+      <view class="u-sub">资质与检测资料</view>
+      <view class="muted">暂无</view>
+    </block>
+    <block wx:for="{{s.labGroups}}" wx:for-item="group" wx:key="category">
+      <view class="u-sub">{{group.label}}</view>
+      <view wx:for="{{group.items}}" wx:key="id" class="u-doc row" data-kind="labs" data-index="{{item.index}}" bindtap="openDocument">
+        <text class="u-doc-title">{{item.title}}</text><text class="muted">{{s.opening===item.assetId ? '打开中…' : item.dateText}}</text>
+      </view>
+    </block>
   </block>
 </template>
 
