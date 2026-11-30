@@ -1,5 +1,6 @@
 const clock = require('./record-time')
 const { displayError } = require('./labels')
+const category = require('./lab-category')
 const object = value => !!value && typeof value === 'object' && !Array.isArray(value)
 const text = value => typeof value === 'string' && value.length > 0
 const integer = value => Number.isSafeInteger(value) && value >= 0
@@ -136,7 +137,10 @@ function known(error) { return !!error && [400,409,413,415,422].includes(error.s
 function amount(value, unit = '') { return value === null || value === undefined || value === '' ? '未提供' : String(value) + unit }
 function outcome(value) { return Object.prototype.hasOwnProperty.call(outcomes, value) ? outcomes[value] : '结论待核对' }
 function at(value, zone) { if (!value) return '未提供'; const result = clock.inspect(value, zone); return result.display ? [result.display, result.zoneLabel].filter(Boolean).join(' ') : '时间待核对' }
-function labRow(row){if(!object(row)||!identifier(row.document_id)||!text(row.title)||!nullableId(row.unit_id)||!nullableId(row.batch_id)||!integer(row.current_version)||row.current_version<1||!['ACTIVE','INACTIVE'].includes(row.status))invalid('检测资料列表未完整读取，请重试');return{...row,stateLabel:row.status==='ACTIVE'?'直接引用':'已停用'}}
+// 分类与归属：旧资料不带这些字段，按 检测报告 + 本塘 显示；带了就必须是合法值
+function labRow(row){const has=key=>object(row)&&row[key]!==undefined&&row[key]!==null;if(!object(row)||!identifier(row.document_id)||!text(row.title)||!nullableId(row.unit_id)||!nullableId(row.batch_id)||!integer(row.current_version)||row.current_version<1||!['ACTIVE','INACTIVE'].includes(row.status)||has('category')&&!category.CATEGORIES.includes(row.category)||has('scope_level')&&!category.SCOPES.includes(row.scope_level)||has('station_ids')&&(!Array.isArray(row.station_ids)||!row.station_ids.every(identifier))||has('valid_until')&&!date(row.valid_until))invalid('检测资料列表未完整读取，请重试')
+ const kind=category.categoryOf(row.category),scope=category.scopeOf(row.scope_level),validUntil=kind==='QUALIFICATION'&&has('valid_until')?row.valid_until:null
+ return{...row,category:kind,scope_level:scope,station_ids:has('station_ids')?row.station_ids:[],valid_until:validUntil,stateLabel:row.status==='ACTIVE'?'直接引用':'已停用',categoryLabel:category.CATEGORY_LABELS[kind],scopeLabel:category.SCOPE_LABELS[scope],expired:category.isExpired(validUntil,category.shanghaiToday())}}
 function labVersion(row){if(!object(row)||!identifier(row.asset_id)||!text(row.title)||!object(row.sample)||!Array.isArray(row.results)||!object(row.asset)||row.asset.asset_id!==row.asset_id||!['application/pdf','image/jpeg','image/png'].includes(row.asset.content_type)||!integer(row.asset.byte_size)||row.asset.byte_size<1||!/^[a-f0-9]{64}$/i.test(row.asset.sha256||'')||!(row.asset.filename===null||typeof row.asset.filename==='string'))invalid('检测原件资料未完整读取，请重试');return row}
 function evidenceRoute(row){
  if(!row||row.can_open!==true||typeof row.path!=='string')return''
