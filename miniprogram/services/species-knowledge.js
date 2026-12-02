@@ -90,12 +90,12 @@ function detailView(guide, id) {
     summary: str(treatment.summary),
     drugs: drugs.map(drug => crop ? cropDrug(drug, detail) : fishDrug(drug, detail)),
     prevention: strings(treatment.prevention),
-    basis: basisText(treatment.basis),
     banned: list(drugGuide.banned).filter(item => item && item.name).map(item => ({ name: str(item.name), scope: crop ? (item.scope !== 'ALL' && str(item.range)) || BANNED_SCOPE[item.scope] || '' : '', basis: basisText(item.basis).join('；') })),
     // 作物：edition 是《禁限用农药名录》说明，放到禁限用卡片（bannedNote）；用药参考只留登记数据 + 核对日。罗非鱼：edition 为明白纸版次。
     guide: { version: str(drugGuide.version), reviewed_on: str(drugGuide.reviewed_on), edition: crop ? '' : str(drugGuide.mingbaizhi_edition) },
     bannedNote: crop ? str(drugGuide.edition) : '',
-    sources: basisText(entry.sources),
+    // 条目出处 + 用药出处合并去重，页面只渲染一组（wx:key 不重复）
+    sources: [...new Set([...basisText(entry.sources), ...basisText(treatment.basis)])],
     disclaimer: str(drugGuide.disclaimer) || (crop ? CROP_DISCLAIMER : FISH_DISCLAIMER),
   }
 }

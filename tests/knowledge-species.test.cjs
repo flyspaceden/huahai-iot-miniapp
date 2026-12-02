@@ -272,3 +272,14 @@ test('作物详情：禁限用名录说明放在禁限用卡片里，用药参�
   q.onLoad({ species: 'tilapia', id: 'streptococcus' }); await q.onShow(); await flush()
   assert.equal(q.data.guide.edition, '2025'); assert.equal(q.data.bannedNote, '')
 })
+
+test('详情页“出处”：条目出处和用药出处合并去重，页面只渲染一组', async () => {
+  const dup = () => { const g = lychee(); g.entries[0].treatment.basis = [src('icama', '中国农药信息网登记数据'), src('gd', '广东省农科院荔枝病虫害防治技术'), src('x', '新出处')]; return g }
+  const h = harness({ routes: { '/knowledge/species/lychee': dup } }), p = detailPage(h)
+  p.onLoad({ species: 'lychee', id: 'litchi-downy-blight' }); await p.onShow(); await flush()
+  assert.deepEqual(p.data.sources, ['中国农药信息网登记数据', '广东省农科院荔枝病虫害防治技术', '新出处'])
+  assert.equal(new Set(p.data.sources).size, p.data.sources.length)
+  const wxml = fs.readFileSync(path.join(ROOT, 'pages/knowledge/species.wxml'), 'utf8')
+  const card = wxml.slice(wxml.indexOf('pathogen-h">出处'))
+  assert.equal((card.match(/wx:for=/g) || []).length, 1); assert(card.includes('wx:for="{{sources}}"'))
+})
