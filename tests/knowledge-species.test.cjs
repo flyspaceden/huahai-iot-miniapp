@@ -27,7 +27,8 @@ function lychee({ detail = false, leak = false } = {}) {
   return { species: { key: 'lychee', name: '荔枝', latin: 'Litchi chinensis', group: 'CROP', crop_class: 'FRUIT' }, version: '2026.12.02-c1', detail_enabled: detail,
     categories: [{ id: 'DISEASE', name: '病害' }, { id: 'PEST', name: '虫害' }],
     drug_guide: { version: '2026.12.02-c1', reviewed_on: '2026-12-02', edition: '禁限用农药名录（2022）', disclaimer: CROP_DISCLAIMER,
-      banned: [{ name: '甲胺磷', scope: 'ALL', basis: [src('moa-ban', '禁限用农药名录')] }, { name: '乐果', scope: 'RESTRICTED', basis: [src('moa-ban', '禁限用农药名录')] }] },
+      banned: [{ name: '甲胺磷', scope: 'ALL', basis: [src('moa-ban', '禁限用农药名录')] }, { name: '乐果', scope: 'RESTRICTED', basis: [src('moa-ban', '禁限用农药名录')] },
+        { name: '氟虫腈', scope: 'SCOPED', range: '禁止在所有农作物上使用（玉米等部分旱田种子包衣除外）。', basis: [src('moa-ban', '禁限用农药名录')] }] },
     entries: [
       { id: 'litchi-downy-blight', name: '霜疫霉病', aliases: ['荔枝霜霉病', '疫霉病'], latin: 'Peronophythora litchii', kind: 'DISEASE', category: 'OOMYCETE', parts: '果实、花穗', period: '花期至成熟期', conditions: ['高温多雨', '果园郁闭'], signs: '果皮出现褐色病斑，长白色霉层', confirmation: '湿度大时病斑上有白色霉层',
         actions: ['清园', '雨后及时喷药'], quarantine: { text: '属检疫性有害生物，发现后向当地植保植检机构报告', basis: [src('quar', '全国农业植物检疫性有害生物名单')] },
@@ -146,7 +147,9 @@ test('详情页：开关关时不显示用量和安全间隔期，即使接口�
   assert.equal(d.name, '50%烯酰吗啉可湿性粉剂'); assert.equal(d.registered_crop, '荔枝树'); assert.equal(d.target, '霜疫霉病'); assert.equal(d.typeName, '化学农药')
   for (const key of ['dose', 'method', 'phi', 'max_uses', 'notes']) assert.equal(key in d, false, key)
   assert.equal(p.data.detailEnabled, false)
-  assert.deepEqual(p.data.banned.map(item => item.name), ['甲胺磷', '乐果'])
+  assert.deepEqual(p.data.banned.map(item => item.name), ['甲胺磷', '乐果', '氟虫腈'])
+  // SCOPED 显示名录原文范围；RESTRICTED、ALL 显示固定说明
+  assert.deepEqual(p.data.banned.map(item => item.scope), ['全面禁止使用', '禁止在蔬菜、瓜果、茶叶、菌类、中草药材上使用。', '禁止在所有农作物上使用（玉米等部分旱田种子包衣除外）。'])
   assert.deepEqual(p.data.sources, ['中国农药信息网登记数据', '广东省农科院荔枝病虫害防治技术'])
   assert.equal(p.data.disclaimer, CROP_DISCLAIMER)
   assert.equal(p.data.images[0].url, '/tmp/crop-litchi-downy-1.webp')

@@ -10,7 +10,8 @@ const FISH_TYPES = { CHEMICAL: '化学药', TCM: '中药', VACCINE: '疫苗', DI
 const CROP_STATUS = { REGISTERED: '有登记药物', NO_REGISTERED_DRUG: '未查到登记药物' }
 const FISH_STATUS = { APPROVED_DRUGS: '有国家批准用药', VACCINE_PREVENTION: '以预防为主', NO_APPROVED_DRUG: '暂无国家批准的针对性药物', NOT_IN_FISH: '食品安全风险，不在鱼体用药' }
 const KIND_NAMES = { DISEASE: '病害', PEST: '虫害' }
-const BANNED_SCOPE = { ALL: '全面禁止使用', RESTRICTED: '在蔬菜、瓜果、茶叶、菌类、中草药材上禁止使用' }
+// SCOPED（只对部分作物类别禁用）显示后端给的名录原文范围 range；RESTRICTED 有 range 也用原文
+const BANNED_SCOPE = { ALL: '全面禁止使用', RESTRICTED: '禁止在蔬菜、瓜果、茶叶、菌类、中草药材上使用。' }
 // 开关开时才放的字段
 const CROP_DETAIL = ['dose', 'method', 'phi', 'max_uses', 'notes']
 const FISH_DETAIL = ['dose', 'course', 'withdrawal', 'not_for', 'notes']
@@ -89,7 +90,7 @@ function detailView(guide, id) {
     drugs: drugs.map(drug => crop ? cropDrug(drug, detail) : fishDrug(drug, detail)),
     prevention: strings(treatment.prevention),
     basis: basisText(treatment.basis),
-    banned: list(drugGuide.banned).filter(item => item && item.name).map(item => ({ name: str(item.name), scope: crop ? BANNED_SCOPE[item.scope] || '' : '', basis: basisText(item.basis).join('；') })),
+    banned: list(drugGuide.banned).filter(item => item && item.name).map(item => ({ name: str(item.name), scope: crop ? (item.scope !== 'ALL' && str(item.range)) || BANNED_SCOPE[item.scope] || '' : '', basis: basisText(item.basis).join('；') })),
     guide: { version: str(drugGuide.version), reviewed_on: str(drugGuide.reviewed_on), edition: str(crop ? drugGuide.edition : drugGuide.mingbaizhi_edition) },
     sources: basisText(entry.sources),
     disclaimer: str(drugGuide.disclaimer) || (crop ? CROP_DISCLAIMER : FISH_DISCLAIMER),
