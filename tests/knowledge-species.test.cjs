@@ -173,6 +173,21 @@ test('详情页：按大类登记的药显示归组依据', async () => {
   assert.equal(p.data.drugs[1].group_basis, '按果树大类登记，见登记证说明'); assert.equal(p.data.drugs[1].registered_crop, '果树')
 })
 
+test('详情页：药名下常显 warning，开关关时也显示', async () => {
+  const warning = '登记作物为林木，标签未规定沉香叶、沉香药材的安全间隔期；采叶、采香前请咨询当地植保或林业部门。'
+  for (const detail of [false, true]) {
+    const withWarning = () => { const g = lychee({ detail }); g.entries[0].treatment.drugs[1].warning = warning; return g }
+    const h = harness({ routes: { '/knowledge/species/lychee': withWarning } }), p = detailPage(h)
+    p.onLoad({ species: 'lychee', id: 'litchi-downy-blight' }); await p.onShow(); await flush()
+    assert.equal(p.data.detailEnabled, detail)
+    assert.equal(p.data.drugs[1].warning, warning); assert.equal(p.data.drugs[0].warning, '')
+  }
+  const wxml = fs.readFileSync(path.join(ROOT, 'pages/knowledge/species.wxml'), 'utf8')
+  const drugBlock = wxml.slice(wxml.indexOf('pathogen-drug-name">{{item.name}}'), wxml.indexOf('登记作物：'))
+  assert(drugBlock.includes('wx:if="{{item.warning}}"') && drugBlock.includes('{{item.warning}}'))
+  assert(!/detailEnabled[^}]*item\.warning|item\.warning[^}]*detailEnabled/.test(wxml))
+})
+
 test('详情页：未登记药物、没有图片时不报错', async () => {
   const h = harness({ routes: { '/knowledge/species/lychee': () => lychee() } }), p = detailPage(h)
   p.onLoad({ species: 'lychee', id: 'litchi-stink-bug' }); await p.onShow(); await flush()

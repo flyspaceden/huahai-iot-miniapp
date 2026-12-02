@@ -54,7 +54,8 @@ function listView(guide) {
 }
 
 function cropDrug(drug, detail) {
-  const view = { name: str(drug.name), typeName: CROP_TYPES[drug.type] || '', registered_crop: str(drug.registered_crop), target: str(drug.target), group_basis: str(drug.group_basis), basis: basisText(drug.basis) }
+  // warning：常显提醒（如沉香“林木”大类登记的药），不属于开关裁剪字段，开关关时也显示
+  const view = { name: str(drug.name), typeName: CROP_TYPES[drug.type] || '', warning: str(drug.warning), registered_crop: str(drug.registered_crop), target: str(drug.target), group_basis: str(drug.group_basis), basis: basisText(drug.basis) }
   if (detail) CROP_DETAIL.forEach(key => { if (typeof drug[key] === 'string' && drug[key]) view[key] = drug[key] })
   return view
 }
