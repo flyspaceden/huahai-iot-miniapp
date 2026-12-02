@@ -4,7 +4,7 @@ const f = require('../../services/farm')
 const speciesKnowledge = require('../../services/species-knowledge')
 const same = scope => { const now = f.session.snapshot(); return now.userId === scope.userId && now.organizationId === scope.organizationId && now.generation === scope.generation }
 const decode = value => { let text = typeof value === 'string' ? value : ''; try { text = decodeURIComponent(text) } catch (_) {} return text }
-const EMPTY = { kind: '', speciesName: '', entry: null, notice: null, images: [], current: 0, detailEnabled: false, status: '', statusName: '', summary: '', drugs: [], prevention: [], basis: [], banned: [], guide: null, sources: [] }
+const EMPTY = { kind: '', speciesName: '', entry: null, notice: null, images: [], current: 0, detailEnabled: false, status: '', statusName: '', summary: '', drugs: [], prevention: [], basis: [], banned: [], bannedNote: '', guide: null, sources: [] }
 
 Page({
   data: { ...EMPTY, disclaimer: speciesKnowledge.CROP_DISCLAIMER, error: '', loading: false, denied: false },

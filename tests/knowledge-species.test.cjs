@@ -250,3 +250,25 @@ test('切换公司或离开页面后，迟到的响应不写入页面', async ()
   assert.equal(r.data.denied, true); assert.equal(s.data.denied, true); assert.deepEqual(denied.calls, [])
   assert.match(fs.readFileSync(path.join(ROOT, 'pages/knowledge/species.wxml'), 'utf8'), /暂无知识资料查看权限/)
 })
+
+// 真实资料里的 drug_guide.edition（《禁限用农药名录》说明，346 字）
+const REAL_EDITION = '农业农村部农产品质量安全监管司《禁限用农药名录》（2026年制，2026年8月5日发布）：禁止使用的农药60种（与农业农村部公告第1039号公布的国家禁用农药品种一致），限制使用的农药20种。本表列全部60种禁用农药，以及限制使用农药中与本平台作物有关的6种：乙酰甲胺磷、丁硫克百威、乐果（禁止在蔬菜、瓜果、茶叶、菌类、中草药材上使用），毒死蜱、三唑磷（禁止在蔬菜上使用），氟虫腈（禁止在所有农作物上使用，玉米等部分旱田种子包衣除外）；各品种只显示适用于该品种的条目。其余限制使用品种或限定在花生、茶树、水稻上禁用，或限定用途、不直接施用于农作物（检疫熏蒸、储粮、土壤熏蒸、杀鼠），不涉及本平台作物，未列入本表，详见名录原文。沉香按2025年版《中国药典》一部收载的药材“沉香”归入中草药材。'
+
+test('作物详情：禁限用名录说明放在禁限用卡片里，用药参考只留登记数据和核对日', async () => {
+  const withEdition = () => { const g = lychee(); g.drug_guide.edition = REAL_EDITION; return g }
+  const h = harness({ routes: { '/knowledge/species/lychee': withEdition } }), p = detailPage(h)
+  p.onLoad({ species: 'lychee', id: 'litchi-downy-blight' }); await p.onShow(); await flush()
+  assert.equal(p.data.bannedNote, REAL_EDITION)
+  assert.equal(p.data.guide.edition, ''); assert.equal(p.data.guide.reviewed_on, '2026-12-02')
+  const wxml = fs.readFileSync(path.join(ROOT, 'pages/knowledge/species.wxml'), 'utf8')
+  const treatment = wxml.slice(wxml.indexOf('pathogen-treatment'), wxml.indexOf('pathogen-banned'))
+  const cropBlock = treatment.slice(treatment.indexOf("kind === 'CROP'}}"), treatment.indexOf('<block wx:else>'))
+  assert(cropBlock.includes('依据中国农药信息网登记数据　核对日：{{guide.reviewed_on}}'))
+  assert(!cropBlock.includes('guide.edition') && !treatment.includes('bannedNote'))
+  const banned = wxml.slice(wxml.indexOf('pathogen-banned'), wxml.indexOf('pathogen-h">出处'))
+  assert(banned.includes('{{bannedNote}}'))
+  // 罗非鱼：明白纸版次仍在用药参考里，不出禁限用说明
+  const t = harness({ routes: { '/knowledge/species/tilapia': () => tilapia() } }), q = detailPage(t)
+  q.onLoad({ species: 'tilapia', id: 'streptococcus' }); await q.onShow(); await flush()
+  assert.equal(q.data.guide.edition, '2025'); assert.equal(q.data.bannedNote, '')
+})

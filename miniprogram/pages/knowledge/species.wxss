@@ -3,3 +3,4 @@
 .species-group{color:var(--muted);font-size:var(--fs-14)}
 .species-notice{border-left:5rpx solid var(--warn)}
 .species-drug-warning{color:var(--warn-strong);background:var(--warn-weak);border-left:5rpx solid var(--warn);padding:10rpx 16rpx;margin:8rpx 0;font-size:var(--fs-14);overflow-wrap:anywhere}
+.species-banned-note{display:block;margin:4rpx 0 12rpx;overflow-wrap:anywhere}
