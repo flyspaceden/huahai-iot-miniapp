@@ -20,3 +20,11 @@
 .pathogen-name{font-size:var(--fs-16);font-weight:650;color:var(--ink);overflow-wrap:anywhere}
 .pathogen-row .ui-caption{overflow-wrap:anywhere;white-space:normal}
 .pathogen-row{line-height:1.5}
+
+/* 品种选择：横向滚动一排 */
+.species-picker{white-space:nowrap;display:flex;margin:0 0 var(--sp-3)}
+.species-chip{display:inline-flex;align-items:center;min-height:44px;padding:0 var(--sp-4);margin-right:var(--sp-2);border-radius:var(--r-md);border:1rpx solid var(--line);background:var(--surface);color:var(--ink);font-weight:600;flex-shrink:0}
+.species-chip-on{background:var(--accent-strong);border-color:var(--accent-strong);color:var(--on-accent)}
+.species-row{display:flex;align-items:center;gap:var(--sp-3)}
+.species-thumb{width:96rpx;height:96rpx;flex-shrink:0;border-radius:var(--r-sm);background:var(--accent-weak);overflow:hidden}
+.species-thumb-image{width:96rpx;height:96rpx}

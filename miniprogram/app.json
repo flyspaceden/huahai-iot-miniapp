@@ -37,6 +37,7 @@
     "pages/feed/index",
     "pages/knowledge/index",
     "pages/knowledge/pathogen",
+    "pages/knowledge/species",
     "pages/pondMaps/index",
     "pages/pondRegistry/index",
     "pages/equipment/index",

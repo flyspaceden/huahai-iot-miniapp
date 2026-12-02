@@ -1,0 +1,4 @@
+@import "./pathogen.wxss";
+.species-note{color:var(--accent-strong)}
+.species-group{color:var(--muted);font-size:var(--fs-14)}
+.species-notice{border-left:5rpx solid var(--warn)}

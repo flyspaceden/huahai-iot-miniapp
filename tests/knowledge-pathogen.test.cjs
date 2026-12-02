@@ -23,7 +23,8 @@ function setup(response, load = async file => '/tmp/' + file) {
   const current = { userId: 'farmer', organizationId: 'A', generation: 1 }, routes = [], loads = []
   const session = { snapshot: () => ({ ...current }) }
   const f = { session, permissions: () => ({ 'iot.knowledge.read': true }), requireCompany: () => true, error: (p, error) => p.setData({ error: error.message }), route: url => routes.push(url),
-    api: { get: async url => { assert.equal(url, '/knowledge'); return structuredClone(response) } }, knowledgeMedia: { load: (file, scope) => { loads.push([file, scope.organizationId]); return load(file) } } }
+    // 列表页会同时读品种清单；这里模拟还没有品种接口的后端（404），页面应与原来一致。
+    api: { get: async url => { if (url === '/knowledge/species') throw Object.assign(new Error('资源不存在或当前不可访问'), { status: 404 }); assert.equal(url, '/knowledge'); return structuredClone(response) } }, knowledgeMedia: { load: (file, scope) => { loads.push([file, scope.organizationId]); return load(file) } } }
   return { f, routes, loads }
 }
 async function run() {
@@ -31,6 +32,7 @@ async function run() {
     const env = setup(payload(false)), p = page('knowledge', env.f, {})
     await p.onShow()
     assert.equal(p.data.tab, 'pathogens'); assert.equal(p.data.showTabs, true); assert.equal(p.data.filtered.length, 2); assert.equal(p.data.items.length, 1)
+    assert.equal(p.data.showSpecies, false); assert.equal(p.data.species, 'fish')
     p.selectCategory({ currentTarget: { dataset: { id: 'virus' } } })
     assert.deepEqual(p.data.filtered.map(item => item.id), ['gcrv'])
     p.openPathogen({ currentTarget: { dataset: { id: 'gcrv' } } }); assert.deepEqual(env.routes, ['/pages/knowledge/pathogen?id=gcrv'])
