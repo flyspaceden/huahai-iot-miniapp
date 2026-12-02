@@ -283,3 +283,18 @@ test('详情页“出处”：条目出处和用药出处合并去重，页面�
   const card = wxml.slice(wxml.indexOf('pathogen-h">出处'))
   assert.equal((card.match(/wx:for=/g) || []).length, 1); assert(card.includes('wx:for="{{sources}}"'))
 })
+
+test('罗非鱼详情页读取中、读取失败时底部是鱼药免责声明；作物页是作物那句', async () => {
+  const pathogenJs = fs.readFileSync(path.join(ROOT, 'pages/knowledge/pathogen.js'), 'utf8')
+  assert(pathogenJs.includes(FISH_DISCLAIMER))
+  const wait = deferred()
+  const h = harness({ routes: { '/knowledge/species/tilapia': () => wait.promise } }), p = detailPage(h)
+  p.onLoad({ species: 'tilapia', id: 'streptococcus' }); assert.equal(p.data.disclaimer, FISH_DISCLAIMER)
+  const loading = p.onShow(); await flush()
+  assert.equal(p.data.loading, true); assert.equal(p.data.disclaimer, FISH_DISCLAIMER)
+  wait.reject(new Error('断网')); await loading; await flush()
+  assert.equal(p.data.error, '断网'); assert.equal(p.data.disclaimer, FISH_DISCLAIMER)
+  const c = harness({ routes: { '/knowledge/species/lychee': () => { throw new Error('断网') } } }), q = detailPage(c)
+  q.onLoad({ species: 'lychee', id: 'litchi-downy-blight' }); await q.onShow(); await flush()
+  assert.equal(q.data.error, '断网'); assert.equal(q.data.disclaimer, CROP_DISCLAIMER)
+})
