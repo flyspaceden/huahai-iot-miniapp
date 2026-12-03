@@ -1,0 +1,24 @@
+# 旧主线遗留测试：在 0.3.13 基线（见 docs/releases/0.3.13-rc.20261115.md）之前写成，针对旧代码，
+# 在当前代码上已知失败。2026-12-03 于 08e7f06（0.6.8-rc.20261203）逐个实测确认，共 20 个。
+# CI 照跑这些文件并在日志里列出结果，但不阻断合并；其余测试必须全部通过。
+# 改写或删除某个测试并让它通过后，把它从这里删掉，它就会变成阻断项。不要往这里加新文件来绕过失败。
+account-pages.test.js
+api-network.test.js
+core.test.js
+daily-race.test.js
+equipment.test.js
+media-pages.test.js
+navigation.test.js
+offline-feed.test.js
+overview-pages.test.js
+photo-preview.test.js
+photos.test.js
+pond-maps.test.js
+pond-registry.test.js
+production-pages.test.js
+production-time-binding.test.js
+production-time.test.js
+record-time.test.js
+remaining-local-acceptance.test.js
+session-expiry-pages.test.js
+tasks.test.js

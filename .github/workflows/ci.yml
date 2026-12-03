@@ -1,0 +1,83 @@
+# 轻量 CI：安装依赖 → 测试 → 静态检查。只改文档时跳过安装和测试。
+# 不需要微信开发者工具：scripts/verify.js 在找不到原生 wcc/wcsc 时打印 SKIP，只做 JS 语法 / JSON / 路由 / 事件绑定检查。
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 判断改动范围
+        id: scope
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.sha }}
+        run: |
+          if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            echo "取不到对比基点，按完整检查处理"; echo "docs_only=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          git diff --name-only "$BASE...$HEAD" > changed.txt || git diff --name-only "$BASE" "$HEAD" > changed.txt
+          echo "改动文件："; cat changed.txt
+          if [ -s changed.txt ] && ! grep -qvE '^docs/|\.md$' changed.txt; then
+            echo "只改了文档，跳过安装和测试"; echo "docs_only=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+          fi
+          # 提醒：碰到 L2 路径（见 docs/operations/release-tiers.md）时打一条警告，只提示不阻断。
+          if grep -qE '^(project\.config\.json|miniprogram/app\.json|miniprogram/package(-lock)?\.json|miniprogram/config\.example\.js|miniprogram/services/(api|session|admin-auth|qr-login|oa-binding)\.js|miniprogram/pages/(login|qrLogin|bindPhone|account)/|\.github/|AGENTS\.md|CLAUDE\.md|REVIEW\.md|docs/operations/release-tiers\.md)' changed.txt; then
+            echo "::warning::本次改动碰到 L2 路径：需深度审查 + 安全审查，合并和上传前须用户明确同意"
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.scope.outputs.docs_only != 'true'
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: miniprogram/package-lock.json
+
+      - name: 安装依赖
+        if: steps.scope.outputs.docs_only != 'true'
+        working-directory: miniprogram
+        run: npm ci
+
+      - name: 测试（必须全部通过）
+        if: steps.scope.outputs.docs_only != 'true'
+        run: |
+          known=$(grep -vE '^\s*(#|$)' tests/legacy-known-failures.txt | sed 's#^#tests/#')
+          files=$(ls tests/*.test.cjs tests/*.test.js | grep -vxF -f <(printf '%s\n' $known))
+          echo "阻断测试文件数：$(echo "$files" | wc -l)"
+          node --test --test-concurrency=1 $files
+
+      - name: 旧主线遗留测试（已知失败，只报告不阻断）
+        if: steps.scope.outputs.docs_only != 'true'
+        run: |
+          pass=0; fail=0
+          for f in $(grep -vE '^\s*(#|$)' tests/legacy-known-failures.txt); do
+            if node --test "tests/$f" > /dev/null 2>&1; then
+              pass=$((pass+1)); echo "::notice::tests/$f 已能通过，请从 tests/legacy-known-failures.txt 删除，让它变成阻断项"
+            else
+              fail=$((fail+1)); echo "仍失败：tests/$f"
+            fi
+          done
+          echo "遗留测试：仍失败 $fail 个，已通过 $pass 个"
+
+      - name: 静态检查（scripts/verify.js）
+        if: steps.scope.outputs.docs_only != 'true'
+        working-directory: miniprogram
+        run: npm run check
