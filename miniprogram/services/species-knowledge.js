@@ -83,7 +83,7 @@ function detailView(guide, id) {
       signs: Array.isArray(entry.signs) ? strings(entry.signs) : [], signsText: Array.isArray(entry.signs) ? '' : text(entry.signs),
       conditions: crop ? strings(entry.conditions) : [], confirmation: str(entry.confirmation), actions: strings(entry.actions), note: crop ? '' : str(entry.tilapia_note) },
     notice: notice && typeof notice.text === 'string' && notice.text ? { title: crop ? '检疫提示' : '疫病上报', text: notice.text, basis: basisText(notice.basis) } : null,
-    images: list(entry.images).filter(image => image && typeof image.file === 'string').map(image => ({ file: image.file, caption: str(image.caption), credit: str(image.credit) || '未注明', license: str(image.license) || '未注明', source_url: str(image.source_url), url: '', failed: false })),
+    images: list(entry.images).filter(image => image && typeof image.file === 'string').map(image => ({ file: image.file, caption: str(image.caption), credit: str(image.credit), license: str(image.license) || (str(image.credit) ? '未注明' : ''), source_url: str(image.source_url), url: '', failed: false })),
     detailEnabled: detail,
     status: str(treatment.status),
     statusName: crop ? CROP_STATUS[treatment.status] || '' : treatment.status === 'VACCINE_PREVENTION' && drugs.some(drug => drug.type === 'VACCINE') ? '有国家批准疫苗' : FISH_STATUS[treatment.status] || '',

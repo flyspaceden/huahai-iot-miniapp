@@ -7,7 +7,7 @@
         <swiper class="pathogen-swiper" current="{{current}}" bindchange="swipe" indicator-dots="{{images.length > 1}}">
           <swiper-item wx:for="{{images}}" wx:key="file"><view class="pathogen-frame" data-index="{{index}}" bindtap="preview"><image wx:if="{{item.url}}" class="pathogen-image" src="{{item.url}}" mode="aspectFit" aria-label="{{item.caption || entry.name}}"/><view wx:elif="{{item.failed}}" class="pathogen-placeholder">图片暂时无法读取</view><view wx:else class="pathogen-placeholder">图片读取中…</view></view></swiper-item>
         </swiper>
-        <view class="pathogen-credit"><view wx:if="{{images[current].caption}}" class="pathogen-caption">{{images[current].caption}}</view><view>作者：{{images[current].credit}}　授权：{{images[current].license}}</view><view wx:if="{{images[current].source_url}}" class="pathogen-source">{{images[current].source_url}}</view></view>
+        <view class="pathogen-credit"><view wx:if="{{images[current].caption}}" class="pathogen-caption">{{images[current].caption}}</view><view wx:if="{{images[current].credit}}">作者：{{images[current].credit}}　授权：{{images[current].license}}</view><view wx:if="{{images[current].source_url}}" class="pathogen-source">{{images[current].source_url}}</view></view>
       </block>
       <view wx:else class="pathogen-frame pathogen-placeholder">图片待补</view>
     </view>
