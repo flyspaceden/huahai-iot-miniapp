@@ -2,11 +2,11 @@
 
 <!-- 一两句话说明改动和原因 -->
 
-## 档位（见 docs/operations/release-tiers.md）
+## 档位（见 docs/operations/release-tiers.md，拿不准就往高一档）
 
-- [ ] L0：只改文案 / 样式 / 图片，≤10 个文件，没有新增代码文件 —— 不审查
+- [ ] L0：只改文档 / 文案 / 样式 / 图片，≤10 个文件，没有新增代码文件 —— 不审查
 - [ ] L1：普通改动 —— 一轮审查
-- [ ] L2：登录 / 授权 / 手机号、支付 / 订阅消息、`project.config.json`、`app.json` 权限或域名、请求层、依赖、`.github/` 或规则文件 —— 深度审查 + 安全审查，合并前用户已明确同意
+- [ ] L2：登录 / 授权 / 手机号、支付 / 订阅消息、`project.config.json`、`app.json` 权限或域名、请求层、依赖、`.github/`、`scripts/verify.js`、`scripts/ci-test.js`、`tests/legacy-known-failures.txt` 或规则文件 —— 深度审查 + 安全审查，合并前用户已明确同意
 
 ## 验证
 
@@ -16,5 +16,5 @@
 
 ## 上线
 
-- [ ] 合并后要上传（版本号：`<主>.<次>.<修>-rc.<YYYYMMDD>`），上传前已征得用户同意
+- [ ] 合并后要上传（版本号：`<主>.<次>.<修>-rc.<YYYYMMDD>`），上传前已征得用户同意（任何档位都要）
 - [ ] 本次不上传
