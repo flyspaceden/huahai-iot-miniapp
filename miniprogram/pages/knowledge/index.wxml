@@ -1,6 +1,5 @@
 <view class="screen knowledge-page">
   <view class="ui-page-head knowledge-head"><image class="knowledge-leaf" src="/assets/ui/leaf.png" mode="aspectFit" aria-hidden="true"/><view class="ui-page-title">养殖种植知识</view></view>
-  <view class="knowledge-boundary"><image class="ui-icon" src="/assets/ui/alert.png" mode="aspectFit" aria-hidden="true"/><view>资料仅供参考，不能代替实测和诊断。</view></view>
   <view wx:if="{{error}}" class="error">{{error}}<button bindtap="reload" class="ui-action">重新读取知识资料</button></view><view wx:if="{{loading}}" class="empty">正在读取知识资料…</view><view wx:if="{{denied}}" class="warning">暂无知识资料查看权限，请联系公司负责人。</view>
   <view wx:if="{{showTabs && !denied}}" class="knowledge-tabs" role="tablist"><view class="knowledge-tab {{tab === 'pathogens' ? 'knowledge-tab-on' : ''}}" role="tab" aria-selected="{{tab === 'pathogens'}}" data-tab="pathogens" bindtap="switchTab">病害与用药</view><view class="knowledge-tab {{tab === 'feed' ? 'knowledge-tab-on' : ''}}" role="tab" aria-selected="{{tab === 'feed'}}" data-tab="feed" bindtap="switchTab">饲料知识</view></view>
   <block wx:if="{{showTabs && tab === 'pathogens' && !denied}}">
