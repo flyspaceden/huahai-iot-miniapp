@@ -1,24 +1,66 @@
-# 旧主线遗留测试：在 0.3.13 基线（见 docs/releases/0.3.13-rc.20261115.md）之前写成，针对旧代码，
-# 在当前代码上已知失败。2026-12-03 于 08e7f06（0.6.8-rc.20261203）逐个实测确认，共 20 个。
-# CI 照跑这些文件并在日志里列出结果，但不阻断合并；其余测试必须全部通过。
-# 改写或删除某个测试并让它通过后，把它从这里删掉，它就会变成阻断项。不要往这里加新文件来绕过失败。
-account-pages.test.js
-api-network.test.js
-core.test.js
-daily-race.test.js
-equipment.test.js
-media-pages.test.js
-navigation.test.js
-offline-feed.test.js
-overview-pages.test.js
-photo-preview.test.js
-photos.test.js
-pond-maps.test.js
-pond-registry.test.js
-production-pages.test.js
-production-time-binding.test.js
-production-time.test.js
-record-time.test.js
-remaining-local-acceptance.test.js
-session-expiry-pages.test.js
-tasks.test.js
+# 旧主线遗留测试的已知失败用例（用例级基线）。这些测试在 0.3.13 基线（见 docs/releases/0.3.13-rc.20261115.md）
+# 之前写成，针对旧代码。2026-12-03 于 08e7f06（0.6.8-rc.20261203）用 node --test --test-reporter=tap 实测生成：
+# 20 个文件、61 个失败用例（TZ=Asia/Shanghai）。格式：文件名::顶层用例名；“(整个文件)”表示该文件不是 node:test 写法，按整个文件算一个用例。
+# CI 只豁免这里列出的用例：这些文件里出现清单外的失败 → CI 失败；清单内用例变成通过 → 提示从这里删掉。
+# 本文件属于 L2。不要为绕过新失败往这里加行。
+account-pages.test.js::(整个文件)
+api-network.test.js::(整个文件)
+core.test.js::(整个文件)
+daily-race.test.js::(整个文件)
+equipment.test.js::实际时间只用源基地zone，历史跨日，缺zone明确UTC，坏时间待核对
+equipment.test.js::待核读数双权且必须显式查看，不进入塘生产、保原值和源基地时区
+media-pages.test.js::(整个文件)
+navigation.test.js::(整个文件)
+offline-feed.test.js::(整个文件)
+overview-pages.test.js::同指标多个探头分开；未知/过期读数、质量和标定不伪装正常
+overview-pages.test.js::生产列表完整分页且重复cursor有限失败，不把未完成第一页当全量
+photo-preview.test.js::原图预览重验当前权限，再下载临时原件并打开；重复点击不重复请求
+photo-preview.test.js::下载未成功不能打开空白预览：{"statusCode":403}
+photo-preview.test.js::下载未成功不能打开空白预览：{"statusCode":200}
+photo-preview.test.js::网络失败和原生预览失败显示可重试错误
+photo-preview.test.js::company后，旧下载不能弹出原图或覆盖新错误
+photo-preview.test.js::reload后，旧下载不能弹出原图或覆盖新错误
+photo-preview.test.js::unload后，旧下载不能弹出原图或覆盖新错误
+photo-preview.test.js::签图失权不下载并清掉旧图与编辑入口
+photo-preview.test.js::下载401清掉旧原图、历史和编辑入口，不注销有效会话
+photo-preview.test.js::下载403清掉旧原图、历史和编辑入口，不注销有效会话
+photos.test.js::(整个文件)
+pond-maps.test.js::同图详情重建重新申请短期原图地址，旧签名不因保留图片而继续复用
+pond-maps.test.js::下载401只清塘图，不主动注销会话或改本机队列
+pond-maps.test.js::下载403只清塘图，不主动注销会话或改本机队列
+pond-maps.test.js::旧Adownload401不能清已切换B的塘图
+pond-maps.test.js::放大先重验签链再下载临时原图，连续点击不重复下载
+pond-maps.test.js::卸载后旧下载不能打开原图或改新状态，原图失败回调也按图版本隔离
+pond-maps.test.js::生产目录只在严格true能力下显示新入口，导航不改作业单元；注册与只读界面合同
+pond-maps.test.js::生产当前401与无公司清地图入口和旧能力，但不删除原队列
+pond-maps.test.js::onHide停止进度轮询，迟到job不能恢复原图或写新状态
+pond-maps.test.js::onUnload停止进度轮询，迟到job不能恢复原图或写新状态
+pond-maps.test.js::map停止进度轮询，迟到job不能恢复原图或写新状态
+pond-maps.test.js::company停止进度轮询，迟到job不能恢复原图或写新状态
+pond-maps.test.js::clearReads停止进度轮询，迟到job不能恢复原图或写新状态
+pond-maps.test.js::轮询失权清图和上传副本，保留原离线作业，不发额外POST
+pond-maps.test.js::QUEUED持续处理中最多180次GET，隐藏重显不续期，手动重新读取才恢复
+pond-maps.test.js::SUCCEEDED持续处理中最多180次GET，隐藏重显不续期，手动重新读取才恢复
+pond-registry.test.js::档案历史按正式塘基地北京时间跨日显示，原ISO及精度不变且无写请求
+pond-registry.test.js::纽约宿主与其它基地筛选不影响正式塘基地的历史时间
+pond-registry.test.js::缺基地时区或bootstrap不属当前公司时明确用UTC，不默用纽约手机时区
+production-pages.test.js::逐页验收清单覆盖全部38个注册路由，不把旧兼容路径当新入口
+production-pages.test.js::空目录保持空态，双击同一单元只预检和导航一次
+production-pages.test.js::正常说明更正保留完整原业务额外字段和数量，版本以原回执为准
+production-pages.test.js::daily读取403/404立即隐藏旧来源/模板/参考/可写选项，保留本机草稿附件与原待同步命令
+production-pages.test.js::daily网络错误保留本账号公司授权缓存和原模板版本，不把离线误作权限失效
+production-pages.test.js::作业未知回执时保留原命令与草稿，下一件真实作业必须明确开始
+production-pages.test.js::更正未知结果重按保留原ID；确定版本冲突只能显式核对后另起命令
+production-time-binding.test.js::批次列表短编号保留原值；不同基地逐行显示自己的时区，真实冲突字段可筛选
+production-time-binding.test.js::单元与批次详情短时间只用于显示，原ISO和完整编号可保留展开
+production-time-binding.test.js::已知单元但基地未解析时保原ISO未知，不冒用手机或当前所选单元；可回退已缓存目录
+production-time-binding.test.js::真实STOCK详情shape仅明细行有基地，标题时间/编辑器/无独立资源的历史同源且原数据不改
+production-time-binding.test.js::库存详情只从当前明细和授权仓库/组/单元证明基地；跨基地不猜唯一，缺目录保未知
+production-time-binding.test.js::生产明细缺基地不借当前所选塘；未知时区保原值，历史自带的基地优先于当前版本依据
+production-time.test.js::(整个文件)
+record-time.test.js::(整个文件)
+remaining-local-acceptance.test.js::daily重开未提交分组草稿保原版本，后台新版不覆盖旧字段或false
+remaining-local-acceptance.test.js::edit实际Page使用原分组版本，更正参考/输入只产生一笔完整更正
+session-expiry-pages.test.js::个人资料保存当前401清远端页面，保留本机内容
+session-expiry-pages.test.js::批次详情当前401结束加载并清旧页面身份
+tasks.test.js::(整个文件)
