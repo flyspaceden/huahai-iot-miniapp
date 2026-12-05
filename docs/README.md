@@ -24,6 +24,18 @@
 - **测试**：`node --test tests/insurer-*.test.cjs`（页面逻辑用假的 `f`、`wx` 加载）；登录分流见 `tests/insurer-routing.test.cjs`，养殖公司的人登录不受影响见 `tests/login-wechat.test.cjs`。
 - **上线**：后端（迁移 074 + 接口）先上，小程序后上传；旧版小程序遇到保险人员会停在“我的公司”页，不报错。上传、体验版、提审、发布都要用户单独授权，上传前在微信开发者工具或真机走查一遍。
 
+## AI 拍照识别（分包 recognition，2026-12-05）
+
+用户在病虫害知识库里拍 1–3 张照片，后端排队调用视觉模型，从知识库里挑出可能的条目；结果只作参考，可以人工判对错。设计与接口以平台仓库 `docs/plans/KB_AI_RECOGNITION_DESIGN_20261205.md`、`docs/plans/KB_AI_RECOGNITION_API_CONTRACT_20261205.md` 为准。
+
+- **入口**：知识页（`pages/knowledge/index`）顶部两个按钮。本地权限码有 `kb_recognition.create` 或 `kb_recognition.review` 才请求 `GET /kb-recognition/config`；显示什么只看配置里的 `caps`：`拍照识别` 看 `caps.create`（总开关关着时显示“拍照识别（暂未开放）”），`识别记录` 看 `caps.create || caps.review`。配置读取失败（含旧后端 404）时不显示入口，知识页其他内容不受影响。平台账号服务端给 `caps.create=false`，只能看记录和判断。
+- **三页路由**（分包 `miniprogram/recognition/`）：`recognition/create/index`（发起：选品种、可选关联塘、备注、拍照或相册选 1–3 张，一律原图）、`recognition/result/index`（结果：照片、候选条目、说对 / 说错、重新识别；重新识别原地切到新记录）、`recognition/records/index`（记录：“我的”，有判断能力的再加“全部”“待判断”；只显示文字摘要，不下载缩略图）。
+- **不走离线队列**：上传照片和发起识别都要在线完成；没网就提示，照片留在页面上，恢复后再点重试。照片按 `KB_RECOGNITION` 用途上传。
+- **轮询节奏**：结果页在排队中 / 识别中时，前 60 秒每 1 秒、之后每 3 秒查一次，满 180 秒停止并提示“仍在识别，可稍后在识别记录里查看”；页面隐藏时停止。逻辑在 `services/recognition.js` 的 `pollDelay`。
+- **显示约定**：不显示置信度百分比、不出现用药字样；时间按 UTC+8 固定换算 `MM-DD HH:mm`。
+- **测试**：`node --test tests/kb-recognition-*.test.cjs tests/verify-subpackages.test.cjs`（页面逻辑用假的 `f`、`wx` 加载，不调用真实模型）；全量 `TZ=Asia/Shanghai node scripts/ci-test.js`，静态检查 `node scripts/verify.js`（路由 79 = 主包 52 + 分包 27）。
+- **上线顺序**：后端（识别开关关着）→ 网页 → 小程序上传开发版 → 打开开关。旧版小程序没有入口，不受影响。上传、体验版、提审、发布都要用户单独授权。
+
 ## 代码边界
 
 前端在本项目 miniprogram 目录实现，使用统一HTTP农户接口。新的数据库、接口和管理页面属于现有物联网后端及 admin-web；实施前核实最新开发基线，不直接在历史发布目录或旧 main 上开发。
