@@ -114,6 +114,11 @@ test('说对了：多个候选时问是哪一个；看不清的结果不带答�
   assert.deepEqual(h.sheets[0].itemList, ['小瓜虫', '车轮虫'])
   assert.deepEqual(posts().at(-1)[1], { client_command_id: 'id-1', verdict: 'CORRECT', answer: { type: 'ENTRY', species_key: 'fish', entry_id: 'trichodina' } })
 
+  // 只有一个可显示候选：也明确带上它
+  const one = await open('job-1', [job({ review: null })], { routes: { 'POST /kb-recognition-jobs/job-1/reviews': () => job() } })
+  await one.markCorrect(); await flush()
+  assert.deepEqual(posts().at(-1)[1], { client_command_id: 'id-1', verdict: 'CORRECT', answer: { type: 'ENTRY', species_key: 'fish', entry_id: 'ich' } })
+
   const q = await open('job-1', [job({ review: null, result: { outcome: 'UNCLEAR', image_kind: 'UNKNOWN', candidates: [], no_match_reason: '照片太模糊' } })], { routes: { 'POST /kb-recognition-jobs/job-1/reviews': () => job({ review: { verdict: 'CORRECT', answer: { type: 'UNCLEAR' }, reviewer_origin: 'COMPANY', reviewer_name: '张三', reviewed_at: '2026-12-05T09:00:00Z' } }) } })
   await q.markCorrect(); await flush()
   assert.equal(h.sheets.length, 0); assert.deepEqual(posts().at(-1)[1], { client_command_id: 'id-1', verdict: 'CORRECT' })

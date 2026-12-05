@@ -67,7 +67,7 @@
       <view wx:if="{{job.review}}" class="rec-line">已判断：{{job.review.verdictText}} {{job.review.answerText}}（{{job.review.whoText}}）</view>
       <view wx:else class="ui-caption">还没有人判断</view>
       <view class="rec-actions">
-        <button class="ui-action" bindtap="markCorrect" disabled="{{reviewing}}">说对了</button>
+        <button wx:if="{{job.outcome !== 'CANDIDATES' || job.candidates.length}}" class="ui-action" bindtap="markCorrect" disabled="{{reviewing}}">说对了</button>
         <button class="ui-action" bindtap="openWrong" disabled="{{reviewing}}">说错了</button>
       </view>
       <view wx:if="{{panel.open}}" class="rec-panel">

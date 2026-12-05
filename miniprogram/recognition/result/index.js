@@ -59,7 +59,9 @@ Page({
   },
 
   // 写入一条记录；等待中就开轮询，终态停轮询并补下载照片和缩略图
+  // 页面隐藏时不写（重新识别 / 判断在隐藏后才返回），onShow 会按 this.jobId 重新读取
   applyJob(job, scope = f.session.snapshot()) {
+    if (this.hidden) return
     const v = view(job)
     const species = this.config && this.config.species.length ? this.config.species : v.speciesKey ? [{ key: v.speciesKey, name: v.speciesName || v.speciesKey }] : []
     this.setData({ job: v, speciesOptions: species })
@@ -155,14 +157,19 @@ Page({
     } finally { this.setData({ retrying: false }) }
   },
 
-  // 说对了：多个候选时问是哪一个；一个候选或库里没有 / 看不清时不带答案
+  // 说对了：有候选时一律明确带上用户看到并选中的候选（一个就带那一个，多个先问是哪一个），
+  // 不让后端默认取 AI 原始第一候选（可能是页面丢掉没显示的）；没有可显示候选时不提供说对了。
+  // 库里没有 / 看不清时不带答案（约定 §3.6）
   markCorrect() {
     const job = this.data.job
     if (!job || !job.caps.review || this.data.reviewing) return
-    if (job.outcome === 'CANDIDATES' && job.candidates.length > 1) {
+    if (job.outcome === 'CANDIDATES') {
+      const pick = item => this.sendReview('CORRECT', { type: 'ENTRY', species_key: item.speciesKey, entry_id: item.entryId })
+      if (!job.candidates.length) return
+      if (job.candidates.length === 1) return pick(job.candidates[0])
       return new Promise(resolve => wx.showActionSheet({
         alertText: '是哪一个？', itemList: job.candidates.map(item => item.name),
-        success: res => { const item = job.candidates[res.tapIndex]; resolve(item ? this.sendReview('CORRECT', { type: 'ENTRY', species_key: item.speciesKey, entry_id: item.entryId }) : undefined) },
+        success: res => { const item = job.candidates[res.tapIndex]; resolve(item ? pick(item) : undefined) },
         fail: () => resolve(),
       }))
     }
