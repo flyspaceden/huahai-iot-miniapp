@@ -67,6 +67,6 @@ test('保险分包的页面文件齐全', () => {
   const app = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8'))
   const sub = app.subPackages.find(item => item.root === 'insurer')
   assert.ok(sub, 'app.json 有 insurer 分包')
-  assert.deepEqual(sub.pages, ['home/index', 'unit/index', 'alerts/index', 'alerts/detail/index', 'me/index'])
+  assert.deepEqual(sub.pages, ['home/index', 'unit/index', 'alerts/index', 'alerts/detail/index', 'reports/index', 'me/index'])
   for (const page of sub.pages) for (const ext of ['js', 'json', 'wxml']) assert.ok(fs.existsSync(path.join(root, 'insurer', page + '.' + ext)), page + '.' + ext)
 })
