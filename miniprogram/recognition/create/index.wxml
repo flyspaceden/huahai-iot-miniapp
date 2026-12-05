@@ -1,1 +1,45 @@
-<view class="screen"></view>
+<view class="screen rec-create">
+  <view wx:if="{{loading}}" class="empty">正在读取…</view>
+  <view wx:elif="{{disabled}}" class="empty">AI 识别暂未开放</view>
+  <view wx:elif="{{denied}}" class="empty">当前账号没有 AI 识别权限，请联系公司负责人。</view>
+  <block wx:elif="{{speciesOptions.length}}">
+    <view class="rec-card">
+      <view class="rc-title">品种</view>
+      <view class="rc-chips">
+        <view wx:for="{{speciesOptions}}" wx:key="key" class="rec-chip {{index === speciesIndex ? 'is-active' : ''}}" data-index="{{index}}" bindtap="selectSpecies" aria-role="button" aria-label="{{item.name}}">{{item.name}}</view>
+      </view>
+    </view>
+
+    <view class="rec-card">
+      <view class="rc-title">照片</view>
+      <view wx:if="{{files.length}}" class="rec-photos">
+        <view wx:for="{{files}}" wx:key="client_asset_id" class="rec-photo">
+          <image src="{{item.local_path}}" mode="aspectFill" data-index="{{index}}" bindtap="previewPhoto" aria-label="第 {{index + 1}} 张照片，点开看大图"/>
+          <view class="rc-remove" data-index="{{index}}" catchtap="removePhoto" aria-role="button" aria-label="删除第 {{index + 1}} 张照片">删除</view>
+        </view>
+      </view>
+      <view wx:if="{{files.length < maxImages}}" class="rc-actions">
+        <button class="btn rc-action" data-source="camera" bindtap="choose" disabled="{{busy || selecting}}">拍照</button>
+        <button class="btn btn-ghost rc-action" data-source="album" bindtap="choose" disabled="{{busy || selecting}}">从相册选</button>
+      </view>
+      <text class="rc-hint">最多 3 张，按原图上传；显微照片对准目镜拍清楚</text>
+    </view>
+
+    <view class="rec-card">
+      <view class="rc-title">关联{{unitWord}}（可不填）</view>
+      <picker range="{{unitOptions}}" range-key="name" value="{{unitIndex}}" bindchange="unitChange" disabled="{{busy}}">
+        <view class="rc-picker">{{unitOptions[unitIndex].name}}</view>
+      </picker>
+    </view>
+
+    <view class="rec-card">
+      <view class="rc-title">备注（可不填）</view>
+      <textarea class="rc-note" value="{{note}}" maxlength="200" bindinput="inputNote" disabled="{{busy}}" placeholder="比如：3 号塘，今早死了 20 条" aria-label="备注（可不填）"/>
+      <view class="rc-count">{{note.length}}/{{noteMax}}</view>
+    </view>
+
+    <view wx:if="{{error}}" class="rc-error" aria-role="alert">{{error}}</view>
+    <button class="btn rc-submit" bindtap="submit" disabled="{{busy || selecting}}" loading="{{busy}}">{{busy ? progress : '开始识别'}}</button>
+  </block>
+  <view wx:if="{{!speciesOptions.length && error}}" class="rc-error" aria-role="alert">{{error}}</view>
+</view>
