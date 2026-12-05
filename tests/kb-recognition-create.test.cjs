@@ -109,3 +109,12 @@ test('切换公司后迟到的结果不跳转', async () => {
   assert.equal(p.data.files[0].asset_id, undefined)
   assert.equal(h.posts.filter(x => x[0] === '/kb-recognition-jobs').length, 0)
 })
+
+test('配置读取失败：点重试、回到页面都会重新读', async () => {
+  let fail = 2
+  const p = await open({ config: () => { if (fail-- > 0) throw Object.assign(new Error('x'), { reason_code: 'NETWORK_ERROR' }); return config() } })
+  assert.equal(p.data.loadFailed, true); assert.ok(p.data.error)
+  await p.reload(); assert.equal(p.data.loadFailed, true)
+  p.onShow(); await flush()
+  assert.equal(p.data.loadFailed, false); assert.equal(p.data.error, ''); assert.ok(p.data.speciesOptions.length)
+})

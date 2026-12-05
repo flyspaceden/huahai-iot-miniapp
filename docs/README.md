@@ -28,7 +28,7 @@
 
 用户在病虫害知识库里拍 1–3 张照片，后端排队调用视觉模型，从知识库里挑出可能的条目；结果只作参考，可以人工判对错。设计与接口以平台仓库 `docs/plans/KB_AI_RECOGNITION_DESIGN_20261205.md`、`docs/plans/KB_AI_RECOGNITION_API_CONTRACT_20261205.md` 为准。
 
-- **入口**：知识页（`pages/knowledge/index`）顶部两个按钮。本地权限码有 `kb_recognition.create` 或 `kb_recognition.review` 才请求 `GET /kb-recognition/config`；显示什么只看配置里的 `caps`：`拍照识别` 看 `caps.create`（总开关关着时显示“拍照识别（暂未开放）”），`识别记录` 看 `caps.create || caps.review`。配置读取失败（含旧后端 404）时不显示入口，知识页其他内容不受影响。平台账号服务端给 `caps.create=false`，只能看记录和判断。
+- **入口**：知识页（`pages/knowledge/index`）「病害与用药」页签里的一行入口按钮，位于品种栏下面、搜索框上面。本地权限码有 `kb_recognition.create` 或 `kb_recognition.review` 才请求 `GET /kb-recognition/config`；显示什么只看配置里的 `caps`：`拍照识别` 看 `caps.create`（总开关关着时显示“拍照识别（暂未开放）”），`识别记录` 看 `caps.create || caps.review`。配置读取失败（含旧后端 404）时不显示入口，知识页其他内容不受影响。平台账号服务端给 `caps.create=false`，只能看记录和判断。
 - **三页路由**（分包 `miniprogram/recognition/`）：`recognition/create/index`（发起：选品种、可选关联塘、备注、拍照或相册选 1–3 张，一律原图）、`recognition/result/index`（结果：照片、候选条目、说对 / 说错、重新识别；重新识别原地切到新记录）、`recognition/records/index`（记录：“我的”，有判断能力的再加“全部”“待判断”；只显示文字摘要，不下载缩略图）。
 - **不走离线队列**：上传照片和发起识别都要在线完成；没网就提示，照片留在页面上，恢复后再点重试。照片按 `KB_RECOGNITION` 用途上传。
 - **轮询节奏**：结果页在排队中 / 识别中时，前 60 秒每 1 秒、之后每 3 秒查一次，满 180 秒停止并提示“仍在识别，可稍后在识别记录里查看”；页面隐藏时停止。逻辑在 `services/recognition.js` 的 `pollDelay`。

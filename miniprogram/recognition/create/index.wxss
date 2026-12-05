@@ -12,3 +12,4 @@
 .rc-count{margin-top:var(--sp-1);text-align:right;color:var(--muted);font-size:var(--fs-12)}
 .rc-error{margin:var(--sp-2) 0;padding:var(--sp-2);background:var(--crit-weak);color:var(--crit-strong);border-radius:var(--r-sm);font-size:var(--fs-14);line-height:1.5;overflow-wrap:anywhere}
 .rec-create .rc-submit{width:100%;max-width:none;margin:var(--sp-3) 0 0}
+.rc-retry{margin-top:var(--sp-2)}

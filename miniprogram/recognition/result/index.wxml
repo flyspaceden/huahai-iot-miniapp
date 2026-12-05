@@ -1,5 +1,5 @@
 <view class="screen rec-result">
-  <view wx:if="{{denied}}" class="warning">暂无 AI 识别权限，请联系公司负责人。</view>
+  <view wx:if="{{denied}}" class="warning">当前账号没有 AI 识别权限，请联系公司负责人。</view>
   <view wx:if="{{error}}" class="error">{{error}}<button bindtap="reload" class="ui-action">重新读取</button></view>
   <view wx:if="{{loading}}" class="empty">正在读取识别记录…</view>
 
@@ -74,7 +74,7 @@
         <view class="rec-options">
           <view class="rec-chip {{panel.type === 'ENTRY' ? 'is-active' : ''}}" data-type="ENTRY" bindtap="pickType">选知识库里的条目</view>
           <view class="rec-chip {{panel.type === 'NOT_IN_LIBRARY' ? 'is-active' : ''}}" data-type="NOT_IN_LIBRARY" bindtap="pickType">库里没有</view>
-          <view class="rec-chip {{panel.type === 'UNCLEAR' ? 'is-active' : ''}}" data-type="UNCLEAR" bindtap="pickType">看不清，判断不了</view>
+          <view class="rec-chip {{panel.type === 'UNCLEAR' ? 'is-active' : ''}}" data-type="UNCLEAR" bindtap="pickType">照片看不清，判不了</view>
         </view>
         <block wx:if="{{panel.type === 'ENTRY'}}">
           <scroll-view scroll-x class="rec-species">

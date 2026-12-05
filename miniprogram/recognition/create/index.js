@@ -12,7 +12,7 @@ const pick = file => ({ local_path: file.local_path, size: file.size, mime: file
 
 Page({
   data: {
-    denied: false, disabled: false, loading: true, error: '',
+    denied: false, disabled: false, loading: true, error: '', loadFailed: false,
     speciesOptions: [], speciesIndex: 0,
     unitOptions: [NO_UNIT], unitIndex: 0, unitWord: '塘',
     note: '', noteMax: recognition.NOTE_MAX, maxImages: recognition.MAX_IMAGES, files: [],
@@ -31,14 +31,18 @@ Page({
     this.hidden = false
     if (!f.requireCompany(this)) return
     const generation = f.session.snapshot().generation
-    if (this.generation === generation) return
+    if (this.generation === generation) {
+      // 上次读配置失败：回到页面时再读一次
+      if (this.data.loadFailed && !this.data.loading) return this.reload()
+      return
+    }
     // 第一次进入或换了账号 / 公司：整页重来
     this.generation = generation
     this.clientJobId = null
     this.busy = false
     this.selecting = false
     this.captureSequence += 1
-    this.setData({ denied: false, disabled: false, loading: true, error: '', speciesOptions: [], speciesIndex: 0, unitOptions: [NO_UNIT], files: [], note: '', unitIndex: 0, busy: false, selecting: false, progress: '' })
+    this.setData({ denied: false, disabled: false, loading: true, error: '', loadFailed: false, speciesOptions: [], speciesIndex: 0, unitOptions: [NO_UNIT], files: [], note: '', unitIndex: 0, busy: false, selecting: false, progress: '' })
     return this.load()
   },
   onHide() { this.hidden = true },
@@ -53,7 +57,7 @@ Page({
     let config
     try { config = await recognition.getConfig(f.api) } catch (error) {
       if (!this.active(generation)) return
-      this.setData({ loading: false, error: recognition.errorText(error) })
+      this.setData({ loading: false, loadFailed: true, error: recognition.errorText(error) })
       return
     }
     if (!this.active(generation)) return
@@ -67,6 +71,13 @@ Page({
       speciesOptions, speciesIndex: Math.max(0, speciesOptions.findIndex(item => item.key === this.speciesKey)),
       unitOptions, unitIndex: 0, unitWord: f.words().unit,
     })
+  },
+
+  // 配置读取失败后点“重试”或回到页面：只重读配置
+  reload() {
+    if (this.data.loading || !this.data.loadFailed) return
+    this.setData({ loading: true, loadFailed: false, error: '' })
+    return this.load()
   },
 
   // 请求内容变了：下次提交换新的幂等编号

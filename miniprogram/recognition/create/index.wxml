@@ -42,4 +42,5 @@
     <button class="btn rc-submit" bindtap="submit" disabled="{{busy || selecting}}" loading="{{busy}}">{{busy ? progress : '开始识别'}}</button>
   </block>
   <view wx:if="{{!speciesOptions.length && error}}" class="rc-error" aria-role="alert">{{error}}</view>
+  <button wx:if="{{loadFailed}}" class="btn btn-ghost rc-retry" bindtap="reload">重试</button>
 </view>

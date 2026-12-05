@@ -235,5 +235,11 @@ Page({
     } finally { this.setData({ reviewing: false }) }
   },
 
-  openRecords() { f.route('/recognition/records/index') },
+  // 从记录页点进来的：返回记录页，避免记录页 ↔ 结果页来回压栈撞上 10 层上限
+  openRecords() {
+    const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : []
+    const previous = pages.length > 1 ? pages[pages.length - 2] : null
+    if (previous && previous.route === 'recognition/records/index') return wx.navigateBack({ delta: 1 })
+    f.route('/recognition/records/index')
+  },
 })
