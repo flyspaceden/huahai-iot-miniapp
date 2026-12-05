@@ -83,7 +83,7 @@ Page(createRulePage(f,{
   // AI 分析报告：公司开通后才出现第三个切换项；没开通或读不到时页面保持原样
   async readAi(scope=f.session.snapshot(),sequence=this.sequence){
    const request=this.aiRequest=(this.aiRequest||0)+1,active=()=>this.current(scope,sequence)&&request===this.aiRequest
-   if(!f.permissions()['reports.read']){this.aiData=null;this.setData({aiEnabled:false,aiTab:false,aiGroups:[],aiEmpty:false,aiError:''});return}
+   if(this.data.access.can_read!==true){this.aiData=null;this.setData({aiEnabled:false,aiTab:false,aiGroups:[],aiEmpty:false,aiError:''});return}
    let raw=null;this.setData({aiLoading:true})
    try{raw=await api.aiReports();if(!active())return;const view=ai.aiReportView(raw);this.aiData=view
     this.setData({aiEnabled:view.enabled,aiCanDownload:view.canDownload,aiGroups:view.groups,aiEmpty:view.empty,aiError:'',aiTab:view.enabled&&(this.data.aiTab||this.aiTabWanted===true)})
