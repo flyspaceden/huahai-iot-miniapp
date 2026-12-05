@@ -45,6 +45,7 @@ function fishView(row = {}) {
 }
 
 // 成长记录一项：照片或视频。视频的 asset 是 mp4，格子里显示封面小图（没有小图用封面原图），不带体长。
+// score：这张照片最新一条评分记录（原样保留，菜单据此决定“品相评分”做什么）；scoreBadge：右下角角标文字，视频恒为空。
 function photoView(row = {}) {
   const caption = fish.photoCaption(row), isVideo = row.media_kind === 'VIDEO'
   const durationS = isVideo && Number.isFinite(Number(row.duration_s)) && row.duration_s !== null ? Number(row.duration_s) : null
@@ -55,6 +56,22 @@ function photoView(row = {}) {
     lengthCm: !isVideo && present(row.length_cm) ? Number(row.length_cm) : null, canVoid: row.can_void === true,
     isVideo, thumbAsset: isVideo ? (row.thumb_asset_id || row.cover_asset_id || '') : '',
     durationS, duration: durationS === null ? '' : fish.durationText(durationS),
+    score: isVideo ? null : (row.score || null), scoreBadge: isVideo ? '' : fish.scoreBadge(row.score),
+  }
+}
+
+// 分数变化：最新一项优先取当前版本的最后一项；列表新的在上，旧版本各行排在当前版本之后并标“旧版本”。
+function scoreTrendView(rows) {
+  const list = (Array.isArray(rows) ? rows : []).filter(r => r && present(r.score))
+  const current = list.filter(r => r.current_model !== false), old = list.filter(r => r.current_model === false)
+  const top = current.length ? current[current.length - 1] : list[list.length - 1]
+  const line = (r, i) => ({
+    id: String(i), old: r.current_model === false,
+    text: (r.date || '') + ' · ' + r.score + ' 分 · ' + (r.band_label || '') + (Number(r.photo_count) > 1 ? '（' + Number(r.photo_count) + ' 张平均）' : ''),
+  })
+  return {
+    latest: top ? top.score + ' 分 · ' + (top.band_label || '') : '',
+    trend: current.slice().reverse().concat(old.slice().reverse()).map(line),
   }
 }
 
@@ -82,6 +99,7 @@ Page({
     fishId: '', loading: false, loaded: false, error: '',
     fish: null, cover: '', canManage: false, canDelete: false, keeping: false, videoCount: 0,
     photos: [], pending: [], shows: [], events: [], poolChoices: [], pendingError: '', busy: false, opening: false,
+    scoringAvailable: false, scoreLatest: '', scoreTrend: [],
   },
   onLoad(options = {}) {
     this.fishId = options.fish_id || ''
@@ -148,10 +166,13 @@ Page({
       const photos = (Array.isArray(res.photos) ? res.photos : []).map(photoView)
         .sort((a, b) => (Date.parse(a.takenAt) || 0) - (Date.parse(b.takenAt) || 0))
         .map(p => old.has(p.id + '|' + p.small) ? { ...p, thumb: old.get(p.id + '|' + p.small) } : p)
+      const trend = scoreTrendView(res.score_trend)
       const cover = view.coverAsset && this.data.fish && this.data.fish.coverAsset === view.coverAsset ? this.data.cover : ''
       this.setData({
         loaded: true, fish: view, cover, canManage, canDelete: res.can_delete === true, keeping, photos,
         videoCount: Number(res.video_count) || 0,
+        // 旧后端没有 scoring 字段时按不可用处理，入口不出现。
+        scoringAvailable: !!(res.scoring && res.scoring.available), scoreLatest: trend.latest, scoreTrend: trend.trend,
         shows: (Array.isArray(res.shows) ? res.shows : []).map(showView),
         events: (Array.isArray(res.events) ? res.events : []).map(eventView),
       })
@@ -208,7 +229,8 @@ Page({
   retry() { return this.load() },
 
   // 写操作公用：记下快照，页面卸载或账号公司已切时丢弃结果；失败弹提示，AUTH_REQUIRED 交给 f.error。
-  async act(run, done) {
+  // fail(error) 返回 true 表示已自行处理该错误，不再弹通用提示。
+  async act(run, done, fail) {
     if (this.data.busy) return
     const scope = f.session.snapshot()
     const active = () => !this.unloaded && f.session.matches(scope)
@@ -220,7 +242,7 @@ Page({
     } catch (error) {
       if (!active()) return
       if (error && error.reason_code === 'AUTH_REQUIRED') f.error(this, error)
-      else wx.showToast({ title: displayError(error), icon: 'none' })
+      else if (!(fail && fail(error))) wx.showToast({ title: displayError(error), icon: 'none' })
     } finally {
       // 读取序号变了（换页、重读）也要复位，否则按钮永远点不动；只有页面已卸载时不写。
       if (!this.unloaded) this.setData({ busy: false })
@@ -301,6 +323,13 @@ Page({
     const photo = this.data.photos.find(p => p.id === e.currentTarget.dataset.id)
     if (!photo || !this.data.canManage) return
     const items = photo.isVideo ? [] : [{ name: photo.lengthCm === null ? '补填体长' : '改体长', run: () => this.editLength(e) }]
+    // 品相评分：没评过且服务可用→发起；体长已改且服务可用→按新体长重评；其余已有评分的→打开结果页。
+    if (!photo.isVideo) {
+      const score = photo.score, available = this.data.scoringAvailable
+      if (!score) { if (available) items.push({ name: '品相评分', run: () => this.startScore(e) }) }
+      else if (score.length_stale && available) items.push({ name: '按新体长重新评分', run: () => this.startScore(e) })
+      else items.push({ name: '品相评分', run: () => this.openScore(e) })
+    }
     if (photo.canVoid) items.push({ name: photo.isVideo ? '作废这段' : '作废这张', run: () => this.voidPhoto(e) })
     if (!items.length) return
     return new Promise(resolve => wx.showActionSheet({
@@ -309,25 +338,62 @@ Page({
       fail: () => resolve(),
     }))
   },
+  // 返回 true 表示体长已保存（发起评分前补体长用）。
   async editLength(e) {
     const photo = this.data.photos.find(p => p.id === e.currentTarget.dataset.id)
-    if (!photo || photo.isVideo || !this.data.canManage || this.data.busy) return
+    if (!photo || photo.isVideo || !this.data.canManage || this.data.busy) return false
     const r = await this.confirm({ title: photo.lengthCm === null ? '补填体长（cm）' : '改体长（cm）', editable: true, placeholderText: '1–150，最多一位小数；清空后保存＝删掉体长', content: photo.lengthCm === null ? '' : String(photo.lengthCm), confirmText: '保存' })
-    if (!r.confirm) return
+    if (!r.confirm) return false
     const value = parseLength(r.content)
-    if (value === null) { wx.showToast({ title: LENGTH_ERROR, icon: 'none' }); return }
+    if (value === null) { wx.showToast({ title: LENGTH_ERROR, icon: 'none' }); return false }
     // 空输入：原来有体长就清空，原来没有就什么都不做。
-    if (value === '' && photo.lengthCm === null) return
+    if (value === '' && photo.lengthCm === null) return false
     const lengthCm = value === '' ? null : value
-    if (lengthCm === photo.lengthCm) return
+    if (lengthCm === photo.lengthCm) return false
     const key = photo.id + '|' + lengthCm
     if (!this.lengthCommand || this.lengthCommand.key !== key) this.lengthCommand = { key, id: f.uuid() }
     const body = { command_id: this.lengthCommand.id, length_cm: lengthCm }
-    return this.act(() => fish.api.setLength(f, photo.id, body), () => {
+    let saved = false
+    await this.act(() => fish.api.setLength(f, photo.id, body), () => {
+      saved = true
       this.lengthCommand = null
       wx.showToast({ title: '已保存', icon: 'success' })
       return this.load()
     })
+    return saved
+  },
+  // 发起品相评分：先直接发起，后端回 409 KOI_SCORE_LENGTH_REQUIRED 才弹补体长，保存成功后再发起一次（取消或没保存则停）。
+  // 后端先查品种再查体长：品种不支持直接提示“这个品种暂不支持评分”，不问体长。
+  // 命令编号按照片+体长存，失败重试沿用；成功后进结果页。其余拒绝（尺寸不支持、排队太多、服务不可用）由 act 提示后端的文字，不跳转。
+  async startScore(e) {
+    const id = e.currentTarget.dataset.id
+    let photo = this.data.photos.find(p => p.id === id)
+    if (!photo || photo.isVideo || !this.data.canManage || this.data.busy) return
+    let needLength = false
+    const send = p => {
+      const key = 'score:' + p.id + ':' + p.lengthCm, commandId = this.voidCommands[key] || (this.voidCommands[key] = f.uuid())
+      return this.act(() => fish.api.requestScore(f, p.id, commandId), () => {
+        delete this.voidCommands[key]
+        f.route(fish.SCORE_PAGE + '?photo_id=' + encodeURIComponent(p.id))
+      }, error => {
+        const code = error && error.reason_code
+        if (code === 'KOI_SCORE_LENGTH_REQUIRED') { needLength = true; return true }
+        if (code === 'KOI_SCORE_VARIETY_UNSUPPORTED') { wx.showToast({ title: '这个品种暂不支持评分', icon: 'none' }); return true }
+        return false
+      })
+    }
+    await send(photo)
+    if (!needLength) return
+    if (!(await this.editLength(e))) return
+    photo = this.data.photos.find(p => p.id === id)
+    if (!photo || photo.lengthCm === null) return
+    return send(photo)
+  },
+  // 打开评分结果页（点角标或菜单）；能看详情的人都能看。
+  openScore(e) {
+    const photo = this.data.photos.find(p => p.id === e.currentTarget.dataset.id)
+    if (!photo || photo.isVideo || !photo.score) return
+    f.route(fish.SCORE_PAGE + '?photo_id=' + encodeURIComponent(photo.id))
   },
   async voidPhoto(e) {
     const photo = this.data.photos.find(p => p.id === e.currentTarget.dataset.id)

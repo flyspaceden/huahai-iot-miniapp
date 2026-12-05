@@ -26,6 +26,23 @@ const api = {
   setLength: (f, photoId, body) => f.api.post('/koi/fish-photos/' + enc(photoId) + '/length', body),
   // body 含 command_id、confirm_code（这条鱼的编号）。
   deleteFish: (f, id, body) => f.api.post('/koi/fish/' + enc(id) + '/deletion', body),
+  // 品相评分：发起（重试同一次发起沿用同一个 commandId）和读最新结果。
+  requestScore: (f, photoId, commandId) => f.api.post('/koi/fish-photos/' + enc(photoId) + '/scores', { command_id: commandId || f.uuid() }),
+  score: (f, photoId) => f.api.get('/koi/fish-photos/' + enc(photoId) + '/score'),
+}
+
+// 品相评分结果页。
+const SCORE_PAGE = '/koi/fish/score/index'
+// 还在排队或正在评。
+function scorePending(score) { return !!score && (score.state === 'QUEUED' || score.state === 'RUNNING') }
+// 照片角标：82 分 / 评分中 / 没法评分 / 评分失败；没评过为空。
+function scoreBadge(score) {
+  if (!score) return ''
+  if (score.state === 'SUCCEEDED') return present(score.score) ? score.score + ' 分' : ''
+  if (scorePending(score)) return '评分中'
+  if (score.state === 'REJECTED') return '没法评分'
+  if (score.state === 'FAILED') return '评分失败'
+  return ''
 }
 
 // 离线队列提交鱼照片用的路径。
@@ -153,4 +170,4 @@ function discardFailedVideo(queue, platform, id) {
   for (const file of item.files || []) if (file && !file.released) removeLocal(platform, file.local_path)
 }
 
-module.exports = { api, photoPath, fishLine, fishTitle, photoCaption, thumbOf, MAX_PHOTO_BYTES, rememberFishPool, savedFishPool, checkFishPool, MAX_VIDEO_SECONDS, MAX_VIDEO_BYTES, VIDEO_LIMIT, PENDING_VIDEO_LIMIT_BYTES, durationText, isVideoItem, pendingVideoBytes, releaseSyncedVideos, discardFailedVideo }
+module.exports = { api, SCORE_PAGE, scoreBadge, scorePending, photoPath, fishLine, fishTitle, photoCaption, thumbOf, MAX_PHOTO_BYTES, rememberFishPool, savedFishPool, checkFishPool, MAX_VIDEO_SECONDS, MAX_VIDEO_BYTES, VIDEO_LIMIT, PENDING_VIDEO_LIMIT_BYTES, durationText, isVideoItem, pendingVideoBytes, releaseSyncedVideos, discardFailedVideo }

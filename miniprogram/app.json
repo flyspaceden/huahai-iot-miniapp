@@ -142,6 +142,7 @@
         "fish/photo/index",
         "fish/video/index",
         "fish/play/index",
+        "fish/score/index",
         "disease/index",
         "disease/detail/index"
       ]

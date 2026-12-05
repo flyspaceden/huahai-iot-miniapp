@@ -38,6 +38,9 @@
 .kfd-duration-up{bottom:44rpx}
 .kfd-badge{position:absolute;left:0;right:0;bottom:0;padding:4rpx 0;background:var(--warn-weak);color:var(--warn-strong);font-size:var(--fs-12);font-weight:600;text-align:center}
 .kfd-badge.is-failed{background:var(--crit-weak);color:var(--crit-strong)}
+/* 评分角标：照片右下角；点按区域 88rpx，文字底色同视频时长 */
+.kfd-score{position:absolute;right:0;bottom:0;width:88rpx;height:88rpx;display:flex;align-items:flex-end;justify-content:flex-end;padding:0 6rpx 6rpx 0;box-sizing:border-box}
+.kfd-score-text{padding:2rpx 8rpx;border-radius:var(--r-sm);background:rgba(15,27,35,.6);color:var(--on-accent);font-size:var(--fs-12);line-height:1.4;white-space:nowrap}
 .kfd-cap{display:flex;flex-direction:column;margin-top:4rpx;color:var(--muted);font-size:var(--fs-12);line-height:1.4;overflow-wrap:anywhere}
 .kfd-cap-note{color:var(--ink)}
 
@@ -48,3 +51,6 @@
 
 .kfd-delete{display:flex;align-items:center;justify-content:center;min-height:88rpx;margin-top:var(--sp-5);color:var(--crit-strong);font-size:var(--fs-14)}
 .kfd-pending-error{margin-bottom:var(--sp-2);padding:var(--sp-1) var(--sp-2);background:var(--warn-weak);color:var(--warn-strong);border-radius:var(--r-sm);font-size:var(--fs-13)}
+
+.kfd-score-latest{margin-bottom:var(--sp-1);color:var(--ink);font-size:var(--fs-20);font-weight:700}
+.kfd-score-note{margin-top:var(--sp-1);color:var(--muted);font-size:var(--fs-12)}

@@ -1,0 +1,45 @@
+<view class="page koi-fish-score">
+  <view wx:if="{{error}}" class="ui-feedback is-error" aria-role="alert">
+    <view>评分结果暂时读不到<view class="ui-feedback-detail">{{error}}</view></view>
+    <view class="kfs-retry" aria-role="button" bindtap="retry">重试</view>
+  </view>
+  <view wx:if="{{loading && !loaded}}" class="muted kfs-loading">正在读取…</view>
+
+  <block wx:if="{{loaded}}">
+    <view wx:if="{{state === 'NONE'}}" class="card"><text class="muted">这张照片还没有评分</text></view>
+
+    <view wx:elif="{{state === 'QUEUED' || state === 'RUNNING'}}" class="ui-feedback" aria-role="status">
+      <view>{{pendingText}}</view>
+    </view>
+
+    <view wx:elif="{{state === 'SUCCEEDED'}}" class="card">
+      <image wx:if="{{thumb}}" class="kfs-photo" src="{{thumb}}" mode="aspectFit" aria-label="评分的照片"/>
+      <view class="kfs-title">品相评分 {{scoreText}}<text wx:if="{{oldModel}}" class="kfs-tag">旧版本</text></view>
+      <view class="kfs-rank">{{rankText}}</view>
+      <view class="muted">{{infoLine}}</view>
+      <view class="muted kfs-note">评分只根据这张照片的花纹和体型轮廓，看不到体型厚度、皮肤质感和成长潜力，仅作挑选参考。同一天多拍几张一起评，结果更稳。</view>
+      <view wx:if="{{modelVersion}}" class="muted kfs-model">模型版本 {{modelVersion}}</view>
+    </view>
+
+    <view wx:elif="{{state === 'REJECTED'}}" class="card">
+      <view class="kfs-title">这张照片没法评分<text wx:if="{{oldModel}}" class="kfs-tag">旧版本</text></view>
+      <view wx:for="{{reasons}}" wx:key="*this" class="kfs-reason">· {{item}}</view>
+      <view class="muted kfs-note">请用蓝盆俯拍，整条鱼完整入画，头朝上或朝下都可以。</view>
+    </view>
+
+    <view wx:elif="{{state === 'FAILED'}}" class="card">
+      <view class="kfs-title">{{failureText}}<text wx:if="{{oldModel}}" class="kfs-tag">旧版本</text></view>
+      <view wx:if="{{canRetry}}" class="btn kfs-action" aria-role="button" data-kind="retry" bindtap="rescore">重试</view>
+    </view>
+
+    <view wx:if="{{staleText}}" class="ui-feedback">
+      <view>{{staleText}}</view>
+    </view>
+    <view wx:if="{{canRescoreLength}}" class="btn kfs-action" aria-role="button" data-kind="length" bindtap="rescore">按新体长重新评分</view>
+    <view wx:if="{{canRescoreModel}}" class="btn btn-ghost kfs-action" aria-role="button" data-kind="model" bindtap="rescore">用新模型重新评分</view>
+
+    <view wx:if="{{actionError}}" class="ui-feedback is-error" aria-role="alert">
+      <view>{{actionError}}</view>
+    </view>
+  </block>
+</view>
