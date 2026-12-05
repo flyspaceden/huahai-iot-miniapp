@@ -1,5 +1,8 @@
 const fs = require('node:fs'), path = require('node:path'), cp = require('node:child_process'), assert = require('node:assert/strict')
-const root = path.resolve(__dirname, '../miniprogram'), app = JSON.parse(fs.readFileSync(path.join(root, 'app.json')))
+// VERIFY_MINIPROGRAM_ROOT 只给测试用：指向临时造的最小小程序目录。
+const root = path.resolve(process.env.VERIFY_MINIPROGRAM_ROOT || path.join(__dirname, '../miniprogram')), app = JSON.parse(fs.readFileSync(path.join(root, 'app.json')))
+// 检查的页面 = 主包页面 + 每个分包的 root/page。
+const routes = [...app.pages, ...(app.subPackages || []).flatMap(pkg => pkg.pages.map(page => pkg.root.replace(/\/+$/, '') + '/' + page))]
 const native = '/Applications/wechatwebdevtools.app/Contents/Resources/package.nw/node_modules/wcc-exec'
 const files = []
 function walk(dir) {
@@ -21,7 +24,7 @@ function cssInputs(file, seen = new Set()) {
   }
   return [...seen]
 }
-const active = new Set(app.pages.map(route => path.join(root, route)))
+const active = new Set(routes.map(route => path.join(root, route)))
 if (app.tabBar && app.tabBar.custom) active.add(path.join(root, 'custom-tab-bar/index'))
 for (const route of active) {
   const config = JSON.parse(fs.readFileSync(route + '.json'))
@@ -47,7 +50,7 @@ for (const file of files) {
     }
   }
 }
-for (const route of app.pages) {
+for (const route of routes) {
   for (const extension of ['js', 'json', 'wxml', 'wxss']) assert(fs.existsSync(path.join(root, route + '.' + extension)), route + ' missing ' + extension)
 }
 for (const [extension, compiler] of [['wxml', 'wcc'], ['wxss', 'wcsc']]) {
@@ -61,4 +64,4 @@ for (const [extension, compiler] of [['wxml', 'wcc'], ['wxss', 'wcsc']]) {
     if (extension === 'wxml') wxml++; else wxss++
   }
 }
-console.log(`PASS: ${js} JavaScript syntax, ${json} JSON, ${app.pages.length} routes, event handlers, ${wxml} WXML / ${wxss} WXSS native compiles`)
+console.log(`PASS: ${js} JavaScript syntax, ${json} JSON, ${routes.length} routes, event handlers, ${wxml} WXML / ${wxss} WXSS native compiles`)
