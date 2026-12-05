@@ -14,12 +14,12 @@ const WAIT_TEXT = '还在排队，稍后回来看'
 const BAND_LABELS = { TOP10: '前 10%', TOP25: '前 25%', TOP50: '前 50%', REST: '后 50%' }
 const present = v => v !== undefined && v !== null && v !== ''
 
-// 拍摄日期（北京时间）：2026/11/01。
+// 拍摄日期（北京时间）：2026-11-01。
 function dateText(value) {
   const time = Date.parse(value || '')
   if (!Number.isFinite(time)) return ''
   const d = new Date(time + 8 * 3600 * 1000)
-  return d.getUTCFullYear() + '/' + String(d.getUTCMonth() + 1).padStart(2, '0') + '/' + String(d.getUTCDate()).padStart(2, '0')
+  return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0')
 }
 
 // 接口返回（照片信息 + 最新评分）→ 页面数据。
@@ -28,6 +28,9 @@ function view(env = {}) {
   const state = s ? s.state || '' : 'NONE'
   const canAct = env.can_manage === true && env.available === true
   const done = state === 'SUCCEEDED'
+  // 已出结果（成功、没法评分、失败）才看体长和模型是否过时；可重新评分的只有成功和没法评分。
+  const finished = done || state === 'REJECTED' || state === 'FAILED'
+  const rescorable = done || state === 'REJECTED'
   const band = s ? s.band_label || BAND_LABELS[s.band] || '' : ''
   const length = s && present(s.length_cm) ? String(Number(s.length_cm)) + 'cm' : ''
   return {
@@ -38,11 +41,12 @@ function view(env = {}) {
     modelVersion: s ? s.model_version || '' : '',
     reasons: state === 'REJECTED' && Array.isArray(s.reject_reasons) ? s.reject_reasons.map(r => (r && r.text) || '').filter(present) : [],
     failureText: state === 'FAILED' ? s.failure_text || '评分没有完成，请稍后重试' : '',
-    staleText: done && s.length_stale === true ? '体长已改，这个分数是按 ' + length + ' 算的' : '',
-    oldModel: done && s.current_model === false,
+    staleText: finished && s.length_stale === true ? (done ? '体长已改，这个分数是按 ' + length + ' 算的' : '体长已改') : '',
+    oldModel: finished && s.current_model === false,
     canRetry: state === 'FAILED' && canAct,
-    canRescoreLength: done && s.length_stale === true && canAct,
-    canRescoreModel: done && s.current_model === false && canAct,
+    // FAILED 已有“重试”（同样是重新发起），不再重复显示这两个按钮。
+    canRescoreLength: rescorable && s.length_stale === true && canAct,
+    canRescoreModel: rescorable && s.current_model === false && canAct,
   }
 }
 

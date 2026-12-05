@@ -61,7 +61,7 @@ test('排队中：每 3 秒读一次，出分后停止并显示分数和档位',
   assert.equal(p.data.scoreText, '82 分')
   assert.match(p.data.rankText, /前 25%/)
   assert.equal(p.data.thumb, '/tmp/t1')
-  assert.equal(p.data.infoLine, '紅白 · 体长 45cm · 2026/11/01')
+  assert.equal(p.data.infoLine, '紅白 · 体长 45cm · 2026-11-01')
   assert.equal(h.timers.active(), 0)
 })
 
@@ -142,6 +142,22 @@ test('体长已改：显示提示和“按新体长重新评分”；available=f
     assert.equal(r.data.canRescoreLength, false)
     assert.equal(r.data.canRescoreModel, false)
   }
+  // 没法评分、旧模型、旧体长：也能重新评分，提示只写“体长已改”。
+  const rej = load(() => ({ ...VIEW, score: score({ state: 'REJECTED', score: null, band: null, length_stale: true, length_cm: 40, current_model: false, reject_reasons: [{ code: 'AREA_SMALL', text: '鱼在画面里太小，请靠近一些' }] }) }))
+  const rp = rej.open(); await flush()
+  assert.equal(rp.data.staleText, '体长已改')
+  assert.equal(rp.data.oldModel, true)
+  assert.equal(rp.data.canRescoreLength, true)
+  assert.equal(rp.data.canRescoreModel, true)
+  await rp.rescore({ currentTarget: { dataset: { kind: 'model' } } }); await flush()
+  assert.equal(posts(rej).length, 1)
+  // 失败、旧模型、旧体长：只显示“重试”。
+  const fl = load(() => ({ ...VIEW, score: score({ state: 'FAILED', score: null, band: null, length_stale: true, current_model: false, failure_text: '评分没有完成，请稍后重试' }) }))
+  const fp = fl.open(); await flush()
+  assert.equal(fp.data.canRetry, true)
+  assert.equal(fp.data.oldModel, true)
+  assert.equal(fp.data.canRescoreLength, false)
+  assert.equal(fp.data.canRescoreModel, false)
   const wxml = fs.readFileSync(path.join(DIR, 'index.wxml'), 'utf8')
   assert.match(wxml, /按新体长重新评分/)
   assert.match(wxml, /用新模型重新评分/)
