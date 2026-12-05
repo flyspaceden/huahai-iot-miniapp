@@ -24,11 +24,12 @@ Page(createRulePage(f,{
   const original=mode==='POND'&&command&&unitId===command.unit_id?command:null
   const commandBlocked=!!pending&&(!target||!target.can_generate||!catalog.permissions.can_generate)
   this.setData({access:catalog.permissions,units:catalog.unit_options,batches:catalog.batch_options,mode,dateFrom:original?original.date_from:retained&&retained.dateFrom||'',dateTo:original?original.date_to:retained&&retained.dateTo||'',pending:!!pending,commandBlocked,pendingError,pendingLabel:command?[target?.choiceLabel||'原塘口',command.date_from+' 至 '+command.date_to].join(' · '):'',...this.comparisonFields(original?original.comparison:retained&&retained.comparison)})
+  // AI 分析报告单独读取、不等它：慢或失败都不影响原有报告；记住上次是否停在这一项
+  this.aiTabWanted=!!(retained&&retained.aiTab);this.readAi(scope,sequence).catch(()=>{})
   this.selectUnit(unitId);this.selectBatch(batchId)
   if(unitId&&!this.data.unit)this.setData({error:'原塘口已不在当前授权目录，请重新选择'})
   if(batchId&&!this.data.batchId){this.setData({error:'原批次已不在当前授权目录，请重新选择'});return}
   await this.readReports(scope,sequence)
-  await this.readAi(scope,sequence)
  },methods:{
   browsable(){return !!(this.data.access.can_read||this.data.access.can_generate)&&!this.hidden&&this.loadedGeneration===f.session.snapshot().generation&&!this.data.loading&&!this.data.saving&&!this.data.checkingNetwork},
   editable(){return this.browsable()&&!this.data.pending&&!this.data.ordinaryDraftConflict&&!this.data.ordinaryDraftBlocked&&!this.data.ordinaryDraftLocalConflict},
@@ -37,12 +38,12 @@ Page(createRulePage(f,{
   compareToggle(e){if(!this.editable()||!this.data.access.can_generate||!this.data.unit||!this.data.unit.can_generate)return;this.setData({comparisonEnabled:e.detail.value===true,preview:null});this.rememberSelection();return this.readPreview()},
   compareMode(e){if(!this.editable())return;const mode=e.currentTarget.dataset.mode;if(!['PREVIOUS_EQUAL_DAYS','CUSTOM'].includes(mode))return;this.setData({comparisonMode:mode,preview:null});this.rememberSelection();return this.readPreview()},
   referenceDate(e){if(!this.editable())return;const key=e.currentTarget.dataset.field;if(!['referenceFrom','referenceTo'].includes(key))return;this.setData({[key]:e.detail.value,preview:null});this.rememberSelection();return this.readPreview()},
-  rememberSelection(){this.formSelection={mode:this.data.mode,unitId:this.data.unitId,batchId:this.data.batchId,dateFrom:this.data.dateFrom,dateTo:this.data.dateTo,...(this.data.comparisonEnabled?{comparison:this.comparisonChoice()}:{})}},
+  rememberSelection(){this.formSelection={aiTab:this.data.aiTab===true,mode:this.data.mode,unitId:this.data.unitId,batchId:this.data.batchId,dateFrom:this.data.dateFrom,dateTo:this.data.dateTo,...(this.data.comparisonEnabled?{comparison:this.comparisonChoice()}:{})}},
   selectUnit(id){const unit=this.catalog.unit_options.find(row=>row.unit_id===id)||null;this.setData({unit,unitId:unit?unit.unit_id:'',unitIndex:unit?this.catalog.unit_options.indexOf(unit):-1,preview:null,previewError:''})},
   selectBatch(id){const batch=this.catalog.batch_options.find(row=>row.batch_id===id);this.setData({batchId:batch?batch.batch_id:'',batchIndex:batch?this.catalog.batch_options.indexOf(batch):-1})},
   unit(e){if(!this.browsable()||!this.data.pending&&!this.editable())return;const row=this.data.units[Number(e.detail.value)];if(!row)return;this.selectUnit(row.unit_id);this.rememberSelection();this.readReports();if(!this.data.pending)this.readPreview()},
   batch(e){if(!this.browsable())return;const row=this.data.batches[Number(e.detail.value)];if(row){this.selectBatch(row.batch_id);this.rememberSelection();this.readReports()}},
-  mode(e){if(!this.browsable()||!this.data.pending&&!this.editable())return;const mode=e.currentTarget.dataset.mode;if(this.data.aiTab&&['POND','BATCH'].includes(mode))this.setData({aiTab:false});if(!['POND','BATCH'].includes(mode)||mode===this.data.mode)return;this.previewRequest=(this.previewRequest||0)+1;this.setData({mode,preview:null,previewError:'',previewLoading:false});this.rememberSelection();this.readReports();if(mode==='POND'&&!this.data.pending)return this.readPreview()},
+  mode(e){if(!this.browsable()||!this.data.pending&&!this.editable())return;const mode=e.currentTarget.dataset.mode;if(this.data.aiTab&&['POND','BATCH'].includes(mode)){this.aiTabWanted=false;this.setData({aiTab:false});this.rememberSelection()}if(!['POND','BATCH'].includes(mode)||mode===this.data.mode)return;this.previewRequest=(this.previewRequest||0)+1;this.setData({mode,preview:null,previewError:'',previewLoading:false});this.rememberSelection();this.readReports();if(mode==='POND'&&!this.data.pending)return this.readPreview()},
   date(e){if(!this.editable()||!this.data.access.can_generate||!this.data.unit||!this.data.unit.can_generate)return;const field=e.currentTarget.dataset.field;if(!['dateFrom','dateTo'].includes(field))return;this.setData({[field]:e.detail.value,preview:null});this.rememberSelection();return this.readPreview()},
   filter(){return this.data.mode==='BATCH'?{report_type:'BATCH',batch_id:this.data.batchId}:{report_type:'POND_PERIOD',unit_id:this.data.unitId}},
   async readReports(scope=f.session.snapshot(),sequence=this.sequence,cursor=''){
@@ -82,10 +83,10 @@ Page(createRulePage(f,{
   // AI 分析报告：公司开通后才出现第三个切换项；没开通或读不到时页面保持原样
   async readAi(scope=f.session.snapshot(),sequence=this.sequence){
    const request=this.aiRequest=(this.aiRequest||0)+1,active=()=>this.current(scope,sequence)&&request===this.aiRequest
-   if(!this.data.access.can_read){this.aiData=null;this.setData({aiEnabled:false,aiTab:false,aiGroups:[],aiEmpty:false,aiError:''});return}
+   if(!f.permissions()['reports.read']){this.aiData=null;this.setData({aiEnabled:false,aiTab:false,aiGroups:[],aiEmpty:false,aiError:''});return}
    let raw=null;this.setData({aiLoading:true})
    try{raw=await api.aiReports();if(!active())return;const view=ai.aiReportView(raw);this.aiData=view
-    this.setData({aiEnabled:view.enabled,aiCanDownload:view.canDownload,aiGroups:view.groups,aiEmpty:view.empty,aiError:'',...(view.enabled?{}:{aiTab:false})})
+    this.setData({aiEnabled:view.enabled,aiCanDownload:view.canDownload,aiGroups:view.groups,aiEmpty:view.empty,aiError:'',aiTab:view.enabled&&(this.data.aiTab||this.aiTabWanted===true)})
    }catch(error){if(!active())return
     if(error&&error.status===401){this.fail(error,scope,sequence);return}
     // 没有权限或接口还没有：当作没开通，不提示
@@ -93,7 +94,7 @@ Page(createRulePage(f,{
     this.aiData=null;if(raw&&raw.enabled===true||this.data.aiEnabled){this.setData({aiEnabled:true,aiGroups:[],aiEmpty:false,aiError:f.displayError(error)})}
    }finally{if(active())this.setData({aiLoading:false})}
   },
-  aiMode(){if(!this.browsable()||!this.data.aiEnabled)return;this.setData({aiTab:true});return this.readAi()},
+  aiMode(){if(!this.browsable()||!this.data.aiEnabled)return;this.aiTabWanted=true;this.setData({aiTab:true});this.rememberSelection();return this.readAi()},
   retryAi(){if(!this.browsable())return;return this.readAi()},
   aiView(e){return this.readAiPdf(e.currentTarget.dataset.asset,'VIEW')},aiDownload(e){return this.readAiPdf(e.currentTarget.dataset.asset,'DOWNLOAD')},
   async readAiPdf(assetId,purpose){const view=this.aiData,scope=f.session.snapshot(),sequence=this.sequence

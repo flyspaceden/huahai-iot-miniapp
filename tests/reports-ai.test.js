@@ -5,20 +5,22 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 const options = { permissions: { can_read: true, can_generate: false, can_download: true, can_read_lab: false, can_edit_lab: false, can_read_standards: false, can_configure_standards: false }, unit_options: [], batch_options: [] }
 const ITEM = { report_id: 'r1', asset_id: 'a1', station_id: 's1', station_name: '示例基地', title: '承保基地月度AI分析报告', period_label: '2026-11-17 至 2026-12-16（保险期第 1 个月）', report_no: 'AIC-M01-20261117-77B2D0', version: 1, generated_at: '2026-12-17T06:00:05+08:00' }
 const ENABLED = { enabled: true, can_download: true, items: [ITEM] }
-async function loadReportsPage({ aiReports, canRead = true }) {
+async function loadReportsPage({ allowError = false, query = {}, aiReports, canRead = true, perms = ['reports.read', 'reports.download'], aiDelay = null, batches = [] }) {
   const fx = farm(path => {
-    if (path === '/quality-report-options') return { ...options, permissions: { ...options.permissions, can_read: canRead } }
+    if (path === '/quality-report-options') return { ...options, batch_options: batches, permissions: { ...options.permissions, can_read: canRead } }
     if (path.startsWith('/quality-reports?')) return { items: [], has_more: false, next_cursor: null }
-    if (path === '/ai-reports') { if (aiReports instanceof Error) throw aiReports; return aiReports }
+    if (path === '/ai-reports') return Promise.resolve(aiDelay).then(() => { if (aiReports instanceof Error) throw aiReports; return aiReports })
     throw Error('意外请求 ' + path)
   })
+  fx.permissions(perms)
+  const blocks = []; const block = fx.f.session.blockAuthorization.bind(fx.f.session); fx.f.session.blockAuthorization = () => { blocks.push(1); return block() }
   const files = { calls: [], get lastCall() { return this.calls.at(-1) } }
   fx.f.files.download = async (assetId, opts) => { files.calls.push({ assetId, ...opts }); return '/tmp/ai.pdf' }
   const docs = { calls: [], get lastCall() { return this.calls.at(-1) } }
   const p = page('reports', fx.f, { getNetworkType: o => o.success({ networkType: 'wifi' }), openDocument: o => { docs.calls.push(o); o.success() } })
-  p.onLoad({}); await p.onShow(); await wait(0)
-  assert.equal(p.data.error || '', '', '页面读取：' + p.data.error)
-  return { p, fx, files, wx: { openDocument: docs } }
+  p.onLoad(query); await p.onShow(); await wait(0)
+  if (!allowError) assert.equal(p.data.error || '', '', '页面读取：' + p.data.error)
+  return { p, fx, files, blocks, wx: { openDocument: docs } }
 }
 const wxml = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/reports/index.wxml'), 'utf8')
 
@@ -38,8 +40,8 @@ test('接口还没有（404）或没有权限（403）：照旧，不提示', as
   }
 })
 
-test('没有报告查看权限：不读这个接口', async () => {
-  const { p, fx } = await loadReportsPage({ aiReports: ENABLED, canRead: false })
+test('没有 reports.read 权限：不读这个接口，页面照旧', async () => {
+  const { p, fx } = await loadReportsPage({ aiReports: ENABLED, perms: ['reports.generate'] })
   assert.ok(!fx.requests.some(r => r.path === '/ai-reports')); assert.equal(p.data.aiEnabled, false)
 })
 
@@ -68,4 +70,44 @@ test('没有下载权限：只能查看', async () => {
   await p.aiDownload({ currentTarget: { dataset: { asset: 'a1' } } })
   assert.equal(files.calls.length, 0); assert.equal(p.data.aiCanDownload, false)
   assert.match(wxml, /<button wx:if="\{\{aiCanDownload\}\}"[^>]*bindtap="aiDownload"/)
+})
+
+test('/ai-reports 返回 403 不会锁住公司授权（走真实 api.js）', async () => {
+  const forbidden = Object.assign(Error('没有权限'), { status: 403, reason_code: 'PERMISSION_DENIED' })
+  const { p, fx, blocks } = await loadReportsPage({ aiReports: forbidden })
+  assert.ok(fx.requests.some(r => r.path === '/ai-reports'))
+  assert.equal(blocks.length, 0, '没有调用 blockAuthorization')
+  assert.equal(p.data.aiEnabled, false); assert.equal(p.data.error || '', '')
+  assert.ok(fx.f.permissions()['reports.read'], '权限资料仍可读取')
+  // 对照：别的接口 403 照旧会锁
+  fx.respond(() => { throw Object.assign(Error('没有权限'), { status: 403, reason_code: 'PERMISSION_DENIED' }) })
+  await assert.rejects(fx.f.api.get('/quality-reports?limit=1'))
+  assert.equal(blocks.length, 1)
+})
+
+test('/ai-reports 读得慢不拖住原有报告页', async () => {
+  let release; const gate = new Promise(resolve => { release = resolve })
+  const { p } = await loadReportsPage({ aiReports: ENABLED, aiDelay: gate })
+  assert.equal(p.data.loading, false, '原页面已读完'); assert.equal(p.data.aiEnabled, false)
+  release(); await wait(0); await wait(0)
+  assert.equal(p.data.aiEnabled, true)
+})
+
+test('原批次已不存在、页面提前结束读取时，AI 分析报告照样读取', async () => {
+  const { p, fx } = await loadReportsPage({ allowError: true, query: { batch_id: '00000000-0000-4000-8000-000000000099' }, aiReports: ENABLED })
+  assert.equal(p.data.error, '原批次已不在当前授权目录，请重新选择')
+  assert.ok(!fx.requests.some(r => r.path.startsWith('/quality-reports?')), '原有列表确实没读')
+  assert.ok(fx.requests.some(r => r.path === '/ai-reports')); assert.equal(p.data.aiEnabled, true)
+})
+
+test('停在 AI 分析报告时，重新读取或关掉 PDF 回来后仍停在这一项', async () => {
+  const { p } = await loadReportsPage({ aiReports: ENABLED })
+  await p.aiMode(); assert.equal(p.data.aiTab, true)
+  await p.reload(); await wait(0); await wait(0)
+  assert.equal(p.data.aiTab, true, '重新读取后')
+  p.onHide(); await p.onShow(); await wait(0); await wait(0)
+  assert.equal(p.data.aiTab, true, '回到页面后')
+  await p.mode({ currentTarget: { dataset: { mode: 'POND' } } })
+  await p.reload(); await wait(0); await wait(0)
+  assert.equal(p.data.aiTab, false, '切回塘口报告后不再自动跳过去')
 })

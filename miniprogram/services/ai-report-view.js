@@ -1,17 +1,19 @@
 // 养殖公司“报告”页里的 AI 分析报告：把接口结果整理成按基地分组的列表
 // 接口：GET /organizations/{org}/ai-reports → {enabled, can_download, items:[...]}
-const clock = require('./record-time')
 const object = value => !!value && typeof value === 'object' && !Array.isArray(value)
 const text = value => typeof value === 'string' && value.trim().length > 0
 const someId = value => text(value) && value.length <= 128 && !/[\s/?#]/.test(value)
 const DISABLED = Object.freeze({ enabled: false, canDownload: false, groups: [], empty: false })
 const invalid = () => Object.assign(new Error('AI 分析报告未完整读取，请重新读取'), { reason_code: 'AI_REPORT_INVALID' })
 
-// 生成时间：按北京时间显示到分钟；读不出就不显示
+// 生成时间：Date.parse 后按北京时间（UTC+8）显示到分钟，后端给 Z 或 +08:00 都一样；读不出就不显示
+const pad = n => String(n).padStart(2, '0')
 function generatedLabel(value) {
   if (!text(value)) return ''
-  const result = clock.inspect(value, 'Asia/Shanghai')
-  return result && result.date && result.time ? result.date + ' ' + result.time : ''
+  const t = Date.parse(value)
+  if (!Number.isFinite(t)) return ''
+  const d = new Date(t + 8 * 3600000)
+  return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()) + ' ' + pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes())
 }
 function row(item) {
   if (!object(item) || !someId(item.report_id) || !someId(item.asset_id) || !text(item.station_name) || !text(item.title) || !text(item.period_label) || !Number.isSafeInteger(item.version) || item.version < 1 || item.station_id !== undefined && item.station_id !== null && !someId(item.station_id) || item.report_no !== undefined && item.report_no !== null && typeof item.report_no !== 'string') throw invalid()

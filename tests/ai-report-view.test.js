@@ -34,3 +34,9 @@ test('开通但没有报告：空状态；数据不完整：报错', () => {
   assert.throws(() => aiReportView({ enabled: true, can_download: true, items: [item({ asset_id: '' })] }), /未完整读取/)
   assert.throws(() => aiReportView({ enabled: true, can_download: true }), /未完整读取/)
 })
+
+test('生成时间按北京时间显示：后端给 Z 也对', () => {
+  const v = aiReportView({ enabled: true, can_download: false, items: [item({ generated_at: '2026-12-16T22:00:05Z' })] })
+  assert.match(v.groups[0].rows[0].meta, /2026-12-17 06:00 生成$/)
+  assert.equal(aiReportView({ enabled: true, can_download: false, items: [item({ generated_at: '不是时间' })] }).groups[0].rows[0].meta, '编号 AIC-M01-20261117-77B2D0 · 第1版')
+})
