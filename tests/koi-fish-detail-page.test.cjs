@@ -329,3 +329,138 @@ test('待传视频格子用封面本机路径显示，点了在播放页直接�
   h.p.openPending(ev({ id: 'qv' }))
   assert.deepEqual(h.routes, ['/koi/fish/play/index?local=' + encodeURIComponent('/local/v.mp4') + '&duration=18'])
 })
+
+// —— 品相评分（KOI_SCORING Task 8）——
+const SCORE_URL = id => '/koi/fish/score/index?photo_id=' + id
+const scoreOf = (extra = {}) => ({ score_id: 'sc1', state: 'SUCCEEDED', score: 82, band: 'TOP25', band_label: '前 25%', current_model: true, length_stale: false, ...extra })
+// ph2 有体长 48、可作废；ph1 没体长、不可作废。scores：{ph1, ph2} 各自的 score；scoring 不给就是旧后端。
+const scored = ({ ph1 = null, ph2 = null, scoring = { available: true, model_version: 'koi-rank-20261205' }, ...extra } = {}) => {
+  const d = detailOf(extra)
+  d.photos.find(p => p.photo_id === 'ph1').score = ph1
+  d.photos.find(p => p.photo_id === 'ph2').score = ph2
+  if (scoring !== undefined) d.scoring = scoring
+  return d
+}
+const pick = name => x => x.itemList.indexOf(name)
+const scorePosts = (h, id) => h.requests.filter(r => r.method === 'POST' && r.path === '/koi/fish-photos/' + id + '/scores')
+
+test('照片带评分：格子显示“82 分”；菜单“品相评分”直接打开结果页、不发 POST；点角标也进结果页', async () => {
+  const h = load(ok(scored({ ph2: scoreOf() })), { sheet: pick('品相评分') })
+  await open(h)
+  const ph2 = h.p.data.photos.find(p => p.id === 'ph2')
+  assert.equal(ph2.scoreBadge, '82 分')
+  assert.equal(h.p.data.photos.find(p => p.id === 'ph1').scoreBadge, '')
+  await h.p.photoMenu(ev({ id: 'ph2' })); await flush()
+  assert.deepEqual(Array.from(h.sheets[0].itemList), ['改体长', '品相评分', '作废这张'])
+  assert.deepEqual(h.routes, [SCORE_URL('ph2')])
+  assert.equal(scorePosts(h, 'ph2').length, 0)
+  // 只能看记录的人也能点角标
+  const viewer = load(ok(scored({ ph2: scoreOf(), can_manage: false, can_delete: false })))
+  await open(viewer)
+  viewer.p.openScore(ev({ id: 'ph2' }))
+  assert.deepEqual(viewer.routes, [SCORE_URL('ph2')])
+  const wxml = fs.readFileSync(path.join(ROOT, 'koi/fish/detail/index.wxml'), 'utf8')
+  assert.match(wxml, /wx:if="\{\{item\.scoreBadge\}\}"[^>]*catchtap="openScore"/)
+})
+
+test('没评分且评分可用：点“品相评分”先 POST 再进结果页；后端回 409 时提示后端的文字、不跳转', async () => {
+  let n = 0
+  const h = load((url, method, body) => {
+    if (method === 'POST' && url === '/koi/fish-photos/ph2/scores') {
+      n++
+      if (n === 1) throw Object.assign(new Error('评分排队中的照片太多，请稍后再试'), { reason_code: 'KOI_SCORE_QUEUE_FULL', status: 409 })
+      return scoreOf({ state: 'QUEUED', score: null })
+    }
+    return ok(scored())(url, method, body)
+  }, { sheet: pick('品相评分') })
+  await open(h)
+  await h.p.photoMenu(ev({ id: 'ph2' })); await flush()
+  assert.ok(h.toasts.some(t => t.title === '评分排队中的照片太多，请稍后再试'))
+  assert.deepEqual(h.routes, [])
+  await h.p.photoMenu(ev({ id: 'ph2' })); await flush()
+  const sent = scorePosts(h, 'ph2')
+  assert.equal(sent.length, 2)
+  assert.ok(sent[0].body.command_id)
+  assert.equal(sent[0].body.command_id, sent[1].body.command_id)
+  assert.deepEqual(h.routes, [SCORE_URL('ph2')])
+})
+
+test('没评分且没体长：先补体长，保存后发起并进结果页；取消补体长则不发起', async () => {
+  const detail = scored()
+  const h = load((url, method, body) => {
+    if (method === 'POST' && url === '/koi/fish-photos/ph1/length') { detail.photos.find(p => p.photo_id === 'ph1').length_cm = body.length_cm; return {} }
+    if (method === 'POST' && url === '/koi/fish-photos/ph1/scores') return scoreOf({ state: 'QUEUED', score: null })
+    return ok(detail)(url, method, body)
+  }, { sheet: pick('品相评分'), answers: [{ confirm: true, content: '45' }] })
+  await open(h)
+  await h.p.photoMenu(ev({ id: 'ph1' })); await flush()
+  assert.equal(h.modals[0].title, '补填体长（cm）')
+  assert.equal(h.requests.filter(r => r.path === '/koi/fish-photos/ph1/length').length, 1)
+  assert.equal(scorePosts(h, 'ph1').length, 1)
+  assert.deepEqual(h.routes, [SCORE_URL('ph1')])
+
+  const cancel = load(ok(scored()), { sheet: pick('品相评分'), answers: [{ confirm: false }] })
+  await open(cancel)
+  await cancel.p.photoMenu(ev({ id: 'ph1' })); await flush()
+  assert.equal(cancel.requests.filter(r => r.method === 'POST').length, 0)
+  assert.deepEqual(cancel.routes, [])
+})
+
+test('体长已改：菜单项是“按新体长重新评分”，点了发起新任务', async () => {
+  const h = load((url, method, body) => method === 'POST' && url === '/koi/fish-photos/ph2/scores' ? scoreOf({ state: 'QUEUED', score: null }) : ok(scored({ ph2: scoreOf({ length_stale: true }) }))(url, method, body), { sheet: pick('按新体长重新评分') })
+  await open(h)
+  await h.p.photoMenu(ev({ id: 'ph2' })); await flush()
+  assert.deepEqual(Array.from(h.sheets[0].itemList), ['改体长', '按新体长重新评分', '作废这张'])
+  assert.equal(scorePosts(h, 'ph2').length, 1)
+  assert.deepEqual(h.routes, [SCORE_URL('ph2')])
+})
+
+test('评分不可用或旧后端没有 scoring 字段：没评分的照片菜单里没有“品相评分”，已有评分的仍能打开结果页', async () => {
+  for (const scoring of [{ available: false, model_version: null }, undefined]) {
+    const d = scored({ ph2: scoreOf({ length_stale: true }) })
+    if (scoring === undefined) delete d.scoring; else d.scoring = scoring
+    const h = load(ok(d), { sheet: pick('品相评分') })
+    await open(h)
+    assert.equal(h.p.data.scoringAvailable, false)
+    await h.p.photoMenu(ev({ id: 'ph1' })); await flush()
+    assert.deepEqual(Array.from(h.sheets[0].itemList), ['补填体长'])
+    await h.p.photoMenu(ev({ id: 'ph2' })); await flush()
+    assert.deepEqual(Array.from(h.sheets[1].itemList), ['改体长', '品相评分', '作废这张'])
+    assert.deepEqual(h.routes, [SCORE_URL('ph2')])
+    assert.equal(h.requests.filter(r => r.path.endsWith('/scores')).length, 0)
+  }
+})
+
+test('分数变化卡片：同日多张显示“（3 张平均）”，旧版本单独标出；没有分数时不显示卡片', async () => {
+  const trend = [
+    { date: '2026-05-01', score: 70, band: 'TOP50', band_label: '前 50%', photo_count: 1, model_version: 'koi-rank-20261205', current_model: true },
+    { date: '2026-11-01', score: 82, band: 'TOP25', band_label: '前 25%', photo_count: 3, model_version: 'koi-rank-20261205', current_model: true },
+    { date: '2026-11-15', score: 91, band: 'TOP10', band_label: '前 10%', photo_count: 1, model_version: 'koi-rank-old', current_model: false },
+  ]
+  const h = load(ok(scored({ score_trend: trend })))
+  await open(h)
+  assert.equal(h.p.data.scoreLatest, '82 分 · 前 25%')
+  assert.deepEqual(h.p.data.scoreTrend.map(x => x.text + '|' + x.old), [
+    '2026-11-01 · 82 分 · 前 25%（3 张平均）|false',
+    '2026-05-01 · 70 分 · 前 50%|false',
+    '2026-11-15 · 91 分 · 前 10%|true',
+  ])
+  const none = load(ok(scored()))
+  await open(none)
+  assert.equal(none.p.data.scoreTrend.length, 0)
+  const wxml = fs.readFileSync(path.join(ROOT, 'koi/fish/detail/index.wxml'), 'utf8')
+  assert.match(wxml, /wx:if="\{\{scoreTrend\.length\}\}"/)
+  assert.ok(wxml.indexOf('品相评分</view>') > wxml.indexOf('成长记录</view>'))
+  assert.ok(wxml.includes('仅作挑选参考') && wxml.includes('旧版本'))
+  assert.ok(!/概率/.test(wxml + fs.readFileSync(path.join(ROOT, 'koi/fish/detail/index.js'), 'utf8')))
+})
+
+test('视频格子没有评分角标，菜单仍只有“作废这段”', async () => {
+  const d = withVideo({ scoring: { available: true, model_version: 'koi-rank-20261205' } })
+  d.photos.find(p => p.photo_id === 'v1').score = scoreOf()
+  const h = load(ok(d))
+  await open(h)
+  assert.equal(h.p.data.photos.find(p => p.id === 'v1').scoreBadge, '')
+  await h.p.photoMenu(ev({ id: 'v1' }))
+  assert.deepEqual(Array.from(h.sheets[0].itemList), ['作废这段'])
+})
