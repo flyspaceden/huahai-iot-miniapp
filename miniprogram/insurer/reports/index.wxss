@@ -1,0 +1,12 @@
+@import "../common.wxss";
+/* 保险“报告”页：每个基地一张卡片，样式统一以 r- 开头。 */
+.r-title{font-size:var(--fs-16);font-weight:700;color:var(--ink);word-break:break-word}
+.r-sub{font-size:var(--fs-14);font-weight:600;color:var(--ink);margin-top:var(--sp-1)}
+.r-row{display:flex;flex-direction:column;gap:var(--sp-1);padding:var(--sp-2) 0;border-bottom:1rpx solid var(--line)}
+.r-main{display:flex;flex-direction:column;gap:4rpx;min-width:0}
+.r-period{font-size:var(--fs-14);color:var(--ink);line-height:1.6;word-break:break-word}
+.r-meta{font-size:var(--fs-14);color:var(--muted);line-height:1.5;word-break:break-all}
+.r-actions{display:flex;gap:var(--sp-2)}
+.ins-sec .r-actions button.r-btn{flex:1;width:auto;min-height:44px}
+.r-wait{font-size:var(--fs-14);color:var(--muted);min-height:44px;display:flex;align-items:center}
+.r-upcoming{font-size:var(--fs-14);color:var(--muted);line-height:1.6;word-break:break-word;margin-top:var(--sp-1)}
