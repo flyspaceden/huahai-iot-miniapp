@@ -66,6 +66,17 @@ test('空列表给出说明', () => {
   assert.equal(reportsView({ items: [station({ upcoming: null })] }).groups[0].upcoming, '')
 })
 
+test('生成时间按北京时间显示，不管后端给的是哪个时区', () => {
+  const meta = at => reportsView({ items: [station({ MONTH: [report({ generated_at: at })] })] }).groups[0].sections[0].rows[0].meta
+  assert.equal(meta('2026-12-16T22:00:05Z'), '编号 AIR-M01-0001 · 2026-12-17 06:00 生成')
+  assert.equal(meta('2026-12-16T22:00:05+00:00'), '编号 AIR-M01-0001 · 2026-12-17 06:00 生成')
+  assert.equal(meta('2026-12-16T22:00:05.123456+00:00'), '编号 AIR-M01-0001 · 2026-12-17 06:00 生成')
+  assert.equal(meta('2026-12-17T06:00:05+08:00'), '编号 AIR-M01-0001 · 2026-12-17 06:00 生成')
+  assert.equal(meta('2026-12-31T16:30:00Z'), '编号 AIR-M01-0001 · 2027-01-01 00:30 生成')
+  assert.equal(meta('不是时间'), '编号 AIR-M01-0001')
+  assert.equal(meta(null), '编号 AIR-M01-0001')
+})
+
 test('读身份级报告列表', async () => {
   const page = loadPage()
   await page.onShow()

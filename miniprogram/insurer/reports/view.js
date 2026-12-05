@@ -26,9 +26,19 @@ function metaText(row) {
   if (text(row.report_no)) parts.push('编号 ' + text(row.report_no))
   const version = Number(row.version)
   if (Number.isInteger(version) && version > 1) parts.push('第 ' + version + ' 版')
-  const at = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(text(row.generated_at))
-  if (at) parts.push(at[1] + ' ' + at[2] + ' 生成')
+  const at = beijing(row.generated_at)
+  if (at) parts.push(at + ' 生成')
   return parts.join(' · ')
+}
+
+// 带时区的时间 → 北京时间 'YYYY-MM-DD HH:MM'（后端时区可能是 UTC，不能直接截字符串）；解析不了返回 ''。
+// 做法照 services/alerts.js 的 clock。
+const pad = n => String(n).padStart(2, '0')
+function beijing(value) {
+  const t = Date.parse(text(value))
+  if (!Number.isFinite(t)) return ''
+  const d = new Date(t + 8 * 3600000)
+  return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()) + ' ' + pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes())
 }
 
 function rowView(row) {
