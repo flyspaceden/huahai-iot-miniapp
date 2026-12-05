@@ -1,0 +1,18 @@
+/* 拍照识别分包三页共用样式（发起 / 结果 / 记录） */
+/* 照片条：最多 3 张照片格横排 */
+.rec-photos{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+/* 照片格：160rpx 方块 */
+.rec-photo{position:relative;width:160rpx;height:160rpx;border-radius:var(--r-sm);overflow:hidden;background:var(--accent-weak);border:1rpx solid var(--line);box-sizing:border-box}
+.rec-photo image{width:100%;height:100%;display:block}
+/* 选择按钮（品种 / 塘 / 筛选）：可点高度 44px */
+.rec-chip{display:inline-flex;align-items:center;justify-content:center;min-height:44px;height:44px;padding:0 var(--sp-4);border-radius:var(--r-sm);border:1rpx solid var(--line);background:var(--surface);color:var(--ink);font-size:var(--fs-14);box-sizing:border-box}
+.rec-chip.is-active{background:var(--accent-weak);border-color:var(--accent);color:var(--accent-deep);font-weight:600}
+/* 页面最下方小字（免责声明等） */
+.rec-footnote{display:block;margin-top:var(--sp-4);font-size:var(--fs-13);color:var(--muted);text-align:center;line-height:1.5}
+/* 卡片 */
+.rec-card{background:var(--surface);border:1rpx solid var(--line);border-radius:var(--r-md);padding:var(--sp-4);margin-bottom:var(--sp-3)}
+/* 可能性标签：只显示文字，不显示数字 */
+.rec-likelihood-HIGH,.rec-likelihood-MEDIUM,.rec-likelihood-LOW{display:inline-flex;align-items:center;padding:var(--sp-1) var(--sp-2);border-radius:var(--r-sm);font-size:var(--fs-12);font-weight:600}
+.rec-likelihood-HIGH{background:var(--ok-weak);color:var(--ok)}
+.rec-likelihood-MEDIUM{background:var(--warn-weak);color:var(--warn-strong)}
+.rec-likelihood-LOW{background:var(--accent-weak);color:var(--muted)}
