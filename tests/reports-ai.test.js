@@ -40,9 +40,16 @@ test('接口还没有（404）或没有权限（403）：照旧，不提示', as
   }
 })
 
-test('没有 reports.read 权限：不读这个接口，页面照旧', async () => {
-  const { p, fx } = await loadReportsPage({ aiReports: ENABLED, perms: ['reports.generate'] })
+test('报告目录说不能看报告（can_read=false）：不读这个接口，页面照旧', async () => {
+  const { p, fx } = await loadReportsPage({ aiReports: ENABLED, canRead: false, perms: ['reports.read', 'reports.download'] })
   assert.ok(!fx.requests.some(r => r.path === '/ai-reports')); assert.equal(p.data.aiEnabled, false)
+})
+
+test('非负责人：权限码里没有 reports.read，但报告目录说能看报告，开通后有这一项', async () => {
+  const { p, fx } = await loadReportsPage({ aiReports: ENABLED, perms: ['reports.generate'] })
+  assert.ok(!fx.f.permissions()['reports.read'])
+  assert.ok(fx.requests.some(r => r.path === '/ai-reports')); assert.equal(p.data.aiEnabled, true)
+  await p.aiMode(); assert.equal(p.data.aiTab, true); assert.equal(p.data.aiGroups[0].title, '示例基地')
 })
 
 test('开通后显示切换项，切过去按基地列出，切回塘口报告', async () => {
