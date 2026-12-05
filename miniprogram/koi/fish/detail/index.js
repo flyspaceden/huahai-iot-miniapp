@@ -229,7 +229,8 @@ Page({
   retry() { return this.load() },
 
   // 写操作公用：记下快照，页面卸载或账号公司已切时丢弃结果；失败弹提示，AUTH_REQUIRED 交给 f.error。
-  async act(run, done) {
+  // fail(error) 返回 true 表示已自行处理该错误，不再弹通用提示。
+  async act(run, done, fail) {
     if (this.data.busy) return
     const scope = f.session.snapshot()
     const active = () => !this.unloaded && f.session.matches(scope)
@@ -241,7 +242,7 @@ Page({
     } catch (error) {
       if (!active()) return
       if (error && error.reason_code === 'AUTH_REQUIRED') f.error(this, error)
-      else wx.showToast({ title: displayError(error), icon: 'none' })
+      else if (!(fail && fail(error))) wx.showToast({ title: displayError(error), icon: 'none' })
     } finally {
       // 读取序号变了（换页、重读）也要复位，否则按钮永远点不动；只有页面已卸载时不写。
       if (!this.unloaded) this.setData({ busy: false })
@@ -361,22 +362,32 @@ Page({
     })
     return saved
   },
-  // 发起品相评分：没有体长先补体长（取消或没保存则停）；命令编号按照片+体长存，失败重试沿用；成功后进结果页。
-  // 后端拒绝（品种/尺寸不支持、排队太多、服务不可用）由 act 提示后端的文字，不跳转。
+  // 发起品相评分：先直接发起，后端回 409 KOI_SCORE_LENGTH_REQUIRED 才弹补体长，保存成功后再发起一次（取消或没保存则停）。
+  // 后端先查品种再查体长：品种不支持直接提示“这个品种暂不支持评分”，不问体长。
+  // 命令编号按照片+体长存，失败重试沿用；成功后进结果页。其余拒绝（尺寸不支持、排队太多、服务不可用）由 act 提示后端的文字，不跳转。
   async startScore(e) {
     const id = e.currentTarget.dataset.id
     let photo = this.data.photos.find(p => p.id === id)
     if (!photo || photo.isVideo || !this.data.canManage || this.data.busy) return
-    if (photo.lengthCm === null) {
-      if (!(await this.editLength(e))) return
-      photo = this.data.photos.find(p => p.id === id)
-      if (!photo || photo.lengthCm === null) return
+    let needLength = false
+    const send = p => {
+      const key = 'score:' + p.id + ':' + p.lengthCm, commandId = this.voidCommands[key] || (this.voidCommands[key] = f.uuid())
+      return this.act(() => fish.api.requestScore(f, p.id, commandId), () => {
+        delete this.voidCommands[key]
+        f.route(fish.SCORE_PAGE + '?photo_id=' + encodeURIComponent(p.id))
+      }, error => {
+        const code = error && error.reason_code
+        if (code === 'KOI_SCORE_LENGTH_REQUIRED') { needLength = true; return true }
+        if (code === 'KOI_SCORE_VARIETY_UNSUPPORTED') { wx.showToast({ title: '这个品种暂不支持评分', icon: 'none' }); return true }
+        return false
+      })
     }
-    const key = 'score:' + photo.id + ':' + photo.lengthCm, commandId = this.voidCommands[key] || (this.voidCommands[key] = f.uuid())
-    return this.act(() => fish.api.requestScore(f, photo.id, commandId), () => {
-      delete this.voidCommands[key]
-      f.route(fish.SCORE_PAGE + '?photo_id=' + encodeURIComponent(photo.id))
-    })
+    await send(photo)
+    if (!needLength) return
+    if (!(await this.editLength(e))) return
+    photo = this.data.photos.find(p => p.id === id)
+    if (!photo || photo.lengthCm === null) return
+    return send(photo)
   },
   // 打开评分结果页（点角标或菜单）；能看详情的人都能看。
   openScore(e) {

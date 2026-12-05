@@ -11,6 +11,8 @@ const POLL_MS = 3000
 const MAX_POLLS = 100
 const PENDING_TEXT = '正在评分，大约需要 1 分钟，可以先离开，回来再看'
 const WAIT_TEXT = '还在排队，稍后回来看'
+// 排队/评分中但评分服务暂停（available=false）：不说“大约 1 分钟”，任务留在队里，恢复后继续。
+const PAUSED_TEXT = '评分服务暂停，恢复后会继续评分'
 const BAND_LABELS = { TOP10: '前 10%', TOP25: '前 25%', TOP50: '前 50%', REST: '后 50%' }
 const present = v => v !== undefined && v !== null && v !== ''
 
@@ -33,8 +35,11 @@ function view(env = {}) {
   const rescorable = done || state === 'REJECTED'
   const band = s ? s.band_label || BAND_LABELS[s.band] || '' : ''
   const length = s && present(s.length_cm) ? String(Number(s.length_cm)) + 'cm' : ''
+  // 结果接口用顶层 available；兼容带 scoring.available 的写法。
+  const paused = env.available === false || (env.scoring && env.scoring.available === false)
+  const pending = fish.scorePending(s)
   return {
-    state, pending: fish.scorePending(s), pendingText: fish.scorePending(s) ? PENDING_TEXT : '',
+    state, pending, pendingText: pending ? (paused ? PAUSED_TEXT : PENDING_TEXT) : '',
     scoreText: done && present(s.score) ? s.score + ' 分' : '',
     rankText: done && band ? '在同品种、同尺寸的品评会参赛鱼里，大约排在' + band + '。' : '',
     infoLine: [env.variety_label, length ? '体长 ' + length : '', dateText(env.taken_at)].filter(present).join(' · '),

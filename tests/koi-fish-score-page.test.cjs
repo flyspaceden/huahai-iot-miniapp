@@ -173,3 +173,16 @@ test('还没评过显示“这张照片还没有评分”', async () => {
 test('wxml 和 js 里没有“概率”', () => {
   for (const name of ['index.wxml', 'index.js', 'index.json']) assert.ok(!fs.readFileSync(path.join(DIR, name), 'utf8').includes('概率'), name)
 })
+
+test('排队或评分中但服务暂停（available=false）：提示“评分服务暂停，恢复后会继续评分”，仍继续轮询', async () => {
+  for (const state of ['QUEUED', 'RUNNING']) {
+    const h = load(() => ({ ...VIEW, available: false, score: score({ state, score: null, band: null, band_label: null }) }))
+    const p = h.open(); await flush()
+    assert.equal(p.data.pending, true)
+    assert.equal(p.data.pendingText, '评分服务暂停，恢复后会继续评分')
+    assert.equal(h.timers.active(), 1)
+  }
+  const ok = load(() => ({ ...VIEW, score: score({ state: 'QUEUED', score: null }) }))
+  const q = ok.open(); await flush()
+  assert.match(q.data.pendingText, /大约需要 1 分钟/)
+})

@@ -385,25 +385,52 @@ test('没评分且评分可用：点“品相评分”先 POST 再进结果页�
   assert.deepEqual(h.routes, [SCORE_URL('ph2')])
 })
 
-test('没评分且没体长：先补体长，保存后发起并进结果页；取消补体长则不发起', async () => {
+test('没评分且没体长：先发起，后端回 409 要体长才弹补体长，保存后再发起并进结果页；取消补体长则只发过一次', async () => {
   const detail = scored()
+  const lengthRequired = () => Object.assign(new Error('请先给这张照片补填体长'), { reason_code: 'KOI_SCORE_LENGTH_REQUIRED', status: 409 })
   const h = load((url, method, body) => {
     if (method === 'POST' && url === '/koi/fish-photos/ph1/length') { detail.photos.find(p => p.photo_id === 'ph1').length_cm = body.length_cm; return {} }
-    if (method === 'POST' && url === '/koi/fish-photos/ph1/scores') return scoreOf({ state: 'QUEUED', score: null })
+    if (method === 'POST' && url === '/koi/fish-photos/ph1/scores') {
+      if (detail.photos.find(p => p.photo_id === 'ph1').length_cm == null) throw lengthRequired()
+      return scoreOf({ state: 'QUEUED', score: null })
+    }
     return ok(detail)(url, method, body)
   }, { sheet: pick('品相评分'), answers: [{ confirm: true, content: '45' }] })
   await open(h)
   await h.p.photoMenu(ev({ id: 'ph1' })); await flush()
   assert.equal(h.modals[0].title, '补填体长（cm）')
   assert.equal(h.requests.filter(r => r.path === '/koi/fish-photos/ph1/length').length, 1)
-  assert.equal(scorePosts(h, 'ph1').length, 1)
+  const sent = scorePosts(h, 'ph1')
+  assert.equal(sent.length, 2)
+  // 补了体长后命令编号换新（按照片+体长存）
+  assert.notEqual(sent[0].body.command_id, sent[1].body.command_id)
+  assert.ok(!h.toasts.some(t => t.title === '请先给这张照片补填体长'))
   assert.deepEqual(h.routes, [SCORE_URL('ph1')])
 
-  const cancel = load(ok(scored()), { sheet: pick('品相评分'), answers: [{ confirm: false }] })
+  const cancel = load((url, method, body) => {
+    if (method === 'POST' && url === '/koi/fish-photos/ph1/scores') throw lengthRequired()
+    return ok(scored())(url, method, body)
+  }, { sheet: pick('品相评分'), answers: [{ confirm: false }] })
   await open(cancel)
   await cancel.p.photoMenu(ev({ id: 'ph1' })); await flush()
-  assert.equal(cancel.requests.filter(r => r.method === 'POST').length, 0)
+  assert.equal(cancel.modals.length, 1)
+  assert.equal(scorePosts(cancel, 'ph1').length, 1)
+  assert.equal(cancel.requests.filter(r => r.path === '/koi/fish-photos/ph1/length').length, 0)
   assert.deepEqual(cancel.routes, [])
+})
+
+test('品种不支持：没体长也不弹补体长，直接提示“这个品种暂不支持评分”、不跳转', async () => {
+  const h = load((url, method, body) => {
+    if (method === 'POST' && url === '/koi/fish-photos/ph1/scores') throw Object.assign(new Error('这个品种暂不支持评分'), { reason_code: 'KOI_SCORE_VARIETY_UNSUPPORTED', status: 409 })
+    return ok(scored())(url, method, body)
+  }, { sheet: pick('品相评分'), answers: [{ confirm: true, content: '45' }] })
+  await open(h)
+  await h.p.photoMenu(ev({ id: 'ph1' })); await flush()
+  assert.equal(h.modals.length, 0)
+  assert.equal(scorePosts(h, 'ph1').length, 1)
+  assert.equal(h.requests.filter(r => r.path === '/koi/fish-photos/ph1/length').length, 0)
+  assert.ok(h.toasts.some(t => t.title === '这个品种暂不支持评分'))
+  assert.deepEqual(h.routes, [])
 })
 
 test('体长已改：菜单项是“按新体长重新评分”，点了发起新任务', async () => {
