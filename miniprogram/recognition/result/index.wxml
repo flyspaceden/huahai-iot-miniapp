@@ -1,0 +1,104 @@
+<view class="screen rec-result">
+  <view wx:if="{{denied}}" class="warning">当前账号没有 AI 识别权限，请联系公司负责人。</view>
+  <view wx:if="{{error}}" class="error">{{error}}<button bindtap="reload" class="ui-action">重新读取</button></view>
+  <view wx:if="{{loading}}" class="empty">正在读取识别记录…</view>
+
+  <block wx:if="{{job && !denied}}">
+    <!-- 品种 · 塘名 与时间；备注；别人拍的显示姓名 -->
+    <view class="rec-head">
+      <text class="rec-title">{{job.speciesName || job.speciesKey}}<text wx:if="{{job.unitName}}"> · {{job.unitName}}</text></text>
+      <text class="rec-time">{{job.createdText}}</text>
+    </view>
+    <view wx:if="{{job.note}}" class="rec-line">备注：{{job.note}}</view>
+    <view wx:if="{{job.byText && job.byText !== '我'}}" class="ui-caption">{{job.byText}} 拍的</view>
+
+    <!-- 照片条：点开看原图 -->
+    <view class="rec-photos rec-section">
+      <view wx:for="{{photos}}" wx:key="index" class="rec-photo" data-index="{{item.index}}" bindtap="previewPhoto">
+        <image wx:if="{{item.url}}" src="{{item.url}}" mode="aspectFill" aria-label="识别照片"/>
+        <view wx:elif="{{item.failed}}" class="rec-photo-tip">照片暂不能显示</view>
+        <view wx:else class="rec-photo-tip">读取中…</view>
+      </view>
+    </view>
+
+    <!-- 识别中 -->
+    <view wx:if="{{job.pending}}" class="rec-card">
+      <view class="rec-state">{{job.stateLabel}}…</view>
+      <view wx:if="{{job.message}}" class="rec-line">{{job.message}}</view>
+      <view class="ui-caption">一般几秒到十几秒</view>
+      <block wx:if="{{pollNotice}}">
+        <view class="warning">{{pollNotice}}</view>
+        <button class="ui-action" bindtap="reload">刷新</button>
+      </block>
+    </view>
+
+    <!-- 已完成 -->
+    <block wx:elif="{{job.state === 'SUCCEEDED'}}">
+      <view wx:if="{{job.imageKindLabel}}" class="rec-line">照片类型：{{job.imageKindLabel}}</view>
+      <block wx:if="{{job.outcome === 'CANDIDATES'}}">
+        <view wx:for="{{job.candidates}}" wx:key="key" class="rec-card rec-candidate {{item.detailAvailable ? 'is-link' : ''}}" data-key="{{item.key}}" bindtap="openCandidate">
+          <view class="rec-thumb"><image wx:if="{{thumbs[item.key]}}" src="{{thumbs[item.key]}}" mode="aspectFill" aria-label="{{item.name}}"/></view>
+          <view class="rec-candidate-body">
+            <view class="rec-candidate-name">{{item.name}}<text wx:if="{{item.latin}}" class="rec-latin"> {{item.latin}}</text></view>
+            <text class="rec-likelihood-{{item.level}}">{{item.likelihoodLabel}}</text>
+            <view wx:if="{{item.reason}}" class="rec-line">看到的特征：{{item.reason}}</view>
+            <view wx:if="{{!item.detailAvailable}}" class="ui-caption">该条目已不在知识库</view>
+          </view>
+          <image wx:if="{{item.detailAvailable}}" class="rec-arrow" src="/assets/ui/arrow.png" mode="aspectFit" aria-hidden="true"/>
+        </view>
+        <view wx:if="{{!job.candidates.length}}" class="empty">候选结果暂不能显示</view>
+      </block>
+      <view wx:else class="rec-card">
+        <view class="rec-state">{{job.outcomeText}}</view>
+        <view wx:if="{{job.noMatchReason}}" class="rec-line">{{job.noMatchReason}}</view>
+      </view>
+    </block>
+
+    <!-- 失败 / 结果未知 / 结果不合格 -->
+    <view wx:else class="rec-card">
+      <view class="rec-state">{{job.stateLabel}}</view>
+      <view wx:if="{{job.message}}" class="rec-line">{{job.message}}</view>
+    </view>
+
+    <button wx:if="{{job.caps.retry && !job.pending}}" class="ui-action rec-button" bindtap="retry" disabled="{{retrying}}">{{retrying ? '正在提交…' : '重新识别'}}</button>
+
+    <!-- 判对错 -->
+    <view wx:if="{{job.caps.review}}" class="rec-card">
+      <view wx:if="{{job.review}}" class="rec-line">已判断：{{job.review.verdictText}} {{job.review.answerText}}（{{job.review.whoText}}）</view>
+      <view wx:else class="ui-caption">还没有人判断</view>
+      <view class="rec-actions">
+        <button wx:if="{{job.outcome !== 'CANDIDATES' || job.candidates.length}}" class="ui-action" bindtap="markCorrect" disabled="{{reviewing}}">说对了</button>
+        <button class="ui-action" bindtap="openWrong" disabled="{{reviewing}}">说错了</button>
+      </view>
+      <view wx:if="{{panel.open}}" class="rec-panel">
+        <view class="rec-options">
+          <view class="rec-chip {{panel.type === 'ENTRY' ? 'is-active' : ''}}" data-type="ENTRY" bindtap="pickType">选知识库里的条目</view>
+          <view class="rec-chip {{panel.type === 'NOT_IN_LIBRARY' ? 'is-active' : ''}}" data-type="NOT_IN_LIBRARY" bindtap="pickType">库里没有</view>
+          <view class="rec-chip {{panel.type === 'UNCLEAR' ? 'is-active' : ''}}" data-type="UNCLEAR" bindtap="pickType">照片看不清，判不了</view>
+        </view>
+        <block wx:if="{{panel.type === 'ENTRY'}}">
+          <scroll-view scroll-x class="rec-species">
+            <view wx:for="{{speciesOptions}}" wx:key="key" class="rec-chip {{panel.speciesKey === item.key ? 'is-active' : ''}}" data-key="{{item.key}}" bindtap="pickSpecies">{{item.name}}</view>
+          </scroll-view>
+          <view wx:if="{{panel.entriesLoading}}" class="ui-caption">正在读取条目…</view>
+          <view wx:elif="{{panel.entriesError}}" class="rec-error">{{panel.entriesError}}</view>
+          <view wx:else class="rec-entries">
+            <view wx:for="{{panel.entries}}" wx:key="entryId" class="rec-entry {{panel.entryId === item.entryId ? 'is-active' : ''}}" data-id="{{item.entryId}}" bindtap="pickEntry">
+              <text>{{item.name}}</text><text wx:if="{{item.sub}}" class="ui-caption"> {{item.sub}}</text>
+            </view>
+            <view wx:if="{{!panel.entries.length}}" class="ui-caption">这个品种暂无条目</view>
+          </view>
+        </block>
+        <input wx:if="{{panel.type === 'NOT_IN_LIBRARY'}}" class="rec-input" value="{{panel.name}}" maxlength="60" placeholder="填写名称（1～60 字）" bindinput="inputName"/>
+        <view wx:if="{{panel.error}}" class="rec-error">{{panel.error}}</view>
+        <view class="rec-actions">
+          <button class="ui-action" bindtap="submitReview" disabled="{{reviewing}}">提交判断</button>
+          <button class="ui-action" bindtap="closePanel">取消</button>
+        </view>
+      </view>
+    </view>
+  </block>
+
+  <text class="rec-footnote">{{disclaimer}}</text>
+  <view class="rec-records-link" bindtap="openRecords">查看识别记录</view>
+</view>

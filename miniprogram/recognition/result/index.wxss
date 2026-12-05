@@ -1,0 +1,32 @@
+@import "../common.wxss";
+/* 识别结果页 */
+.rec-result{font-size:var(--fs-16);line-height:1.6;color:var(--ink);padding-bottom:calc(var(--sp-10) + env(safe-area-inset-bottom))}
+.rec-head{display:flex;align-items:baseline;justify-content:space-between;gap:var(--sp-3);margin:var(--sp-3) 0 var(--sp-1)}
+.rec-title{font-size:var(--fs-20);font-weight:650;overflow-wrap:anywhere;flex:1;min-width:0}
+.rec-time{font-size:var(--fs-14);color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.rec-line{margin:var(--sp-1) 0;overflow-wrap:anywhere}
+.rec-section{margin:var(--sp-3) 0}
+.rec-photo-tip{display:flex;align-items:center;justify-content:center;height:100%;padding:var(--sp-1);font-size:var(--fs-12);color:var(--muted);text-align:center}
+.rec-state{font-size:var(--fs-20);font-weight:650}
+/* 候选卡片：缩略图 + 文字 + 箭头 */
+.rec-candidate{display:flex;align-items:flex-start;gap:var(--sp-3);min-height:44px}
+.rec-thumb{width:120rpx;height:120rpx;flex-shrink:0;border-radius:var(--r-sm);overflow:hidden;background:var(--accent-weak)}
+.rec-thumb image{width:100%;height:100%;display:block}
+.rec-candidate-body{flex:1;min-width:0}
+.rec-candidate-name{font-size:var(--fs-16);font-weight:650;margin-bottom:var(--sp-1);overflow-wrap:anywhere}
+.rec-latin{font-style:italic;font-weight:400;color:var(--muted);font-size:var(--fs-14)}
+.rec-arrow{width:28rpx;height:28rpx;flex-shrink:0;align-self:center;opacity:.5}
+.rec-button{margin:var(--sp-3) 0;min-height:48px}
+.rec-actions{display:flex;gap:var(--sp-3);margin-top:var(--sp-3)}
+.screen .rec-actions>button.ui-action{flex:1;margin:0;min-height:48px}
+/* 判错面板 */
+.rec-panel{border-top:1rpx solid var(--line);margin-top:var(--sp-3);padding-top:var(--sp-3)}
+.rec-options{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+.rec-species{white-space:nowrap;margin:var(--sp-3) 0 var(--sp-2)}
+.rec-species .rec-chip{margin-right:var(--sp-2)}
+.rec-entries{max-height:600rpx;overflow-y:auto}
+.rec-entry{display:flex;align-items:center;flex-wrap:wrap;min-height:44px;padding:var(--sp-2) var(--sp-3);border-bottom:1rpx solid var(--line);box-sizing:border-box}
+.rec-entry.is-active{background:var(--accent-weak);color:var(--accent-deep);font-weight:600}
+.rec-input{margin-top:var(--sp-3);min-height:48px;padding:0 var(--sp-3);border:1rpx solid var(--line);border-radius:var(--r-sm);background:var(--surface);font-size:var(--fs-16);box-sizing:border-box}
+.rec-error{margin-top:var(--sp-2);color:var(--crit-strong);font-size:var(--fs-14)}
+.rec-records-link{display:flex;align-items:center;justify-content:center;min-height:44px;color:var(--accent-strong);font-size:var(--fs-14)}

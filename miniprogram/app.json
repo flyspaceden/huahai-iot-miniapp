@@ -146,6 +146,14 @@
         "disease/index",
         "disease/detail/index"
       ]
+    },
+    {
+      "root": "recognition",
+      "pages": [
+        "create/index",
+        "result/index",
+        "records/index"
+      ]
     }
   ]
 }

@@ -1,0 +1,14 @@
+@import "../common.wxss";
+/* 识别记录页 */
+.records-filters{display:flex;gap:var(--sp-2);margin:0 0 var(--sp-3)}
+.records-filter{flex:1}
+.records-list{padding:0;overflow:hidden}
+.records-row{display:flex;align-items:center;gap:var(--sp-3);min-height:44px;line-height:1.5;text-align:left}
+.records-row .ui-link-copy{flex:1;min-width:0}
+.records-title{font-size:var(--fs-16);font-weight:650;color:var(--ink);overflow-wrap:anywhere}
+.records-summary{font-size:var(--fs-14);color:var(--ink);overflow-wrap:anywhere;white-space:normal}
+.records-row .ui-caption{overflow-wrap:anywhere;white-space:normal}
+/* 右侧标签：默认只是状态文字；能判断的人看到的“待判断”用强调色 */
+.records-tag{flex-shrink:0;font-size:var(--fs-13);color:var(--muted);padding:var(--sp-1) var(--sp-2);border-radius:var(--r-sm);background:var(--accent-weak)}
+.records-tag-action{color:var(--on-accent);background:var(--accent);font-weight:600}
+.records-more{width:100%;min-height:44px;margin-top:var(--sp-3)}

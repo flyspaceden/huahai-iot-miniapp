@@ -72,11 +72,12 @@ function createFiles(platform, api, session, getConfig) {
       } catch (error) { fail(error) }
     })
   }
-  async function capture(sourceType = ['camera', 'album'], mediaType = ['image'], count = 9, intent = null) {
+  // options.original === true：多张也强制原图（识别照片用）；单张一律原图。
+  async function capture(sourceType = ['camera', 'album'], mediaType = ['image'], count = 9, intent = null, options = {}) {
     const s = session.snapshot()
     if (!s.userId || !s.organizationId) throw new Error('请先登录并选择当前公司')
     if (!Number.isInteger(count) || count < 1 || count > 9) throw new Error('请选择1至9张图片')
-    const result = await new Promise((resolve, reject) => platform.chooseMedia({ count, mediaType, sourceType, ...(count === 1 ? { sizeType: ['original'] } : {}), success: result => resolve({ ...result, deviceCaptureAt: sourceType.length === 1 && sourceType[0] === 'camera' ? new Date().toISOString() : null }), fail: reject }))
+    const result = await new Promise((resolve, reject) => platform.chooseMedia({ count, mediaType, sourceType, ...(count === 1 || options && options.original === true ? { sizeType: ['original'] } : {}), success: result => resolve({ ...result, deviceCaptureAt: sourceType.length === 1 && sourceType[0] === 'camera' ? new Date().toISOString() : null }), fail: reject }))
     const settled = await Promise.all(result.tempFiles.map(async file => { const info = await new Promise((resolve, reject) => platform.getImageInfo({ src: file.tempFilePath, success: resolve, fail: reject })); if (!['jpeg','jpg','png'].includes(info.type)) throw new Error('仅支持JPEG或PNG原图'); return save(file.tempFilePath, info.type==='png'?'现场照片.png':'现场照片.jpg', file.size, info.type==='png'?'image/png':'image/jpeg', s, intent ? { ...intent, captureAt: result.deviceCaptureAt } : null) }).map(promise => promise.then(file => ({ file }), error => ({ error }))))
     const saved = settled.flatMap(row => row.file ? [row.file] : row.error && row.error.savedFiles || []).map(file => ({ ...file, device_capture_at: result.deviceCaptureAt })), failed = settled.filter(row => row.error && !(row.error.savedFiles || []).length)
     const changed = session.snapshot().generation !== s.generation
@@ -138,15 +139,17 @@ function createFiles(platform, api, session, getConfig) {
     function active() { const current = session.snapshot(); if (current.generation !== scope.generation || kind === 'lab_report' && (current.userId !== scope.userId || current.organizationId !== scope.organizationId || current.token !== scope.token || typeof options.active === 'function' && !options.active())) throw Object.assign(new Error(kind === 'lab_report' ? '账号或公司已切换' : '公司已切换'), { reason_code: 'CONTEXT_CHANGED' }) }
     if (session.companyReady && !session.companyReady(scope)) throw Object.assign(new Error('公司权限尚未在线核对，请重新选择公司'), { reason_code: 'AUTH_REQUIRED' })
     if ((file.owner_user_id && file.owner_user_id !== scope.userId) || (file.owner_organization_id && file.owner_organization_id !== scope.organizationId)) throw Object.assign(new Error('文件属于其他账号或公司，原件仍保留'), { reason_code: 'CONTEXT_CHANGED' })
-    const pondMap = kind === 'pond_map', ruleImport = kind === 'alert_rule_import', labReport = kind === 'lab_report'
+    const pondMap = kind === 'pond_map', ruleImport = kind === 'alert_rule_import', labReport = kind === 'lab_report', kbRecognition = kind === 'kb_recognition'
     if (modeOf({ authMode: file.owner_auth_mode }) !== modeOf(scope)) throw Object.assign(new Error('文件属于其他登录身份，原件仍保留在原账号'), { reason_code: 'CONTEXT_CHANGED' })
-    if ((pondMap || ruleImport || labReport) && (!scope.userId || !scope.organizationId || file.owner_user_id !== scope.userId || file.owner_organization_id !== scope.organizationId)) throw Object.assign(new Error(labReport ? '请在原账号和原公司上传这份检测资料' : ruleImport ? '请在原账号和原公司上传这份预警资料' : '请在原账号和原公司上传这张基地图'), { reason_code: 'CONTEXT_CHANGED' })
+    if ((pondMap || ruleImport || labReport || kbRecognition) && (!scope.userId || !scope.organizationId || file.owner_user_id !== scope.userId || file.owner_organization_id !== scope.organizationId)) throw Object.assign(new Error(labReport ? '请在原账号和原公司上传这份检测资料' : ruleImport ? '请在原账号和原公司上传这份预警资料' : kbRecognition ? '请在原账号和原公司上传这张识别照片' : '请在原账号和原公司上传这张基地图'), { reason_code: 'CONTEXT_CHANGED' })
     if (pondMap && (!Number.isSafeInteger(file.size) || file.size <= 0 || file.size > 8 * 1024 * 1024 || !['image/jpeg', 'image/png'].includes(file.mime))) throw new Error('基地图仅支持8MB以内的JPEG或PNG图片')
+    // 识别照片：原图，1～20000000 字节，只收 JPEG / PNG
+    if (kbRecognition && (!Number.isSafeInteger(file.size) || file.size <= 0 || file.size > 20_000_000 || !['image/jpeg', 'image/png'].includes(file.mime))) throw new Error('识别照片仅支持20MB以内的JPEG或PNG原图')
     if (ruleImport && (!Number.isSafeInteger(file.size) || file.size <= 0 || file.size > 20_000_000 || file.mime !== 'application/pdf')) throw new Error('预警资料仅支持20MB以内的PDF')
     if (labReport && (!Number.isSafeInteger(file.size) || file.size <= 0 || file.size > 20_000_000 || !['application/pdf', 'image/jpeg', 'image/png'].includes(file.mime))) throw new Error('检测资料仅支持20MB以内的PDF、JPEG或PNG原件')
     const data = await new Promise((resolve, reject) => platform.getFileSystemManager().readFile({ filePath: file.local_path, success: r => resolve(r.data), fail: () => reject(new Error('本地原文件不可用，请核对本机资料')) }))
     active()
-    if ((pondMap || ruleImport || labReport) && (!data || data.byteLength !== file.size)) throw new Error(labReport ? '本机检测原件大小已变化，请重新选择' : ruleImport ? '本机PDF大小已变化，请重新选择原文件' : '本机基地图大小已变化，请重新选择原图')
+    if ((pondMap || ruleImport || labReport || kbRecognition) && (!data || data.byteLength !== file.size)) throw new Error(labReport ? '本机检测原件大小已变化，请重新选择' : ruleImport ? '本机PDF大小已变化，请重新选择原文件' : kbRecognition ? '本机识别照片大小已变化，请重新选择原图' : '本机基地图大小已变化，请重新选择原图')
     const digest = sha256(data)
     const fingerprint = { owner_auth_mode: modeOf(scope), owner_user_id: scope.userId, owner_organization_id: scope.organizationId, client_asset_id: file.client_asset_id, complete_command_id: file.complete_command_id, content_type: file.mime, byte_size: file.size, sha256: digest }
     if (labReport && options.fingerprint && Object.keys(fingerprint).some(key => (key === 'owner_auth_mode' ? modeOf({ authMode: options.fingerprint[key] }) : options.fingerprint[key]) !== fingerprint[key])) throw new Error('本机检测原件或原上传身份已变化，已停止继续；原请求仍保留')
@@ -157,7 +160,7 @@ function createFiles(platform, api, session, getConfig) {
       catch (error) { active(); if (error.status !== 404 || options.resume === true && error.reason_code !== 'RESOURCE_NOT_FOUND') throw error }
       if (completion && (completion.upload_state !== 'VERIFIED' || completion.sha256 !== digest || completion.byte_size !== file.size)) throw new Error('检测原件完成回执不匹配，原上传仍保留，请联系负责人核对')
     }
-    const ticket = await api.post('/media/upload-tickets', { client_asset_id: file.client_asset_id, purpose: labReport ? 'LAB_REPORT' : ruleImport ? 'ALERT_RULE_IMPORT' : pondMap ? 'POND_MAP' : kind === 'photo' ? 'PHOTO' : kind === 'counting' ? 'ATTACHMENT' : 'DOCUMENT', content_type: file.mime, byte_size: file.size, sha256: digest })
+    const ticket = await api.post('/media/upload-tickets', { client_asset_id: file.client_asset_id, purpose: labReport ? 'LAB_REPORT' : kbRecognition ? 'KB_RECOGNITION' : ruleImport ? 'ALERT_RULE_IMPORT' : pondMap ? 'POND_MAP' : kind === 'photo' ? 'PHOTO' : kind === 'counting' ? 'ATTACHMENT' : 'DOCUMENT', content_type: file.mime, byte_size: file.size, sha256: digest })
     active()
     if (modeOf(scope) === 'IAM_COOKIE' && (!ticket || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ticket.asset_id || ''))) throw new Error('文件票据未返回合法资源编号，已停止上传')
     if (labReport) {
