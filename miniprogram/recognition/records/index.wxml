@@ -1,1 +1,11 @@
-<view class="screen"></view>
+<view class="screen records-page">
+  <view wx:if="{{denied}}" class="warning">当前账号没有 AI 识别权限，请联系公司负责人。</view>
+  <block wx:else>
+    <view class="records-filters" role="tablist"><view wx:for="{{filters}}" wx:key="key" class="rec-chip records-filter {{filter === item.key ? 'is-active' : ''}}" role="tab" aria-selected="{{filter === item.key}}" data-filter="{{item.key}}" bindtap="selectFilter">{{item.name}}</view></view>
+    <view wx:if="{{error}}" class="error">{{error}}<button bindtap="reload" class="ui-action">重新读取</button></view>
+    <view wx:if="{{loading}}" class="empty">正在读取识别记录…</view>
+    <view wx:if="{{items.length}}" class="ui-list ui-card records-list"><button wx:for="{{items}}" wx:key="jobId" class="ui-row-link records-row" data-id="{{item.jobId}}" bindtap="openJob"><view class="ui-link-copy"><view class="records-title">{{item.title}}</view><view class="records-summary">{{item.summary}}</view><view wx:if="{{item.meta}}" class="ui-caption">{{item.meta}}</view></view><text wx:if="{{item.tag}}" class="records-tag {{item.tagAction ? 'records-tag-action' : ''}}">{{item.tag}}</text></button></view>
+    <view wx:if="{{!loading && !error && !items.length}}" class="empty">还没有识别记录</view>
+    <button wx:if="{{hasMore}}" class="ui-action records-more" disabled="{{loadingMore}}" bindtap="loadMore">{{loadingMore ? '正在加载…' : '加载更多'}}</button>
+  </block>
+</view>

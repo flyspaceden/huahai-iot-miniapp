@@ -27,3 +27,10 @@
 .species-row{display:flex;align-items:center;gap:var(--sp-3)}
 .species-thumb{width:96rpx;height:96rpx;flex-shrink:0;border-radius:var(--r-sm);background:var(--accent-weak);overflow:hidden}
 .species-thumb-image{width:96rpx;height:96rpx}
+
+/* AI 拍照识别入口：品种横栏下方、搜索框上方，两个并排按钮 */
+.recognition-entry{display:flex;gap:var(--sp-2);margin:0 0 var(--sp-3)}
+.recognition-entry-button{flex:1;min-width:0;height:48px;min-height:48px;margin:0;padding:0 var(--sp-2);display:flex;align-items:center;justify-content:center;border-radius:var(--r-md);border:1rpx solid var(--line);background:var(--surface);color:var(--accent-strong);font-size:var(--fs-16);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.recognition-entry-button::after{border:0}
+.recognition-entry-create{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.recognition-entry-off{background:var(--surface);border-color:var(--line);color:var(--muted)}
