@@ -132,6 +132,8 @@ function createReports(api) { return {
   lab: async (id,number) => { const value = await api.get('/lab-documents/' + encodeURIComponent(id)+(number?'/versions/'+encodeURIComponent(number):'')); if (!object(value) || typeof value.can_open_original!=='boolean' || !object(value.document) || value.document.document_id !== id || !object(value.version) || value.version.document_id !== id || !integer(value.document.current_version) || !integer(value.version.version)||value.version.version<1 || (number?value.version.version!==number||value.document.current_version<number||typeof value.is_historical!=='boolean':value.version.version!==value.document.current_version)) invalid('检测资料未完整读取，请重试'); labVersion(value.version); permissions(value.permissions); return value },
   saveLab: (id, body) => api.post('/lab-documents' + (id ? '/' + encodeURIComponent(id) + '/versions' : ''), body)
   ,receipt: id => api.get('/sync/receipts/'+encodeURIComponent(id))
+  // AI 分析报告列表（公司开通后才有内容）；原样返回，由 ai-report-view 整理
+  ,aiReports: () => api.get('/ai-reports')
 } }
 function known(error) { return !!error && [400,409,413,415,422].includes(error.status) }
 function amount(value, unit = '') { return value === null || value === undefined || value === '' ? '未提供' : String(value) + unit }

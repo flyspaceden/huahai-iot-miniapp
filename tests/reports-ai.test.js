@@ -1,0 +1,71 @@
+// 养殖公司“报告”页：AI 分析报告第三个切换项
+const assert = require('node:assert/strict'), test = require('node:test'), fs = require('node:fs'), path = require('node:path')
+const { farm, page } = require('./production-page-harness')
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+const options = { permissions: { can_read: true, can_generate: false, can_download: true, can_read_lab: false, can_edit_lab: false, can_read_standards: false, can_configure_standards: false }, unit_options: [], batch_options: [] }
+const ITEM = { report_id: 'r1', asset_id: 'a1', station_id: 's1', station_name: '示例基地', title: '承保基地月度AI分析报告', period_label: '2026-11-17 至 2026-12-16（保险期第 1 个月）', report_no: 'AIC-M01-20261117-77B2D0', version: 1, generated_at: '2026-12-17T06:00:05+08:00' }
+const ENABLED = { enabled: true, can_download: true, items: [ITEM] }
+async function loadReportsPage({ aiReports, canRead = true }) {
+  const fx = farm(path => {
+    if (path === '/quality-report-options') return { ...options, permissions: { ...options.permissions, can_read: canRead } }
+    if (path.startsWith('/quality-reports?')) return { items: [], has_more: false, next_cursor: null }
+    if (path === '/ai-reports') { if (aiReports instanceof Error) throw aiReports; return aiReports }
+    throw Error('意外请求 ' + path)
+  })
+  const files = { calls: [], get lastCall() { return this.calls.at(-1) } }
+  fx.f.files.download = async (assetId, opts) => { files.calls.push({ assetId, ...opts }); return '/tmp/ai.pdf' }
+  const docs = { calls: [], get lastCall() { return this.calls.at(-1) } }
+  const p = page('reports', fx.f, { getNetworkType: o => o.success({ networkType: 'wifi' }), openDocument: o => { docs.calls.push(o); o.success() } })
+  p.onLoad({}); await p.onShow(); await wait(0)
+  assert.equal(p.data.error || '', '', '页面读取：' + p.data.error)
+  return { p, fx, files, wx: { openDocument: docs } }
+}
+const wxml = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/reports/index.wxml'), 'utf8')
+
+test('没开通：没有第三个切换项，也不出现任何“未开通”', async () => {
+  const { p, fx } = await loadReportsPage({ aiReports: { enabled: false, can_download: true, items: [] } })
+  assert.ok(fx.requests.some(r => r.path === '/ai-reports'))
+  assert.equal(p.data.aiEnabled, false); assert.equal(p.data.aiTab, false); assert.equal(p.data.aiError, '')
+  assert.ok(!JSON.stringify(p.data).includes('未开通'))
+  assert.ok(!wxml.includes('未开通') && !wxml.includes('保险'), '页面文字里不出现“未开通”“保险”')
+  assert.match(wxml, /<button wx:if="\{\{aiEnabled\}\}"[^>]*bindtap="aiMode"[^>]*>AI 分析报告<\/button>/)
+})
+
+test('接口还没有（404）或没有权限（403）：照旧，不提示', async () => {
+  for (const status of [403, 404]) {
+    const { p } = await loadReportsPage({ aiReports: Object.assign(Error('不存在'), { status, reason_code: 'RESOURCE_NOT_FOUND' }) })
+    assert.equal(p.data.aiEnabled, false); assert.equal(p.data.aiError, ''); assert.equal(p.data.error || '', '')
+  }
+})
+
+test('没有报告查看权限：不读这个接口', async () => {
+  const { p, fx } = await loadReportsPage({ aiReports: ENABLED, canRead: false })
+  assert.ok(!fx.requests.some(r => r.path === '/ai-reports')); assert.equal(p.data.aiEnabled, false)
+})
+
+test('开通后显示切换项，切过去按基地列出，切回塘口报告', async () => {
+  const { p } = await loadReportsPage({ aiReports: ENABLED })
+  assert.equal(p.data.aiEnabled, true); assert.equal(p.data.aiTab, false, '默认仍在塘口报告')
+  await p.aiMode()
+  assert.equal(p.data.aiTab, true); assert.equal(p.data.aiGroups[0].title, '示例基地'); assert.equal(p.data.aiCanDownload, true)
+  await p.mode({ currentTarget: { dataset: { mode: 'POND' } } })
+  assert.equal(p.data.aiTab, false); assert.equal(p.data.mode, 'POND')
+})
+
+test('下载按权限带菜单', async () => {
+  const { p, files, wx } = await loadReportsPage({ aiReports: ENABLED })
+  await p.aiView({ currentTarget: { dataset: { asset: 'a1' } } })
+  assert.deepEqual([files.lastCall.purpose, wx.openDocument.lastCall.showMenu], ['VIEW', false])
+  await p.aiDownload({ currentTarget: { dataset: { asset: 'a1' } } })
+  assert.deepEqual([files.lastCall.purpose, wx.openDocument.lastCall.showMenu], ['DOWNLOAD', true])
+  assert.equal(files.lastCall.assetId, 'a1'); assert.equal(p.data.aiOpening, '')
+  await p.aiView({ currentTarget: { dataset: { asset: 'other' } } })
+  assert.equal(files.calls.length, 2, '不在列表里的文件不打开')
+})
+
+test('没有下载权限：只能查看', async () => {
+  const { p, files } = await loadReportsPage({ aiReports: { ...ENABLED, can_download: false } })
+  await p.aiDownload({ currentTarget: { dataset: { asset: 'a1' } } })
+  assert.equal(files.calls.length, 0); assert.equal(p.data.aiCanDownload, false)
+  assert.match(wxml, /<button wx:if="\{\{aiCanDownload\}\}"[^>]*bindtap="aiDownload"/)
+})
