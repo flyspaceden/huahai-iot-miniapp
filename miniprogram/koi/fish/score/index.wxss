@@ -1,0 +1,12 @@
+/* 锦鲤品相评分结果页；颜色取 app.wxss 令牌，触控区不小于 88rpx（44px）。 */
+.koi-fish-score{display:block;padding:var(--sp-3)}
+.kfs-loading{padding:var(--sp-3) 0}
+.kfs-photo{display:block;width:100%;height:420rpx;margin-bottom:var(--sp-2);border-radius:var(--r-md);background:var(--accent-weak)}
+.kfs-title{font-size:var(--fs-20);font-weight:600;color:var(--ink);line-height:1.5}
+.kfs-tag{margin-left:var(--sp-2);padding:2rpx 12rpx;border:1rpx solid var(--line);border-radius:var(--r-sm);font-size:var(--fs-14);font-weight:400;color:var(--ink)}
+.kfs-rank{margin:var(--sp-1) 0;font-size:var(--fs-16);color:var(--ink);line-height:1.6}
+.kfs-reason{margin:var(--sp-1) 0;font-size:var(--fs-16);color:var(--ink);line-height:1.6}
+.kfs-note{margin-top:var(--sp-2)}
+.kfs-model{margin-top:var(--sp-1)}
+.kfs-action{margin-top:var(--sp-2)}
+.kfs-retry{flex:0 0 auto;display:flex;align-items:center;min-height:88rpx;padding:0 var(--sp-3);border-radius:var(--r-sm);background:var(--surface);color:inherit;font-size:var(--fs-14)}
