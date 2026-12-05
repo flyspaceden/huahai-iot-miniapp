@@ -1,1 +1,14 @@
 @import "../common.wxss";
+/* 发起识别页：颜色全部取 app.wxss 令牌，可点区域不小于 44px */
+.rc-title{margin-bottom:var(--sp-2);color:var(--ink);font-size:var(--fs-16);font-weight:650}
+.rc-chips{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+/* 照片右上角删除 */
+.rc-remove{position:absolute;top:0;right:0;min-width:44px;min-height:44px;display:flex;align-items:flex-start;justify-content:flex-end;padding:var(--sp-1);box-sizing:border-box;color:var(--on-accent);font-size:var(--fs-12);text-shadow:0 0 4rpx rgba(0,0,0,.6)}
+.rc-actions{display:flex;gap:var(--sp-2);margin-top:var(--sp-2)}
+.rec-create .rc-action{flex:1;width:auto;min-height:44px;margin:0}
+.rc-hint{display:block;margin-top:var(--sp-2);color:var(--muted);font-size:var(--fs-13);line-height:1.5}
+.rc-picker{min-height:44px;display:flex;align-items:center;padding:0 var(--sp-2);background:var(--bg);border:1rpx solid var(--line);border-radius:var(--r-sm);color:var(--ink);font-size:var(--fs-14)}
+.rc-note{box-sizing:border-box;width:100%;height:200rpx;padding:var(--sp-2);background:var(--bg);border:1rpx solid var(--line);border-radius:var(--r-sm);color:var(--ink);font-size:var(--fs-14)}
+.rc-count{margin-top:var(--sp-1);text-align:right;color:var(--muted);font-size:var(--fs-12)}
+.rc-error{margin:var(--sp-2) 0;padding:var(--sp-2);background:var(--crit-weak);color:var(--crit-strong);border-radius:var(--r-sm);font-size:var(--fs-14);line-height:1.5;overflow-wrap:anywhere}
+.rec-create .rc-submit{width:100%;max-width:none;margin:var(--sp-3) 0 0}
