@@ -162,3 +162,19 @@ test('生成养殖报告选塘只列塘口；没有单元类型的旧数据按�
   assert.deepEqual(p.data.units.map(r => r.unit_id), [UNIT, id(11)])
   assert.deepEqual(p.data.units.map(r => r.choiceLabel), ['东湖基地 · 1号塘', '东湖基地 · 旧塘'], '只列塘口，不加“塘口 · ”前缀，沿用原来的写法')
 })
+
+test('地块化验缺日期被拒（422）：显示后端提示，保留填写', async () => {
+  const message = '地块的土壤化验要填采样日期或报告日期'
+  const fx = farm((path, method) => {
+    if (path === '/quality-report-options') return typedOptions()
+    if (path === '/lab-documents' && method === 'POST') throw Object.assign(Error(message), { status: 422, reason_code: 'VALIDATION_FAILED' })
+    throw Error('意外请求 ' + path)
+  })
+  fx.permissions(['lab.read', 'lab.edit'])
+  const p = await open('reports/materials/edit', fx, {})
+  p.unit(pick(1)); assert.equal(p.data.unitId, FIELD)
+  Object.assign(p.data, { title: '土壤化验单', assetId: ASSET })
+  await p.save(); await wait(0)
+  assert.ok(fx.requests.some(r => r.method === 'POST'), '已提交')
+  assert.equal(p.data.error, message); assert.equal(p.data.title, '土壤化验单')
+})
