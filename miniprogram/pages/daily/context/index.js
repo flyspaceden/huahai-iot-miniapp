@@ -2,6 +2,7 @@ const {displayError}=require('../../../services/labels')
 const f=require('../../../services/farm')
 const inputDraft=require('../../../services/input-draft')
 const alerts=require('../../../services/alerts')
+const fieldMonitor=require('../../../services/field-monitor')
 const {allItems}=require('../../../services/pagination')
 const {readProductionUnits}=require('../../../services/feed-sources')
 const {unitTypeNames}=require('../../../services/labels')
@@ -42,7 +43,7 @@ Page({
  retryOverview(){return this.loadOverview()},
  pondMaps(){const current=f.session.snapshot(),known=this.pondMapsScope;if(this.data.pondMapsAvailable&&current.userId&&current.organizationId&&known&&known.generation===current.generation&&known.userId===current.userId&&known.organizationId===current.organizationId)f.route('/pages/pondMaps/index'+(this.data.station?f.query({station_id:this.data.station.station_id}):''))},
  openUnit(e){f.route('/pages/unit/index'+f.query({unit_id:e.detail.unit_id}))},
- monitor(e){const detail=e.detail||{};alerts.openMonitor(f,detail)},
+ monitor(e){const detail=e.detail||{};fieldMonitor.openReading(f,detail)},
  unitPhotos(e){f.route('/pages/unitGallery/day/index'+f.query({unit_id:e.detail.unit_id}))},
  filter(){
   const matches=u=>(!this.data.station||u.station_id===this.data.station.station_id)&&(!this.data.group||u.group_id===this.data.group.group_id)&&(!this.data.search||(u.name+' '+(u.code||'')).includes(this.data.search))

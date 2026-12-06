@@ -14,6 +14,21 @@
   <view class="unit-identity" wx:if="{{(unit.code && unit.code!==true) || (unit.area_value!==null && unit.area_value!==undefined && unit.area_value!==false && unit.area_value!==true && unit.area_value!=='' && unit.area_unit && unit.area_unit!==true)}}"><text class="unit-identity-code" wx:if="{{unit.code && unit.code!==true}}">编号 {{unit.code}}</text><text class="unit-identity-area" wx:if="{{unit.area_value!==null && unit.area_value!==undefined && unit.area_value!==false && unit.area_value!==true && unit.area_value!=='' && unit.area_unit && unit.area_unit!==true}}">面积 {{unit.area_value}} {{unit.area_unit}}</text></view>
   <view wx:if="{{overviewLoading}}" class="empty">正在读取监测概况…</view><view wx:if="{{overviewError && overviewError!==error && !(offline && overviewOffline)}}" class="ui-feedback is-error"><view>监测状态未知<view class="ui-feedback-detail">{{overviewError}}</view></view><button bindtap="reload" class="ui-action">重试</button></view>
   <unit-summary wx:if="{{overviewUnit}}" unit="{{overviewUnit}}" detail="{{true}}" bind:monitor="monitor" bind:photos="unitPhotos"/>
+  <view wx:if="{{unit.unit_type==='FIELD' && fieldCurve}}" class="field-card field-curve">
+    <view class="field-curve-head"><view class="field-title">{{fieldCurve.label}}<text wx:if="{{fieldCurve.unit}}" class="field-title-unit">（{{fieldCurve.unit}}）</text></view>
+      <view class="field-range"><button class="field-range-btn {{fieldCurve.range==='24h'?'is-on':''}}" data-range="24h" bindtap="curveRange">24 小时</button><button class="field-range-btn {{fieldCurve.range==='7d'?'is-on':''}}" data-range="7d" bindtap="curveRange">7 天</button></view></view>
+    <view wx:if="{{fieldCurve.loading}}" class="field-note">正在读取曲线…</view>
+    <view wx:elif="{{fieldCurve.error}}" class="field-note">{{fieldCurve.error}}</view>
+    <view wx:elif="{{fieldCurve.empty}}" class="field-note">{{fieldCurve.empty}}</view>
+    <hh-sparkline wx:else points="{{fieldCurve.points}}"/>
+  </view>
+  <view wx:if="{{unit.unit_type==='FIELD' && fieldDevices}}" class="field-card">
+    <view class="field-title">设备</view>
+    <view wx:for="{{fieldDevices.rows}}" wx:key="key" class="field-device"><view class="field-device-top"><text class="field-device-name">{{item.name}}</text><hh-pill tone="{{item.tone}}" text="{{item.statusText}}"/></view><view wx:if="{{item.lastText}}" class="field-note">{{item.lastText}}</view></view>
+    <view wx:if="{{fieldDevices.empty}}" class="field-note">{{fieldDevices.empty}}</view>
+    <view wx:if="{{fieldDevices.error}}" class="field-note">{{fieldDevices.error}}</view>
+  </view>
+  <view wx:if="{{unit.unit_type==='FIELD' && fieldObserved}}" class="field-card"><weather-observed value="{{fieldObserved}}"/></view>
   <view wx:if="{{waterAnalysis}}" class="water-ai">
     <view class="water-ai-head"><view class="water-ai-title">AI 水质分析</view><text class="water-ai-tag">AI 分析</text><text wx:if="{{waterAnalysis.ok && waterAnalysis.levelText}}" class="water-ai-level {{waterAnalysis.levelClass}}">风险{{waterAnalysis.levelText}}</text></view>
     <view class="water-ai-cells"><view wx:for="{{waterAnalysis.cells}}" wx:key="key" class="water-ai-cell"><view class="ui-caption">{{item.label}}</view><view class="water-ai-value">{{item.valueText}}<text wx:if="{{item.valueText!=='—'}}" class="water-ai-unit"> {{item.unit}}</text></view><view class="water-ai-note">{{item.note}}</view></view></view>
@@ -39,7 +54,7 @@
     <button wx:if="{{permissions['lab.read'] || permissions['lab.edit']}}" class="ui-row-link" bindtap="materials"><image class="ui-icon" src="/assets/ui/record.png" aria-hidden="true"/><view class="ui-link-copy">资质与检测资料</view><image class="ui-link-arrow" src="/assets/ui/arrow.png" aria-hidden="true"/></button>
     <button wx:if="{{permissions['reports.read']}}" class="ui-row-link" bindtap="report"><image class="ui-icon" src="/assets/ui/record.png" aria-hidden="true"/><view class="ui-link-copy">养殖报告</view><image class="ui-link-arrow" src="/assets/ui/arrow.png" aria-hidden="true"/></button>
     <button wx:if="{{isCurrentWorkUnit && (permissions['production.stock'] || permissions['production.supplement'] || permissions['production.transfer'] || permissions['production.harvest'] || permissions['production.close_cycle'] || permissions['production.observation'])}}" class="ui-row-link" data-url="/pages/daily/index" bindtap="go"><image class="ui-icon" src="/assets/ui/record.png" aria-hidden="true"/><view class="ui-link-copy">记录其他实际作业</view><image class="ui-link-arrow" src="/assets/ui/arrow.png" aria-hidden="true"/></button>
-    <button wx:if="{{permissions['iot.alerts.read']}}" class="ui-row-link" bindtap="monitor"><image class="ui-icon" src="/assets/ui/sensor.png" aria-hidden="true"/><view class="ui-link-copy">本塘预警</view><image class="ui-link-arrow" src="/assets/ui/arrow.png" aria-hidden="true"/></button>
+    <button wx:if="{{unit.unit_type!=='FIELD' && permissions['iot.alerts.read']}}" class="ui-row-link" bindtap="monitor"><image class="ui-icon" src="/assets/ui/sensor.png" aria-hidden="true"/><view class="ui-link-copy">本塘预警</view><image class="ui-link-arrow" src="/assets/ui/arrow.png" aria-hidden="true"/></button>
     <button wx:if="{{unit.unit_type==='POND' && (permissions['iot.alerts.read'] || permissions['iot.telemetry.read'])}}" class="ui-row-link" bindtap="pondAlerts"><image class="ui-icon" src="/assets/ui/leaf.png" aria-hidden="true"/><view class="ui-link-copy">{{permissions['iot.alerts.read'] ? '本塘读数与提醒' : '本塘读数'}}</view><image class="ui-link-arrow" src="/assets/ui/arrow.png" aria-hidden="true"/></button>
     <button wx:if="{{permissions['iot.knowledge.read']}}" class="ui-row-link" data-url="/pages/knowledge/index" bindtap="go"><view class="ui-link-copy">知识资料</view></button>
     <button wx:if="{{permissions['photos.read']}}" class="ui-row-link" bindtap="unitPhotos"><image class="ui-icon" src="/assets/ui/camera.png" aria-hidden="true"/><view class="ui-link-copy">本单元照片</view><image class="ui-link-arrow" src="/assets/ui/arrow.png" aria-hidden="true"/></button>

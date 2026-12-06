@@ -1,0 +1,12 @@
+<view wx:if="{{value}}" class="wo">
+  <view class="wo-head"><view class="wo-title">气象站实测</view><text wx:if="{{value.stationName}}" class="wo-station">{{value.stationName}}</text></view>
+  <view wx:if="{{value.rows.length}}" class="wo-grid">
+    <view wx:for="{{value.rows}}" wx:key="key" class="wo-cell">
+      <view class="wo-label">{{item.label}}</view>
+      <view class="wo-value {{item.valueText==='无数据'?'is-none':''}}">{{item.valueText}}<text wx:if="{{item.unit}}" class="wo-unit"> {{item.unit}}</text></view>
+      <view wx:if="{{item.note}}" class="wo-note">{{item.note}}</view>
+    </view>
+  </view>
+  <view wx:if="{{value.empty}}" class="wo-empty">{{value.empty}}</view>
+  <view wx:if="{{value.error}}" class="wo-empty">{{value.error}}</view>
+</view>
