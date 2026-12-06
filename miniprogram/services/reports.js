@@ -39,8 +39,10 @@ function options(value) {
   if (!object(value) || !Array.isArray(value.unit_options) || !Array.isArray(value.batch_options)) invalid('报告对象目录未完整读取，请重试')
   permissions(value.permissions)
   if (value.unit_options.some(row => !object(row) || !identifier(row.unit_id) || !identifier(row.station_id) || typeof row.can_generate!=='boolean' || typeof row.can_edit_lab!=='boolean' || !(row.code === null || typeof row.code === 'string') || !text(row.name) || typeof row.base_name !== 'string' || !(row.business_timezone === null || text(row.business_timezone)) || !(row.timezone_version === null || integer(row.timezone_version))) || new Set(value.unit_options.map(row => row.unit_id)).size !== value.unit_options.length) invalid('报告塘口目录未完整读取，请重试')
+  // 单元类型：旧后端不带；带了必须是文字（塘口 POND / 地块 FIELD）
+  if (value.unit_options.some(row => row.unit_type !== undefined && row.unit_type !== null && typeof row.unit_type !== 'string')) invalid('报告对象目录未完整读取，请重试')
   if (value.batch_options.some(row => !object(row) || !identifier(row.batch_id) || typeof row.can_generate!=='boolean' || typeof row.can_edit_lab!=='boolean' || !text(row.batch_code) || !Array.isArray(row.unit_ids) || !row.unit_ids.every(identifier) || !['ACTIVE', 'COMPLETED'].includes(row.status) || !date(row.start_date, true) || !date(row.end_date, true)) || new Set(value.batch_options.map(row => row.batch_id)).size !== value.batch_options.length) invalid('报告批次目录未完整读取，请重试')
-  return { ...value, unit_options: value.unit_options.map(row => ({ ...row, choiceLabel: [row.base_name, row.name].filter(Boolean).join(' · '),zoneLabel:clock.zoneLabel(row.business_timezone) })), batch_options: value.batch_options.map(row => ({ ...row, choiceLabel: [row.species_name, row.batch_code].filter(Boolean).join(' · ') })) }
+  return { ...value, unit_options: value.unit_options.map(row => ({ ...row, choiceLabel: row.unit_type ? category.unitOptionLabel(row) : [row.base_name, row.name].filter(Boolean).join(' · '),zoneLabel:clock.zoneLabel(row.business_timezone) })), batch_options: value.batch_options.map(row => ({ ...row, choiceLabel: [row.species_name, row.batch_code].filter(Boolean).join(' · ') })) }
 }
 function report(value) {
   if(object(value)&&value.comparison!==undefined)comparisonSpec(value.comparison)
