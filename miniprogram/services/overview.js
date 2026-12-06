@@ -1,7 +1,8 @@
 const clock = require('./record-time')
 const {allItems}=require('./pagination')
 const states = { FORBIDDEN:'暂无查看权限', NOT_CONFIGURED:'未接入', NO_DATA:'暂无数据', STALE:'未更新', ERROR:'读取失败' }
-const metrics = {41206:'溶氧',41201:'水温',41202:'pH',41207:'氨氮'}
+// 指标名兜底：塘口水质四项 + 地块土壤四项（后端没给 metric_label 时用）
+const metrics = {41206:'溶氧',41201:'水温',41202:'pH',41207:'氨氮',41301:'土壤温度',41302:'土壤湿度',41303:'土壤电导率',41304:'土壤pH'}
 function stateText(value) { return states[value] || '状态待核对' }
 // 手机 JS 引擎没有可用 Intl 时 inspect 给不出 displayLabel：按北京时间（+08:00，无夏令时）自己换算，绝不把原始 ISO 串显示给用户
 function beijing(value) { const ms=typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/.test(value)?Date.parse(value):NaN; if(!isFinite(ms))return ''; const d=new Date(ms+8*3600000),p=n=>String(n).padStart(2,'0'); return d.getUTCFullYear()+'-'+p(d.getUTCMonth()+1)+'-'+p(d.getUTCDate())+' '+p(d.getUTCHours())+':'+p(d.getUTCMinutes())+':'+p(d.getUTCSeconds()) }
