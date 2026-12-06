@@ -1,4 +1,5 @@
 const assert=require('node:assert/strict'),test=require('node:test')
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm')
 const {farm,page}=require('./production-page-harness')
 
 const flush=async()=>{for(let i=0;i<20;i++)await Promise.resolve()}
@@ -8,7 +9,7 @@ const ALL=['production.read','iot.telemetry.read','iot.alerts.read','iot.weather
 
 async function openUnit(extra,{permissions=ALL}={}){
  const unit={unit_id:'u1',name:'示例单元',station_id:'s1',group_id:'g1',...extra}
- const h=farm(url=>url.startsWith('/overview?')?overview([{...unit,alerts:{state:'AVAILABLE',total:0,items:[]},telemetry:{state:'AVAILABLE',items:[soil]},production:{state:'AVAILABLE',active_cycle_count:0},photos:{state:'AVAILABLE',today_count:0}}]):url.startsWith('/stations/')?{configured:false,items:[]}:url.startsWith('/units/u1/iot/series')?{items:[{...soil,value:'24.1'},{...soil,value:'25.0'}]}:{items:[]})
+ const h=farm(url=>url.startsWith('/overview?')?overview([{...unit,alerts:{state:'AVAILABLE',total:0,items:[]},telemetry:{state:'AVAILABLE',items:[soil]},production:{state:'AVAILABLE',active_cycle_count:0},photos:{state:'AVAILABLE',today_count:0}}]):url.startsWith('/stations/')?{configured:false,items:[]}:url.startsWith('/units/u1/iot/series')?{items:[{...soil,source_type:'DEVICE',quality:'GOOD',value:'24.1'},{...soil,source_type:'DEVICE',quality:'GOOD',value:'25.0'}]}:{items:[]})
  h.f.session.save('bootstrap',{member:{permissions},units:[unit]})
  const p=page('unit',h.f);p.onLoad({unit_id:unit.unit_id});await p.reload();await flush()
  return {h,p,get requests(){return h.requests.map(r=>r.path)}}
@@ -41,4 +42,31 @@ test('没有气象权限不读气象站，没有监测权限不读设备', async
   assert.ok(!field.requests.some(p => p.includes('/device-board')))
   assert.equal(field.p.data.fieldObserved, null)
   assert.equal(field.p.data.fieldDevices, null)
+})
+
+test('地块读数没有通道时点了不做事，不进塘口提醒页', async () => {
+  const field = await openUnit({ unit_type: 'FIELD' })
+  field.p.monitor({detail:{unit_id:'u1',gateway_id:'',channel_id:''}});await flush()
+  assert.deepEqual(field.h.routes, []); assert.equal(field.p.data.fieldCurve, null)
+})
+
+test('首页和生产列表卡片：地块读数进地块详情，塘口读数照旧进本塘读数页', () => {
+  for (const route of ['home', 'daily/context']) {
+    const h=farm(),p=page(route,h.f);h.permissions(['iot.telemetry.read'])
+    p.monitor({detail:{unit_id:'u1',unit_type:'FIELD',gateway_id:soil.gateway_id,channel_id:soil.channel_id,metric_code:41302}})
+    p.monitor({detail:{unit_id:'u2',unit_type:'POND',gateway_id:soil.gateway_id,channel_id:'ch-1'}})
+    assert.deepEqual(h.routes, ['/pages/unit/index?unit_id=u1','/pages/alerts/pond/index?unit_id=u2&gateway_id='+soil.gateway_id+'&channel_id=ch-1'], route)
+  }
+})
+
+test('读数卡片：点读数带上单元类型；地块不显示预警角标', () => {
+  const dir=path.join(__dirname,'../miniprogram/components/unit-summary');let def
+  vm.runInNewContext(fs.readFileSync(path.join(dir,'index.js'),'utf8'),{Component:x=>def=x})
+  const events=[],self={properties:{unit:{unit_id:'u1',unit_type:'FIELD'}},triggerEvent:(name,detail)=>events.push(detail)}
+  def.methods.monitor.call(self,{currentTarget:{dataset:{gateway:'g',channel:'c',metric:41302}}})
+  assert.equal(events[0].unit_type,'FIELD'); assert.equal(events[0].metric_code,41302)
+  const source=fs.readFileSync(path.join(dir,'index.wxml'),'utf8'),cond=source.match(/<button wx:if="\{\{([^}]*)\}\}" class="summary-button alert/)[1]
+  const shows=unit=>new Function('unit','return Boolean('+cond+')')(unit)
+  assert.equal(shows({unit_type:'FIELD',alerts:{state:'AVAILABLE',total:1}}), false)
+  assert.equal(shows({unit_type:'POND',alerts:{state:'AVAILABLE',total:1}}), true)
 })

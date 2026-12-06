@@ -20,9 +20,12 @@ test('没配气象站', () => {
 })
 
 test('曲线只取这一项的读数；设备每台一行', () => {
+  const ok = { source_type: 'DEVICE', quality: 'GOOD' }
   const series = { items: [
-    { metric_code: 41302, value: '24.1' }, { metric_code: 41301, value: '18.0' }, { metric_code: 41302, value: null }, { metric_code: 41302, value: '25.3' }] }
+    { ...ok, metric_code: 41302, value: '24.1' }, { ...ok, metric_code: 41301, value: '18.0' }, { ...ok, metric_code: 41302, value: null }, { ...ok, metric_code: 41302, value: '25.3' }] }
   assert.deepEqual(seriesPoints(series, 41302), [24.1, 25.3])
+  // 只要设备上报的合格读数：演练数据和待复核的点都不画
+  assert.deepEqual(seriesPoints({ items: [{ ...ok, value: '1' }, { source_type: 'TEST_GENERATOR', quality: 'GOOD', value: '2' }, { source_type: 'DEVICE', quality: 'SUSPECT', value: '3' }] }), [1])
   const rows = deviceRows({ items: [{ device_id: 'd1', kind: 'GATEWAY', name: '一号盒子', data_status: 'OFFLINE', data_status_label: '离线', last_data_at: AGO_90_MIN }] }, NOW)
   assert.deepEqual(rows.map(r => [r.name, r.statusText, r.tone]), [['一号盒子', '离线', 'crit']])
   assert.match(rows[0].lastText, /^最后数据 /)

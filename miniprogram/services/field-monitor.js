@@ -1,9 +1,10 @@
 // 地块（FIELD）详情：土壤曲线、设备状态、基地气象站实测的显示换算。保险公司看地块（第 2 期 Task 9）也复用 observedView。
 // 后端接口（平台 /api/iot/farm/v1/organizations/{公司} 下，经 f.api 自动拼前缀）：
-//   GET /units/{unit_id}/iot/series?gateway_id&channel_id&time_from&time_to&buckets=48   一个通道的读数曲线（一个通道可能挂土壤四项，按指标编码再筛）
+//   GET /units/{unit_id}/iot/series?gateway_id&channel_id&time_from&time_to&buckets=48   一个通道的读数曲线（后端每项读数各占一个通道）
 //   GET /device-board?unit_id=                                                     这个地块的设备
 //   GET /stations/{station_id}/weather-observed                                    基地气象站实测七项
 const { deviceView } = require('./devices')
+const alerts = require('./alerts')
 
 const NO_STATION = '这个基地还没有气象站'
 const NO_DEVICE = '这个地块还没有登记设备'
@@ -11,8 +12,7 @@ const NO_SERIES = '这段时间没有读数'
 const RAIN_GAP = '数据有中断，实际可能更多'
 const RANGES = { '24h': 24 * 3600000, '7d': 7 * 24 * 3600000 }
 const BUCKETS = 48
-// 只画真实设备上报的合格读数：明确是演练或人工的、质量不合格的点都不画。
-const NOT_DEVICE = new Set(['TEST_GENERATOR', 'MANUAL'])
+// 只画真实设备上报的合格读数（来源 DEVICE、质量 GOOD），演练、人工和质量不合格的点都不画。
 
 const present = value => value !== null && value !== undefined && value !== ''
 
@@ -41,12 +41,12 @@ function observedView(raw, now = Date.now()) {
   return { configured: true, stationName: raw.station_name || '', rows, empty: rows.length ? '' : '还没有读数' }
 }
 
-// 曲线的点：只取这一项（指标编码）的有效数值，按后端给的时间顺序。
+// 曲线的点：按后端给的时间顺序取有效数值；给了指标编码时只留这一项（防御性筛选）。
 function seriesPoints(raw, metricCode) {
   const want = present(metricCode) ? Number(metricCode) : null
   return ((raw && Array.isArray(raw.items)) ? raw.items : [])
     .filter(row => row && (want === null || Number(row.metric_code) === want))
-    .filter(row => !NOT_DEVICE.has(row.source_type) && (!present(row.quality) || row.quality === 'GOOD'))
+    .filter(row => row.source_type === 'DEVICE' && row.quality === 'GOOD')
     .filter(row => present(row.value) && Number.isFinite(Number(row.value)))
     .map(row => Number(row.value))
 }
@@ -65,4 +65,10 @@ function deviceRows(raw, now = Date.now()) {
   })
 }
 
-module.exports = { NO_STATION, NO_DEVICE, NO_SERIES, RANGES, BUCKETS, agoText, observedView, seriesPoints, seriesQuery, deviceRows }
+// 列表卡片（首页、生产列表）上点读数：地块进地块详情（在那里看曲线），塘口照旧去本塘读数与提醒。
+function openReading(f, detail = {}) {
+  if (detail.unit_type === 'FIELD') { if (detail.unit_id) f.route('/pages/unit/index' + f.query({ unit_id: detail.unit_id })); return }
+  return alerts.openMonitor(f, detail)
+}
+
+module.exports = { openReading, NO_STATION, NO_DEVICE, NO_SERIES, RANGES, BUCKETS, agoText, observedView, seriesPoints, seriesQuery, deviceRows }

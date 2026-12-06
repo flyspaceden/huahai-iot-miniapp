@@ -83,7 +83,7 @@ Page({
  waterAnalysisDetail(){if(this.data.unit)f.route('/pages/waterAnalysis/index'+f.query({unit_id:this.data.unit.unit_id}))},
  report(){const scope=f.session.snapshot();if(!this.hidden&&this.data.unit&&this.data.session&&this.data.session.generation===scope.generation&&f.permissions()['reports.read'])f.route('/pages/reports/index'+f.query({unit_id:this.data.unit.unit_id}))},
  materials(){const scope=f.session.snapshot();if(!this.hidden&&this.data.unit&&this.data.session&&this.data.session.generation===scope.generation&&(f.permissions()['lab.read']||f.permissions()['lab.edit']))f.route('/pages/reports/materials/index'+f.query({unit_id:this.data.unit.unit_id}))},
- monitor(e){const data=e.detail||{};if(this.data.unit&&this.data.unit.unit_type==='FIELD'&&data.channel_id)return this.openCurve(data);alerts.openMonitor(f,{unit_id:this.data.unit&&this.data.unit.unit_id,channel_id:data.channel_id})},
+ monitor(e){const data=e.detail||{};if(this.data.unit&&this.data.unit.unit_type==='FIELD'){if(data.channel_id)return this.openCurve(data);return}alerts.openMonitor(f,{unit_id:this.data.unit&&this.data.unit.unit_id,channel_id:data.channel_id})},
  pondAlerts(){if(this.data.unit)f.route('/pages/alerts/pond/index'+f.query({unit_id:this.data.unit.unit_id}))},
  unitPhotos(){f.route('/pages/unitGallery/day/index'+f.query({unit_id:this.data.unit.unit_id}))},
  selectWorkUnit(){if(this.data.unit){const {unit_id,station_id,group_id,name,unit_type,code,path}=this.data.unit;f.setUnit({unit_id,station_id,group_id,name,unit_type,code,path});this.setData({isCurrentWorkUnit:true})}},
