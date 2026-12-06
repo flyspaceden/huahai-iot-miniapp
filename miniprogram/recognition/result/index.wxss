@@ -30,3 +30,5 @@
 .rec-input{margin-top:var(--sp-3);min-height:48px;padding:0 var(--sp-3);border:1rpx solid var(--line);border-radius:var(--r-sm);background:var(--surface);font-size:var(--fs-16);box-sizing:border-box}
 .rec-error{margin-top:var(--sp-2);color:var(--crit-strong);font-size:var(--fs-14)}
 .rec-records-link{display:flex;align-items:center;justify-content:center;min-height:44px;color:var(--accent-strong);font-size:var(--fs-14)}
+/* 须报告疫病的黄框：沿用全局 .warning，加粗 */
+.rec-report{font-weight:600}
