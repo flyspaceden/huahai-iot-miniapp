@@ -6,6 +6,7 @@ const { analysisView } = require('../../services/water-analysis')
 const { weatherView } = require('../../services/weather')
 const { observedView } = require('../../services/field-monitor')
 const { alertState } = require('../alert-state')
+const { unitText } = require('../unit-text')
 const { CATEGORIES, CATEGORY_LABELS, categoryOf } = require('../../services/lab-category')
 const { nutrientView } = require('../../services/soil-nutrients')
 
@@ -47,10 +48,12 @@ function profileView(unit) {
   }
 }
 
-function readingsView(res) {
+// 地块的读数单位“—”或空白时不印单位（如土壤pH）；塘口照旧原样显示。
+function readingsView(res, unitType) {
+  const field = unitType === 'FIELD'
   const items = list(res && res.items).map(r => ({
     key: text(r.channel_key), name: text(r.metric_name) || DASH,
-    valueText: text(r.value_text) || DASH, unit: text(r.unit), timeText: clock(r.observed_at),
+    valueText: text(r.value_text) || DASH, unit: field ? unitText(r.unit) : text(r.unit), timeText: clock(r.observed_at),
   }))
   return { items, empty: !items.length }
 }
@@ -177,10 +180,18 @@ function forecastView(forecast) {
 
 // 天气：先是基地气象站实测（接口 observed.configured 为真才有，换算与养殖公司地块详情同一份 observedView），
 // 下面是现在的天气（交给 weatherView；读不到时它给状态文字；资料不对它会抛错，整块按读取失败处理）和预报。
+// 实测读不到（后端 observed.error 为真）时只写“气象站实测暂时读不到”，天气其余照常；单位“—”或空白的不印单位。
+const OBSERVED_ERROR = '气象站实测暂时读不到'
+function observedSection(raw) {
+  if (!raw || raw.configured !== true) return null
+  if (raw.error === true) return { configured: true, stationName: text(raw.station_name), rows: [], empty: '', error: OBSERVED_ERROR }
+  const view = observedView(raw)
+  return { ...view, rows: view.rows.map(row => ({ ...row, unit: unitText(row.unit) })) }
+}
 function weatherSectionView(res) {
   const value = res || {}
-  const observed = value.observed && value.observed.configured === true ? observedView(value.observed) : null
+  const observed = observedSection(value.observed)
   return { stationName: text(value.station_name), observed, current: weatherView(value.current), forecast: forecastView(value.forecast) }
 }
 
-module.exports = { alertStateText, ORDER, TITLES, RANGES, DISCLAIMER, sectionOrder, profileView, readingsView, seriesView, devicesView, alertsView, aiView, recordsView, eventView, photoGroups, photosView, labGroups, documentsView, nutrientsView, nutrientsFailed, NUTRIENTS_FAILED, forecastView, weatherSectionView }
+module.exports = { alertStateText, ORDER, TITLES, RANGES, DISCLAIMER, sectionOrder, profileView, readingsView, seriesView, devicesView, alertsView, aiView, recordsView, eventView, photoGroups, photosView, labGroups, documentsView, nutrientsView, nutrientsFailed, NUTRIENTS_FAILED, forecastView, weatherSectionView, OBSERVED_ERROR }

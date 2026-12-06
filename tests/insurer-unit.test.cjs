@@ -81,11 +81,11 @@ test('sectionOrder 只留开放的种类，顺序固定', () => {
   assert.deepEqual(view().sectionOrder({ categories: ['PROFILE', 'WEATHER', 'ALERTS', 'READINGS'] }), ['PROFILE', 'READINGS', 'ALERTS', 'WEATHER'])
 })
 
-const fieldUnit = (extra = {}) => profile({ name: '荔枝一区', unit_type: 'FIELD', species: ['荔枝'], ...extra })
+const fieldUnit = (extra = {}) => profile({ name: '荔枝一区', unit_type: 'FIELD', species: ['荔枝'], offline: false, ...extra })
 const CURRENT = { state: 'NOT_CONFIGURED', reason_code: 'WEATHER_PROVIDER_NOT_CONFIGURED', location_basis: 'BASE_LOCATION', provider: null, current: null, received_at: null }
 const OBSERVED = { configured: true, station_name: '示例基地', items: [
-  { code: 'air_temp', label: '气温', value_text: '23.4', unit: '℃', observed_at: '2026-12-05T14:59:30+08:00', state: 'AVAILABLE' },
-  { code: 'pressure', label: '气压', value_text: null, unit: 'hPa', observed_at: null, state: 'NO_DATA' },
+  { code: 'air_temp', label: '空气温度', value_text: '23.4', unit: '℃', observed_at: '2026-12-05T14:59:30+08:00', state: 'AVAILABLE' },
+  { code: 'pressure', label: '大气压力', value_text: null, unit: 'hPa', observed_at: null, state: 'NO_DATA' },
   { code: 'rain_24h', label: '近 24 小时雨量', value_text: '12.6', unit: 'mm', observed_at: '2026-12-05T14:59:30+08:00', state: 'AVAILABLE', incomplete: true },
 ] }
 
@@ -102,7 +102,7 @@ test('地块开了读数、设备、天气就去请求，没开放的几类不�
 
 test('天气一节带气象站实测；没配气象站时不出实测', () => {
   const v = view().weatherSectionView({ station_name: '示例基地', current: CURRENT, forecast: null, observed: OBSERVED })
-  assert.equal(v.observed.rows[0].label, '气温')
+  assert.equal(v.observed.rows[0].label, '空气温度')
   assert.equal(v.observed.rows[1].valueText, '无数据')
   assert.equal(v.observed.stationName, '示例基地')
   assert.equal(view().weatherSectionView({ station_name: '示例基地', current: CURRENT, forecast: null, observed: { configured: false, items: [] } }).observed, null)
@@ -374,4 +374,29 @@ test('地块资料块：卡片在资料列表上面，地块不出“养殖报�
   assert.match(block, /<block wx:if="\{\{s\.showReports\}\}">\s*<view class="u-sub">养殖报告<\/view>/)
   const json = JSON.parse(fs.readFileSync(path.join(root, 'unit/index.json'), 'utf8'))
   assert.equal(json.usingComponents['soil-nutrients'], '/components/soil-nutrients/index')
+})
+
+test('气象站实测读不到：写“气象站实测暂时读不到”，不写“还没有读数”，天气其余照常', () => {
+  const v = view().weatherSectionView({ station_name: '示例基地', current: CURRENT, forecast: { state: 'CONFIGURATION_REQUIRED', items: [] }, observed: { configured: true, items: [], error: true } })
+  assert.equal(v.observed.error, '气象站实测暂时读不到')
+  assert.equal(v.observed.empty, '')
+  assert.deepEqual(v.observed.rows, [])
+  assert.notEqual(v.current.statusText, '')
+  assert.deepEqual(v.forecast, [])
+})
+
+test('单位是“—”或空白的读数不带单位（土壤 pH 等），地块读数和气象站实测都一样', () => {
+  const r = view().readingsView({ items: [
+    { channel_key: 'g1~c1', metric_name: '土壤pH', value_text: '5.6', unit: '—' },
+    { channel_key: 'g1~c2', metric_name: '土壤湿度', value_text: '24.6', unit: '%VWC' },
+    { channel_key: 'g1~c3', metric_name: '土壤电导率', value_text: '0.12', unit: '  ' },
+  ] }, 'FIELD')
+  assert.deepEqual(r.items.map(i => i.unit), ['', '%VWC', ''])
+  assert.equal(view().readingsView({ items: [{ channel_key: 'g1~c1', metric_name: 'pH', value_text: '7.6', unit: '—' }] }).items[0].unit, '—', '塘口照旧')
+  const w = view().weatherSectionView({ station_name: '示例基地', current: CURRENT, forecast: null, observed: { configured: true, station_name: '示例基地', items: [
+    { code: 'wind_dir', label: '风向', value_text: '东南', unit: null, observed_at: '2026-12-05T14:59:30+08:00', state: 'AVAILABLE' },
+    { code: 'humidity', label: '相对湿度', value_text: '68', unit: '%', observed_at: '2026-12-05T14:59:30+08:00', state: 'AVAILABLE' },
+    { code: 'light', label: '光照强度', value_text: '1200', unit: '—', observed_at: '2026-12-05T14:59:30+08:00', state: 'AVAILABLE' },
+  ] } })
+  assert.deepEqual(w.observed.rows.map(row => [row.label, row.unit]), [['风向', ''], ['相对湿度', '%'], ['光照强度', '']])
 })

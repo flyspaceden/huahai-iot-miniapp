@@ -19,7 +19,7 @@ const RAW = {
     },
     {
       organization: { id: 'o2', name: '农场乙' }, station: { station_id: 's2', name: '西岭基地' },
-      units: [{ unit_id: 'u3', name: '北坡地', code: 'F1', unit_type: 'FIELD', categories: ['PROFILE'], valid_until: null, status: null, readings: null }],
+      units: [{ unit_id: 'u3', name: '北坡地', code: 'F1', unit_type: 'FIELD', categories: ['PROFILE'], valid_until: null, status: null, offline: null, readings: null }],
     },
   ],
 }
@@ -50,13 +50,13 @@ test('开了读数但还没有读数提示“暂无读数”，没开才是“�
   assert.match(fs.readFileSync(path.join(root, 'insurer/home/index.wxml'), 'utf8'), /tone="\{\{unit\.typeTone\}\}" text="\{\{unit\.typeText\}\}"/)
 })
 
-const fieldUnit = (extra = {}) => ({ unit_id: 'f1', name: '荔枝一区', unit_type: 'FIELD', categories: ['PROFILE', 'READINGS'], status: null, readings: null, ...extra })
+const fieldUnit = (extra = {}) => ({ unit_id: 'f1', name: '荔枝一区', unit_type: 'FIELD', categories: ['PROFILE', 'READINGS', 'DEVICES'], status: null, offline: false, readings: null, ...extra })
 const home = units => ({ groups: [{ organization: { name: '甲' }, station: { name: '东' }, units }] })
 
 test('首页地块没有读数时的提示；有读数就显示', () => {
   assert.equal(homeView(home([fieldUnit({ readings: [] })])).groups[0].units[0].hint, '还没有读数')
-  const card = homeView(home([fieldUnit({ status: 'OFFLINE', readings: [{ metric_code: 41302, metric_name: '土壤湿度', value_text: '24.6', unit: '%' }] })])).groups[0].units[0]
-  assert.deepEqual(card.readings, [{ name: '土壤湿度', value: '24.6', unit: '%' }])
+  const card = homeView(home([fieldUnit({ status: 'OFFLINE', offline: true, readings: [{ metric_code: 41302, metric_name: '土壤湿度', value_text: '24.6', unit: '%VWC' }, { metric_code: 41304, metric_name: '土壤pH', value_text: '5.6', unit: '—' }] })])).groups[0].units[0]
+  assert.deepEqual(card.readings, [{ name: '土壤湿度', value: '24.6', unit: '%VWC' }, { name: '土壤pH', value: '5.6', unit: '' }])
   assert.equal(card.hint, '')
   assert.equal(card.statusText, '设备离线')
 })
