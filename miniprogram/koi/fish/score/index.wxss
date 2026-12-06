@@ -7,6 +7,5 @@
 .kfs-rank{margin:var(--sp-1) 0;font-size:var(--fs-16);color:var(--ink);line-height:1.6}
 .kfs-reason{margin:var(--sp-1) 0;font-size:var(--fs-16);color:var(--ink);line-height:1.6}
 .kfs-note{margin-top:var(--sp-2)}
-.kfs-model{margin-top:var(--sp-1)}
 .kfs-action{margin-top:var(--sp-2)}
 .kfs-retry{flex:0 0 auto;display:flex;align-items:center;min-height:88rpx;padding:0 var(--sp-3);border-radius:var(--r-sm);background:var(--surface);color:inherit;font-size:var(--fs-14)}

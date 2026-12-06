@@ -18,7 +18,6 @@
       <view class="kfs-rank">{{rankText}}</view>
       <view class="muted">{{infoLine}}</view>
       <view class="muted kfs-note">评分只根据这张照片的花纹和体型轮廓，看不到体型厚度、皮肤质感和成长潜力，仅作挑选参考。同一天多拍几张一起评，结果更稳。</view>
-      <view wx:if="{{modelVersion}}" class="muted kfs-model">模型版本 {{modelVersion}}</view>
     </view>
 
     <view wx:elif="{{state === 'REJECTED'}}" class="card">
