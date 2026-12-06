@@ -16,10 +16,10 @@ Page({
   async reload() {
     const sequence = this.sequence = (this.sequence || 0) + 1
     if (!f.requireCompany(this)) return
-    this.setData({ groups: [], loaded: false, error: '', errorDetail: '', loading: false, denied: !f.permissions()['iot.knowledge.read'] })
+    this.setData({ groups: [], loaded: false, error: '', errorDetail: '', loading: false, recognition: NO_RECOGNITION, denied: !f.permissions()['iot.knowledge.read'] })
     if (this.data.denied) return
     const scope = f.session.snapshot(), active = () => !this.hidden && sequence === this.sequence && same(scope)
-    this.setData({ loading: true, recognition: NO_RECOGNITION })
+    this.setData({ loading: true })
     // AI 识别入口：本地有识别权限码才读配置（与病害资料同时发）；显示什么只看配置里的 caps。
     // 旧后端（404）或读取失败时不显示入口，病害列表照常。
     if (recognition.mayAsk(f.permissions())) {
