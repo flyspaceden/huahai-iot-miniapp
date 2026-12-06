@@ -1,4 +1,5 @@
 // 保险首页的展示数据：把 GET /insurer/home 的结果整理成三个数字、筛选项和“公司 › 基地”分组卡片。
+const { unitText } = require('../unit-text')
 const FILTERS = [
   { id: 'all', label: '全部' },
   { id: 'alert', label: '有预警' },
@@ -23,7 +24,7 @@ function matches(unit, filter) {
 function card(unit) {
   const status = STATUS[unit.status] || { text: '', tone: '' }
   const readings = Array.isArray(unit.readings)
-    ? unit.readings.map(r => ({ name: r.metric_name || '', value: r.value_text == null ? '' : String(r.value_text), unit: r.unit || '' }))
+    ? unit.readings.map(r => ({ name: r.metric_name || '', value: r.value_text == null ? '' : String(r.value_text), unit: unit.unit_type === 'FIELD' ? unitText(r.unit) : r.unit || '' })) // 地块单位“—”或空白不印；塘口照旧
     : []
   // readings 为 null：没开“读数”（或这类单元没有读数）；为 []：开了但此刻没有合格读数（塘口写“暂无读数”，地块写“还没有读数”）。
   let hint = ''
