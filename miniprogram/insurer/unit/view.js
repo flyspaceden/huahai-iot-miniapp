@@ -7,6 +7,7 @@ const { weatherView } = require('../../services/weather')
 const { observedView } = require('../../services/field-monitor')
 const { alertState } = require('../alert-state')
 const { CATEGORIES, CATEGORY_LABELS, categoryOf } = require('../../services/lab-category')
+const { nutrientView } = require('../../services/soil-nutrients')
 
 const DASH = '—'
 // 固定顺序：档案、读数和曲线、设备状态、预警、AI 分析和建议、养殖记录、现场照片、报告和检测资料、天气。
@@ -142,7 +143,12 @@ function labGroups(labs) {
   return CATEGORIES.map(category => ({ category, label: CATEGORY_LABELS[category], items: labs.map((item, index) => ({ ...item, index })).filter(item => item.category === category) }))
     .filter(group => group.items.length)
 }
-function documentsView(res) {
+// 地块的氮磷钾化验值卡片（与养殖公司地块详情同一份 nutrientView）；读失败只在卡片里写一句。
+const NUTRIENTS_FAILED = '化验值读取失败'
+const nutrientsView = raw => nutrientView(raw)
+const nutrientsFailed = () => ({ available: false, dateText: '', institution: '', basisText: '', cells: [], lines: [], assetId: '', empty: '', error: NUTRIENTS_FAILED })
+// nutrients 只有地块传：地块先显示化验值卡片，下面是资料分组，不出“养殖报告”小标题。
+function documentsView(res, nutrients) {
   const reports = list(res && res.reports).filter(r => r.asset_id).map(r => ({
     id: text(r.report_id), assetId: text(r.asset_id), title: text(r.title) || '养殖报告', kind: 'pdf',
     dateText: r.date_from && r.date_to ? day(r.date_from) + ' 至 ' + day(r.date_to) : day(r.date_to || r.date_from || r.updated_at),
@@ -151,7 +157,12 @@ function documentsView(res) {
     const category = categoryOf(d.category)
     return { id: text(d.document_id), assetId: text(d.asset_id), title: text(d.title) || CATEGORY_LABELS[category], kind: fileKind(d.content_type), dateText: day(d.updated_at), category, categoryText: CATEGORY_LABELS[category] }
   })
-  return { reports, labs, labGroups: labGroups(labs), empty: !reports.length && !labs.length, opening: '' }
+  const field = !!nutrients
+  return {
+    reports, labs, labGroups: labGroups(labs), opening: '',
+    nutrients: field ? nutrients : null, showReports: !field,
+    empty: !reports.length && !labs.length, emptyText: field ? '还没有检测资料' : '还没有报告和检测资料',
+  }
 }
 
 // 预报：每个时点一行（时间、天气、气温、风）。
@@ -172,4 +183,4 @@ function weatherSectionView(res) {
   return { stationName: text(value.station_name), observed, current: weatherView(value.current), forecast: forecastView(value.forecast) }
 }
 
-module.exports = { alertStateText, ORDER, TITLES, RANGES, DISCLAIMER, sectionOrder, profileView, readingsView, seriesView, devicesView, alertsView, aiView, recordsView, eventView, photoGroups, photosView, labGroups, documentsView, forecastView, weatherSectionView }
+module.exports = { alertStateText, ORDER, TITLES, RANGES, DISCLAIMER, sectionOrder, profileView, readingsView, seriesView, devicesView, alertsView, aiView, recordsView, eventView, photoGroups, photosView, labGroups, documentsView, nutrientsView, nutrientsFailed, NUTRIENTS_FAILED, forecastView, weatherSectionView }

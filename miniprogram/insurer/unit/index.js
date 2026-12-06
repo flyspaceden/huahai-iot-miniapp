@@ -3,6 +3,7 @@
 const s = require('../shared')
 const v = require('./view')
 const files = require('../files')
+const labFile = require('../../services/lab-file')
 
 const home = unit => '/units/' + encodeURIComponent(unit.unit_id)
 const failText = error => (s.f.displayError ? s.f.displayError(error) : '') || '读取失败，请重试'
@@ -16,7 +17,15 @@ const LOADERS = {
   AI: async (ctx, unit) => v.aiView(await ctx.api.get(home(unit) + '/ai')),
   RECORDS: async (ctx, unit) => ({ ...v.recordsView(await ctx.api.get(home(unit) + '/records')), more: false, moreError: '' }),
   PHOTOS: async (ctx, unit) => v.photosView(await ctx.api.get(home(unit) + '/photos')),
-  DOCUMENTS: async (ctx, unit) => v.documentsView(await ctx.api.get(home(unit) + '/documents')),
+  // 地块同时读氮磷钾化验值：化验值读失败只在卡片里写“化验值读取失败”，资料列表照常显示；塘口不读。
+  DOCUMENTS: async (ctx, unit) => {
+    if (unit.unit_type !== 'FIELD') return v.documentsView(await ctx.api.get(home(unit) + '/documents'))
+    const [docs, nutrients] = await Promise.all([
+      ctx.api.get(home(unit) + '/documents'),
+      ctx.api.get(home(unit) + '/soil-nutrients').then(v.nutrientsView, () => v.nutrientsFailed()),
+    ])
+    return v.documentsView(docs, nutrients)
+  },
   WEATHER: async (ctx, unit) => v.weatherSectionView(await ctx.api.get(home(unit) + '/weather')),
 }
 // 缩略图：同一时间最多下载 4 张，其余排队；页面离开或重新读取后排队的不再下载。做法照 services/farm.js 的 photoItems。
@@ -158,17 +167,29 @@ Page({
   },
 
   // 报告和检测资料：点一行下载后直接打开查看。PDF 用系统文档查看（不带保存菜单），图片用大图预览（不带保存菜单）。
-  async openDocument(e) {
-    const ctx = this.ctx, now = this.data.sections.DOCUMENTS, { kind, index } = e.currentTarget.dataset
+  openDocument(e) {
+    const now = this.data.sections.DOCUMENTS, { kind, index } = e.currentTarget.dataset
     const row = now && Array.isArray(now[kind]) && now[kind][Number(index)]
-    if (!ctx || !row || now.opening) return
+    if (!row) return
     if (row.kind === 'other') return wx.showToast({ title: '这种文件暂不能在手机上打开', icon: 'none' })
-    ctx.set({ 'sections.DOCUMENTS.opening': row.assetId })
+    return this.openAsset(row.assetId, filePath => row.kind === 'pdf'
+      ? this.view((resolve, reject) => wx.openDocument({ filePath, fileType: 'pdf', showMenu: false, success: resolve, fail: () => reject(new Error('文件无法打开，请重试')) }))
+      : this.view((resolve, reject) => wx.previewImage({ urls: [filePath], current: filePath, showmenu: false, success: resolve, fail: () => reject(new Error('图片无法打开，请重试')) })))
+  },
+  // 地块化验值卡片的“查看化验单”：同一套下载流程；化验单没有文件类型，按文件头判断 PDF 还是图片（同样不带保存菜单）。
+  openNutrients(e) {
+    const now = this.data.sections.DOCUMENTS, assetId = e && e.detail && e.detail.assetId
+    if (!now || !now.nutrients || !assetId || assetId !== now.nutrients.assetId) return
+    return this.openAsset(assetId, filePath => this.view((resolve, reject) => labFile.openLabFile(filePath, wx).then(resolve, reject)))
+  },
+  async openAsset(assetId, open) {
+    const ctx = this.ctx, now = this.data.sections.DOCUMENTS
+    if (!ctx || !now || !assetId || now.opening) return
+    ctx.set({ 'sections.DOCUMENTS.opening': assetId })
     try {
-      const filePath = await files.download(s.f, this.unit.unit_id, row.assetId, { active: ctx.active })
+      const filePath = await files.download(s.f, this.unit.unit_id, assetId, { active: ctx.active })
       if (!ctx.active()) return
-      if (row.kind === 'pdf') await this.view((resolve, reject) => wx.openDocument({ filePath, fileType: 'pdf', showMenu: false, success: resolve, fail: () => reject(new Error('文件无法打开，请重试')) }))
-      else await this.view((resolve, reject) => wx.previewImage({ urls: [filePath], current: filePath, showmenu: false, success: resolve, fail: () => reject(new Error('图片无法打开，请重试')) }))
+      await open(filePath)
     } catch (error) {
       if (ctx.active() && error.reason_code !== 'CONTEXT_CHANGED') wx.showToast({ title: failText(error), icon: 'none' })
     } finally { ctx.set({ 'sections.DOCUMENTS.opening': '' }) }

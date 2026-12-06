@@ -9,7 +9,7 @@ const LOGIN = '/pages/login/index'
 // 档案、现场照片、天气对所有单元一直可用，不进这张表；不在表里的类型只有这三类。
 const UNIT_CATEGORIES = {
   POND: ['READINGS', 'DEVICES', 'ALERTS', 'AI', 'RECORDS', 'DOCUMENTS'],
-  FIELD: ['READINGS', 'DEVICES'], // 第 3 期加 DOCUMENTS，第 4 期加 ALERTS、RECORDS
+  FIELD: ['READINGS', 'DEVICES', 'DOCUMENTS'], // 第 3 期加了 DOCUMENTS（检测资料和氮磷钾化验值），第 4 期加 ALERTS、RECORDS
 }
 const ALWAYS = ['PROFILE', 'PHOTOS', 'WEATHER']
 // 读到 404 就说明“已不是保险人员”的接口（这几个对保险人员恒为 200）：其余接口 404 只是这一项看不到。

@@ -96,13 +96,16 @@
 </template>
 
 <template name="sec-DOCUMENTS">
-  <hh-empty wx:if="{{s.empty}}" text="还没有报告和检测资料"/>
+  <soil-nutrients wx:if="{{s.nutrients}}" value="{{s.nutrients}}" opening="{{s.opening && s.opening===s.nutrients.assetId}}" bind:open="openNutrients"/>
+  <hh-empty wx:if="{{s.empty}}" text="{{s.emptyText}}"/>
   <block wx:else>
-    <view class="u-sub">养殖报告</view>
-    <view wx:if="{{!s.reports.length}}" class="muted">暂无</view>
-    <view wx:for="{{s.reports}}" wx:key="id" class="u-doc row" data-kind="reports" data-index="{{index}}" bindtap="openDocument">
-      <text class="u-doc-title">{{item.title}}</text><text class="muted">{{s.opening===item.assetId ? '打开中…' : item.dateText}}</text>
-    </view>
+    <block wx:if="{{s.showReports}}">
+      <view class="u-sub">养殖报告</view>
+      <view wx:if="{{!s.reports.length}}" class="muted">暂无</view>
+      <view wx:for="{{s.reports}}" wx:key="id" class="u-doc row" data-kind="reports" data-index="{{index}}" bindtap="openDocument">
+        <text class="u-doc-title">{{item.title}}</text><text class="muted">{{s.opening===item.assetId ? '打开中…' : item.dateText}}</text>
+      </view>
+    </block>
     <block wx:if="{{!s.labGroups.length}}">
       <view class="u-sub">资质与检测资料</view>
       <view class="muted">暂无</view>

@@ -1,1 +1,1 @@
-{"navigationBarTitleText":"详情","usingComponents":{"weather-observed":"/components/weather-observed/index"}}
+{"navigationBarTitleText":"详情","usingComponents":{"weather-observed":"/components/weather-observed/index","soil-nutrients":"/components/soil-nutrients/index"}}
