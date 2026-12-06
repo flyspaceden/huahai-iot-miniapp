@@ -25,11 +25,10 @@ function card(unit) {
   const readings = Array.isArray(unit.readings)
     ? unit.readings.map(r => ({ name: r.metric_name || '', value: r.value_text == null ? '' : String(r.value_text), unit: r.unit || '' }))
     : []
-  // readings 为 null：这口塘没开“读数”（或不是塘口）；为 []：开了但此刻没有合格读数。
+  // readings 为 null：没开“读数”（或这类单元没有读数）；为 []：开了但此刻没有合格读数（塘口写“暂无读数”，地块写“还没有读数”）。
   let hint = ''
-  if (unit.unit_type !== 'POND') hint = readings.length ? '' : '地块的读数暂未接入'
-  else if (!Array.isArray(unit.readings)) hint = '未开放读数'
-  else if (!readings.length) hint = '暂无读数'
+  if (!Array.isArray(unit.readings)) hint = '未开放读数'
+  else if (!readings.length) hint = unit.unit_type === 'POND' ? '暂无读数' : '还没有读数'
   return {
     unitId: unit.unit_id, name: unit.name || '', typeText: TYPES[unit.unit_type] || '其他', typeTone: 'muted',
     statusText: status.text, statusTone: status.tone, readings, hint,

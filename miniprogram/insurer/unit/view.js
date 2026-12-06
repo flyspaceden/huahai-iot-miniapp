@@ -4,6 +4,7 @@ const { unitTypeNames, eventNames } = require('../../services/labels')
 const { clock } = require('../../services/alerts')
 const { analysisView } = require('../../services/water-analysis')
 const { weatherView } = require('../../services/weather')
+const { observedView } = require('../../services/field-monitor')
 const { alertState } = require('../alert-state')
 const { CATEGORIES, CATEGORY_LABELS, categoryOf } = require('../../services/lab-category')
 
@@ -34,6 +35,7 @@ function profileView(unit) {
   const pill = STATUS_PILLS[u.status] || ['', '']
   return {
     name: text(u.name),
+    pageTitle: u.unit_type === 'FIELD' ? '地块详情' : '塘详情',
     placeText: [org, station].filter(Boolean).join(' › ') + (u.valid_until ? ' · 可查看到 ' + day(u.valid_until) : ''),
     speciesLabel: u.unit_type === 'FIELD' ? '作物' : '品种',
     typeText: unitTypeNames[u.unit_type] || DASH,
@@ -162,10 +164,12 @@ function forecastView(forecast) {
   }))
 }
 
-// 天气：现在的天气交给 weatherView（读不到时它给状态文字；资料不对它会抛错，整块按读取失败处理）。
+// 天气：先是基地气象站实测（接口 observed.configured 为真才有，换算与养殖公司地块详情同一份 observedView），
+// 下面是现在的天气（交给 weatherView；读不到时它给状态文字；资料不对它会抛错，整块按读取失败处理）和预报。
 function weatherSectionView(res) {
   const value = res || {}
-  return { stationName: text(value.station_name), current: weatherView(value.current), forecast: forecastView(value.forecast) }
+  const observed = value.observed && value.observed.configured === true ? observedView(value.observed) : null
+  return { stationName: text(value.station_name), observed, current: weatherView(value.current), forecast: forecastView(value.forecast) }
 }
 
 module.exports = { alertStateText, ORDER, TITLES, RANGES, DISCLAIMER, sectionOrder, profileView, readingsView, seriesView, devicesView, alertsView, aiView, recordsView, eventView, photoGroups, photosView, labGroups, documentsView, forecastView, weatherSectionView }

@@ -68,5 +68,17 @@ test('has 和 untilText', () => {
   assert.equal(shared.has({ categories: ['PROFILE'] }, 'ALERTS'), false)
   assert.equal(shared.has({ categories: ['PROFILE', 'ALERTS'] }, 'ALERTS'), true)
   assert.equal(shared.untilText({ valid_until: '2027-11-16' }), '可查看到 2027-11-16')
-  assert.deepEqual(shared.POND_ONLY, ['READINGS', 'DEVICES', 'ALERTS', 'AI', 'RECORDS', 'DOCUMENTS'])
+  assert.equal(shared.POND_ONLY, undefined)
+})
+
+test('supports：塘口六类、地块只有读数和设备；档案、照片、天气对所有单元都可用', () => {
+  const { shared: s } = load()
+  assert.deepEqual([...s.UNIT_CATEGORIES.POND].sort(), ['AI', 'ALERTS', 'DEVICES', 'DOCUMENTS', 'READINGS', 'RECORDS'])
+  assert.deepEqual([...s.UNIT_CATEGORIES.FIELD].sort(), ['DEVICES', 'READINGS'])
+  assert.equal(s.supports({ unit_type: 'FIELD' }, 'READINGS'), true)
+  assert.equal(s.supports({ unit_type: 'FIELD' }, 'DOCUMENTS'), false)
+  assert.equal(s.supports({ unit_type: 'POND' }, 'DOCUMENTS'), true)
+  assert.equal(s.supports({ unit_type: 'FIELD' }, 'PHOTOS'), true)
+  assert.equal(s.supports({ unit_type: 'COOP' }, 'READINGS'), false)
+  assert.equal(s.supports({ unit_type: 'COOP' }, 'WEATHER'), true)
 })

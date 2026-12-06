@@ -25,7 +25,7 @@ function load(handler) {
   }
   let page
   const record = name => options => { wxCalls.push({ name, options }); if (options && options.success) options.success({}) }
-  global.wx = { reLaunch() {}, navigateTo() {}, showToast: record('showToast'), openDocument: record('openDocument'), previewImage: record('previewImage'),
+  global.wx = { reLaunch() {}, navigateTo() {}, showToast: record('showToast'), setNavigationBarTitle: record('setNavigationBarTitle'), openDocument: record('openDocument'), previewImage: record('previewImage'),
     downloadFile: options => { wxCalls.push({ name: 'downloadFile', options }); options.success({ statusCode: 200, tempFilePath: 'wxfile://tmp/' + options.url.split('/').slice(-2)[0] }) } }
   global.Page = v => { page = v }
   const original = Module._load
@@ -80,14 +80,48 @@ test('sectionOrder 只留开放的种类，顺序固定', () => {
   assert.deepEqual(view().sectionOrder({ categories: ['PROFILE', 'WEATHER', 'ALERTS', 'READINGS'] }), ['PROFILE', 'READINGS', 'ALERTS', 'WEATHER'])
 })
 
-test('地块的塘口类种类不发请求', async () => {
-  const { page, calls } = load(pond({ '/units/u1': profile({ unit_type: 'FIELD' }) }))
+const fieldUnit = (extra = {}) => profile({ name: '荔枝一区', unit_type: 'FIELD', species: ['荔枝'], ...extra })
+const CURRENT = { state: 'NOT_CONFIGURED', reason_code: 'WEATHER_PROVIDER_NOT_CONFIGURED', location_basis: 'BASE_LOCATION', provider: null, current: null, received_at: null }
+const OBSERVED = { configured: true, station_name: '示例基地', items: [
+  { code: 'air_temp', label: '气温', value_text: '23.4', unit: '℃', observed_at: '2026-12-05T14:59:30+08:00', state: 'AVAILABLE' },
+  { code: 'pressure', label: '气压', value_text: null, unit: 'hPa', observed_at: null, state: 'NO_DATA' },
+  { code: 'rain_24h', label: '近 24 小时雨量', value_text: '12.6', unit: 'mm', observed_at: '2026-12-05T14:59:30+08:00', state: 'AVAILABLE', incomplete: true },
+] }
+
+test('地块开了读数、设备、天气就去请求，没开放的几类不请求', async () => {
+  const { page, calls } = load(pond({ '/units/u1': fieldUnit({ categories: ['PROFILE', 'READINGS', 'DEVICES', 'WEATHER', 'ALERTS', 'DOCUMENTS'] }) }))
   page.onLoad({ unit_id: 'u1' })
   await page.onShow()
-  assert.deepEqual(calls.sort(), ['/units/u1', '/units/u1/photos', '/units/u1/weather'])
-  assert.equal(page.data.sections.READINGS.state, 'none')
-  assert.equal(page.data.sections.RECORDS.state, 'none')
-  assert.equal(page.data.sections.WEATHER.state, 'ready')
+  assert.deepEqual(calls.sort(), ['/units/u1', '/units/u1/devices', '/units/u1/readings', '/units/u1/weather'])
+  assert.equal(page.data.sections.ALERTS.state, 'none')
+  assert.equal(page.data.sections.DOCUMENTS.state, 'none')
+  assert.equal(page.data.sections.READINGS.state, 'ready')
+  assert.equal(page.data.sections.DEVICES.state, 'ready')
+})
+
+test('天气一节带气象站实测；没配气象站时不出实测', () => {
+  const v = view().weatherSectionView({ station_name: '示例基地', current: CURRENT, forecast: null, observed: OBSERVED })
+  assert.equal(v.observed.rows[0].label, '气温')
+  assert.equal(v.observed.rows[1].valueText, '无数据')
+  assert.equal(v.observed.stationName, '示例基地')
+  assert.equal(view().weatherSectionView({ station_name: '示例基地', current: CURRENT, forecast: null, observed: { configured: false, items: [] } }).observed, null)
+  assert.equal(view().weatherSectionView({ station_name: '示例基地', current: CURRENT, forecast: null }).observed, null)
+  const fs = require('node:fs')
+  const wxml = fs.readFileSync(path.join(root, 'unit/index.wxml'), 'utf8')
+  const block = wxml.slice(wxml.indexOf('<template name="sec-WEATHER">'), wxml.indexOf('</template>', wxml.indexOf('<template name="sec-WEATHER">')))
+  assert.match(block, /<weather-observed wx:if="\{\{s\.observed\}\}" value="\{\{s\.observed\}\}"\/>/)
+  assert.ok(block.indexOf('weather-observed') < block.indexOf('s.current.locationTitle'), '实测在原来的天气上面')
+  const json = JSON.parse(fs.readFileSync(path.join(root, 'unit/index.json'), 'utf8'))
+  assert.equal(json.usingComponents['weather-observed'], '/components/weather-observed/index')
+})
+
+test('页面标题按类型：塘详情或地块详情', async () => {
+  for (const [unit, title] of [[profile(), '塘详情'], [fieldUnit(), '地块详情']]) {
+    const { page, wxCalls } = load(pond({ '/units/u1': unit }))
+    page.onLoad({ unit_id: 'u1' })
+    await page.onShow()
+    assert.deepEqual(wxCalls.filter(c => c.name === 'setNavigationBarTitle').map(c => c.options.title), [title])
+  }
 })
 
 test('一块读取失败不影响别的块', async () => {

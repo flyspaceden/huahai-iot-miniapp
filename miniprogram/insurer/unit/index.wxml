@@ -117,6 +117,7 @@
 </template>
 
 <template name="sec-WEATHER">
+  <weather-observed wx:if="{{s.observed}}" value="{{s.observed}}"/>
   <view class="u-sub">{{s.current.locationTitle}}<text wx:if="{{s.stationName}}"> · {{s.stationName}}</text></view>
   <view wx:if="{{s.current.statusText}}" class="muted">{{s.current.statusText}}</view>
   <view wx:else class="ins-kv"><text>现在</text><text>{{s.current.currentView.conditionText}} {{s.current.currentView.temperatureText}}</text><text>湿度</text><text>{{s.current.currentView.humidityText}}</text><text>更新</text><text>{{s.current.currentView.updatedText}}</text><text>来源</text><text>{{s.current.currentView.sourceText}}</text></view>
@@ -127,7 +128,7 @@
 </template>
 
 <view class="ins-screen no-tabs">
-  <template is="head" data="{{title: head ? head.name : '塘详情', sub: head ? head.placeText : ''}}"/>
+  <template is="head" data="{{title: head ? head.name : '详情', sub: head ? head.placeText : ''}}"/>
   <view class="ins-body">
     <template wx:if="{{!head}}" is="state" data="{{loading: loading, error: error}}"/>
     <block wx:for="{{order}}" wx:for-item="code" wx:key="*this">
