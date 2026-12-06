@@ -88,9 +88,9 @@ test('地块详情有检测资料权限才读化验值，塘口详情不读', as
 
 test('地块化验值：查看化验单走看原件流程且不带转发菜单', async () => {
   const opened=[]
-  const field = await openUnit({ unit_type: 'FIELD' }, { permissions: ['lab.edit'], platform: { openDocument: o => { opened.push(o); o.success() } } })
-  const asked=[];field.h.f.files.download=async(assetId,options)=>{asked.push([assetId,options.purpose]);return '/tmp/化验单.pdf'}
+  const field = await openUnit({ unit_type: 'FIELD' }, { permissions: ['lab.edit'], platform: { getFileSystemManager: () => ({ readFile: o => o.success({ data: Uint8Array.from(Buffer.from('%PDF', 'latin1')).buffer }) }), openDocument: o => { opened.push(o); o.success() } } })
+  const asked=[];field.h.f.files.download=async(assetId,options)=>{asked.push([assetId,options.purpose]);return '/tmp/wxfile-lab'}
   await field.p.openLab({detail:{assetId:'a1'}})
   assert.deepEqual(asked, [['a1','VIEW']])
-  assert.equal(opened[0].showMenu, false); assert.equal(opened[0].filePath, '/tmp/化验单.pdf')
+  assert.equal(opened[0].showMenu, false); assert.equal(opened[0].fileType, 'pdf'); assert.equal(opened[0].filePath, '/tmp/wxfile-lab')
 })

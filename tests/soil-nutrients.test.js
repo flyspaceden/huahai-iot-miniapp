@@ -42,3 +42,29 @@ test('卡片组件：点“查看化验单”把原件标识交给页面', () =>
   for (const text of ['土壤养分（氮磷钾）', '化验值', '查看化验单', '结论']) assert.ok(wxml.includes(text), text)
 })
 
+
+// 看化验单：按文件头 4 个字节判断 PDF 还是图片，不看扩展名
+const { openLabFile } = require('../miniprogram/services/lab-file')
+const fakeWx = head => {
+  const calls = []
+  return { calls, getFileSystemManager: () => ({ readFile: o => { calls.push(['readFile', o.filePath, o.position, o.length]); if (head === null) o.fail({ errMsg: 'readFile:fail' }); else o.success({ data: Uint8Array.from(Buffer.from(head, 'latin1')).buffer }) } }),
+    openDocument: o => { calls.push(['openDocument', o.filePath, o.fileType, o.showMenu]); o.success() },
+    previewImage: o => { calls.push(['previewImage', o.urls[0]]); o.success() } }
+}
+
+test('看化验单：文件头是 %PDF 用文档打开并指定 pdf', async () => {
+  const w = fakeWx('%PDF'); await openLabFile('/tmp/wxfile-a', w)
+  assert.deepEqual(w.calls, [['readFile', '/tmp/wxfile-a', 0, 4], ['openDocument', '/tmp/wxfile-a', 'pdf', false]])
+})
+
+test('看化验单：图片字节即使临时文件没有扩展名也用图片预览', async () => {
+  const w = fakeWx('\x89PNG'); await openLabFile('/tmp/wxfile-b', w)
+  assert.deepEqual(w.calls.at(-1), ['previewImage', '/tmp/wxfile-b'])
+  assert.ok(!w.calls.some(c => c[0] === 'openDocument'))
+})
+
+test('看化验单：读不了文件头时提示“化验单暂时无法打开”', async () => {
+  const w = fakeWx(null)
+  await assert.rejects(openLabFile('/tmp/wxfile-c', w), /化验单暂时无法打开/)
+  assert.ok(!w.calls.some(c => c[0] !== 'readFile'))
+})

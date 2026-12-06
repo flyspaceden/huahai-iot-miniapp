@@ -1,8 +1,8 @@
 const f=require('../../services/farm'),s=require('../../services/reports'),ai=require('../../services/ai-report-view'),c=require('../../services/lab-category')
 const {createRulePage}=require('../../services/rule-page')
 const reports=s.createReports(f.api),commandKey='quality-report-create-command:v1'
-// 养殖报告只适用于塘口：选塘只列塘口，地块不出现（旧后端不带单元类型的按塘口算）
-const api={...reports,options:async()=>{const catalog=await reports.options();return{...catalog,unit_options:catalog.unit_options.filter(c.isPond)}}}
+// 养殖报告只适用于塘口：选塘只列塘口，地块不出现（旧后端不带单元类型的按塘口算）；只有塘口，名称不加类型前缀，沿用“基地 · 名称”
+const api={...reports,options:async()=>{const catalog=await reports.options();return{...catalog,unit_options:catalog.unit_options.filter(c.isPond).map(row=>({...row,choiceLabel:[row.base_name,row.name].filter(Boolean).join(' · ')}))}}}
 Page(createRulePage(f,{
  ordinaryDraft:{pendingKey(){return commandKey},key(){return'ordinary-form:quality-report'},base(fields){const id=fields&&fields.unitId||this.data.unitId,unit=this.catalog&&this.catalog.unit_options.find(row=>row.unit_id===id);return{version:unit&&Number.isSafeInteger(unit.timezone_version)?unit.timezone_version:0,unitId:id||''}},versionText:base=>base.version?'基地设置第'+base.version+'版':'基地设置版本未提供',identity:fields=>fields&&fields.unitId||'',
   capture(){if(this.data.mode!=='POND'||!this.data.access.can_generate||!this.data.unit||!this.data.unit.can_generate||!this.data.dateFrom&&!this.data.dateTo)return null;this.setData({draftTargetLabel:this.data.unit.choiceLabel});return{unitId:this.data.unitId,dateFrom:this.data.dateFrom,dateTo:this.data.dateTo,...(this.data.comparisonEnabled?{comparison:{mode:this.data.comparisonMode,...(this.data.comparisonMode==='CUSTOM'?{date_from:this.data.referenceFrom,date_to:this.data.referenceTo}:{})}}:{})}},

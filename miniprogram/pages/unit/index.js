@@ -9,6 +9,7 @@ const waterAnalysis=require('../../services/water-analysis')
 const fieldMonitor=require('../../services/field-monitor')
 const devices=require('../../services/devices')
 const soilNutrients=require('../../services/soil-nutrients')
+const labFile=require('../../services/lab-file')
 Page({
  data:{overviewUnit:null,waterAnalysis:null,fieldCurve:null,fieldDevices:null,fieldObserved:null,fieldNutrients:null,nutrientsOpening:false,overviewError:'',overviewOffline:false,overviewLoading:false,isCurrentWorkUnit:false,sourceIntakes:[],productionDenied:false,unit:null,workspace:{},events:[],cycles:[],totals:[],error:'',loading:false,offline:false},
  onLoad(options){this.readUnitId=options.unit_id||''},
@@ -67,7 +68,7 @@ Page({
   }
   return Promise.all(tasks)
  },
- // 查看化验单：走现有看原件流程（申请查看凭据再下载），打开时不给转发菜单
+ // 查看化验单：走现有看原件流程（申请查看凭据再下载），按文件头判断 PDF 还是图片，打开时不给转发菜单
  async openLab(){
   const nutrients=this.data.fieldNutrients,assetId=nutrients&&nutrients.assetId,unit=this.data.unit
   if(this.hidden||!unit||unit.unit_type!=='FIELD'||!assetId||this.data.nutrientsOpening)return
@@ -76,8 +77,7 @@ Page({
   this.setData({nutrientsOpening:true})
   try{
    const file=await f.files.download(assetId,{purpose:'VIEW',scope,active});if(!active())return
-   if(/\.(png|jpe?g)$/i.test(file))await new Promise((resolve,reject)=>wx.previewImage({current:file,urls:[file],showmenu:false,success:resolve,fail:()=>reject(Error('化验单图片暂时无法打开，请重试'))}))
-   else await new Promise((resolve,reject)=>wx.openDocument({filePath:file,showMenu:false,success:resolve,fail:()=>reject(Error('化验单暂时无法打开，请重试'))}))
+   await labFile.openLabFile(file,wx)
   }catch(error){if(active()&&typeof wx.showToast==='function')wx.showToast({title:displayError(error),icon:'none'})}
   finally{this.setData({nutrientsOpening:false})}
  },

@@ -160,4 +160,5 @@ test('生成养殖报告选塘只列塘口；没有单元类型的旧数据按�
   fx.permissions(['reports.read', 'reports.generate', 'lab.read'])
   const p = page('reports', fx.f, { getNetworkType: x => x.success({ networkType: 'wifi' }) }); p.onLoad({}); await p.onShow(); await wait(0)
   assert.deepEqual(p.data.units.map(r => r.unit_id), [UNIT, id(11)])
+  assert.deepEqual(p.data.units.map(r => r.choiceLabel), ['东湖基地 · 1号塘', '东湖基地 · 旧塘'], '只列塘口，不加“塘口 · ”前缀，沿用原来的写法')
 })
