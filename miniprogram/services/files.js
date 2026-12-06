@@ -72,13 +72,28 @@ function createFiles(platform, api, session, getConfig) {
       } catch (error) { fail(error) }
     })
   }
+  function imageType(src) { return new Promise((resolve, reject) => platform.getImageInfo({ src, success: info => resolve(info && info.type), fail: reject })) }
+  // 只收 JPEG / PNG。相册里的 HEIC、WebP 等（不少手机相机默认存 HEIC）在手机上按原尺寸转成高质量 JPEG；
+  // 不给宽高 = 不缩小。转不了或转出来还不是 JPEG 时报错，不保存。
+  async function jpegOrPng(file) {
+    const type = await imageType(file.tempFilePath)
+    if (['jpeg', 'jpg', 'png'].includes(type)) return { path: file.tempFilePath, size: file.size, png: type === 'png' }
+    let path
+    try {
+      const converted = await new Promise((resolve, reject) => platform.compressImage({ src: file.tempFilePath, quality: 95, success: resolve, fail: reject }))
+      path = converted && converted.tempFilePath
+      if (!path || !['jpeg', 'jpg'].includes(await imageType(path))) throw new Error('not jpeg')
+    } catch (_) { throw new Error('这张照片的格式（如 HEIC）手机没能转成 JPG，请换一张，或在手机相机设置里把照片格式改成 JPG（兼容性优先）后重拍') }
+    const size = await new Promise((resolve, reject) => platform.getFileSystemManager().getFileInfo({ filePath: path, success: r => resolve(r.size), fail: reject }))
+    return { path, size, png: false }
+  }
   // options.original === true：多张也强制原图（识别照片用）；单张一律原图。
   async function capture(sourceType = ['camera', 'album'], mediaType = ['image'], count = 9, intent = null, options = {}) {
     const s = session.snapshot()
     if (!s.userId || !s.organizationId) throw new Error('请先登录并选择当前公司')
     if (!Number.isInteger(count) || count < 1 || count > 9) throw new Error('请选择1至9张图片')
     const result = await new Promise((resolve, reject) => platform.chooseMedia({ count, mediaType, sourceType, ...(count === 1 || options && options.original === true ? { sizeType: ['original'] } : {}), success: result => resolve({ ...result, deviceCaptureAt: sourceType.length === 1 && sourceType[0] === 'camera' ? new Date().toISOString() : null }), fail: reject }))
-    const settled = await Promise.all(result.tempFiles.map(async file => { const info = await new Promise((resolve, reject) => platform.getImageInfo({ src: file.tempFilePath, success: resolve, fail: reject })); if (!['jpeg','jpg','png'].includes(info.type)) throw new Error('仅支持JPEG或PNG原图'); return save(file.tempFilePath, info.type==='png'?'现场照片.png':'现场照片.jpg', file.size, info.type==='png'?'image/png':'image/jpeg', s, intent ? { ...intent, captureAt: result.deviceCaptureAt } : null) }).map(promise => promise.then(file => ({ file }), error => ({ error }))))
+    const settled = await Promise.all(result.tempFiles.map(async file => { const image = await jpegOrPng(file); return save(image.path, image.png?'现场照片.png':'现场照片.jpg', image.size, image.png?'image/png':'image/jpeg', s, intent ? { ...intent, captureAt: result.deviceCaptureAt } : null) }).map(promise => promise.then(file => ({ file }), error => ({ error }))))
     const saved = settled.flatMap(row => row.file ? [row.file] : row.error && row.error.savedFiles || []).map(file => ({ ...file, device_capture_at: result.deviceCaptureAt })), failed = settled.filter(row => row.error && !(row.error.savedFiles || []).length)
     const changed = session.snapshot().generation !== s.generation
     if (changed || failed.length) {

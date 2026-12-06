@@ -44,3 +44,47 @@ test('超过 20MB、不是 JPEG/PNG、别的公司的文件都不上传', async 
     const h = fixture(); await assert.rejects(h.files.upload({ ...h.file, ...bad }, 'kb_recognition')); assert.equal(h.posts.length, 0)
   }
 })
+
+// 相册里的 HEIC / WebP 等照片：手机上按原尺寸转成 JPEG 再保存；转不了给出能照着做的提示。
+function formatFixture({ types, compress = 'ok' }) {
+  const scope = { userId: 'farmer', organizationId: 'company-a', generation: 1, token: 'synthetic-company-token' }
+  const calls = { compress: [], saved: [] }
+  const platform = {
+    chooseMedia: options => options.success({ tempFiles: [{ tempFilePath: '/tmp/album.heic', size: 2000000 }] }),
+    getImageInfo: options => { const type = types[options.src]; return type ? options.success({ type }) : options.fail({ errMsg: 'getImageInfo:fail' }) },
+    compressImage: options => {
+      calls.compress.push(options)
+      if (compress === 'fail') return options.fail({ errMsg: 'compressImage:fail' })
+      options.success({ tempFilePath: '/tmp/converted.jpg' })
+    },
+    getFileSystemManager: () => ({
+      getFileInfo: options => options.success({ size: 5300000 }),
+      saveFile: options => { calls.saved.push(options.tempFilePath); options.success({ savedFilePath: '/local/saved-' + calls.saved.length + '.jpg' }) },
+    }),
+  }
+  const files = createFiles(platform, { post: async () => ({}) }, { snapshot: () => ({ ...scope }) }, () => ({ apiBaseUrl: 'https://farm.example/api/iot/farm/v1' }))
+  return { files, calls }
+}
+
+test('相册 HEIC 照片按原尺寸转成 JPEG 保存，大小按转换后的文件', async () => {
+  const h = formatFixture({ types: { '/tmp/album.heic': 'heic', '/tmp/converted.jpg': 'jpeg' } })
+  const saved = await h.files.capture(['album'], ['image'], 3, null, { original: true })
+  assert.equal(h.calls.compress.length, 1)
+  assert.equal(h.calls.compress[0].src, '/tmp/album.heic')
+  assert.ok(h.calls.compress[0].quality >= 90)
+  assert.equal('compressedWidth' in h.calls.compress[0], false); assert.equal('compressHeight' in h.calls.compress[0], false)
+  assert.deepEqual(h.calls.saved, ['/tmp/converted.jpg'])
+  assert.equal(saved.length, 1); assert.equal(saved[0].mime, 'image/jpeg'); assert.equal(saved[0].size, 5300000); assert.equal(saved[0].name, '现场照片.jpg')
+})
+test('JPEG 照片不转换，原样保存', async () => {
+  const h = formatFixture({ types: { '/tmp/album.heic': 'jpeg' } })
+  const saved = await h.files.capture(['album'], ['image'], 3, null, { original: true })
+  assert.equal(h.calls.compress.length, 0); assert.deepEqual(h.calls.saved, ['/tmp/album.heic']); assert.equal(saved[0].size, 2000000)
+})
+test('转换失败或转出来还不是 JPEG：不保存，提示改相机格式或换一张', async () => {
+  for (const options of [{ types: { '/tmp/album.heic': 'heic' }, compress: 'fail' }, { types: { '/tmp/album.heic': 'heic', '/tmp/converted.jpg': 'webp' } }]) {
+    const h = formatFixture(options)
+    await assert.rejects(h.files.capture(['album'], ['image'], 3, null, { original: true }), error => /JPG/.test(error.message) && /换一张/.test(error.message))
+    assert.equal(h.calls.saved.length, 0)
+  }
+})
