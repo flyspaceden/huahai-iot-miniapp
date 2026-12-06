@@ -45,50 +45,96 @@ test('超过 20MB、不是 JPEG/PNG、别的公司的文件都不上传', async 
   }
 })
 
-// 相册里的 HEIC / WebP 等照片：手机上按原尺寸转成 JPEG 再保存；转不了给出能照着做的提示。
-function formatFixture({ types, compress = 'ok', photos = 1, fileInfo = 'ok' }) {
+// 微信认不出格式（unknown，多是网页存下的 WebP）或 HEIC 的照片：先画布原尺寸重画导出 JPEG；
+// 画布不行（读不了、太大、带旋转方向）再用 compressImage，转出 JPEG 或 PNG 都收；都不行给出能照着做的提示。
+// infos: 路径 → getImageInfo 结果（字符串只给类型，尺寸按 771x342）；canvas: 不给 = 手机没有画布接口
+function formatFixture({ types, compress = 'ok', compressOut = '/tmp/converted.jpg', canvas, photos = 1, fileInfo = 'ok' }) {
   const scope = { userId: 'farmer', organizationId: 'company-a', generation: 1, token: 'synthetic-company-token' }
-  const calls = { compress: [], saved: [], sized: [], running: 0, peak: 0 }
+  const calls = { compress: [], exported: [], drawn: [], saved: [], sized: [], running: 0, peak: 0 }
+  const busy = () => { calls.running++; calls.peak = Math.max(calls.peak, calls.running) }
+  const info = src => { const v = types[src]; return typeof v === 'string' ? { type: v, width: 771, height: 342, orientation: 'up' } : v }
   const platform = {
     chooseMedia: options => options.success({ tempFiles: Array.from({ length: photos }, () => ({ tempFilePath: '/tmp/album.heic', size: 2000000 })) }),
-    getImageInfo: options => { const type = types[options.src]; return type ? options.success({ type }) : options.fail({ errMsg: 'getImageInfo:fail' }) },
+    getImageInfo: options => { const v = info(options.src); return v ? options.success(v) : options.fail({ errMsg: 'getImageInfo:fail' }) },
     compressImage: options => {
-      calls.compress.push(options); calls.running++; calls.peak = Math.max(calls.peak, calls.running)
-      setTimeout(() => { calls.running--; if (compress === 'fail') return options.fail({ errMsg: 'compressImage:fail' }); options.success({ tempFilePath: '/tmp/converted.jpg' }) }, 5)
+      calls.compress.push(options); busy()
+      setTimeout(() => { calls.running--; if (compress === 'fail') return options.fail({ errMsg: 'compressImage:fail' }); options.success({ tempFilePath: compressOut }) }, 5)
     },
     getFileSystemManager: () => ({
       getFileInfo: options => { calls.sized.push(options.filePath); fileInfo === 'fail' ? options.fail({ errMsg: 'getFileInfo:fail' }) : options.success({ size: 5300000 }) },
       saveFile: options => { calls.saved.push(options.tempFilePath); options.success({ savedFilePath: '/local/saved-' + calls.saved.length + '.jpg' }) },
     }),
   }
+  if (canvas) {
+    platform.createOffscreenCanvas = () => {
+      const c = {
+        width: 1, height: 1,
+        createImage() { const img = {}; busy(); setTimeout(() => { if (canvas === 'load-fail') { calls.running--; return img.onerror({ errMsg: 'image load fail' }) } const v = info(img.src); img.width = v.width; img.height = v.height; img.onload() }, 1); return img },
+        getContext: () => ({ drawImage: (...args) => calls.drawn.push(args) }),
+      }
+      return c
+    }
+    platform.canvasToTempFilePath = options => {
+      calls.exported.push({ ...options, width: options.canvas.width, height: options.canvas.height })
+      setTimeout(() => { calls.running--; canvas === 'export-fail' ? options.fail({ errMsg: 'canvasToTempFilePath:fail' }) : options.success({ tempFilePath: '/tmp/canvas.jpg' }) }, 5)
+    }
+  }
   const files = createFiles(platform, { post: async () => ({}) }, { snapshot: () => ({ ...scope }) }, () => ({ apiBaseUrl: 'https://farm.example/api/iot/farm/v1' }))
   return { files, calls }
 }
+const pick = h => h.files.capture(['album'], ['image'], 3, null, { original: true })
 
-test('相册 HEIC 照片按原尺寸转成 JPEG 保存，大小按转换后的文件', async () => {
+test('认不出格式的照片：画布按原尺寸重画导出 JPEG，大小按导出的文件', async () => {
+  const h = formatFixture({ types: { '/tmp/album.heic': 'unknown', '/tmp/canvas.jpg': 'jpeg' }, canvas: 'ok' })
+  const saved = await pick(h)
+  assert.equal(h.calls.compress.length, 0); assert.equal(h.calls.exported.length, 1)
+  const out = h.calls.exported[0]
+  assert.equal(out.fileType, 'jpg'); assert.ok(out.quality >= 0.9); assert.equal(out.width, 771); assert.equal(out.height, 342)
+  assert.deepEqual(h.calls.drawn[0].slice(1), [0, 0, 771, 342])
+  assert.deepEqual(h.calls.saved, ['/tmp/canvas.jpg']); assert.deepEqual(h.calls.sized, ['/tmp/canvas.jpg'])
+  assert.equal(saved[0].mime, 'image/jpeg'); assert.equal(saved[0].size, 5300000); assert.equal(saved[0].name, '现场照片.jpg')
+})
+test('画布读不了：改用 compressImage，转出 PNG 也收', async () => {
+  const h = formatFixture({ types: { '/tmp/album.heic': 'unknown', '/tmp/converted.png': 'png' }, canvas: 'load-fail', compressOut: '/tmp/converted.png' })
+  const saved = await pick(h)
+  assert.equal(h.calls.compress.length, 1); assert.deepEqual(h.calls.saved, ['/tmp/converted.png'])
+  assert.equal(saved[0].mime, 'image/png'); assert.equal(saved[0].name, '现场照片.png')
+})
+test('带旋转方向或太大的照片不走画布，直接 compressImage', async () => {
+  for (const original of [{ type: 'heic', width: 4000, height: 3000, orientation: 'right' }, { type: 'heic', width: 8000, height: 6000, orientation: 'up' }]) {
+    const h = formatFixture({ types: { '/tmp/album.heic': original, '/tmp/converted.jpg': 'jpeg' }, canvas: 'ok' })
+    const saved = await pick(h)
+    assert.equal(h.calls.exported.length, 0); assert.equal(h.calls.compress.length, 1); assert.equal(saved[0].mime, 'image/jpeg')
+  }
+})
+test('没有画布接口的手机：compressImage 按原尺寸转 JPEG', async () => {
   const h = formatFixture({ types: { '/tmp/album.heic': 'heic', '/tmp/converted.jpg': 'jpeg' } })
-  const saved = await h.files.capture(['album'], ['image'], 3, null, { original: true })
-  assert.equal(h.calls.compress.length, 1)
-  assert.equal(h.calls.compress[0].src, '/tmp/album.heic')
-  assert.ok(h.calls.compress[0].quality >= 90)
+  const saved = await pick(h)
+  assert.equal(h.calls.compress.length, 1); assert.equal(h.calls.compress[0].src, '/tmp/album.heic'); assert.ok(h.calls.compress[0].quality >= 90)
   assert.equal('compressedWidth' in h.calls.compress[0], false); assert.equal('compressHeight' in h.calls.compress[0], false)
   assert.deepEqual(h.calls.saved, ['/tmp/converted.jpg']); assert.deepEqual(h.calls.sized, ['/tmp/converted.jpg'])
-  assert.equal(saved.length, 1); assert.equal(saved[0].mime, 'image/jpeg'); assert.equal(saved[0].size, 5300000); assert.equal(saved[0].name, '现场照片.jpg')
+  assert.equal(saved[0].mime, 'image/jpeg'); assert.equal(saved[0].size, 5300000)
 })
 test('JPEG 照片不转换，原样保存', async () => {
-  const h = formatFixture({ types: { '/tmp/album.heic': 'jpeg' } })
-  const saved = await h.files.capture(['album'], ['image'], 3, null, { original: true })
-  assert.equal(h.calls.compress.length, 0); assert.deepEqual(h.calls.saved, ['/tmp/album.heic']); assert.equal(saved[0].size, 2000000)
+  const h = formatFixture({ types: { '/tmp/album.heic': 'jpeg' }, canvas: 'ok' })
+  const saved = await pick(h)
+  assert.equal(h.calls.compress.length, 0); assert.equal(h.calls.exported.length, 0); assert.deepEqual(h.calls.saved, ['/tmp/album.heic']); assert.equal(saved[0].size, 2000000)
 })
-test('转换失败或转出来还不是 JPEG：不保存，提示改相机格式或换一张', async () => {
-  for (const options of [{ types: { '/tmp/album.heic': 'heic' }, compress: 'fail' }, { types: { '/tmp/album.heic': 'heic', '/tmp/converted.jpg': 'webp' } }, { types: { '/tmp/album.heic': 'heic', '/tmp/converted.jpg': 'jpeg' }, fileInfo: 'fail' }]) {
+test('画布和 compressImage 都不行：不保存，提示换一张或改相机格式', async () => {
+  for (const options of [
+    { types: { '/tmp/album.heic': 'unknown' }, canvas: 'export-fail', compress: 'fail' },
+    { types: { '/tmp/album.heic': 'unknown', '/tmp/converted.jpg': 'webp' }, canvas: 'load-fail' },
+    { types: { '/tmp/album.heic': 'heic', '/tmp/converted.jpg': 'jpeg' }, fileInfo: 'fail' },
+  ]) {
     const h = formatFixture(options)
-    await assert.rejects(h.files.capture(['album'], ['image'], 3, null, { original: true }), error => /JPG/.test(error.message) && /换一张/.test(error.message))
+    await assert.rejects(pick(h), error => /JPG/.test(error.message) && /换一张/.test(error.message))
     assert.equal(h.calls.saved.length, 0)
   }
 })
-test('多张 HEIC 一张一张转，不同时转', async () => {
-  const h = formatFixture({ types: { '/tmp/album.heic': 'heic', '/tmp/converted.jpg': 'jpeg' }, photos: 3 })
-  const saved = await h.files.capture(['album'], ['image'], 3, null, { original: true })
-  assert.equal(saved.length, 3); assert.equal(h.calls.compress.length, 3); assert.equal(h.calls.peak, 1)
+test('多张一张一张转，不同时转', async () => {
+  for (const canvas of ['ok', undefined]) {
+    const h = formatFixture({ types: { '/tmp/album.heic': 'unknown', '/tmp/canvas.jpg': 'jpeg', '/tmp/converted.jpg': 'jpeg' }, canvas, photos: 3 })
+    const saved = await pick(h)
+    assert.equal(saved.length, 3); assert.equal(h.calls.peak, 1)
+  }
 })

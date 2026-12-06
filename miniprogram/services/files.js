@@ -72,24 +72,49 @@ function createFiles(platform, api, session, getConfig) {
       } catch (error) { fail(error) }
     })
   }
-  function imageType(src) { return new Promise((resolve, reject) => platform.getImageInfo({ src, success: info => resolve(info && info.type), fail: reject })) }
-  // 只收 JPEG / PNG。相册里的 HEIC、WebP 等（不少手机相机默认存 HEIC）在手机上按原尺寸转成高质量 JPEG；
-  // 不给宽高 = 不缩小。转不了或转出来还不是 JPEG 时报错，不保存。
+  function imageInfo(src) { return new Promise((resolve, reject) => platform.getImageInfo({ src, success: info => resolve(info || {}), fail: reject })) }
+  const MAX_CANVAS_PIXELS = 4096 * 4096
+  // 画布按原尺寸重画、导出 JPEG。2026-12-06 真机诊断：微信认不出格式（unknown）的图片，画布能读、能导出标准 JPEG。
+  async function viaCanvas(src) {
+    const canvas = platform.createOffscreenCanvas({ type: '2d', width: 1, height: 1 })
+    const img = canvas.createImage()
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('画布读图超时')), 15000)
+      img.onload = () => { clearTimeout(timer); resolve() }
+      img.onerror = error => { clearTimeout(timer); reject(error) }
+      img.src = src
+    })
+    if (!(img.width > 0 && img.height > 0) || img.width * img.height > MAX_CANVAS_PIXELS) throw new Error('图片尺寸不适合画布转换')
+    canvas.width = img.width; canvas.height = img.height
+    canvas.getContext('2d').drawImage(img, 0, 0, img.width, img.height)
+    const out = await new Promise((resolve, reject) => platform.canvasToTempFilePath({ canvas, fileType: 'jpg', quality: 0.95, success: resolve, fail: reject }))
+    return out && out.tempFilePath
+  }
+  // 微信自带压缩：不给宽高 = 不缩小；真机上对认不出格式的图片会转出 PNG。
+  function viaCompress(src) { return new Promise((resolve, reject) => platform.compressImage({ src, quality: 95, success: r => resolve(r && r.tempFilePath), fail: reject })) }
+  async function converted(path, allowPng) {
+    if (!path) throw new Error('没有拿到转换结果')
+    const type = (await imageInfo(path)).type, png = type === 'png'
+    if (!['jpeg', 'jpg'].includes(type) && !(allowPng && png)) throw new Error('转换结果格式是 ' + type)
+    const size = await new Promise((resolve, reject) => platform.getFileSystemManager().getFileInfo({ filePath: path, success: r => resolve(r && r.size), fail: reject }))
+    if (!Number.isSafeInteger(size) || size <= 0) throw new Error('读不到转换后的文件大小')
+    return { path, size, png }
+  }
+  // 只收 JPEG / PNG。其他格式（HEIC、微信认不出的 WebP 等）在手机上按原尺寸转：
+  // 先画布导出 JPEG；带旋转方向（画布不一定按方向摆正）、太大或画布不行时，再用微信自带压缩（JPEG / PNG 都收）。都不行才报错，不保存。
   async function jpegOrPng(file) {
-    const type = await imageType(file.tempFilePath)
-    if (['jpeg', 'jpg', 'png'].includes(type)) return { path: file.tempFilePath, size: file.size, png: type === 'png' }
-    try {
-      const converted = await new Promise((resolve, reject) => platform.compressImage({ src: file.tempFilePath, quality: 95, success: resolve, fail: reject }))
-      const path = converted && converted.tempFilePath
-      if (!path || !['jpeg', 'jpg'].includes(await imageType(path))) throw new Error('转换结果不是 JPEG')
-      const size = await new Promise((resolve, reject) => platform.getFileSystemManager().getFileInfo({ filePath: path, success: r => resolve(r && r.size), fail: reject }))
-      if (!Number.isSafeInteger(size) || size <= 0) throw new Error('读不到转换后的文件大小')
-      return { path, size, png: false }
-    } catch (error) {
-      const failure = new Error('这张照片的格式（如 HEIC）手机没能转成 JPG，请换一张，或在手机相机设置里把照片格式改成 JPG（兼容性优先）后重拍')
-      Object.defineProperty(failure, 'platform_message', { value: String(error && (error.errMsg || error.message) || '') })
-      throw failure
+    const original = await imageInfo(file.tempFilePath)
+    if (['jpeg', 'jpg', 'png'].includes(original.type)) return { path: file.tempFilePath, size: file.size, png: original.type === 'png' }
+    const canvasFits = typeof platform.createOffscreenCanvas === 'function' && typeof platform.canvasToTempFilePath === 'function'
+      && (!original.orientation || original.orientation === 'up') && !(original.width * original.height > MAX_CANVAS_PIXELS)
+    const attempts = (canvasFits ? [async () => converted(await viaCanvas(file.tempFilePath), false)] : []).concat(async () => converted(await viaCompress(file.tempFilePath), true))
+    const reasons = []
+    for (const attempt of attempts) {
+      try { return await attempt() } catch (error) { reasons.push(String(error && (error.errMsg || error.message) || '')) }
     }
+    const failure = new Error('这张照片的格式手机没能转成 JPG，请换一张，或在手机相机设置里把照片格式改成 JPG（兼容性优先）后重拍')
+    Object.defineProperty(failure, 'platform_message', { value: 'type=' + original.type + ' ' + reasons.join(' | ') })
+    throw failure
   }
   // options.original === true：多张也强制原图（识别照片用）；单张一律原图。
   async function capture(sourceType = ['camera', 'album'], mediaType = ['image'], count = 9, intent = null, options = {}) {
