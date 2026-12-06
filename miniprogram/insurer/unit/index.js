@@ -33,8 +33,8 @@ function pumpThumbs() {
   }
 }
 
-// 不是塘口的单元，这几类不发请求，直接显示“暂无数据”。
-const skipped = (unit, code) => unit.unit_type !== 'POND' && s.POND_ONLY.includes(code)
+// 这类单元没有的种类（如地块的预警、养殖记录）不发请求，直接显示“暂无数据”。
+const skipped = (unit, code) => !s.supports(unit, code)
 
 const base = s.define({ head: null, order: [], sections: {}, ranges: v.RANGES }, async function (ctx) {
   let unit
@@ -45,7 +45,9 @@ const base = s.define({ head: null, order: [], sections: {}, ranges: v.RANGES },
   for (const code of order) sections[code] = { state: skipped(unit, code) ? 'none' : 'loading', title: v.TITLES[code] }
   this.unit = unit
   this.seriesTicket = (this.seriesTicket || 0) + 1
-  ctx.set({ head: v.profileView(unit), order, sections })
+  const head = v.profileView(unit)
+  ctx.set({ head, order, sections })
+  if (ctx.active() && typeof wx.setNavigationBarTitle === 'function') wx.setNavigationBarTitle({ title: head.pageTitle })
   await Promise.all(order.filter(code => sections[code].state === 'loading').map(code => this.loadSection(code)))
 })
 
