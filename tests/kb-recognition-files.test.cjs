@@ -48,9 +48,9 @@ test('超过 20MB、不是 JPEG/PNG、别的公司的文件都不上传', async 
 // 微信认不出格式（unknown，多是网页存下的 WebP）或 HEIC 的照片：先画布原尺寸重画导出 JPEG；
 // 画布不行（读不了、太大、带旋转方向）再用 compressImage，转出 JPEG 或 PNG 都收；都不行给出能照着做的提示。
 // infos: 路径 → getImageInfo 结果（字符串只给类型，尺寸按 771x342）；canvas: 不给 = 手机没有画布接口
-function formatFixture({ types, compress = 'ok', compressOut = '/tmp/converted.jpg', canvas, photos = 1, fileInfo = 'ok' }) {
+function formatFixture({ types, compress = 'ok', compressOut = '/tmp/converted.jpg', canvas, photos = 1, fileInfo = 'ok', outSize = 5300000 }) {
   const scope = { userId: 'farmer', organizationId: 'company-a', generation: 1, token: 'synthetic-company-token' }
-  const calls = { compress: [], exported: [], drawn: [], saved: [], sized: [], running: 0, peak: 0 }
+  const calls = { compress: [], exported: [], drawn: [], saved: [], sized: [], canvases: [], running: 0, peak: 0 }
   const busy = () => { calls.running++; calls.peak = Math.max(calls.peak, calls.running) }
   const info = src => { const v = types[src]; return typeof v === 'string' ? { type: v, width: 771, height: 342, orientation: 'up' } : v }
   const platform = {
@@ -61,7 +61,7 @@ function formatFixture({ types, compress = 'ok', compressOut = '/tmp/converted.j
       setTimeout(() => { calls.running--; if (compress === 'fail') return options.fail({ errMsg: 'compressImage:fail' }); options.success({ tempFilePath: compressOut }) }, 5)
     },
     getFileSystemManager: () => ({
-      getFileInfo: options => { calls.sized.push(options.filePath); fileInfo === 'fail' ? options.fail({ errMsg: 'getFileInfo:fail' }) : options.success({ size: 5300000 }) },
+      getFileInfo: options => { calls.sized.push(options.filePath); fileInfo === 'fail' ? options.fail({ errMsg: 'getFileInfo:fail' }) : options.success({ size: outSize }) },
       saveFile: options => { calls.saved.push(options.tempFilePath); options.success({ savedFilePath: '/local/saved-' + calls.saved.length + '.jpg' }) },
     }),
   }
@@ -72,6 +72,7 @@ function formatFixture({ types, compress = 'ok', compressOut = '/tmp/converted.j
         createImage() { const img = {}; busy(); setTimeout(() => { if (canvas === 'load-fail') { calls.running--; return img.onerror({ errMsg: 'image load fail' }) } const v = info(img.src); img.width = v.width; img.height = v.height; img.onload() }, 1); return img },
         getContext: () => ({ drawImage: (...args) => calls.drawn.push(args) }),
       }
+      calls.canvases.push(c)
       return c
     }
     platform.canvasToTempFilePath = options => {
@@ -93,6 +94,7 @@ test('认不出格式的照片：画布按原尺寸重画导出 JPEG，大小按
   assert.deepEqual(h.calls.drawn[0].slice(1), [0, 0, 771, 342])
   assert.deepEqual(h.calls.saved, ['/tmp/canvas.jpg']); assert.deepEqual(h.calls.sized, ['/tmp/canvas.jpg'])
   assert.equal(saved[0].mime, 'image/jpeg'); assert.equal(saved[0].size, 5300000); assert.equal(saved[0].name, '现场照片.jpg')
+  assert.equal(h.calls.canvases[0].width, 0); assert.equal(h.calls.canvases[0].height, 0)
 })
 test('画布读不了：改用 compressImage，转出 PNG 也收', async () => {
   const h = formatFixture({ types: { '/tmp/album.heic': 'unknown', '/tmp/converted.png': 'png' }, canvas: 'load-fail', compressOut: '/tmp/converted.png' })
@@ -125,6 +127,7 @@ test('画布和 compressImage 都不行：不保存，提示换一张或改相�
     { types: { '/tmp/album.heic': 'unknown' }, canvas: 'export-fail', compress: 'fail' },
     { types: { '/tmp/album.heic': 'unknown', '/tmp/converted.jpg': 'webp' }, canvas: 'load-fail' },
     { types: { '/tmp/album.heic': 'heic', '/tmp/converted.jpg': 'jpeg' }, fileInfo: 'fail' },
+    { types: { '/tmp/album.heic': 'unknown', '/tmp/converted.png': 'png' }, compressOut: '/tmp/converted.png', outSize: 20000001 },
   ]) {
     const h = formatFixture(options)
     await assert.rejects(pick(h), error => /JPG/.test(error.message) && /换一张/.test(error.message))
