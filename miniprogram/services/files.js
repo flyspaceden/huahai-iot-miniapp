@@ -78,14 +78,18 @@ function createFiles(platform, api, session, getConfig) {
   async function jpegOrPng(file) {
     const type = await imageType(file.tempFilePath)
     if (['jpeg', 'jpg', 'png'].includes(type)) return { path: file.tempFilePath, size: file.size, png: type === 'png' }
-    let path
     try {
       const converted = await new Promise((resolve, reject) => platform.compressImage({ src: file.tempFilePath, quality: 95, success: resolve, fail: reject }))
-      path = converted && converted.tempFilePath
-      if (!path || !['jpeg', 'jpg'].includes(await imageType(path))) throw new Error('not jpeg')
-    } catch (_) { throw new Error('这张照片的格式（如 HEIC）手机没能转成 JPG，请换一张，或在手机相机设置里把照片格式改成 JPG（兼容性优先）后重拍') }
-    const size = await new Promise((resolve, reject) => platform.getFileSystemManager().getFileInfo({ filePath: path, success: r => resolve(r.size), fail: reject }))
-    return { path, size, png: false }
+      const path = converted && converted.tempFilePath
+      if (!path || !['jpeg', 'jpg'].includes(await imageType(path))) throw new Error('转换结果不是 JPEG')
+      const size = await new Promise((resolve, reject) => platform.getFileSystemManager().getFileInfo({ filePath: path, success: r => resolve(r && r.size), fail: reject }))
+      if (!Number.isSafeInteger(size) || size <= 0) throw new Error('读不到转换后的文件大小')
+      return { path, size, png: false }
+    } catch (error) {
+      const failure = new Error('这张照片的格式（如 HEIC）手机没能转成 JPG，请换一张，或在手机相机设置里把照片格式改成 JPG（兼容性优先）后重拍')
+      Object.defineProperty(failure, 'platform_message', { value: String(error && (error.errMsg || error.message) || '') })
+      throw failure
+    }
   }
   // options.original === true：多张也强制原图（识别照片用）；单张一律原图。
   async function capture(sourceType = ['camera', 'album'], mediaType = ['image'], count = 9, intent = null, options = {}) {
@@ -93,7 +97,11 @@ function createFiles(platform, api, session, getConfig) {
     if (!s.userId || !s.organizationId) throw new Error('请先登录并选择当前公司')
     if (!Number.isInteger(count) || count < 1 || count > 9) throw new Error('请选择1至9张图片')
     const result = await new Promise((resolve, reject) => platform.chooseMedia({ count, mediaType, sourceType, ...(count === 1 || options && options.original === true ? { sizeType: ['original'] } : {}), success: result => resolve({ ...result, deviceCaptureAt: sourceType.length === 1 && sourceType[0] === 'camera' ? new Date().toISOString() : null }), fail: reject }))
-    const settled = await Promise.all(result.tempFiles.map(async file => { const image = await jpegOrPng(file); return save(image.path, image.png?'现场照片.png':'现场照片.jpg', image.size, image.png?'image/png':'image/jpeg', s, intent ? { ...intent, captureAt: result.deviceCaptureAt } : null) }).map(promise => promise.then(file => ({ file }), error => ({ error }))))
+    // 一张一张处理：HEIC 转 JPEG 要整张解码，最多 9 张原图同时转容易把手机内存撑爆。某张失败不影响其他张。
+    const settled = []
+    for (const file of result.tempFiles) {
+      try { const image = await jpegOrPng(file); settled.push({ file: await save(image.path, image.png?'现场照片.png':'现场照片.jpg', image.size, image.png?'image/png':'image/jpeg', s, intent ? { ...intent, captureAt: result.deviceCaptureAt } : null) }) } catch (error) { settled.push({ error }) }
+    }
     const saved = settled.flatMap(row => row.file ? [row.file] : row.error && row.error.savedFiles || []).map(file => ({ ...file, device_capture_at: result.deviceCaptureAt })), failed = settled.filter(row => row.error && !(row.error.savedFiles || []).length)
     const changed = session.snapshot().generation !== s.generation
     if (changed || failed.length) {
