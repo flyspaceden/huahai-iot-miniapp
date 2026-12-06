@@ -1,0 +1,17 @@
+<view wx:if="{{value}}" class="sn">
+  <view class="sn-head"><view class="sn-title">土壤养分（氮磷钾）</view><text class="sn-tag">化验值</text></view>
+  <view wx:if="{{value.available}}">
+    <view class="sn-grid">
+      <view wx:for="{{value.cells}}" wx:key="code" class="sn-cell">
+        <view class="sn-label">{{item.element}}<text wx:if="{{item.name}}" class="sn-name"> · {{item.name}}</text></view>
+        <view class="sn-value {{item.valueText==='未检'?'is-none':''}}">{{item.valueText}}<text wx:if="{{item.unit}}" class="sn-unit"> {{item.unit}}</text></view>
+        <view wx:if="{{item.gradeLabel}}" class="sn-grade"><text class="sn-dot is-{{item.tone}}" aria-hidden="true"/>{{item.gradeLabel}}</view>
+      </view>
+    </view>
+    <view wx:if="{{value.lines.length}}" class="sn-lines"><view class="sn-lines-head">结论：</view><view wx:for="{{value.lines}}" wx:key="index" class="sn-line">{{item}}</view></view>
+    <view class="sn-foot">{{value.dateText}}<text wx:if="{{value.institution}}"> · {{value.institution}}</text> · {{value.basisText}}</view>
+    <button wx:if="{{value.assetId}}" class="ui-action sn-open" bindtap="open" loading="{{opening}}" disabled="{{opening}}">查看化验单</button>
+  </view>
+  <view wx:if="{{value.empty}}" class="sn-empty">{{value.empty}}</view>
+  <view wx:if="{{value.error}}" class="sn-empty">{{value.error}}</view>
+</view>

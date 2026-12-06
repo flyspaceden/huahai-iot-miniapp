@@ -7,11 +7,15 @@ const overview=units=>({scope:'COMPANY',scope_label:'授权范围',generated_at:
 const soil={gateway_id:'00000000-0000-4000-8000-000000000001',channel_id:'soil-1',metric_code:41302,metric_label:'土壤湿度',value_text:'24.6',unit:'%',observed_at:'2026-12-05T06:55:00Z',state:'AVAILABLE'}
 const ALL=['production.read','iot.telemetry.read','iot.alerts.read','iot.weather.read']
 
-async function openUnit(extra,{permissions=ALL}={}){
+const NUTRIENTS={available:true,sampled_on:'2026-12-01',institution:'示例检测中心',document_id:'d1',asset_id:'a1',stale:false,basis:'全国第二次土壤普查养分分级',items:[{code:'N',element:'氮',name:'碱解氮',value_text:'85',unit:'mg/kg',grade:4,grade_label:'四级偏低',hint:'氮偏低，建议补充氮肥，具体用量请农技人员确定'},{code:'P',element:'磷',name:'有效磷',value_text:'22.5',unit:'mg/kg',grade:2,grade_label:'二级较丰富',hint:'磷含量充足'},{code:'K',element:'钾',name:'速效钾',value_text:null,unit:'mg/kg',grade:null,grade_label:null,hint:'这次化验没有这一项'}]}
+
+async function openUnit(extra,{permissions=ALL,platform={}}={}){
+ // 权限可以写成数组，也可以写成 {'lab.read':true} 这样的对象
+ if(!Array.isArray(permissions))permissions=Object.keys(permissions).filter(code=>permissions[code])
  const unit={unit_id:'u1',name:'示例单元',station_id:'s1',group_id:'g1',...extra}
- const h=farm(url=>url.startsWith('/overview?')?overview([{...unit,alerts:{state:'AVAILABLE',total:0,items:[]},telemetry:{state:'AVAILABLE',items:[soil]},production:{state:'AVAILABLE',active_cycle_count:0},photos:{state:'AVAILABLE',today_count:0}}]):url.startsWith('/stations/')?{configured:false,items:[]}:url.startsWith('/units/u1/iot/series')?{items:[{...soil,source_type:'DEVICE',quality:'GOOD',value:'24.1'},{...soil,source_type:'DEVICE',quality:'GOOD',value:'25.0'}]}:{items:[]})
+ const h=farm(url=>url==='/units/u1/soil-nutrients'?NUTRIENTS:url.startsWith('/overview?')?overview([{...unit,alerts:{state:'AVAILABLE',total:0,items:[]},telemetry:{state:'AVAILABLE',items:[soil]},production:{state:'AVAILABLE',active_cycle_count:0},photos:{state:'AVAILABLE',today_count:0}}]):url.startsWith('/stations/')?{configured:false,items:[]}:url.startsWith('/units/u1/iot/series')?{items:[{...soil,source_type:'DEVICE',quality:'GOOD',value:'24.1'},{...soil,source_type:'DEVICE',quality:'GOOD',value:'25.0'}]}:{items:[]})
  h.f.session.save('bootstrap',{member:{permissions},units:[unit]})
- const p=page('unit',h.f);p.onLoad({unit_id:unit.unit_id});await p.reload();await flush()
+ const p=page('unit',h.f,platform);p.onLoad({unit_id:unit.unit_id});await p.reload();await flush()
  return {h,p,get requests(){return h.requests.map(r=>r.path)}}
 }
 
@@ -69,4 +73,24 @@ test('读数卡片：点读数带上单元类型；地块不显示预警角标',
   const shows=unit=>new Function('unit','return Boolean('+cond+')')(unit)
   assert.equal(shows({unit_type:'FIELD',alerts:{state:'AVAILABLE',total:1}}), false)
   assert.equal(shows({unit_type:'POND',alerts:{state:'AVAILABLE',total:1}}), true)
+})
+
+test('地块详情有检测资料权限才读化验值，塘口详情不读', async () => {
+  const field = await openUnit({ unit_type: 'FIELD' }, { permissions: { 'lab.read': true } })
+  assert.ok(field.requests.some(p => p.endsWith('/soil-nutrients')))
+  assert.equal(field.p.data.fieldNutrients.cells[0].gradeLabel, '四级偏低')
+  const noLab = await openUnit({ unit_type: 'FIELD' }, { permissions: {} })
+  assert.ok(!noLab.requests.some(p => p.endsWith('/soil-nutrients')))
+  assert.equal(noLab.p.data.fieldNutrients, null)
+  const pond = await openUnit({ unit_type: 'POND' }, { permissions: { 'lab.read': true } })
+  assert.ok(!pond.requests.some(p => p.endsWith('/soil-nutrients')))
+})
+
+test('地块化验值：查看化验单走看原件流程且不带转发菜单', async () => {
+  const opened=[]
+  const field = await openUnit({ unit_type: 'FIELD' }, { permissions: ['lab.edit'], platform: { openDocument: o => { opened.push(o); o.success() } } })
+  const asked=[];field.h.f.files.download=async(assetId,options)=>{asked.push([assetId,options.purpose]);return '/tmp/化验单.pdf'}
+  await field.p.openLab({detail:{assetId:'a1'}})
+  assert.deepEqual(asked, [['a1','VIEW']])
+  assert.equal(opened[0].showMenu, false); assert.equal(opened[0].filePath, '/tmp/化验单.pdf')
 })
