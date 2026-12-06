@@ -118,3 +118,8 @@ test('配置读取失败：点重试、回到页面都会重新读', async () =>
   p.onShow(); await flush()
   assert.equal(p.data.loadFailed, false); assert.equal(p.data.error, ''); assert.ok(p.data.speciesOptions.length)
 })
+
+test('清单里有锦鲤时默认选锦鲤，不管入口带的是哪个品种', async () => {
+  const species = [{ key: 'fish', name: '鱼类' }, { key: 'koi', name: '锦鲤' }]
+  assert.equal((await open({ species: 'fish', config: config({ species }) })).data.speciesIndex, 1)
+})

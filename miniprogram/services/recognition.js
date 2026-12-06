@@ -104,6 +104,7 @@ function formatTime(iso) {
 
 function detailRoute(speciesKey, entryId) {
   if (speciesKey === 'fish') return '/pages/knowledge/pathogen?id=' + enc(entryId)
+  if (speciesKey === 'koi') return '/koi/disease/detail/index?id=' + enc(entryId)
   return '/pages/knowledge/species?species=' + enc(speciesKey) + '&id=' + enc(entryId)
 }
 
@@ -159,6 +160,8 @@ function jobView(job) {
     candidates: outcome === 'CANDIDATES' ? list(result.candidates).filter(item => item && typeof item === 'object').map(candidateView).filter(Boolean) : [],
     outcomeText: OUTCOME_TEXT[outcome] || '',
     noMatchReason: str(result.no_match_reason),
+    // 须报告疫病的黄框文字：只在有候选时显示，后端给什么显示什么
+    reportNotice: outcome === 'CANDIDATES' ? str(result.report_notice) : '',
     review: reviewView(j.review),
     caps: { retry: caps.retry === true, review: caps.review === true },
   }
@@ -175,11 +178,15 @@ function listRowView(job) {
     reviewTag: v.review ? v.review.verdictText : v.state === 'SUCCEEDED' ? '待判断' : '' }
 }
 
-// 判错时可选的条目：鱼类取 /knowledge 第一页的病原，其他品种取品种详情
+// 判错时可选的条目：鱼类取 /knowledge 第一页的病原，锦鲤取锦鲤病害库，其他品种取品种详情
 async function entryOptions(api, speciesKey) {
   if (speciesKey === 'fish') {
     const result = obj(await api.get('/knowledge')), pathogens = obj(result.pathogens)
     return list(pathogens.entries).filter(item => item && typeof item.id === 'string' && item.id && item.name).map(item => ({ entryId: item.id, name: String(item.name), sub: str(item.latin) }))
+  }
+  if (speciesKey === 'koi') {
+    const result = obj(await api.get('/koi/disease-knowledge'))
+    return list(result.entries).filter(item => item && typeof item.id === 'string' && item.id && typeof item.name === 'string' && item.name).map(item => ({ entryId: item.id, name: item.name, sub: str(item.latin) }))
   }
   const guide = await speciesKnowledge.fetch(api, speciesKey)
   return speciesKnowledge.listView(guide).entries.map(item => ({ entryId: item.id, name: item.name, sub: item.sub }))
