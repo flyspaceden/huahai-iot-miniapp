@@ -28,6 +28,7 @@
     <view wx:if="{{fieldDevices.empty}}" class="field-note">{{fieldDevices.empty}}</view>
     <view wx:if="{{fieldDevices.error}}" class="field-note">{{fieldDevices.error}}</view>
   </view>
+  <view wx:if="{{unit.unit_type==='FIELD' && fieldNutrients && (permissions['lab.read'] || permissions['lab.edit'])}}" class="field-card"><soil-nutrients value="{{fieldNutrients}}" opening="{{nutrientsOpening}}" bind:open="openLab"/></view>
   <view wx:if="{{unit.unit_type==='FIELD' && fieldObserved}}" class="field-card"><weather-observed value="{{fieldObserved}}"/></view>
   <view wx:if="{{waterAnalysis}}" class="water-ai">
     <view class="water-ai-head"><view class="water-ai-title">AI 水质分析</view><text class="water-ai-tag">AI 分析</text><text wx:if="{{waterAnalysis.ok && waterAnalysis.levelText}}" class="water-ai-level {{waterAnalysis.levelClass}}">风险{{waterAnalysis.levelText}}</text></view>

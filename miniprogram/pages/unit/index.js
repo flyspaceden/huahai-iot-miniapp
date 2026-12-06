@@ -8,12 +8,14 @@ const {overviewView,readUnit,isForbidden}=require('../../services/overview')
 const waterAnalysis=require('../../services/water-analysis')
 const fieldMonitor=require('../../services/field-monitor')
 const devices=require('../../services/devices')
+const soilNutrients=require('../../services/soil-nutrients')
+const labFile=require('../../services/lab-file')
 Page({
- data:{overviewUnit:null,waterAnalysis:null,fieldCurve:null,fieldDevices:null,fieldObserved:null,overviewError:'',overviewOffline:false,overviewLoading:false,isCurrentWorkUnit:false,sourceIntakes:[],productionDenied:false,unit:null,workspace:{},events:[],cycles:[],totals:[],error:'',loading:false,offline:false},
+ data:{overviewUnit:null,waterAnalysis:null,fieldCurve:null,fieldDevices:null,fieldObserved:null,fieldNutrients:null,nutrientsOpening:false,overviewError:'',overviewOffline:false,overviewLoading:false,isCurrentWorkUnit:false,sourceIntakes:[],productionDenied:false,unit:null,workspace:{},events:[],cycles:[],totals:[],error:'',loading:false,offline:false},
  onLoad(options){this.readUnitId=options.unit_id||''},
  onShow(){this.hidden=false;return this.reload()},
  onHide(){this.hidden=true;this.sequence=(this.sequence||0)+1},onUnload(){this.onHide()},
- deny(error){showUnitTitle(null);this.sequence=(this.sequence||0)+1;this.setData({unit:null,overviewUnit:null,waterAnalysis:null,fieldCurve:null,fieldDevices:null,fieldObserved:null,workspace:{},events:[],cycles:[],totals:[],sourceIntakes:[],permissions:{},isCurrentWorkUnit:false,loading:false,overviewLoading:false,overviewError:'',offline:false,productionDenied:false,error:displayError(error)})},
+ deny(error){showUnitTitle(null);this.sequence=(this.sequence||0)+1;this.setData({unit:null,overviewUnit:null,waterAnalysis:null,fieldCurve:null,fieldDevices:null,fieldObserved:null,fieldNutrients:null,workspace:{},events:[],cycles:[],totals:[],sourceIntakes:[],permissions:{},isCurrentWorkUnit:false,loading:false,overviewLoading:false,overviewError:'',offline:false,productionDenied:false,error:displayError(error)})},
  inaccessible(error,unit){if(error.status!==404||error.reason_code!=='RESOURCE_NOT_FOUND')return false;if((f.selectedUnit()||{}).unit_id===unit.unit_id)f.setUnit(null);for(const key of ['workspace:','unit-view:'])f.session.save(key+unit.unit_id,null);f.session.save('unit-unavailable:'+unit.unit_id,true);this.deny(error);return true},
  available(unit){showUnitTitle(unit);if(f.session.load('unit-unavailable:'+unit.unit_id,false))f.session.save('unit-unavailable:'+unit.unit_id,false);this.setData({unit,permissions:f.permissions(),isCurrentWorkUnit:(f.selectedUnit()||{}).unit_id===unit.unit_id})},
  expired(error,scope,sequence,unitId){if(this.hidden||sequence!==this.sequence||this.activeUnitId!==unitId||error.status!==401||!f.sessionExpired(error,scope))return false;this.deny(error);this.setData({session:{}});return true},
@@ -23,11 +25,11 @@ Page({
   showUnitTitle(unit)
   const scope=f.session.snapshot(),sequence=(this.sequence||0)+1;this.sequence=sequence;this.activeUnitId=unit.unit_id
   const active=()=>!this.hidden&&sequence===this.sequence&&scope.generation===f.session.snapshot().generation
-  if(!this.data.unit||this.data.unit.unit_id!==unit.unit_id)this.setData({workspace:{},events:[],cycles:[],totals:[],sourceIntakes:[],waterAnalysis:null,fieldCurve:null,fieldDevices:null,fieldObserved:null})
+  if(!this.data.unit||this.data.unit.unit_id!==unit.unit_id)this.setData({workspace:{},events:[],cycles:[],totals:[],sourceIntakes:[],waterAnalysis:null,fieldCurve:null,fieldDevices:null,fieldObserved:null,fieldNutrients:null})
   const unavailable=f.session.load('unit-unavailable:'+unit.unit_id,false)
   this.setData({unit:unavailable?null:unit,permissions:unavailable?{}:f.permissions(),loading:true,error:'',offline:false,productionDenied:false,isCurrentWorkUnit:!unavailable&&(f.selectedUnit()||{}).unit_id===unit.unit_id,overviewUnit:null,overviewError:'',overviewOffline:false,overviewLoading:true});this.loadOverview(unit,active,scope,sequence)
   if(unit.unit_type==='POND'&&f.permissions()['iot.telemetry.read'])this.loadWaterAnalysis(unit,active);else this.setData({waterAnalysis:null})
-  if(unit.unit_type==='FIELD')this.loadField(unit,active);else this.setData({fieldCurve:null,fieldDevices:null,fieldObserved:null})
+  if(unit.unit_type==='FIELD')this.loadField(unit,active);else this.setData({fieldCurve:null,fieldDevices:null,fieldObserved:null,fieldNutrients:null})
   if(!f.permissions()['production.read']){this.setData({workspace:{},events:[],cycles:[],totals:[],sourceIntakes:[],loading:false,error:'',productionDenied:true});return}
   try{
    const [w,c,t,e]=await Promise.all([f.api.get('/units/'+unit.unit_id+'/workspace'),allItems(f.api,'/units/'+unit.unit_id+'/cycles'),allItems(f.api,'/units/'+unit.unit_id+'/daily-totals'),allItems(f.api,'/production/events'+f.query({unit_id:unit.unit_id}))])
@@ -46,21 +48,38 @@ Page({
  async loadOverview(unit,active,scope,sequence){try{const value=overviewView(await f.api.get('/overview'+f.query({scope:'COMPANY',unit_id:unit.unit_id,limit:1})));if(!active())return;const row=value.units.items.find(item=>item.unit_id===unit.unit_id);this.available(row?{...unit,...row}:unit);this.setData({overviewUnit:row||null})}catch(error){if(this.expired(error,scope,sequence,unit.unit_id))return;if(active()){if(isForbidden(error)){this.deny(error);return}if(this.inaccessible(error,unit))return;this.setData({overviewError:displayError(error),overviewOffline:error.reason_code==='NETWORK_ERROR'})}}finally{if(active())this.setData({overviewLoading:false})}},
  // AI 水质分析只是附加卡片：失败时页面只隐藏卡片，不改页面其他资料和错误提示（403 时 api.js 仍会照常冻结公司授权）。
  async loadWaterAnalysis(unit,active){try{const value=waterAnalysis.analysisView(((await waterAnalysis.read(f,unit.unit_id))||{}).water_analysis);if(active())this.setData({waterAnalysis:value})}catch(error){if(active())this.setData({waterAnalysis:null})}},
- // 地块附加卡片：设备（iot.telemetry.read 或 collection.read）和基地气象站实测（iot.weather.read）。各自失败只影响自己这一块。
+ // 地块附加卡片：设备（iot.telemetry.read 或 collection.read）、土壤养分化验值（lab.read 或 lab.edit）和基地气象站实测（iot.weather.read）。各自失败只影响自己这一块。
  loadField(unit,active){
   const permissions=f.permissions()
   // 没有对应权限的块立即清掉；有权限的保留旧内容直到新结果回来，避免每次回到页面闪一下。
   if(!devices.canView(permissions))this.setData({fieldDevices:null})
   if(!permissions['iot.weather.read'])this.setData({fieldObserved:null})
+  const canLab=!!(permissions['lab.read']||permissions['lab.edit'])
+  if(!canLab)this.setData({fieldNutrients:null})
   if(this.data.fieldCurve&&this.data.fieldCurve.unitId!==unit.unit_id)this.setData({fieldCurve:null})
   else if(this.data.fieldCurve)this.loadCurve(unit,active)
   const tasks=[]
   if(devices.canView(permissions))tasks.push(f.api.get('/device-board'+f.query({unit_id:unit.unit_id})).then(raw=>{if(!active())return;const rows=fieldMonitor.deviceRows({items:((raw&&raw.items)||[]).filter(item=>item&&(!item.unit_id||item.unit_id===unit.unit_id))});this.setData({fieldDevices:{rows,empty:rows.length?'':fieldMonitor.NO_DEVICE,error:''}})},error=>{if(active())this.setData({fieldDevices:{rows:[],empty:'',error:displayError(error)}})}))
+  // 化验值只来自真实化验单；能看检测资料的人才去读、才显示
+  if(canLab)tasks.push(f.api.get('/units/'+encodeURIComponent(unit.unit_id)+'/soil-nutrients').then(raw=>{if(active())this.setData({fieldNutrients:soilNutrients.nutrientView(raw)})},error=>{if(active())this.setData({fieldNutrients:{available:false,cells:[],lines:[],assetId:'',empty:'',error:displayError(error)}})}))
   if(permissions['iot.weather.read']){
    if(!unit.station_id)this.setData({fieldObserved:fieldMonitor.observedView(null)})
    else tasks.push(f.api.get('/stations/'+encodeURIComponent(unit.station_id)+'/weather-observed').then(raw=>{if(active())this.setData({fieldObserved:fieldMonitor.observedView(raw)})},error=>{if(active())this.setData({fieldObserved:{configured:false,stationName:'',rows:[],empty:'',error:displayError(error)}})}))
   }
   return Promise.all(tasks)
+ },
+ // 查看化验单：走现有看原件流程（申请查看凭据再下载），按文件头判断 PDF 还是图片，打开时不给转发菜单
+ async openLab(){
+  const nutrients=this.data.fieldNutrients,assetId=nutrients&&nutrients.assetId,unit=this.data.unit
+  if(this.hidden||!unit||unit.unit_type!=='FIELD'||!assetId||this.data.nutrientsOpening)return
+  const permissions=f.permissions();if(!permissions['lab.read']&&!permissions['lab.edit'])return
+  const scope=f.session.snapshot(),sequence=this.sequence,active=()=>!this.hidden&&sequence===this.sequence&&scope.generation===f.session.snapshot().generation&&this.data.fieldNutrients===nutrients
+  this.setData({nutrientsOpening:true})
+  try{
+   const file=await f.files.download(assetId,{purpose:'VIEW',scope,active});if(!active())return
+   await labFile.openLabFile(file,wx)
+  }catch(error){if(active()&&typeof wx.showToast==='function')wx.showToast({title:displayError(error),icon:'none'})}
+  finally{this.setData({nutrientsOpening:false})}
  },
  // 地块点一项读数：在卡片下面展开这一项的曲线（再点同一项收起），不跳到本塘读数页。
  openCurve(detail){
