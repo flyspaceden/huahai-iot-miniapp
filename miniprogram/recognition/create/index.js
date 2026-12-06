@@ -1,5 +1,5 @@
 // AI 拍照识别发起页：选品种、拍或选 1～3 张原图、可关联塘、可写备注，逐张上传后建识别任务，成功跳到结果页。
-// 参数：species（品种 key，不在清单里选第一个）。识别不走离线队列：没网就提示，照片留在页面上，再点重试。
+// 参数：species（品种 key，不在清单里选第一个；清单里有锦鲤时一律默认锦鲤）。识别不走离线队列：没网就提示，照片留在页面上，再点重试。
 // client_job_id 第一次提交时生成并保存在页面上，失败后再点沿用；改了照片、品种、塘或备注，或 409 内容不一致后清掉换新的。
 // 账号或公司切换（generation 变化）后，迟到的选图 / 上传 / 建任务结果一律不写页面、不跳转。
 const f = require('../../services/farm')
@@ -64,11 +64,13 @@ Page({
     if (!config || !config.enabled || !config.species.length) { this.setData({ disabled: true, loading: false }); return }
     if (!config.caps.create) { this.setData({ denied: true, loading: false }); return }
     const speciesOptions = config.species
+    // 锦鲤公司才有锦鲤：有就默认选它
+    const koiIndex = speciesOptions.findIndex(item => item.key === 'koi')
     const units = (f.session.load('bootstrap', {}) || {}).units || []
     const unitOptions = [NO_UNIT].concat(units.filter(item => item && item.unit_id).map(item => ({ unit_id: item.unit_id, name: item.name || item.unit_id })))
     this.setData({
       loading: false, maxImages: config.maxImages,
-      speciesOptions, speciesIndex: Math.max(0, speciesOptions.findIndex(item => item.key === this.speciesKey)),
+      speciesOptions, speciesIndex: Math.max(0, speciesOptions.findIndex(item => item.key === (koiIndex >= 0 ? 'koi' : this.speciesKey))),
       unitOptions, unitIndex: 0, unitWord: f.words().unit,
     })
   },

@@ -137,3 +137,12 @@ test('没有识别权限：不发任何识别请求', async () => {
   const p = await open('job-1', [job()], { permissions: {} })
   assert.equal(p.data.denied, true); assert.equal(h.calls.length, 0)
 })
+
+test('须报告疫病：黄框文字进页面数据，且显示在候选列表之前', async () => {
+  const notice = '疑似二类动物疫病：照片只能提示疑似，确诊须送检（如 PCR）。疑似时请先向当地农业农村主管部门报告，不要自行用药，不要转移鱼和水。'
+  const p = await open('job-1', [job({ review: null, result: { ...job().result, report_notice: notice } })], { routes: { '/kb-recognition/config': config() } })
+  assert.equal(p.data.job.reportNotice, notice)
+  const wxml = fs.readFileSync(path.join(ROOT, 'recognition/result/index.wxml'), 'utf8')
+  const at = wxml.indexOf('job.reportNotice'), loop = wxml.indexOf('wx:for="{{job.candidates}}"')
+  assert(at >= 0 && loop >= 0 && at < loop)
+})

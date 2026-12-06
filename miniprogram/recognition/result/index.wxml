@@ -36,6 +36,7 @@
     <block wx:elif="{{job.state === 'SUCCEEDED'}}">
       <view wx:if="{{job.imageKindLabel}}" class="rec-line">照片类型：{{job.imageKindLabel}}</view>
       <block wx:if="{{job.outcome === 'CANDIDATES'}}">
+        <view wx:if="{{job.reportNotice}}" class="warning rec-report">{{job.reportNotice}}</view>
         <view wx:for="{{job.candidates}}" wx:key="key" class="rec-card rec-candidate {{item.detailAvailable ? 'is-link' : ''}}" data-key="{{item.key}}" bindtap="openCandidate">
           <view class="rec-thumb"><image wx:if="{{thumbs[item.key]}}" src="{{thumbs[item.key]}}" mode="aspectFill" aria-label="{{item.name}}"/></view>
           <view class="rec-candidate-body">

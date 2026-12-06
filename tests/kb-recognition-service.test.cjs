@@ -114,3 +114,12 @@ test('错误码转中文', () => {
   assert.equal(r.errorText(httpError(409, 'COMMAND_PAYLOAD_CONFLICT')), '这次提交和上一次内容不一致，请重试')
   assert.equal(r.errorText({ reason_code: 'NETWORK_ERROR' }), '网络不通，照片还在页面上，联网后再试')
 })
+
+test('锦鲤：条目跳锦鲤病害详情，判错条目取锦鲤库，黄框文字进页面数据', async () => {
+  assert.equal(r.detailRoute('koi', 'khv'), '/koi/disease/detail/index?id=khv')
+  const api = { get: async url => { assert.equal(url, '/koi/disease-knowledge'); return { entries: [{ id: 'khv', name: '锦鲤疱疹病毒病', latin: 'CyHV-3' }, { id: '', name: '坏条目' }] } } }
+  assert.deepEqual(await r.entryOptions(api, 'koi'), [{ entryId: 'khv', name: '锦鲤疱疹病毒病', sub: 'CyHV-3' }])
+  assert.equal(r.jobView(job({ result: { ...job().result, report_notice: '疑似二类动物疫病：…' } })).reportNotice, '疑似二类动物疫病：…')
+  assert.equal(r.jobView(job()).reportNotice, '')
+  assert.equal(r.jobView(job({ result: { ...job().result, outcome: 'NO_MATCH', candidates: [], report_notice: 'x' } })).reportNotice, '')
+})
