@@ -43,7 +43,6 @@ function view(env = {}) {
     scoreText: done && present(s.score) ? s.score + ' 分' : '',
     rankText: done && band ? '在同品种、同尺寸的品评会参赛鱼里，大约排在' + band + '。' : '',
     infoLine: [env.variety_label, length ? '体长 ' + length : '', dateText(env.taken_at)].filter(present).join(' · '),
-    modelVersion: s ? s.model_version || '' : '',
     reasons: state === 'REJECTED' && Array.isArray(s.reject_reasons) ? s.reject_reasons.map(r => (r && r.text) || '').filter(present) : [],
     failureText: state === 'FAILED' ? s.failure_text || '评分没有完成，请稍后重试' : '',
     staleText: finished && s.length_stale === true ? (done ? '体长已改，这个分数是按 ' + length + ' 算的' : '体长已改') : '',
@@ -58,7 +57,7 @@ function view(env = {}) {
 Page({
   data: {
     loaded: false, loading: false, error: '', actionError: '', busy: false, thumb: '',
-    state: '', pending: false, pendingText: '', scoreText: '', rankText: '', infoLine: '', modelVersion: '',
+    state: '', pending: false, pendingText: '', scoreText: '', rankText: '', infoLine: '',
     reasons: [], failureText: '', staleText: '', oldModel: false, canRetry: false, canRescoreLength: false, canRescoreModel: false,
   },
   onLoad(options = {}) {
