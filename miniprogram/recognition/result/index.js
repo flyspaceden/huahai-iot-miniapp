@@ -16,7 +16,7 @@ function view(job) {
 }
 
 Page({
-  data: { loading: false, error: '', denied: false, job: null, photos: [], thumbs: {}, pollNotice: '', disclaimer: r.DISCLAIMER, retrying: false, reviewing: false, speciesOptions: [], panel: emptyPanel() },
+  data: { loading: false, error: '', denied: false, job: null, photos: [], thumbs: {}, pollNotice: '', disclaimer: r.DISCLAIMER, retrying: false, reviewing: false, speciesOptions: [], showSpeciesPicker: false, panel: emptyPanel() },
   onLoad(query) { this.jobId = decode(query && query.id) },
   onShow() { this.hidden = false; return this.reload() },
   onHide() {
@@ -53,8 +53,16 @@ Page({
       if (!same(scope) || !config) return
       this.configLoaded = true; this.config = config
       const patch = { disclaimer: config.disclaimer || r.DISCLAIMER }
-      if (config.species.length) patch.speciesOptions = config.species
+      if (config.species.length) { patch.speciesOptions = config.species; patch.showSpeciesPicker = config.species.length > 1 }
       this.setData(patch)
+      // 配置比“说错了”面板晚到：面板所选品种不在新清单里（如锦鲤公司打开旧鱼类记录），改成清单第一项并重读条目，
+      // 否则品种选择隐藏后用户换不过来
+      const panel = this.data.panel, species = config.species
+      if (panel.open && species.length && !species.some(item => item.key === panel.speciesKey)) {
+        const speciesKey = species[0].key
+        this.setData({ 'panel.speciesKey': speciesKey, 'panel.entryId': '', 'panel.entries': [], 'panel.error': '' })
+        if (panel.type === 'ENTRY') this.loadEntries(speciesKey)
+      }
     } catch (_) {}
   },
 
@@ -64,7 +72,8 @@ Page({
     if (this.hidden) return
     const v = view(job)
     const species = this.config && this.config.species.length ? this.config.species : v.speciesKey ? [{ key: v.speciesKey, name: v.speciesName || v.speciesKey }] : []
-    this.setData({ job: v, speciesOptions: species })
+    // 清单只有一项（如锦鲤公司只剩锦鲤）时“说错了”不显示品种选择，直接列这一项的条目
+    this.setData({ job: v, speciesOptions: species, showSpeciesPicker: species.length > 1 })
     this.loadPhotos(v, scope)
     if (v.pending) { if (!this.pollScope) this.startPoll(v) }
     else { this.stopPoll(); this.loadThumbs(v, scope) }

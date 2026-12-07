@@ -123,3 +123,13 @@ test('清单里有锦鲤时默认选锦鲤，不管入口带的是哪个品种',
   const species = [{ key: 'fish', name: '鱼类' }, { key: 'koi', name: '锦鲤' }]
   assert.equal((await open({ species: 'fish', config: config({ species }) })).data.speciesIndex, 1)
 })
+
+test('清单只有一项：不显示品种卡片，直接用这一项提交；多项照旧显示', async () => {
+  const p = await filled({ species: 'fish', config: config({ species: [{ key: 'koi', name: '锦鲤' }] }) })
+  assert.equal(p.data.showSpecies, false)
+  await p.submit()
+  assert.equal(p.h.posts.at(-1)[1].species_key, 'koi')
+  assert.equal((await open()).data.showSpecies, true)
+  const wxml = require('node:fs').readFileSync(require('node:path').join(__dirname, '../miniprogram/recognition/create/index.wxml'), 'utf8')
+  assert.match(wxml, /<view wx:if="\{\{showSpecies\}\}" class="rec-card">\s*<view class="rc-title">品种<\/view>/)
+})

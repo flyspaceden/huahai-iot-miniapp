@@ -146,3 +146,32 @@ test('须报告疫病：黄框文字进页面数据，且显示在候选列表�
   const at = wxml.indexOf('job.reportNotice'), loop = wxml.indexOf('wx:for="{{job.candidates}}"')
   assert(at >= 0 && loop >= 0 && at < loop)
 })
+
+test('说错了：清单只有锦鲤时不显示品种选择，旧记录也只列锦鲤条目', async () => {
+  const p = await open('job-1', [job({ review: null })], { permissions: { 'kb_recognition.review': true }, routes: {
+    '/kb-recognition/config': config({ species: [{ key: 'koi', name: '锦鲤' }], caps: { create: true, review: true } }),
+    '/koi/disease-knowledge': { entries: [{ id: 'khv', name: '锦鲤疱疹病毒病' }] },
+    'POST /kb-recognition-jobs/job-1/reviews': () => job(),
+  } })
+  assert.equal(p.data.showSpeciesPicker, false)
+  await p.openWrong(); await flush()
+  assert.equal(p.data.panel.speciesKey, 'koi'); assert.equal(p.data.panel.entries[0].entryId, 'khv')
+  p.pickEntry(tap('id', 'khv')); await p.submitReview(); await flush()
+  assert.deepEqual(posts().at(-1)[1].answer, { type: 'ENTRY', species_key: 'koi', entry_id: 'khv' })
+  const wxml = fs.readFileSync(path.join(ROOT, 'recognition/result/index.wxml'), 'utf8')
+  assert.match(wxml, /<scroll-view wx:if="\{\{showSpeciesPicker\}\}" scroll-x class="rec-species">/)
+})
+
+test('先展开“说错了”、配置后到且只有锦鲤：面板品种改成锦鲤并重读条目', async () => {
+  const cfg = deferred()
+  const p = await open('job-1', [job({ review: null })], { permissions: { 'kb_recognition.review': true }, routes: {
+    '/kb-recognition/config': () => cfg.promise,
+    '/knowledge': { pathogens: { entries: [{ id: 'ich', name: '小瓜虫' }] } },
+    '/koi/disease-knowledge': { entries: [{ id: 'khv', name: '锦鲤疱疹病毒病' }] },
+  } })
+  await p.openWrong(); await flush()
+  assert.equal(p.data.panel.speciesKey, 'fish')
+  cfg.resolve(config({ species: [{ key: 'koi', name: '锦鲤' }], caps: { create: true, review: true } })); await flush(); await flush()
+  assert.equal(p.data.showSpeciesPicker, false)
+  assert.equal(p.data.panel.speciesKey, 'koi'); assert.equal(p.data.panel.entries[0].entryId, 'khv')
+})

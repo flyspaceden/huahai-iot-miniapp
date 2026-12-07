@@ -1,5 +1,5 @@
 // AI 拍照识别发起页：选品种、拍或选 1～3 张原图、可关联塘、可写备注，逐张上传后建识别任务，成功跳到结果页。
-// 参数：species（品种 key，不在清单里选第一个；清单里有锦鲤时一律默认锦鲤）。识别不走离线队列：没网就提示，照片留在页面上，再点重试。
+// 参数：species（品种 key，不在清单里选第一个；清单里有锦鲤时一律默认锦鲤）。清单只有一项（如锦鲤公司只剩锦鲤）时不显示品种卡片，直接用这一项。识别不走离线队列：没网就提示，照片留在页面上，再点重试。
 // client_job_id 第一次提交时生成并保存在页面上，失败后再点沿用；改了照片、品种、塘或备注，或 409 内容不一致后清掉换新的。
 // 账号或公司切换（generation 变化）后，迟到的选图 / 上传 / 建任务结果一律不写页面、不跳转。
 const f = require('../../services/farm')
@@ -13,7 +13,7 @@ const pick = file => ({ local_path: file.local_path, size: file.size, mime: file
 Page({
   data: {
     denied: false, disabled: false, loading: true, error: '', loadFailed: false,
-    speciesOptions: [], speciesIndex: 0,
+    speciesOptions: [], speciesIndex: 0, showSpecies: false,
     unitOptions: [NO_UNIT], unitIndex: 0, unitWord: '塘',
     note: '', noteMax: recognition.NOTE_MAX, maxImages: recognition.MAX_IMAGES, files: [],
     busy: false, selecting: false, progress: '',
@@ -42,7 +42,7 @@ Page({
     this.busy = false
     this.selecting = false
     this.captureSequence += 1
-    this.setData({ denied: false, disabled: false, loading: true, error: '', loadFailed: false, speciesOptions: [], speciesIndex: 0, unitOptions: [NO_UNIT], files: [], note: '', unitIndex: 0, busy: false, selecting: false, progress: '' })
+    this.setData({ denied: false, disabled: false, loading: true, error: '', loadFailed: false, speciesOptions: [], speciesIndex: 0, showSpecies: false, unitOptions: [NO_UNIT], files: [], note: '', unitIndex: 0, busy: false, selecting: false, progress: '' })
     return this.load()
   },
   onHide() { this.hidden = true },
@@ -71,6 +71,8 @@ Page({
     this.setData({
       loading: false, maxImages: config.maxImages,
       speciesOptions, speciesIndex: Math.max(0, speciesOptions.findIndex(item => item.key === (koiIndex >= 0 ? 'koi' : this.speciesKey))),
+      // 按清单长度判断，不按公司类型写死：只有一项时没得选，整个品种卡片不显示
+      showSpecies: speciesOptions.length > 1,
       unitOptions, unitIndex: 0, unitWord: f.words().unit,
     })
   },
