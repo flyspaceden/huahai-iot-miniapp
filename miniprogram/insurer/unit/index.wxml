@@ -42,6 +42,7 @@
   <hh-empty wx:if="{{s.empty}}" text="现在没有预警"/>
   <view wx:for="{{s.items}}" wx:key="alertId" class="u-alert" data-url="{{item.url}}" bindtap="openAlert">
     <view class="row"><text class="u-strong">{{item.title}}<text wx:if="{{item.valueText}}" class="u-alert-value"> {{item.valueText}}</text></text><hh-pill tone="{{item.tone}}" text="{{item.stateText}}"/></view>
+    <view wx:if="{{item.placeText}}" class="muted">{{item.placeText}}</view>
     <view class="muted">{{item.openedText}} 开始</view>
   </view>
   <view class="link" data-url="{{s.endedUrl}}" bindtap="openEnded">查看已结束的预警</view>
@@ -68,13 +69,24 @@
 </template>
 
 <template name="sec-RECORDS">
-  <view class="ins-kv" wx:if="{{s.cycle}}"><text>当前塘期</text><text>{{s.cycle.speciesText}}</text><text>开始日期</text><text>{{s.cycle.openedText}}</text></view>
-  <view wx:else class="muted">没有进行中的塘期</view>
-  <hh-empty wx:if="{{!s.events.length}}" text="还没有养殖记录"/>
-  <view wx:for="{{s.events}}" wx:key="id" class="u-event">
-    <text class="u-event-date">{{item.dateText}}</text>
-    <view class="u-event-main"><text>{{item.nameText}}<text wx:if="{{item.amountText}}"> {{item.amountText}}</text></text><text wx:if="{{item.recorderText}}" class="muted">{{item.recorderText}}</text></view>
-  </view>
+  <!-- 地块：种植记录，只写照片张数，不出照片 -->
+  <block wx:if="{{s.planting}}">
+    <hh-empty wx:if="{{!s.items.length}}" text="还没有种植记录"/>
+    <view wx:for="{{s.items}}" wx:key="id" class="u-plant">
+      <view class="u-strong">{{item.line}}</view>
+      <view class="muted">{{item.timeText}}<text wx:if="{{item.recorderText}}"> · {{item.recorderText}}</text></view>
+      <view wx:if="{{item.note}}" class="u-para">{{item.note}}</view>
+    </view>
+  </block>
+  <block wx:else>
+    <view class="ins-kv" wx:if="{{s.cycle}}"><text>当前塘期</text><text>{{s.cycle.speciesText}}</text><text>开始日期</text><text>{{s.cycle.openedText}}</text></view>
+    <view wx:else class="muted">没有进行中的塘期</view>
+    <hh-empty wx:if="{{!s.events.length}}" text="还没有养殖记录"/>
+    <view wx:for="{{s.events}}" wx:key="id" class="u-event">
+      <text class="u-event-date">{{item.dateText}}</text>
+      <view class="u-event-main"><text>{{item.nameText}}<text wx:if="{{item.amountText}}"> {{item.amountText}}</text></text><text wx:if="{{item.recorderText}}" class="muted">{{item.recorderText}}</text></view>
+    </view>
+  </block>
   <view wx:if="{{s.moreError}}" class="error">{{s.moreError}}</view>
   <button wx:if="{{s.nextCursor}}" class="ui-action" disabled="{{s.more}}" bindtap="loadMoreRecords">{{s.more ? '读取中…' : '加载更多'}}</button>
 </template>

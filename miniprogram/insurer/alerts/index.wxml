@@ -1,6 +1,6 @@
 <import src="../common.wxml"/>
 <view class="ins-screen {{withTabs?'':'no-tabs'}}">
-  <template is="head" data="{{title:title,sub:'只包含开放了“预警”的塘'}}"/>
+  <template is="head" data="{{title:title,sub:'只包含开放了“预警”的塘和地块'}}"/>
   <view class="ins-body">
     <view class="seg" role="tablist">
       <view class="seg-item {{state==='open'?'on':''}}" data-state="open" bindtap="switchState" aria-role="tab" aria-selected="{{state==='open'}}">进行中</view>

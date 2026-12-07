@@ -89,12 +89,13 @@ const OBSERVED = { configured: true, station_name: '示例基地', items: [
   { code: 'rain_24h', label: '近 24 小时雨量', value_text: '12.6', unit: 'mm', observed_at: '2026-12-05T14:59:30+08:00', state: 'AVAILABLE', incomplete: true },
 ] }
 
-test('地块开了读数、设备、天气就去请求，没开放的几类不请求', async () => {
-  const { page, calls } = load(pond({ '/units/u1': fieldUnit({ categories: ['PROFILE', 'READINGS', 'DEVICES', 'WEATHER', 'ALERTS', 'DOCUMENTS'] }) }))
+test('地块开了读数、设备、天气、预警就去请求，地块没有的 AI 不请求', async () => {
+  const { page, calls } = load(pond({ '/units/u1': fieldUnit({ categories: ['PROFILE', 'READINGS', 'DEVICES', 'WEATHER', 'ALERTS', 'AI', 'DOCUMENTS'] }) }))
   page.onLoad({ unit_id: 'u1' })
   await page.onShow()
-  assert.deepEqual(calls.sort(), ['/units/u1', '/units/u1/devices', '/units/u1/documents', '/units/u1/readings', '/units/u1/soil-nutrients', '/units/u1/weather'])
-  assert.equal(page.data.sections.ALERTS.state, 'none')
+  assert.deepEqual(calls.sort(), ['/units/u1', '/units/u1/alerts?state=open', '/units/u1/devices', '/units/u1/documents', '/units/u1/readings', '/units/u1/soil-nutrients', '/units/u1/weather'])
+  assert.equal(page.data.sections.ALERTS.state, 'ready')
+  assert.equal(page.data.sections.AI.state, 'none')
   assert.equal(page.data.sections.DOCUMENTS.state, 'ready')
   assert.equal(page.data.sections.READINGS.state, 'ready')
   assert.equal(page.data.sections.DEVICES.state, 'ready')
@@ -399,4 +400,57 @@ test('单位是“—”或空白的读数不带单位（土壤 pH 等），地�
     { code: 'light', label: '光照强度', value_text: '1200', unit: '—', observed_at: '2026-12-05T14:59:30+08:00', state: 'AVAILABLE' },
   ] } })
   assert.deepEqual(w.observed.rows.map(row => [row.label, row.unit]), [['风向', ''], ['相对湿度', '%'], ['光照强度', '']])
+})
+
+// 第 4 期：地块的预警（土壤 + 所在基地的天气）和种植记录
+test('种植记录一行：类型、时间、用料、几张照片', () => {
+  const { plantingLine } = view()
+  assert.equal(plantingLine({ type_label: '打药', material_name: '波尔多液', material_amount: '2 公斤', photo_count: 3 }),
+    '打药 · 波尔多液 2 公斤 · 3 张照片')
+  assert.equal(plantingLine({ type_label: '巡园', material_name: null, material_amount: null, photo_count: 0 }), '巡园')
+})
+
+const PLANT = { record_id: 'p1', type_label: '施肥', occurred_at: '2026-12-03T01:30:00Z', note: '树盘撒施', material_name: '复合肥', material_amount: '25 公斤', photo_count: 2, recorder_name: '示例成员乙' }
+test('地块开了预警和种植记录：土壤预警、基地天气预警、种植记录都显示，照片只写张数', async () => {
+  const soil = { alert_id: 'a1', unit_id: 'u1', unit_name: '荔枝一区', station_name: '东平基地', metric_name: '土壤湿度', unit: '%', severity: 'WARNING', condition: 'ACTIVE', handling: 'NONE', display_state: 'ACTIVE', last_value: 15.2, opened_at: '2026-12-03T08:00:00+08:00', title: '土壤预警', place: null }
+  const rain = { alert_id: 'a2', unit_id: 'u1', unit_name: null, station_name: '东平基地', metric_name: '雨量', unit: 'mm', severity: 'CRITICAL', condition: 'ACTIVE', handling: 'NONE', display_state: 'ACTIVE', last_value: 120, opened_at: '2026-12-03T09:00:00+08:00', title: '暴雨预警', place: '东平基地（全基地）' }
+  const { page, calls } = load(pond({
+    '/units/u1': fieldUnit({ categories: ['PROFILE', 'ALERTS', 'RECORDS'] }),
+    '/units/u1/alerts?state=open': { available: true, items: [rain, soil], next_cursor: null },
+    '/units/u1/records': { available: true, cycles: [], daily: [], events: { items: [], next_cursor: null }, planting: { items: [PLANT], next_cursor: 'c2' } },
+    '/units/u1/records?planting_cursor=c2': { available: true, cycles: [], daily: [], events: { items: [], next_cursor: null }, planting: { items: [{ ...PLANT, record_id: 'p2', type_label: '巡园', material_name: null, material_amount: null, photo_count: 0, note: null }], next_cursor: null } },
+  }))
+  page.onLoad({ unit_id: 'u1' })
+  await page.onShow()
+  const alerts = page.data.sections.ALERTS
+  assert.equal(alerts.items[0].title, '暴雨预警')
+  assert.equal(alerts.items[0].placeText, '东平基地（全基地）')
+  assert.equal(alerts.items[1].title, '土壤湿度')
+  assert.equal(alerts.items[1].placeText, '')
+  const records = page.data.sections.RECORDS
+  assert.equal(records.title, '种植记录')
+  assert.equal(records.state, 'ready')
+  assert.equal(records.items[0].line, '施肥 · 复合肥 25 公斤 · 2 张照片')
+  assert.equal(records.items[0].timeText, '2026-12-03 09:30')
+  assert.equal(records.items[0].note, '树盘撒施')
+  assert.ok(!JSON.stringify(records).includes('photo_id'), '不出可点的照片')
+  await page.loadMoreRecords()
+  assert.deepEqual(page.data.sections.RECORDS.items.map(i => i.id), ['p1', 'p2'])
+  assert.equal(page.data.sections.RECORDS.nextCursor, '')
+  assert.ok(calls.includes('/units/u1/records?planting_cursor=c2'))
+  const wxml = require('node:fs').readFileSync(path.join(root, 'unit/index.wxml'), 'utf8')
+  const block = wxml.slice(wxml.indexOf('<template name="sec-RECORDS">'), wxml.indexOf('</template>', wxml.indexOf('<template name="sec-RECORDS">')))
+  assert.ok(!/<image/.test(block), '种植记录块没有图片')
+})
+
+test('地块种植记录读取失败只影响这一块；塘口记录块标题仍是养殖记录', async () => {
+  const { page } = load(pond({ '/units/u1': fieldUnit({ categories: ['PROFILE', 'RECORDS'] }), '/units/u1/records': new Error('读取失败') }))
+  page.onLoad({ unit_id: 'u1' })
+  await page.onShow()
+  assert.equal(page.data.sections.RECORDS.state, 'error')
+  assert.equal(page.data.sections.RECORDS.title, '种植记录')
+  const pondPage = load(pond()).page
+  pondPage.onLoad({ unit_id: 'u1' })
+  await pondPage.onShow()
+  assert.equal(pondPage.data.sections.RECORDS.title, '养殖记录')
 })

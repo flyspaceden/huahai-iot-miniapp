@@ -19,7 +19,7 @@
       </view>
       <block wx:else>
         <view class="ins-push-row">
-          <view class="ins-push-text"><text class="ins-push-name">接收预警提醒</text><text class="ins-push-sub">塘出预警时，微信通知我</text></view>
+          <view class="ins-push-text"><text class="ins-push-name">接收预警提醒</text><text class="ins-push-sub">塘、地块或所在基地出预警时，微信通知我</text></view>
           <switch checked="{{view.pushOn}}" disabled="{{pushBusy}}" color="{{switchColor}}" bindchange="togglePush"/>
         </view>
         <view wx:if="{{view.oa.show}}" class="ins-push-row {{view.pushOn ? '' : 'is-off'}}">

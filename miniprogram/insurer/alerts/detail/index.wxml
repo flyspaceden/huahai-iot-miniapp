@@ -7,7 +7,7 @@
       <view class="ins-sec">
         <view class="ad-hd"><text class="ad-title">{{alert.title}}</text><hh-pill tone="{{alert.tone}}" text="{{alert.stateText}}"/></view>
         <view class="ins-kv">
-          <text>所在塘</text><text>{{alert.where || '—'}}</text>
+          <text>{{alert.placeLabel}}</text><text>{{alert.where || '—'}}</text>
           <text>状态</text><text>{{alert.stateText}}</text>
           <text>开始时间</text><text>{{alert.openedText || '—'}}</text>
           <text wx:if="{{alert.recoveredText}}">恢复时间</text><text wx:if="{{alert.recoveredText}}">{{alert.recoveredText}}</text>

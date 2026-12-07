@@ -4,7 +4,7 @@
 const s = require('../shared')
 const view = require('./view')
 const DETAIL = '/insurer/alerts/detail/index'
-const MORE_HINT = '只显示最近 50 条，更早的请到对应的塘里看'
+const MORE_HINT = '只显示最近 50 条，更早的请到对应的塘或地块里看'
 const enc = encodeURIComponent
 const rows = result => (result && Array.isArray(result.items) ? result.items : []).map(row => view.rowView(row))
 
