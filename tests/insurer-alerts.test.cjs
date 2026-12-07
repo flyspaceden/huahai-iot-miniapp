@@ -6,7 +6,7 @@ const root = path.join(__dirname, '../miniprogram')
 const sharedFile = path.join(root, 'insurer/shared.js')
 
 const alert = (extra = {}) => ({
-  alert_id: 'a1', unit_id: 'u1', unit_name: '3 号塘', station_name: '永兴基地', organization_name: '华海公司',
+  alert_id: 'a1', unit_id: 'u1', unit_name: '3 号塘', station_name: '示例基地', organization_name: '华海公司',
   metric_name: '溶解氧', unit: 'mg/L', severity: 'WARNING', condition: 'ACTIVE', handling: 'NONE', display_state: 'OPEN',
   last_value: '3.1', peak_value: '2.8', opened_at: '2026-11-29T05:12:00+08:00', recovered_at: null, duration_minutes: 40, ...extra,
 })
@@ -37,13 +37,13 @@ function load(route, get) {
 test('rowView 的状态文字不带人名', () => {
   const view = require(path.join(root, 'insurer/alerts/view.js'))
   assert.equal(view.rowView(alert({ handling: 'NONE' })).stateText, '进行中')
-  const claimed = view.rowView(alert({ handling: 'CLAIMED', display_state: 'CLAIMED', claimed_by_name: '王小明' }))
+  const claimed = view.rowView(alert({ handling: 'CLAIMED', display_state: 'CLAIMED', claimed_by_name: '示例成员甲' }))
   assert.equal(claimed.stateText, '养殖方处理中')
-  assert.ok(!JSON.stringify(claimed).includes('王小明'))
+  assert.ok(!JSON.stringify(claimed).includes('示例成员甲'))
   assert.equal(view.rowView(alert({ condition: 'RECOVERED', recovered_at: '2026-11-29T06:00:00+08:00' })).stateText, '已恢复')
   assert.equal(view.rowView(alert({ condition: 'CLOSED' })).stateText, '已结束')
   const row = view.rowView(alert({ severity: 'CRITICAL' }))
-  assert.equal(row.where, '华海公司 › 永兴基地 › 3 号塘')
+  assert.equal(row.where, '华海公司 › 示例基地 › 3 号塘')
   assert.equal(row.title, '溶解氧严重预警')
   assert.equal(row.valueText, '3.1 mg/L')
   assert.equal(row.alertId, 'a1'); assert.equal(row.unitId, 'u1'); assert.equal(row.tone, 'crit')

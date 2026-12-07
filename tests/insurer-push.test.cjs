@@ -30,7 +30,7 @@ function mePage({ channels = CHANNELS, patch, bindToken, subscribe, beforeResult
     query, uuid: () => 'cmd-' + calls.length, config: { apiBaseUrl: 'https://iot.example.com/api/iot/farm/v1' }, displayError: e => e.message,
     session: { snapshot: () => ({ userId: 'u1', generation: 1, insurer: { insurer_id: 'i1' } }) },
     api: {
-      get: async p => { calls.push(['get', p]); return p === '/insurer/me' ? { display_name: '王小明', insurer: { name: '保险甲' } } : structuredClone(channels) },
+      get: async p => { calls.push(['get', p]); return p === '/insurer/me' ? { display_name: '示例成员甲', insurer: { name: '保险甲' } } : structuredClone(channels) },
       post: async (p, d) => { calls.push(['post', p, d]); if (p.endsWith('/bind-token')) return bindToken; return structuredClone(channels) },
       patch: async (p, d) => { calls.push(['patch', p, d]); if (patch) return patch(d); return { ...structuredClone(channels), alert_push: d.alert_push } },
       request: async (p, o) => { calls.push([o.method, p]); return structuredClone(channels) },

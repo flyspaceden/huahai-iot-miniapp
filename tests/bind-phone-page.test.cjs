@@ -30,10 +30,10 @@ test('先发验证码再完成，带上姓名、手机号、验证码和编号',
   await page.sendCode()
   if (page.timer) clearInterval(page.timer)
   assert.equal(page.data.sentTo, '+86139****0001')
-  field(page, 'name', '王小明')
+  field(page, 'name', '示例成员甲')
   field(page, 'code', '123456')
   await page.save()
-  assert.deepEqual(posts[1], ['/me/phone', { phone: '13900000001', challenge_id: 'c'.repeat(40), code: '123456', display_name: '王小明' }])
+  assert.deepEqual(posts[1], ['/me/phone', { phone: '13900000001', challenge_id: 'c'.repeat(40), code: '123456', display_name: '示例成员甲' }])
 })
 
 test('手机号、姓名、验证码有误时直接提示，不发请求', async () => {
@@ -64,7 +64,7 @@ function bindFarm(response, logins, posts = []) {
 }
 async function fillAndSave(page) {
   field(page, 'phone', '13900000001'); await page.sendCode(); if (page.timer) clearInterval(page.timer)
-  field(page, 'name', '王小明'); field(page, 'code', '123456'); await page.save()
+  field(page, 'name', '示例成员甲'); field(page, 'code', '123456'); await page.save()
 }
 
 test('save with session replaces token and relaunches with from=bind', async () => {
@@ -114,7 +114,7 @@ test('409 PHONE_BELONGS_TO_OTHER message is shown', async () => {
   const msg = '这个手机号已属于另一位用户，请联系管理员'
   const page = load({ displayError: e => e.message, api: { post: async p => { if (p === '/me/phone/codes') return { challenge_id: 'c'.repeat(40), phone: 'x' }; throw Object.assign(new Error(msg), { status: 409, reason_code: 'PHONE_BELONGS_TO_OTHER' }) } } })
   field(page, 'phone', '13900000001'); await page.sendCode(); if (page.timer) clearInterval(page.timer)
-  field(page, 'name', '王小明'); field(page, 'code', '123456'); await page.save()
+  field(page, 'name', '示例成员甲'); field(page, 'code', '123456'); await page.save()
   assert.equal(page.data.error, msg)
   assert.equal(page.data.saving, false)
 })
@@ -161,7 +161,7 @@ test('发过验证码后改了手机号：旧验证码作废，必须重新获�
   assert.ok(page.data.challengeId)
   field(page, 'phone', '13900000002')
   assert.equal(page.data.challengeId, ''); assert.equal(page.data.sentTo, '')
-  field(page, 'name', '王小明'); field(page, 'code', '123456'); await page.save()
+  field(page, 'name', '示例成员甲'); field(page, 'code', '123456'); await page.save()
   assert.equal(page.data.error, '请先获取验证码')
   assert.equal(posts.filter(p => p[0] === '/me/phone').length, 0)
 })

@@ -28,7 +28,7 @@ function load(route, farm, wxStub = {}) {
 }
 
 const SUPER = { kind: 'SUPER_ADMIN', station_ids: [], all_company: true, can_adjust: true, assignable_roles: ['COMPANY_ADMIN', 'MANAGER', 'TECHNICIAN', 'FARMER', 'WAREHOUSE', 'EQUIPMENT', 'OBSERVER'], pending_count: 0 }
-const member = extra => ({ membership_id: 'm1', user_id: 'u1', display_name: '王小明', role_code: 'FARMER', status: 'ACTIVE', version: 3, phone_masked: '+86138****0000', wechat_bound: true, scope: { mode: 'STATIONS', station_ids: ['east'], unit_ids: [], label: '东平基地' }, can_manage: true, is_self: false, ...extra })
+const member = extra => ({ membership_id: 'm1', user_id: 'u1', display_name: '示例成员甲', role_code: 'FARMER', status: 'ACTIVE', version: 3, phone_masked: '+86138****0000', wechat_bound: true, scope: { mode: 'STATIONS', station_ids: ['east'], unit_ids: [], label: '东平基地' }, can_manage: true, is_self: false, ...extra })
 
 function farmStub(type, { permissions = {}, members = [member()] } = {}) {
   const koi = type === 'KOI'

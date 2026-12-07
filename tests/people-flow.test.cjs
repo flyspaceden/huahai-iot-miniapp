@@ -8,7 +8,7 @@ const SUPER = { kind: 'SUPER_ADMIN', station_ids: [], all_company: true, can_adj
 const MANAGER = { kind: 'STATION_MANAGER', station_ids: ['east'], all_company: false, can_adjust: false, assignable_roles: ['TECHNICIAN', 'FARMER', 'WAREHOUSE', 'EQUIPMENT', 'OBSERVER'], pending_count: 0 }
 const stations = [{ station_id: 'east', name: '东平基地', status: 'ACTIVE' }, { station_id: 'west', name: '西平基地', status: 'ACTIVE' }]
 const units = [{ unit_id: 'e1', name: '东1塘', station_id: 'east', status: 'ACTIVE' }, { unit_id: 'e2', name: '东2塘', station_id: 'east', status: 'ACTIVE' }, { unit_id: 'w1', name: '西1塘', station_id: 'west', status: 'ACTIVE' }]
-const member = (extra = {}) => ({ membership_id: 'm1', user_id: 'u1', display_name: '王小明', role_code: 'FARMER', status: 'ACTIVE', version: 3, phone_masked: '+86138****0000', wechat_bound: true, scope: { mode: 'UNITS', station_ids: [], unit_ids: ['e1'], label: '东平基地 1 口塘' }, can_manage: true, is_self: false, ...extra })
+const member = (extra = {}) => ({ membership_id: 'm1', user_id: 'u1', display_name: '示例成员甲', role_code: 'FARMER', status: 'ACTIVE', version: 3, phone_masked: '+86138****0000', wechat_bound: true, scope: { mode: 'UNITS', station_ids: [], unit_ids: ['e1'], label: '东平基地 1 口塘' }, can_manage: true, is_self: false, ...extra })
 const application = { request_id: 'r1', version: 2, applicant_name: '李四', phone_masked: '+86139****1111', station_id: 'east', station_name: '东平基地', note: '我是东平的养殖员' }
 
 function fixture(route, { authority = SUPER, check = { outcome: 'NEW' }, members = [member()], applications = [application], onPost, onPut, onPatch, modal = true, sheet = 0, content = 'x' } = {}) {
@@ -71,7 +71,7 @@ test('添加人员两步：手机号检查 → 职责和范围同一页 → 提�
   await fx.page.onShow()
   assert.equal(fx.page.data.step, 1); assert.equal(fx.page.data.showSteps, true)
   assert.ok(!fx.page.data.roles.some(r => r.code === 'COMPANY_ADMIN'), '小程序不能添加公司超级管理员')
-  typed(fx.page, 'name', '王小明'); typed(fx.page, 'phone', '13800000000')
+  typed(fx.page, 'name', '示例成员甲'); typed(fx.page, 'phone', '13800000000')
   await fx.page.next()
   assert.deepEqual(fx.writes[0], { method: 'POST', url: '/members/phone-check', body: { phone: '13800000000' } })
   assert.equal(fx.page.data.step, 2)
@@ -84,24 +84,24 @@ test('添加人员两步：手机号检查 → 职责和范围同一页 → 提�
   await fx.page.next()
   const body = fx.writes.at(-1).body
   assert.equal(fx.writes.at(-1).url, '/members')
-  assert.deepEqual({ ...body, client_command_id: typeof body.client_command_id }, { client_command_id: 'string', display_name: '王小明', phone: '13800000000', role_code: 'FARMER', scope: { mode: 'UNITS', unit_ids: ['e1', 'e2'] } })
-  assert.match(fx.page.data.done.text, /已添加 王小明/)
+  assert.deepEqual({ ...body, client_command_id: typeof body.client_command_id }, { client_command_id: 'string', display_name: '示例成员甲', phone: '13800000000', role_code: 'FARMER', scope: { mode: 'UNITS', unit_ids: ['e1', 'e2'] } })
+  assert.match(fx.page.data.done.text, /已添加 示例成员甲/)
   assert.equal(fx.page.data.done.hint, '请让他用微信打开小程序，用手机号 138****0000 验证后就能直接进入公司')
 })
 
 test('手机号已在本公司：停在第①步，显示姓名职责，能管就给“改职责和塘”', async () => {
-  const fx = fixture('people/add', { check: { outcome: 'ACTIVE_HERE', display_name: '王小明', member: member() } })
-  await fx.page.onShow(); typed(fx.page, 'name', '王小明'); typed(fx.page, 'phone', '13800000000')
+  const fx = fixture('people/add', { check: { outcome: 'ACTIVE_HERE', display_name: '示例成员甲', member: member() } })
+  await fx.page.onShow(); typed(fx.page, 'name', '示例成员甲'); typed(fx.page, 'phone', '13800000000')
   await fx.page.next()
   assert.equal(fx.page.data.step, 1)
-  assert.equal(fx.page.data.error, '这个手机号已在本公司：王小明，养殖员')
+  assert.equal(fx.page.data.error, '这个手机号已在本公司：示例成员甲，养殖员')
   assert.equal(fx.page.data.canMemberLink, true)
   fx.page.openExisting(); assert.deepEqual(fx.navs.at(-1), ['redirect', '/people/add/index?member=m1'])
 })
 
 test('手机号不能添加（如保险公司的人）：停在第①步，提示联系平台', async () => {
   const fx = fixture('people/add', { check: { outcome: 'NOT_ADDABLE' } })
-  await fx.page.onShow(); typed(fx.page, 'name', '王小明'); typed(fx.page, 'phone', '13800000000')
+  await fx.page.onShow(); typed(fx.page, 'name', '示例成员甲'); typed(fx.page, 'phone', '13800000000')
   await fx.page.next()
   assert.equal(fx.page.data.step, 1)
   assert.equal(fx.page.data.error, '这个手机号不能添加，请联系平台')
