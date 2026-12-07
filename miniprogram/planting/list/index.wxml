@@ -1,0 +1,30 @@
+<view class="page">
+  <view class="head">
+    <view class="head-name">{{unitName || '这块地'}}</view>
+    <view class="head-tool" bindtap="toggleVoided" aria-role="checkbox" aria-checked="{{showVoided}}">{{showVoided ? '隐藏已作废' : '显示已作废'}}</view>
+  </view>
+  <button wx:if="{{canRecord && canRead && unitId}}" class="btn btn-primary new-btn" bindtap="create">记一条</button>
+
+  <view wx:if="{{error}}" class="error">{{error}}<button wx:if="{{canRead && unitId}}" class="ui-action" bindtap="reload">重试</button></view>
+  <view wx:if="{{loading && !items.length}}" class="muted">读取中…</view>
+  <hh-empty wx:if="{{!loading && !error && !items.length}}" text="还没有种植记录" hint="{{canRecord ? '施肥、灌溉、打药等农事做完记一笔，理赔时可作依据。' : ''}}"/>
+
+  <view wx:for="{{items}}" wx:key="record_id" class="card rec {{item.voided ? 'is-void' : ''}}">
+    <view class="rec-top">
+      <text class="rec-title">{{item.title}}</text>
+      <text wx:if="{{item.voided}}" class="rec-tag">已作废</text>
+      <text class="rec-time num">{{item.timeText}}</text>
+    </view>
+    <view wx:if="{{item.materialText}}" class="rec-line">用料：{{item.materialText}}</view>
+    <view wx:if="{{item.note}}" class="rec-line">{{item.note}}</view>
+    <view wx:if="{{item.photoIds.length}}" class="rec-photos">
+      <text wx:for="{{item.photoIds}}" wx:for-item="pid" wx:for-index="pi" wx:key="*this" class="rec-photo" data-id="{{pid}}" bindtap="photo" aria-role="link">照片{{pi + 1}}</text>
+    </view>
+    <view class="rec-foot">
+      <text class="rec-who">{{item.recorder ? item.recorder + ' 记' : ''}}</text>
+      <text wx:if="{{canRecord && !item.voided}}" class="rec-void" data-id="{{item.record_id}}" bindtap="voidRecord" aria-role="button">{{voiding===item.record_id ? '作废中…' : '作废'}}</text>
+    </view>
+  </view>
+
+  <view wx:if="{{hasMore}}" class="more" bindtap="more" aria-role="button">{{loadingMore ? '读取中…' : '加载更早的记录'}}</view>
+</view>

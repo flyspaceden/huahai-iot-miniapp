@@ -9,10 +9,33 @@ const MEASURES = [
   { code: 'DEVICE_REPAIR', label: '设备检修' },
   { code: 'FALSE_ALARM', label: '误报' },
   { code: 'OTHER', label: '其他' },
+  // 地块土壤、基地天气预警的措施（中文名与后端 MEASURE_LABELS 一致）
+  { code: 'IRRIGATE', label: '灌溉' },
+  { code: 'DRAIN', label: '排水' },
+  { code: 'ADJUST_PH', label: '调节酸碱度' },
+  { code: 'REINFORCE', label: '加固设施' },
+  { code: 'COLD_PROTECT', label: '防寒保温' },
+  { code: 'HEAT_PROTECT', label: '遮阳降温' },
 ]
-// 设备离线预警只能选这三项，与后端一致（水质措施会被后端以 MEASURE_NOT_ALLOWED 拒绝）。
+// 各种预警能选的措施，与后端一致：设备离线只能选检修 / 误报 / 其他（否则 MEASURE_NOT_ALLOWED）；
+// 地块土壤预警、基地天气预警各有一组（否则 422）；塘口水质预警照旧八项。
 const DEVICE_MEASURE_CODES = ['DEVICE_REPAIR', 'FALSE_ALARM', 'OTHER']
-const measuresFor = kind => kind === 'DEVICE' ? MEASURES.filter(m => DEVICE_MEASURE_CODES.includes(m.code)) : MEASURES
+const POND_MEASURE_CODES = ['AERATOR_ON', 'WATER_CHANGE', 'STOP_FEED', 'REDUCE_FEED', 'MEDICATE', 'DEVICE_REPAIR', 'FALSE_ALARM', 'OTHER']
+const SOIL_MEASURE_CODES = ['IRRIGATE', 'DRAIN', 'ADJUST_PH', 'DEVICE_REPAIR', 'FALSE_ALARM', 'OTHER']
+const WEATHER_MEASURE_CODES = ['DRAIN', 'REINFORCE', 'COLD_PROTECT', 'HEAT_PROTECT', 'FALSE_ALARM', 'OTHER']
+// 参数可以是预警（{ kind, unit_type }）或只给种类字符串（旧写法）。
+function measuresFor(alert) {
+  const row = typeof alert === 'string' ? { kind: alert } : alert || {}
+  const codes = row.kind === 'DEVICE' ? DEVICE_MEASURE_CODES : row.kind === 'WEATHER' ? WEATHER_MEASURE_CODES : row.unit_type === 'FIELD' ? SOIL_MEASURE_CODES : POND_MEASURE_CODES
+  return codes.map(code => { const m = MEASURES.find(x => x.code === code); return { code, value: code, label: m.label } })
+}
+// 预警标题（与后端 alert_view.type_label 一致）：塘口水质预警、地块土壤预警、天气按灾害、设备离线。
+const HAZARD_TITLES = { RAIN: '暴雨预警', WIND: '大风预警', HEAT: '高温预警', COLD: '低温预警' }
+function titleOf(row = {}) {
+  if (row.kind === 'WEATHER') return HAZARD_TITLES[row.hazard] || '天气预警'
+  if (row.kind === 'DEVICE') return '设备离线'
+  return row.unit_type === 'FIELD' ? '土壤预警' : '水质预警'
+}
 const MEASURE_LABELS = MEASURES.reduce((all, m) => { all[m.code] = m.label; return all }, {})
 const CHANNEL_LABELS = { MINIAPP: '小程序', WECHAT_OA: '服务号', SMS: '短信' }
 const telemetry = require('./telemetry-sources')
@@ -39,7 +62,10 @@ function duration(minutes) {
 }
 
 function pondName(row) {
+  // 基地天气预警不挂单元：写成“某某基地（全基地）”
+  if (row.kind === 'WEATHER') return (row.station_name || '所在基地') + '（全基地）'
   if (row.unit_name) return row.unit_name
+  if (row.unit_type === 'FIELD') return row.unit_code || '地块待核对'
   if (row.unit_code) return /塘$/.test(row.unit_code) ? row.unit_code : row.unit_code + '号塘'
   return row.kind === 'DEVICE' ? '网关' : '塘口待核对'
 }
@@ -61,12 +87,14 @@ function rowView(row, now = Date.now()) {
   let whenText
   if (!ended) whenText = lasting ? '已持续 ' + lasting : '刚刚开始'
   else if (row.condition === 'RECOVERED') whenText = (clock(row.recovered_at, now) || '') + ' 已恢复' + (lasting ? ' · 共 ' + lasting : '')
-  else whenText = '已关闭' + (lasting ? ' · 共 ' + lasting : '')
+  else whenText = '已关闭' + (row.closed_reason_text ? '（' + row.closed_reason_text + '）' : '') + (lasting ? ' · 共 ' + lasting : '')
+  const weather = row.kind === 'WEATHER', kindTitle = titleOf(row)
   return {
     ...row,
     pondText: pond,
-    placeText: [row.station_name, pond].filter(Boolean).join(' · '),
-    titleText: pond + ' · ' + (row.metric_name || '预警'),
+    kindTitle,
+    placeText: weather ? pond : [row.station_name, pond].filter(Boolean).join(' · '),
+    titleText: weather ? kindTitle : pond + ' · ' + (row.metric_name || '预警'),
     valueText: row.last_value === null || row.last_value === undefined ? '' : String(row.last_value),
     unitText: row.unit || '',
     severityText,
@@ -139,20 +167,22 @@ function detailView(data, now = Date.now()) {
 
 // ---------------------------------------------------------------- 本塘提醒
 const text = v => (v === null || v === undefined ? '' : String(v))
-function probeText(item) {
+function probeText(item, place = '本塘') {
   const name = item.name || '指标'
-  if (item.probe_state === 'UNBOUND') return '本塘' + name + '探头未绑定'
-  if (item.probe_state === 'NO_DATA') return '本塘' + name + '没有收到可用数据'
+  if (item.probe_state === 'UNBOUND') return place + name + '探头未绑定'
+  if (item.probe_state === 'NO_DATA') return place + name + '没有收到可用数据'
   if (item.probe_state === 'OK') return item.last_value === null || item.last_value === undefined ? '探头正常' : '最新 ' + item.last_value + (item.unit ? ' ' + item.unit : '')
   return ''
 }
-function itemView(item) {
+function itemView(item, place) {
   return {
     metric_code: item.metric_code, name: item.name || '指标 ' + item.metric_code, unit: item.unit || '',
     enabled: !!item.enabled, configured: !!item.configured,
     warn_low: text(item.warn_low), warn_high: text(item.warn_high), crit_low: text(item.crit_low), crit_high: text(item.crit_high),
     sustain_minutes: text(item.sustain_minutes),
-    probe_state: item.probe_state || '', probeText: probeText(item), probeWarn: item.probe_state === 'UNBOUND' || item.probe_state === 'NO_DATA',
+    probe_state: item.probe_state || '', probeText: probeText(item, place), probeWarn: item.probe_state === 'UNBOUND' || item.probe_state === 'NO_DATA',
+    // 地块：CUSTOM = 自设线；STANDARD = 没自设、正在按国家标准判断（附说明）；null = 不判断。塘口没有这两个字段。
+    source: item.source || '', standardText: item.source === 'STANDARD' ? text(item.standard_text) : '', touched: false,
   }
 }
 // 别人的小程序剩余次数只有有配置权的人能看到；看不到时不显示数字（避免误显示“0 条”）。
@@ -170,14 +200,15 @@ function settingsView(data, options = {}) {
     version: Number.isInteger(data.version) ? data.version : 0,
     recipientsVersion: Number.isInteger(data.recipients_version) ? data.recipients_version : 0,
     recipientsFallback: data.recipients_fallback === true,
-    items: (data.items || []).map(itemView),
+    items: (data.items || []).map(item => itemView(item, options.place)),
     recipients: (data.recipients || []).map(r => recipientView(r, options)),
   }
 }
 // 只提交“开着的”或“已经配置过的”指标；没配置也没开的不进列表（保存的列表就是这口塘的全部提醒项）。
+// 地块按国家标准判断的项（STANDARD，configured=false）没改过就不提交，免得变成自设线；改过（含关掉）才按自设提交。
 function itemsPayload(items) {
-  const chosen = items.filter(item => item.enabled || item.configured)
-  if (!chosen.length) throw new Error('请至少开启一项提醒')
+  const chosen = items.filter(item => item.source === 'STANDARD' ? item.touched === true : item.enabled || item.configured)
+  if (!chosen.length) throw new Error(items.some(item => item.source === 'STANDARD') ? '没有改动需要保存，这块地正按国家标准判断' : '请至少开启一项提醒')
   return chosen.map(item => {
     const level = (field, label) => {
       const value = String(item[field] || '').trim()
@@ -261,12 +292,13 @@ async function capturePhoto(f, source) {
   if (!Array.isArray(files) || !files[0] || !files[0].local_path) throw new Error('没有拿到照片，请重试')
   return files[0]
 }
-async function registerPhoto(f, file, source, unitId) {
+// options：种植记录也走这里，照片类别和备注不同（{ category: 'NORMAL', note: '种植记录照片' }）。
+async function registerPhoto(f, file, source, unitId, options = {}) {
   const asset = await f.files.upload(file, 'photo')
   const captureAt = source === 'album' ? null : file.device_capture_at || null
   const result = await f.api.post('/photos', {
     client_command_id: f.uuid(), asset_id: asset.asset_id, capture_kind: source === 'album' ? 'ALBUM' : 'CAMERA',
-    capture_at: captureAt, time_source: captureAt ? 'DEVICE' : 'UNKNOWN', category_code: 'ABNORMAL', note: '预警处理照片',
+    capture_at: captureAt, time_source: captureAt ? 'DEVICE' : 'UNKNOWN', category_code: options.category || 'ABNORMAL', note: options.note || '预警处理照片',
     ...(unitId ? { unit_id: unitId } : {}),
   })
   if (!result || typeof result.photo_id !== 'string' || !result.photo_id) throw new Error('照片登记结果不完整，请重试')
@@ -335,4 +367,4 @@ function openMonitor(f, detail = {}) {
   if (detail.unit_id && typeof wx !== 'undefined' && wx.showToast) wx.showToast({ title: detail.channel_id ? '当前账号没有监测数据查看权限' : '当前账号没有预警查看权限', icon: 'none' })
 }
 
-module.exports = { MEASURES, DEVICE_MEASURE_CODES, measuresFor, MEASURE_LABELS, UUID, clock, duration, rowView, detailView, thresholdLines, timeline, settingsView, itemView, itemsPayload, channelsView, testResultsView, api, collectGrant, refreshChannels, commandIds, capturePhoto, registerPhoto, thresholdsFor, readingView, loadReadings, monitorUrl, openMonitor, legacyMatch }
+module.exports = { MEASURES, DEVICE_MEASURE_CODES, SOIL_MEASURE_CODES, WEATHER_MEASURE_CODES, measuresFor, titleOf, MEASURE_LABELS, UUID, clock, duration, rowView, detailView, thresholdLines, timeline, settingsView, itemView, itemsPayload, channelsView, testResultsView, api, collectGrant, refreshChannels, commandIds, capturePhoto, registerPhoto, thresholdsFor, readingView, loadReadings, monitorUrl, openMonitor, legacyMatch }

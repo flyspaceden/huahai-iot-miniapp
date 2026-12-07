@@ -770,3 +770,87 @@ test('stale responses: list tab switch, history paging and detail after hide nev
   await shown
   assert.equal(detail.data.alert, null, '离开后迟到的详情不写入')
 })
+
+// ---------------------------------------------------------------- 四期：地块土壤预警、基地天气预警
+test('措施和标题按种类：塘口照旧八项，地块土壤、天气各一组；天气写“某某基地（全基地）”', () => {
+  const alerts = require('../miniprogram/services/alerts')
+  assert.deepEqual(alerts.measuresFor({ kind: 'WATER', unit_type: 'POND' }).map(m => m.code), ['AERATOR_ON', 'WATER_CHANGE', 'STOP_FEED', 'REDUCE_FEED', 'MEDICATE', 'DEVICE_REPAIR', 'FALSE_ALARM', 'OTHER'])
+  assert.deepEqual(alerts.measuresFor({ kind: 'WATER', unit_type: 'FIELD' }).map(m => m.label), ['灌溉', '排水', '调节酸碱度', '设备检修', '误报', '其他'])
+  assert.deepEqual(alerts.measuresFor({ kind: 'WEATHER', unit_type: null }).map(m => m.label), ['排水', '加固设施', '防寒保温', '遮阳降温', '误报', '其他'])
+  assert.equal(alerts.titleOf({ kind: 'WEATHER', hazard: 'RAIN' }), '暴雨预警')
+  assert.equal(alerts.titleOf({ kind: 'DEVICE' }), '设备离线')
+  const weather = alerts.rowView(row('w1', { kind: 'WEATHER', hazard: 'WIND', unit_id: null, unit_name: null, unit_code: null, unit_type: null, station_name: '示例基地', metric_name: '风速', unit: 'm/s' }))
+  assert.equal(weather.titleText, '大风预警')
+  assert.equal(weather.placeText, '示例基地（全基地）')
+  const soil = alerts.rowView(row('s1', { unit_id: 'f1', unit_name: null, unit_code: 'F1', unit_type: 'FIELD', metric_name: '土壤湿度' }))
+  assert.equal(soil.kindTitle, '土壤预警')
+  assert(!/塘/.test(soil.titleText + soil.placeText), '地块不出现“塘”')
+  const closed = alerts.rowView(row('w2', { kind: 'WEATHER', unit_id: null, condition: 'CLOSED', closed_reason_text: '基地气象站已取消' }))
+  assert.match(closed.whenText, /已关闭（基地气象站已取消）/)
+})
+
+test('天气预警只凭 alert_id 打开：无曲线、天气措施，照片归到本基地的单元', async () => {
+  const farm = farmStub((method, p, data) => {
+    if (method === 'GET' && p === '/alerts/w1') return { ...detailOf({ kind: 'WEATHER', hazard: 'RAIN', unit_id: null, unit_name: null, unit_code: null, unit_type: null, metric_name: '雨量', unit: 'mm', handling: 'CLAIMED', display_state: 'CLAIMED', claimed_by_me: true, threshold_text: '近 24 小时雨量 ≥ 50 mm（暴雨，参照 GB/T 28592-2012）' }), alert_id: 'w1', series: null }
+    if (method === 'POST' && p === '/photos') return { photo_id: 'ph1' }
+    if (method === 'POST' && p === '/alerts/w1/handle') return { ...detailOf({ kind: 'WEATHER', hazard: 'RAIN', unit_id: null, handling: 'HANDLED', display_state: 'HANDLED' }), alert_id: 'w1', series: null }
+    if (p === '/me/alert-channels') return {}
+    throw new Error('unexpected ' + method + ' ' + p)
+  }, { 'iot.alerts.read': true, 'photos.submit': true })
+  farm.session.load = (key, fallback) => key === 'bootstrap' ? { stations: [{ station_id: 'st1', name: '示例基地' }, { station_id: 'st2', name: '别的基地' }], units: [{ unit_id: 'p9', name: '9号塘', station_id: 'st2' }, { unit_id: 'f1', name: '东边那块地', station_id: 'st1', unit_type: 'FIELD' }] } : fallback
+  farm.files = { capture: async () => [{ local_path: '/tmp/w.jpg', client_asset_id: 'cw' }], upload: async () => ({ asset_id: 'as-w' }) }
+  const page = load('pages/alerts/detail/index', farm)
+  page.onLoad({ alert_id: 'w1' })
+  await page.onShow()
+  assert.equal(page.data.alert.kindTitle, '暴雨预警')
+  assert.equal(page.data.alert.placeText, '示例基地（全基地）')
+  assert.deepEqual(page.data.alert.seriesPoints, [])
+  assert.deepEqual(page.data.measures.map(m => m.code), ['DRAIN', 'REINFORCE', 'COLD_PROTECT', 'HEAT_PROTECT', 'FALSE_ALARM', 'OTHER'])
+  assert.deepEqual(page.data.photoUnits.map(u => u.unit_id), ['f1'], '只列本基地的单元')
+  assert(!/增氧/.test(page.data.placeholder))
+  await page.primary()
+  await page.addPhoto({ currentTarget: { dataset: { source: 'camera' } } })
+  assert.equal(farm.calls.find(c => c.path === '/photos').data.unit_id, 'f1')
+  page.toggleMeasure({ currentTarget: { dataset: { code: 'DRAIN' } } })
+  await page.handle()
+  const handle = farm.calls.find(c => c.path === '/alerts/w1/handle')
+  assert.deepEqual(handle.data.measures, ['DRAIN'])
+  assert.deepEqual(handle.data.photo_ids, ['ph1'])
+  assert.equal(handle.data.create_work_order, false)
+})
+
+test('地块提醒设置：按国家标准的项没改过不提交；改过或关掉才当自设线；文字不出现“塘”', async () => {
+  const std = { metric_code: 41304, name: '土壤 pH', unit: '', enabled: true, configured: false, source: 'STANDARD', standard_text: 'pH 低于 4.5 或高于 9.0 报预警，参照 HJ 964-2018', warn_low: '4.5', warn_high: '9.0', crit_low: null, crit_high: null, sustain_minutes: 60, probe_state: 'UNBOUND' }
+  const off = { metric_code: 41303, name: '电导率', unit: 'mS/cm', enabled: false, configured: false, source: null, warn_low: null, warn_high: null, crit_low: null, crit_high: null, sustain_minutes: 60 }
+  const farm = farmStub((method, p, data) => {
+    if (p === '/units/f1/alert-items' && method === 'GET') return { version: 0, items: [std, off], recipients: [], recipients_version: 0 }
+    if (p === '/units/f1/alert-items' && method === 'PUT') return { version: 1, items: [{ ...std, configured: true, enabled: false, source: null }, off], recipients: [], recipients_version: 0 }
+    if (p === '/me/alert-channels') return {}
+    throw new Error('unexpected ' + method + ' ' + p)
+  })
+  farm.session.load = (key, fallback) => key === 'bootstrap' ? { units: [{ unit_id: 'f1', name: '东边那块地', unit_type: 'FIELD' }] } : fallback
+  const page = load('pages/alerts/pond/index', farm)
+  page.onLoad({ unit_id: 'f1' })
+  await page.onShow()
+  assert.equal(page.data.place, '这块地')
+  assert.equal(page.data.items[0].source, 'STANDARD')
+  assert.match(page.data.items[0].standardText, /HJ 964-2018/)
+  assert.equal(page.data.items[0].probeText, '这块地土壤 pH探头未绑定')
+  await page.saveItems()
+  assert.match(page.data.itemsError, /没有改动需要保存/)
+  assert(!farm.calls.some(c => c.method === 'PUT'), '国标项没改过不提交')
+  page.toggleItem({ currentTarget: { dataset: { index: 0 } }, detail: { value: false } })
+  await page.saveItems()
+  const put = farm.calls.find(c => c.method === 'PUT')
+  assert(put, page.data.itemsError)
+  assert.deepEqual(put.data.items.map(i => [i.metric_code, i.enabled]), [[41304, false]], '关掉国标项 = 这一项不报，按自设提交')
+})
+
+test('地块详情：预警块列出这块地和所在基地的预警，有种植记录入口', async () => {
+  const wxml = fs.readFileSync(path.join(ROOT, 'pages/unit/index.wxml'), 'utf8')
+  assert.match(wxml, /bindtap="planting"/)
+  assert.match(wxml, /fieldAlerts/)
+  const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8'))
+  assert.deepEqual(app.subPackages.find(p => p.root === 'planting').pages, ['list/index', 'new/index'])
+  assert(!app.pages.some(p => p.startsWith('planting/')), '种植记录页只放分包')
+})

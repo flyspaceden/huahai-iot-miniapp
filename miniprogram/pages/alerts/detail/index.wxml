@@ -11,8 +11,8 @@
     <block wx:if="{{alert}}">
       <view class="hero hero-{{alert.tone}}">
         <hh-pill tone="{{alert.tone}}" text="{{alert.pillText}}"/>
-        <view class="hero-where">{{alert.placeText}}</view>
-        <view class="hero-what">{{alert.metric_name}}</view>
+        <view class="hero-where">{{alert.kindTitle}} · {{alert.placeText}}</view>
+        <view class="hero-what">{{alert.kind==='WEATHER' ? alert.kindTitle : alert.metric_name}}</view>
         <view wx:if="{{alert.valueText}}" class="hero-num"><text class="num hero-value">{{alert.valueText}}</text><text class="hero-unit">{{alert.unitText}}</text></view>
         <view class="hero-why">{{alert.threshold_text ? alert.threshold_text + ' · ' : ''}}{{alert.whenText}}</view>
         <view wx:if="{{alert.peak_value && alert.peak_value!==alert.valueText}}" class="hero-why">最严重时 {{alert.peak_value}} {{alert.unitText}}</view>
@@ -39,9 +39,10 @@
         </view>
         <view wx:if="{{alert.kind==='DEVICE'}}" class="check" bindtap="workOrderChange" aria-role="checkbox" aria-checked="{{workOrder}}"><text class="box {{workOrder?'on':''}}">{{workOrder?'✓':''}}</text><text class="check-text">选“设备检修”时同时生成报修单</text></view>
         <view class="label">备注（可不填）</view>
-        <textarea class="textarea" value="{{note}}" bindinput="noteInput" maxlength="500" placeholder="例如：开了两台增氧机" auto-height/>
+        <textarea class="textarea" value="{{note}}" bindinput="noteInput" maxlength="500" placeholder="{{placeholder}}" auto-height/>
         <block wx:if="{{canPhoto}}">
           <view class="label">现场照片（可不拍，最多 6 张）</view>
+          <picker wx:if="{{alert.kind==='WEATHER' && photoUnits.length > 1}}" range="{{photoUnits}}" range-key="name" value="{{photoUnitIndex}}" bindchange="photoUnitChange"><view class="photo-unit">照片记到：{{photoUnits[photoUnitIndex].name}} ›</view></picker>
           <view class="photos">
             <view wx:for="{{photos}}" wx:key="key" class="photo-cell">
               <image class="photo-img" src="{{item.path}}" mode="aspectFill"/>
@@ -81,10 +82,10 @@
       </view>
 
       <view wx:if="{{alert.condition==='ACTIVE'}}" class="bottom-bar">
-        <button wx:if="{{alert.unit_id}}" class="btn btn-ghost" bindtap="pond">本塘提醒</button>
+        <button wx:if="{{alert.unit_id}}" class="btn btn-ghost" bindtap="pond">{{alert.unit_type==='FIELD'?'这块地的提醒':'本塘提醒'}}</button>
         <button wx:if="{{!formOpen}}" class="btn btn-primary" bindtap="primary" loading="{{busy==='claim'}}" disabled="{{!!busy}}">{{alert.actionText}}</button>
       </view>
-      <view wx:elif="{{alert.unit_id}}" class="foot-link" bindtap="pond" aria-role="button">本塘提醒设置 ›</view>
+      <view wx:elif="{{alert.unit_id}}" class="foot-link" bindtap="pond" aria-role="button">{{alert.unit_type==='FIELD'?'这块地的提醒设置':'本塘提醒设置'}} ›</view>
     </block>
   </block>
 </view>

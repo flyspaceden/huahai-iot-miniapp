@@ -80,3 +80,6 @@
 .field-device:last-of-type{border-bottom:0}
 .field-device-top{display:flex;align-items:center;justify-content:space-between;gap:14rpx}
 .field-device-name{font-size:var(--fs-16);font-weight:600;min-width:0;overflow-wrap:anywhere}
+.field-alert-count{font-size:var(--fs-14);color:var(--muted)}
+.field-alert-links{display:flex;gap:var(--sp-4);margin-top:14rpx}
+.field-alert-link{font-size:var(--fs-14);color:var(--accent-strong);padding:8rpx 0}

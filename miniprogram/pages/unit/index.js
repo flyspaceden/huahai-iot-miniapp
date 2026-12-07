@@ -11,11 +11,11 @@ const devices=require('../../services/devices')
 const soilNutrients=require('../../services/soil-nutrients')
 const labFile=require('../../services/lab-file')
 Page({
- data:{overviewUnit:null,waterAnalysis:null,fieldCurve:null,fieldDevices:null,fieldObserved:null,fieldNutrients:null,nutrientsOpening:false,overviewError:'',overviewOffline:false,overviewLoading:false,isCurrentWorkUnit:false,sourceIntakes:[],productionDenied:false,unit:null,workspace:{},events:[],cycles:[],totals:[],error:'',loading:false,offline:false},
+ data:{fieldAlerts:null,overviewUnit:null,waterAnalysis:null,fieldCurve:null,fieldDevices:null,fieldObserved:null,fieldNutrients:null,nutrientsOpening:false,overviewError:'',overviewOffline:false,overviewLoading:false,isCurrentWorkUnit:false,sourceIntakes:[],productionDenied:false,unit:null,workspace:{},events:[],cycles:[],totals:[],error:'',loading:false,offline:false},
  onLoad(options){this.readUnitId=options.unit_id||''},
  onShow(){this.hidden=false;return this.reload()},
  onHide(){this.hidden=true;this.sequence=(this.sequence||0)+1},onUnload(){this.onHide()},
- deny(error){showUnitTitle(null);this.sequence=(this.sequence||0)+1;this.setData({unit:null,overviewUnit:null,waterAnalysis:null,fieldCurve:null,fieldDevices:null,fieldObserved:null,fieldNutrients:null,workspace:{},events:[],cycles:[],totals:[],sourceIntakes:[],permissions:{},isCurrentWorkUnit:false,loading:false,overviewLoading:false,overviewError:'',offline:false,productionDenied:false,error:displayError(error)})},
+ deny(error){showUnitTitle(null);this.sequence=(this.sequence||0)+1;this.setData({unit:null,fieldAlerts:null,overviewUnit:null,waterAnalysis:null,fieldCurve:null,fieldDevices:null,fieldObserved:null,fieldNutrients:null,workspace:{},events:[],cycles:[],totals:[],sourceIntakes:[],permissions:{},isCurrentWorkUnit:false,loading:false,overviewLoading:false,overviewError:'',offline:false,productionDenied:false,error:displayError(error)})},
  inaccessible(error,unit){if(error.status!==404||error.reason_code!=='RESOURCE_NOT_FOUND')return false;if((f.selectedUnit()||{}).unit_id===unit.unit_id)f.setUnit(null);for(const key of ['workspace:','unit-view:'])f.session.save(key+unit.unit_id,null);f.session.save('unit-unavailable:'+unit.unit_id,true);this.deny(error);return true},
  available(unit){showUnitTitle(unit);if(f.session.load('unit-unavailable:'+unit.unit_id,false))f.session.save('unit-unavailable:'+unit.unit_id,false);this.setData({unit,permissions:f.permissions(),isCurrentWorkUnit:(f.selectedUnit()||{}).unit_id===unit.unit_id})},
  expired(error,scope,sequence,unitId){if(this.hidden||sequence!==this.sequence||this.activeUnitId!==unitId||error.status!==401||!f.sessionExpired(error,scope))return false;this.deny(error);this.setData({session:{}});return true},
@@ -25,11 +25,11 @@ Page({
   showUnitTitle(unit)
   const scope=f.session.snapshot(),sequence=(this.sequence||0)+1;this.sequence=sequence;this.activeUnitId=unit.unit_id
   const active=()=>!this.hidden&&sequence===this.sequence&&scope.generation===f.session.snapshot().generation
-  if(!this.data.unit||this.data.unit.unit_id!==unit.unit_id)this.setData({workspace:{},events:[],cycles:[],totals:[],sourceIntakes:[],waterAnalysis:null,fieldCurve:null,fieldDevices:null,fieldObserved:null,fieldNutrients:null})
+  if(!this.data.unit||this.data.unit.unit_id!==unit.unit_id)this.setData({workspace:{},events:[],cycles:[],totals:[],sourceIntakes:[],waterAnalysis:null,fieldAlerts:null,fieldCurve:null,fieldDevices:null,fieldObserved:null,fieldNutrients:null})
   const unavailable=f.session.load('unit-unavailable:'+unit.unit_id,false)
   this.setData({unit:unavailable?null:unit,permissions:unavailable?{}:f.permissions(),loading:true,error:'',offline:false,productionDenied:false,isCurrentWorkUnit:!unavailable&&(f.selectedUnit()||{}).unit_id===unit.unit_id,overviewUnit:null,overviewError:'',overviewOffline:false,overviewLoading:true});this.loadOverview(unit,active,scope,sequence)
   if(unit.unit_type==='POND'&&f.permissions()['iot.telemetry.read'])this.loadWaterAnalysis(unit,active);else this.setData({waterAnalysis:null})
-  if(unit.unit_type==='FIELD')this.loadField(unit,active);else this.setData({fieldCurve:null,fieldDevices:null,fieldObserved:null,fieldNutrients:null})
+  if(unit.unit_type==='FIELD')this.loadField(unit,active);else this.setData({fieldAlerts:null,fieldCurve:null,fieldDevices:null,fieldObserved:null,fieldNutrients:null})
   if(!f.permissions()['production.read']){this.setData({workspace:{},events:[],cycles:[],totals:[],sourceIntakes:[],loading:false,error:'',productionDenied:true});return}
   try{
    const [w,c,t,e]=await Promise.all([f.api.get('/units/'+unit.unit_id+'/workspace'),allItems(f.api,'/units/'+unit.unit_id+'/cycles'),allItems(f.api,'/units/'+unit.unit_id+'/daily-totals'),allItems(f.api,'/production/events'+f.query({unit_id:unit.unit_id}))])
@@ -54,6 +54,7 @@ Page({
   // 没有对应权限的块立即清掉；有权限的保留旧内容直到新结果回来，避免每次回到页面闪一下。
   if(!devices.canView(permissions))this.setData({fieldDevices:null})
   if(!permissions['iot.weather.read'])this.setData({fieldObserved:null})
+  if(!permissions['iot.alerts.read'])this.setData({fieldAlerts:null})
   const canLab=!!(permissions['lab.read']||permissions['lab.edit'])
   if(!canLab)this.setData({fieldNutrients:null})
   if(this.data.fieldCurve&&this.data.fieldCurve.unitId!==unit.unit_id)this.setData({fieldCurve:null})
@@ -62,6 +63,8 @@ Page({
   if(devices.canView(permissions))tasks.push(f.api.get('/device-board'+f.query({unit_id:unit.unit_id})).then(raw=>{if(!active())return;const rows=fieldMonitor.deviceRows({items:((raw&&raw.items)||[]).filter(item=>item&&(!item.unit_id||item.unit_id===unit.unit_id))});this.setData({fieldDevices:{rows,empty:rows.length?'':fieldMonitor.NO_DEVICE,error:''}})},error=>{if(active())this.setData({fieldDevices:{rows:[],empty:'',error:displayError(error)}})}))
   // 化验值只来自真实化验单；能看检测资料的人才去读、才显示
   if(canLab)tasks.push(f.api.get('/units/'+encodeURIComponent(unit.unit_id)+'/soil-nutrients').then(raw=>{if(active())this.setData({fieldNutrients:soilNutrients.nutrientView(raw)})},error=>{if(active())this.setData({fieldNutrients:{available:false,cells:[],lines:[],assetId:'',empty:'',error:displayError(error)}})}))
+  // 预警块（照塘口的预警入口）：这块地的土壤预警 + 所在基地的天气预警，列出前 3 条无人处理的
+  if(permissions['iot.alerts.read'])tasks.push(alerts.api.list(f,'active',{unit_id:unit.unit_id,limit:3}).then(raw=>{if(!active())return;const counts=(raw&&raw.counts)||{};this.setData({fieldAlerts:{rows:((raw&&raw.items)||[]).slice(0,3).map(row=>alerts.rowView(row)),active:counts.active||0,handling:counts.handling||0,error:''}})},error=>{if(active())this.setData({fieldAlerts:{rows:[],active:0,handling:0,error:displayError(error)}})}))
   if(permissions['iot.weather.read']){
    if(!unit.station_id)this.setData({fieldObserved:fieldMonitor.observedView(null)})
    else tasks.push(f.api.get('/stations/'+encodeURIComponent(unit.station_id)+'/weather-observed').then(raw=>{if(active())this.setData({fieldObserved:fieldMonitor.observedView(raw)})},error=>{if(active())this.setData({fieldObserved:{configured:false,stationName:'',rows:[],empty:'',error:displayError(error)}})}))
@@ -103,6 +106,9 @@ Page({
  report(){const scope=f.session.snapshot();if(!this.hidden&&this.data.unit&&this.data.session&&this.data.session.generation===scope.generation&&f.permissions()['reports.read'])f.route('/pages/reports/index'+f.query({unit_id:this.data.unit.unit_id}))},
  materials(){const scope=f.session.snapshot();if(!this.hidden&&this.data.unit&&this.data.session&&this.data.session.generation===scope.generation&&(f.permissions()['lab.read']||f.permissions()['lab.edit']))f.route('/pages/reports/materials/index'+f.query({unit_id:this.data.unit.unit_id}))},
  monitor(e){const data=e.detail||{};if(this.data.unit&&this.data.unit.unit_type==='FIELD'){if(data.channel_id)return this.openCurve(data);return}alerts.openMonitor(f,{unit_id:this.data.unit&&this.data.unit.unit_id,channel_id:data.channel_id})},
+ fieldAlertList(){if(this.data.unit)f.route('/pages/alerts/index'+f.query({unit_id:this.data.unit.unit_id}))},
+ openFieldAlert(e){const id=e.currentTarget.dataset.id;if(id)f.route('/pages/alerts/detail/index'+f.query({alert_id:id,organization_id:f.session.snapshot().organizationId}))},
+ planting(){if(this.data.unit&&this.data.unit.unit_type==='FIELD'&&f.permissions()['production.read'])f.route('/planting/list/index'+f.query({unit_id:this.data.unit.unit_id}))},
  pondAlerts(){if(this.data.unit)f.route('/pages/alerts/pond/index'+f.query({unit_id:this.data.unit.unit_id}))},
  unitPhotos(){f.route('/pages/unitGallery/day/index'+f.query({unit_id:this.data.unit.unit_id}))},
  selectWorkUnit(){if(this.data.unit){const {unit_id,station_id,group_id,name,unit_type,code,path}=this.data.unit;f.setUnit({unit_id,station_id,group_id,name,unit_type,code,path});this.setData({isCurrentWorkUnit:true})}},

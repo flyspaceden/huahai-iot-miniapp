@@ -26,7 +26,7 @@
 
     <view wx:if="{{error}}" class="error">{{error}}<button wx:if="{{canRead}}" class="ui-action" bindtap="reload">重试</button></view>
     <view wx:if="{{loading && !items.length}}" class="muted">读取中…</view>
-    <hh-empty wx:if="{{!loading && !error && !items.length}}" text="{{tab==='current'?'没有进行中的预警':'还没有历史预警'}}" hint="{{tab==='current'?'各塘读数正常。出现异常会在这里显示并通知接收人。':''}}"/>
+    <hh-empty wx:if="{{!loading && !error && !items.length}}" text="{{tab==='current'?'没有进行中的预警':'还没有历史预警'}}" hint="{{tab==='current'?(unitField?'这块地和所在基地都没有进行中的预警。':'各塘读数正常。出现异常会在这里显示并通知接收人。'):''}}"/>
 
     <view wx:for="{{items}}" wx:key="alert_id" class="row row-{{item.tone}}">
       <view class="row-main" data-id="{{item.alert_id}}" bindtap="open" aria-role="link">

@@ -7,7 +7,7 @@ const EMPTY_COUNTS = { active: 0, handling: 0, recovered_today: 0 }
 const sameScope = scope => { const now = f.session.snapshot(); return now.userId === scope.userId && now.organizationId === scope.organizationId && now.generation === scope.generation }
 
 Page({
-  data: { tab: 'current', items: [], counts: EMPTY_COUNTS, loading: false, error: '', hasMore: false, loadingMore: false, unitId: '', unitName: '', otherCompany: false, canRead: true, canConfigure: false, claiming: '', soundEnabled: false },
+  data: { unitField: false, tab: 'current', items: [], counts: EMPTY_COUNTS, loading: false, error: '', hasMore: false, loadingMore: false, unitId: '', unitName: '', otherCompany: false, canRead: true, canConfigure: false, claiming: '', soundEnabled: false },
   onLoad(options = {}) {
     this.unitId = options.unit_id || ''
     this.targetCompany = options.organization_id || ''
@@ -21,7 +21,7 @@ Page({
     const permissions = f.permissions()
     const units = (f.session.load('bootstrap', {}).units || [])
     const unit = this.unitId ? units.find(u => u.unit_id === this.unitId) : null
-    this.setData({ otherCompany: false, canRead: permissions['iot.alerts.read'] === true, canConfigure: permissions['iot.alerts.configure'] === true, unitId: this.unitId, unitName: unit ? unit.name : this.unitId ? '这口塘' : '', soundEnabled: !!(f.alerts && f.alerts.snapshot && f.alerts.snapshot().soundEnabled) })
+    this.setData({ otherCompany: false, canRead: permissions['iot.alerts.read'] === true, canConfigure: permissions['iot.alerts.configure'] === true, unitId: this.unitId, unitName: unit ? unit.name : this.unitId ? '所选单元' : '', unitField: !!(unit && unit.unit_type === 'FIELD'), soundEnabled: !!(f.alerts && f.alerts.snapshot && f.alerts.snapshot().soundEnabled) })
     if (permissions['iot.alerts.read'] !== true) { this.setData({ items: [], error: '当前账号没有预警查看权限，请联系场长或公司超级管理员' }); return }
     alerts.refreshChannels(f)
     return this.reload()
