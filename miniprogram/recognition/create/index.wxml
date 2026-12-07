@@ -3,7 +3,7 @@
   <view wx:elif="{{disabled}}" class="empty">AI 识别暂未开放</view>
   <view wx:elif="{{denied}}" class="empty">当前账号没有 AI 识别权限，请联系公司负责人。</view>
   <block wx:elif="{{speciesOptions.length}}">
-    <view class="rec-card">
+    <view wx:if="{{showSpecies}}" class="rec-card">
       <view class="rc-title">品种</view>
       <view class="rc-chips">
         <view wx:for="{{speciesOptions}}" wx:key="key" class="rec-chip {{index === speciesIndex ? 'is-active' : ''}}" data-index="{{index}}" bindtap="selectSpecies" aria-role="button" aria-label="{{item.name}}">{{item.name}}</view>

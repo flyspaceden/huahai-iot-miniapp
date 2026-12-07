@@ -78,7 +78,7 @@
           <view class="rec-chip {{panel.type === 'UNCLEAR' ? 'is-active' : ''}}" data-type="UNCLEAR" bindtap="pickType">照片看不清，判不了</view>
         </view>
         <block wx:if="{{panel.type === 'ENTRY'}}">
-          <scroll-view scroll-x class="rec-species">
+          <scroll-view wx:if="{{showSpeciesPicker}}" scroll-x class="rec-species">
             <view wx:for="{{speciesOptions}}" wx:key="key" class="rec-chip {{panel.speciesKey === item.key ? 'is-active' : ''}}" data-key="{{item.key}}" bindtap="pickSpecies">{{item.name}}</view>
           </scroll-view>
           <view wx:if="{{panel.entriesLoading}}" class="ui-caption">正在读取条目…</view>
