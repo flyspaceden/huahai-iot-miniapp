@@ -1,0 +1,29 @@
+<import src="../common.wxml"/>
+<view class="ins-screen">
+  <template is="head" data="{{title:'AI 分析报告',sub:'按基地列出，每期结束后的第二天早上 6 点生成'}}"/>
+  <view class="ins-body">
+    <template is="state" data="{{loading,error}}"/>
+    <hh-empty wx:if="{{!loading && !error && empty}}" text="{{empty}}"/>
+    <view wx:for="{{groups}}" wx:key="key" wx:for-item="group" class="ins-sec">
+      <view class="r-title">{{group.title}}</view>
+      <view wx:if="{{group.sub}}" class="muted">{{group.sub}}</view>
+      <block wx:for="{{group.sections}}" wx:key="kind" wx:for-item="section">
+        <view class="r-sub">{{section.name}}</view>
+        <view wx:if="{{section.empty}}" class="muted">{{section.empty}}</view>
+        <view wx:for="{{section.rows}}" wx:key="reportId" wx:for-item="row" class="r-row">
+          <view class="r-main">
+            <text class="r-period">{{row.periodLabel}}</text>
+            <text wx:if="{{row.meta}}" class="r-meta">{{row.meta}}</text>
+          </view>
+          <view wx:if="{{opening===row.reportId}}" class="r-wait">打开中…</view>
+          <view wx:else class="r-actions">
+            <button class="ui-action r-btn" size="mini" data-id="{{row.reportId}}" disabled="{{!!opening}}" bindtap="view">查看</button>
+            <button class="ui-action r-btn" size="mini" data-id="{{row.reportId}}" disabled="{{!!opening}}" bindtap="download">下载</button>
+          </view>
+        </view>
+      </block>
+      <view wx:if="{{group.upcoming}}" class="r-upcoming">{{group.upcoming}}</view>
+    </view>
+  </view>
+  <ins-tabs active="reports"/>
+</view>

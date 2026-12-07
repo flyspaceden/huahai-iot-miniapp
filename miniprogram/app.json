@@ -127,6 +127,7 @@
         "unit/index",
         "alerts/index",
         "alerts/detail/index",
+        "reports/index",
         "me/index"
       ]
     },

@@ -6,6 +6,7 @@ const { parseScanned } = require('../../services/qr-login')
 const { platformUser } = require('../../services/admin-auth')
 const P = require('../../services/people')
 const alerts = require('../../services/alerts')
+const fieldMonitor=require('../../services/field-monitor')
 const { timeView } = require('../history/display')
 const {overviewView,overviewUnits,isForbidden}=require('../../services/overview')
 const recordActions = ['stock', 'supplement', 'transfer', 'harvest', 'mortality', 'feed', 'close_cycle', 'observation']
@@ -237,7 +238,7 @@ Page({
     }}finally{if(same(scope)&&!this.hidden)this.setData({followLoading:false})}
   },
   openUnit(e){const id=e.detail.unit_id;f.route('/pages/unit/index'+f.query({unit_id:id}))},
-  monitor(e){const detail=e.detail||{};alerts.openMonitor(f,detail)},
+  monitor(e){const detail=e.detail||{};fieldMonitor.openReading(f,detail)},
   openAlerts(){f.route('/pages/alerts/index')},
   openAlert(e){const id=e.currentTarget.dataset.id;if(!id)return;f.route('/pages/alerts/detail/index'+f.query({alert_id:id,organization_id:f.session.snapshot().organizationId}))},
   unitPhotos(e){f.route('/pages/unitGallery/day/index'+f.query({unit_id:e.detail.unit_id}))},

@@ -25,7 +25,7 @@ function load(handler) {
   }
   let page
   const record = name => options => { wxCalls.push({ name, options }); if (options && options.success) options.success({}) }
-  global.wx = { reLaunch() {}, navigateTo() {}, showToast: record('showToast'), openDocument: record('openDocument'), previewImage: record('previewImage'),
+  global.wx = { reLaunch() {}, navigateTo() {}, showToast: record('showToast'), setNavigationBarTitle: record('setNavigationBarTitle'), openDocument: record('openDocument'), previewImage: record('previewImage'),
     downloadFile: options => { wxCalls.push({ name: 'downloadFile', options }); options.success({ statusCode: 200, tempFilePath: 'wxfile://tmp/' + options.url.split('/').slice(-2)[0] }) } }
   global.Page = v => { page = v }
   const original = Module._load
@@ -58,6 +58,7 @@ function pond(overrides = {}) {
     if (p === '/units/u1/records') return { available: true, cycles: [], daily: [], events: { items: [], next_cursor: null } }
     if (p === '/units/u1/photos') return { items: [], next_cursor: null }
     if (p === '/units/u1/documents') return { available: true, reports: [], lab_documents: [] }
+    if (p === '/units/u1/soil-nutrients') return { available: false, sampled_on: null, institution: null, document_id: null, asset_id: null, stale: false, basis: '全国第二次土壤普查养分分级', items: [] }
     if (p === '/units/u1/weather') return { station_name: '东平基地', current: { state: 'NO_DATA', reason_code: 'WEATHER_PROVIDER_NOT_CONFIGURED', location_basis: 'BASE_LOCATION' }, forecast: null }
     if (p.startsWith('/units/u1/readings/series')) return { range: '24h', points: [{ t: '2026-11-29T07:00:00+08:00', v: '6.1' }] }
     throw new Error('unexpected ' + p)
@@ -80,14 +81,48 @@ test('sectionOrder 只留开放的种类，顺序固定', () => {
   assert.deepEqual(view().sectionOrder({ categories: ['PROFILE', 'WEATHER', 'ALERTS', 'READINGS'] }), ['PROFILE', 'READINGS', 'ALERTS', 'WEATHER'])
 })
 
-test('地块的塘口类种类不发请求', async () => {
-  const { page, calls } = load(pond({ '/units/u1': profile({ unit_type: 'FIELD' }) }))
+const fieldUnit = (extra = {}) => profile({ name: '荔枝一区', unit_type: 'FIELD', species: ['荔枝'], offline: false, ...extra })
+const CURRENT = { state: 'NOT_CONFIGURED', reason_code: 'WEATHER_PROVIDER_NOT_CONFIGURED', location_basis: 'BASE_LOCATION', provider: null, current: null, received_at: null }
+const OBSERVED = { configured: true, station_name: '示例基地', items: [
+  { code: 'air_temp', label: '空气温度', value_text: '23.4', unit: '℃', observed_at: '2026-12-05T14:59:30+08:00', state: 'AVAILABLE' },
+  { code: 'pressure', label: '大气压力', value_text: null, unit: 'hPa', observed_at: null, state: 'NO_DATA' },
+  { code: 'rain_24h', label: '近 24 小时雨量', value_text: '12.6', unit: 'mm', observed_at: '2026-12-05T14:59:30+08:00', state: 'AVAILABLE', incomplete: true },
+] }
+
+test('地块开了读数、设备、天气就去请求，没开放的几类不请求', async () => {
+  const { page, calls } = load(pond({ '/units/u1': fieldUnit({ categories: ['PROFILE', 'READINGS', 'DEVICES', 'WEATHER', 'ALERTS', 'DOCUMENTS'] }) }))
   page.onLoad({ unit_id: 'u1' })
   await page.onShow()
-  assert.deepEqual(calls.sort(), ['/units/u1', '/units/u1/photos', '/units/u1/weather'])
-  assert.equal(page.data.sections.READINGS.state, 'none')
-  assert.equal(page.data.sections.RECORDS.state, 'none')
-  assert.equal(page.data.sections.WEATHER.state, 'ready')
+  assert.deepEqual(calls.sort(), ['/units/u1', '/units/u1/devices', '/units/u1/documents', '/units/u1/readings', '/units/u1/soil-nutrients', '/units/u1/weather'])
+  assert.equal(page.data.sections.ALERTS.state, 'none')
+  assert.equal(page.data.sections.DOCUMENTS.state, 'ready')
+  assert.equal(page.data.sections.READINGS.state, 'ready')
+  assert.equal(page.data.sections.DEVICES.state, 'ready')
+})
+
+test('天气一节带气象站实测；没配气象站时不出实测', () => {
+  const v = view().weatherSectionView({ station_name: '示例基地', current: CURRENT, forecast: null, observed: OBSERVED })
+  assert.equal(v.observed.rows[0].label, '空气温度')
+  assert.equal(v.observed.rows[1].valueText, '无数据')
+  assert.equal(v.observed.stationName, '示例基地')
+  assert.equal(view().weatherSectionView({ station_name: '示例基地', current: CURRENT, forecast: null, observed: { configured: false, items: [] } }).observed, null)
+  assert.equal(view().weatherSectionView({ station_name: '示例基地', current: CURRENT, forecast: null }).observed, null)
+  const fs = require('node:fs')
+  const wxml = fs.readFileSync(path.join(root, 'unit/index.wxml'), 'utf8')
+  const block = wxml.slice(wxml.indexOf('<template name="sec-WEATHER">'), wxml.indexOf('</template>', wxml.indexOf('<template name="sec-WEATHER">')))
+  assert.match(block, /<weather-observed wx:if="\{\{s\.observed\}\}" value="\{\{s\.observed\}\}"\/>/)
+  assert.ok(block.indexOf('weather-observed') < block.indexOf('s.current.locationTitle'), '实测在原来的天气上面')
+  const json = JSON.parse(fs.readFileSync(path.join(root, 'unit/index.json'), 'utf8'))
+  assert.equal(json.usingComponents['weather-observed'], '/components/weather-observed/index')
+})
+
+test('页面标题按类型：塘详情或地块详情', async () => {
+  for (const [unit, title] of [[profile(), '塘详情'], [fieldUnit(), '地块详情']]) {
+    const { page, wxCalls } = load(pond({ '/units/u1': unit }))
+    page.onLoad({ unit_id: 'u1' })
+    await page.onShow()
+    assert.deepEqual(wxCalls.filter(c => c.name === 'setNavigationBarTitle').map(c => c.options.title), [title])
+  }
 })
 
 test('一块读取失败不影响别的块', async () => {
@@ -259,4 +294,109 @@ test('塘详情资料块按分类分组显示，不再统一写“检测资料�
   assert.match(block, /\{\{group\.label\}\}/)
   assert.match(block, /data-index="\{\{item\.index\}\}"/)
   assert.doesNotMatch(block, /<view class="u-sub">检测资料<\/view>/)
+})
+
+// 地块的“报告和检测资料”：先是氮磷钾化验值卡片，下面是资料分组；化验值读失败只影响卡片。
+const NUTRIENTS = {
+  available: true, sampled_on: '2026-12-01', institution: '示例检测中心',
+  document_id: '00000000-0000-4000-8000-000000000011', asset_id: '00000000-0000-4000-8000-000000000012',
+  stale: false, basis: '全国第二次土壤普查养分分级',
+  items: [
+    { code: 'N', element: '氮', name: '碱解氮', value_text: '85', unit: 'mg/kg', grade: 4, grade_label: '四级偏低', hint: '氮偏低，建议补充氮肥，具体用量请农技人员确定' },
+    { code: 'P', element: '磷', name: '有效磷', value_text: '22.5', unit: 'mg/kg', grade: 2, grade_label: '二级较丰富', hint: '磷含量充足' },
+    { code: 'K', element: '钾', name: '速效钾', value_text: null, unit: 'mg/kg', grade: null, grade_label: null, hint: '这次化验没有这一项' },
+  ],
+}
+const DOCS = { available: true, reports: [], lab_documents: [{ document_id: 'd1', asset_id: 'a1', title: '土壤化验', content_type: 'application/pdf', updated_at: '2026-12-02T08:00:00+08:00', category: 'LAB_REPORT' }] }
+
+test('地块开了报告和检测资料：读资料和化验值，显示卡片', async () => {
+  const { page, calls } = load(pond({ '/units/u1': fieldUnit({ categories: ['PROFILE', 'DOCUMENTS'] }), '/units/u1/soil-nutrients': NUTRIENTS, '/units/u1/documents': DOCS }))
+  page.onLoad({ unit_id: 'u1' })
+  await page.onShow()
+  assert.deepEqual(calls.sort(), ['/units/u1', '/units/u1/documents', '/units/u1/soil-nutrients'])
+  const section = page.data.sections.DOCUMENTS
+  assert.equal(section.state, 'ready')
+  assert.equal(section.nutrients.cells[0].gradeLabel, '四级偏低')
+  assert.equal(section.nutrients.basisText, '依据：全国第二次土壤普查养分分级')
+  assert.equal(section.showReports, false)
+  assert.equal(section.labGroups[0].items[0].title, '土壤化验')
+})
+
+test('地块化验值读失败：卡片写“化验值读取失败”，资料照常显示', async () => {
+  const { page } = load(pond({ '/units/u1': fieldUnit({ categories: ['PROFILE', 'DOCUMENTS'] }), '/units/u1/soil-nutrients': Object.assign(new Error('读取失败'), { statusCode: 500 }), '/units/u1/documents': DOCS }))
+  page.onLoad({ unit_id: 'u1' })
+  await page.onShow()
+  const section = page.data.sections.DOCUMENTS
+  assert.equal(section.state, 'ready')
+  assert.equal(section.nutrients.error, '化验值读取失败')
+  assert.equal(section.nutrients.available, false)
+  assert.equal(section.labs.length, 1)
+})
+
+test('地块一次化验都没有：卡片写“还没有化验数据”', async () => {
+  const { page } = load(pond({ '/units/u1': fieldUnit({ categories: ['PROFILE', 'DOCUMENTS'] }) }))
+  page.onLoad({ unit_id: 'u1' })
+  await page.onShow()
+  assert.equal(page.data.sections.DOCUMENTS.nutrients.empty, '还没有化验数据')
+})
+
+test('塘口不读化验值', async () => {
+  const { page, calls } = load(pond({ '/units/u1': profile({ categories: ['PROFILE', 'DOCUMENTS'] }) }))
+  page.onLoad({ unit_id: 'u1' })
+  await page.onShow()
+  assert.ok(!calls.includes('/units/u1/soil-nutrients'))
+  assert.equal(page.data.sections.DOCUMENTS.showReports, true)
+  assert.equal(page.data.sections.DOCUMENTS.nutrients, null)
+})
+
+test('查看化验单：走保险这边的原件下载，按文件头打开且不带保存菜单', async () => {
+  const { page, calls, wxCalls } = load(pond({ '/units/u1': fieldUnit({ categories: ['PROFILE', 'DOCUMENTS'] }), '/units/u1/soil-nutrients': NUTRIENTS, '/units/u1/documents': DOCS }))
+  global.wx.getFileSystemManager = () => ({ readFile: o => o.success({ data: Uint8Array.from(Buffer.from('%PDF', 'latin1')).buffer }) })
+  page.onLoad({ unit_id: 'u1' })
+  await page.onShow()
+  await page.openNutrients({ detail: { assetId: NUTRIENTS.asset_id } })
+  const download = wxCalls.find(c => c.name === 'downloadFile')
+  assert.ok(download.options.url.includes('/insurer/media/' + NUTRIENTS.asset_id + '/download'))
+  const open = wxCalls.find(c => c.name === 'openDocument')
+  assert.ok(open, '化验单是 PDF，应打开文档')
+  assert.equal(open.options.fileType, 'pdf')
+  assert.equal(open.options.showMenu, false)
+  assert.equal(page.data.sections.DOCUMENTS.opening, '')
+  assert.ok(!calls.some(p => p.includes('/access') && !p.includes(NUTRIENTS.asset_id)))
+})
+
+test('地块资料块：卡片在资料列表上面，地块不出“养殖报告”小标题', () => {
+  const fs = require('node:fs')
+  const wxml = fs.readFileSync(path.join(root, 'unit/index.wxml'), 'utf8')
+  const block = wxml.slice(wxml.indexOf('<template name="sec-DOCUMENTS">'), wxml.indexOf('</template>', wxml.indexOf('<template name="sec-DOCUMENTS">')))
+  assert.match(block, /<soil-nutrients wx:if="\{\{s\.nutrients\}\}"[^>]*bind:open="openNutrients"/)
+  assert.ok(block.indexOf('soil-nutrients') < block.indexOf('s.labGroups'), '卡片在资料列表上面')
+  assert.match(block, /<block wx:if="\{\{s\.showReports\}\}">\s*<view class="u-sub">养殖报告<\/view>/)
+  const json = JSON.parse(fs.readFileSync(path.join(root, 'unit/index.json'), 'utf8'))
+  assert.equal(json.usingComponents['soil-nutrients'], '/components/soil-nutrients/index')
+})
+
+test('气象站实测读不到：写“气象站实测暂时读不到”，不写“还没有读数”，天气其余照常', () => {
+  const v = view().weatherSectionView({ station_name: '示例基地', current: CURRENT, forecast: { state: 'CONFIGURATION_REQUIRED', items: [] }, observed: { configured: true, items: [], error: true } })
+  assert.equal(v.observed.error, '气象站实测暂时读不到')
+  assert.equal(v.observed.empty, '')
+  assert.deepEqual(v.observed.rows, [])
+  assert.notEqual(v.current.statusText, '')
+  assert.deepEqual(v.forecast, [])
+})
+
+test('单位是“—”或空白的读数不带单位（土壤 pH 等），地块读数和气象站实测都一样', () => {
+  const r = view().readingsView({ items: [
+    { channel_key: 'g1~c1', metric_name: '土壤pH', value_text: '5.6', unit: '—' },
+    { channel_key: 'g1~c2', metric_name: '土壤湿度', value_text: '24.6', unit: '%VWC' },
+    { channel_key: 'g1~c3', metric_name: '土壤电导率', value_text: '0.12', unit: '  ' },
+  ] }, 'FIELD')
+  assert.deepEqual(r.items.map(i => i.unit), ['', '%VWC', ''])
+  assert.equal(view().readingsView({ items: [{ channel_key: 'g1~c1', metric_name: 'pH', value_text: '7.6', unit: '—' }] }).items[0].unit, '—', '塘口照旧')
+  const w = view().weatherSectionView({ station_name: '示例基地', current: CURRENT, forecast: null, observed: { configured: true, station_name: '示例基地', items: [
+    { code: 'wind_dir', label: '风向', value_text: '东南', unit: null, observed_at: '2026-12-05T14:59:30+08:00', state: 'AVAILABLE' },
+    { code: 'humidity', label: '相对湿度', value_text: '68', unit: '%', observed_at: '2026-12-05T14:59:30+08:00', state: 'AVAILABLE' },
+    { code: 'light', label: '光照强度', value_text: '1200', unit: '—', observed_at: '2026-12-05T14:59:30+08:00', state: 'AVAILABLE' },
+  ] } })
+  assert.deepEqual(w.observed.rows.map(row => [row.label, row.unit]), [['风向', ''], ['相对湿度', '%'], ['光照强度', '']])
 })

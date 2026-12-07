@@ -1,6 +1,6 @@
 // 资质与检测资料：分类、归属与提示文案（主流程）
 const assert = require('node:assert/strict'), test = require('node:test')
-const { farm, page } = require('./production-page-harness')
+const { farm, page, pick } = require('./production-page-harness')
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 const id = n => '00000000-0000-4000-8000-' + String(n).padStart(12, '0')
 const DOC = id(1), ASSET = id(2), GEN = id(3), UNIT = id(4), STATION = id(5), SAMPLE = id(6), JOB = id(7)
@@ -121,4 +121,60 @@ test('选文件猜分类：样本已填写时不改，只提示；样本为空�
   p.v2Rows[0].sample.report_number = null; p.data.sample.report_number = null
   v2.guessFromFile(p, '营业执照.pdf')
   assert.equal(p.data.category, 'QUALIFICATION'); assert.match(p.data.notice, /资质证照/)
+})
+
+// —— 地块：检测资料可以关联地块，养殖报告只列塘口 ——
+const FIELD = id(10)
+const typedOptions = () => { const o = options(true); o.unit_options = [{ ...o.unit_options[0], unit_type: 'POND' }, { unit_id: FIELD, station_id: STATION, can_generate: false, can_edit_lab: true, code: null, name: '荔枝一区', base_name: '东湖基地', business_timezone: 'Asia/Shanghai', timezone_version: 1, unit_type: 'FIELD' }]; return o }
+
+test('上传页：样本可选地块，选项带类型；归属全是地块写“地块”，没选写“塘口或地块”', async () => {
+  const fx = farm(path => { if (path === '/quality-report-options') return typedOptions(); throw Error('意外请求 ' + path) })
+  fx.permissions(['lab.read', 'lab.edit'])
+  const p = await open('reports/materials/edit', fx, {})
+  assert.deepEqual(p.data.units.map(r => r.choiceLabel), ['塘口 · 东湖基地 / 1号塘', '地块 · 东湖基地 / 荔枝一区'])
+  p.unit(pick(1)); assert.equal(p.data.unitId, FIELD)
+  p.category({ currentTarget: { dataset: { code: 'OTHER' } } })
+  p.scopeLevel({ currentTarget: { dataset: { code: 'UNIT' } } })
+  p.scopeUnits({ detail: { value: [] } })
+  assert.equal(p.data.scopeLevels.find(r => r.code === 'UNIT').name, '塘口或地块')
+  p.scopeUnits({ detail: { value: [FIELD] } })
+  assert.equal(p.data.scopeLevels.find(r => r.code === 'UNIT').name, '地块'); assert.match(p.data.scopeLabel, /^地块 · /)
+  p.scopeUnits({ detail: { value: [UNIT, FIELD] } })
+  assert.match(p.data.scopeLabel, /^塘口和地块 · /)
+})
+
+test('列表：单元级资料全挂地块时归属写“地块”', async () => {
+  const fx = farm(path => {
+    if (path === '/quality-report-options') return typedOptions()
+    if (path.startsWith('/lab-documents?')) return { items: [{ document_id: DOC, title: '土壤检测', unit_id: null, batch_id: null, current_version: 1, status: 'ACTIVE', category: 'OTHER', scope_level: 'UNIT', station_ids: [], unit_ids: [FIELD] }, { document_id: id(9), title: '水质', unit_id: UNIT, batch_id: null, current_version: 1, status: 'ACTIVE' }], has_more: false, next_cursor: null, permissions: permissions(true) }
+    throw Error('意外请求 ' + path)
+  })
+  fx.permissions(['lab.read', 'lab.edit'])
+  const p = await open('reports/materials', fx, {})
+  assert.deepEqual(p.data.rows.map(r => r.scopeLabel), ['地块', '本塘'])
+})
+
+test('生成养殖报告选塘只列塘口；没有单元类型的旧数据按塘口算', async () => {
+  const o = typedOptions(); o.unit_options.push({ ...o.unit_options[0], unit_id: id(11), name: '旧塘', unit_type: undefined })
+  const fx = farm(path => { if (path === '/quality-report-options') return o; if (path.startsWith('/quality-reports')) return { items: [], has_more: false, next_cursor: null }; return { items: [] } })
+  fx.permissions(['reports.read', 'reports.generate', 'lab.read'])
+  const p = page('reports', fx.f, { getNetworkType: x => x.success({ networkType: 'wifi' }) }); p.onLoad({}); await p.onShow(); await wait(0)
+  assert.deepEqual(p.data.units.map(r => r.unit_id), [UNIT, id(11)])
+  assert.deepEqual(p.data.units.map(r => r.choiceLabel), ['东湖基地 · 1号塘', '东湖基地 · 旧塘'], '只列塘口，不加“塘口 · ”前缀，沿用原来的写法')
+})
+
+test('地块化验缺日期被拒（422）：显示后端提示，保留填写', async () => {
+  const message = '地块的土壤化验要填采样日期或报告日期'
+  const fx = farm((path, method) => {
+    if (path === '/quality-report-options') return typedOptions()
+    if (path === '/lab-documents' && method === 'POST') throw Object.assign(Error(message), { status: 422, reason_code: 'VALIDATION_FAILED' })
+    throw Error('意外请求 ' + path)
+  })
+  fx.permissions(['lab.read', 'lab.edit'])
+  const p = await open('reports/materials/edit', fx, {})
+  p.unit(pick(1)); assert.equal(p.data.unitId, FIELD)
+  Object.assign(p.data, { title: '土壤化验单', assetId: ASSET })
+  await p.save(); await wait(0)
+  assert.ok(fx.requests.some(r => r.method === 'POST'), '已提交')
+  assert.equal(p.data.error, message); assert.equal(p.data.title, '土壤化验单')
 })

@@ -1,1 +1,1 @@
-{"navigationBarTitleText":"详情","usingComponents":{"unit-summary":"/components/unit-summary/index","farm-tab-bar":"/custom-tab-bar/index"}}
+{"navigationBarTitleText":"详情","usingComponents":{"unit-summary":"/components/unit-summary/index","hh-sparkline":"/components/hh-sparkline/index","hh-pill":"/components/hh-pill/index","weather-observed":"/components/weather-observed/index","soil-nutrients":"/components/soil-nutrients/index","farm-tab-bar":"/custom-tab-bar/index"}}

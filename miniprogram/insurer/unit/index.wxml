@@ -96,13 +96,16 @@
 </template>
 
 <template name="sec-DOCUMENTS">
-  <hh-empty wx:if="{{s.empty}}" text="还没有报告和检测资料"/>
+  <soil-nutrients wx:if="{{s.nutrients}}" value="{{s.nutrients}}" opening="{{s.opening && s.opening===s.nutrients.assetId}}" bind:open="openNutrients"/>
+  <hh-empty wx:if="{{s.empty}}" text="{{s.emptyText}}"/>
   <block wx:else>
-    <view class="u-sub">养殖报告</view>
-    <view wx:if="{{!s.reports.length}}" class="muted">暂无</view>
-    <view wx:for="{{s.reports}}" wx:key="id" class="u-doc row" data-kind="reports" data-index="{{index}}" bindtap="openDocument">
-      <text class="u-doc-title">{{item.title}}</text><text class="muted">{{s.opening===item.assetId ? '打开中…' : item.dateText}}</text>
-    </view>
+    <block wx:if="{{s.showReports}}">
+      <view class="u-sub">养殖报告</view>
+      <view wx:if="{{!s.reports.length}}" class="muted">暂无</view>
+      <view wx:for="{{s.reports}}" wx:key="id" class="u-doc row" data-kind="reports" data-index="{{index}}" bindtap="openDocument">
+        <text class="u-doc-title">{{item.title}}</text><text class="muted">{{s.opening===item.assetId ? '打开中…' : item.dateText}}</text>
+      </view>
+    </block>
     <block wx:if="{{!s.labGroups.length}}">
       <view class="u-sub">资质与检测资料</view>
       <view class="muted">暂无</view>
@@ -117,6 +120,7 @@
 </template>
 
 <template name="sec-WEATHER">
+  <weather-observed wx:if="{{s.observed}}" value="{{s.observed}}"/>
   <view class="u-sub">{{s.current.locationTitle}}<text wx:if="{{s.stationName}}"> · {{s.stationName}}</text></view>
   <view wx:if="{{s.current.statusText}}" class="muted">{{s.current.statusText}}</view>
   <view wx:else class="ins-kv"><text>现在</text><text>{{s.current.currentView.conditionText}} {{s.current.currentView.temperatureText}}</text><text>湿度</text><text>{{s.current.currentView.humidityText}}</text><text>更新</text><text>{{s.current.currentView.updatedText}}</text><text>来源</text><text>{{s.current.currentView.sourceText}}</text></view>
@@ -127,7 +131,7 @@
 </template>
 
 <view class="ins-screen no-tabs">
-  <template is="head" data="{{title: head ? head.name : '塘详情', sub: head ? head.placeText : ''}}"/>
+  <template is="head" data="{{title: head ? head.name : '详情', sub: head ? head.placeText : ''}}"/>
   <view class="ins-body">
     <template wx:if="{{!head}}" is="state" data="{{loading: loading, error: error}}"/>
     <block wx:for="{{order}}" wx:for-item="code" wx:key="*this">

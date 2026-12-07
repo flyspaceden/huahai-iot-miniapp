@@ -4,8 +4,11 @@ const { unitTypeNames, eventNames } = require('../../services/labels')
 const { clock } = require('../../services/alerts')
 const { analysisView } = require('../../services/water-analysis')
 const { weatherView } = require('../../services/weather')
+const { observedView } = require('../../services/field-monitor')
 const { alertState } = require('../alert-state')
+const { unitText } = require('../unit-text')
 const { CATEGORIES, CATEGORY_LABELS, categoryOf } = require('../../services/lab-category')
+const { nutrientView } = require('../../services/soil-nutrients')
 
 const DASH = '—'
 // 固定顺序：档案、读数和曲线、设备状态、预警、AI 分析和建议、养殖记录、现场照片、报告和检测资料、天气。
@@ -34,6 +37,7 @@ function profileView(unit) {
   const pill = STATUS_PILLS[u.status] || ['', '']
   return {
     name: text(u.name),
+    pageTitle: u.unit_type === 'FIELD' ? '地块详情' : '塘详情',
     placeText: [org, station].filter(Boolean).join(' › ') + (u.valid_until ? ' · 可查看到 ' + day(u.valid_until) : ''),
     speciesLabel: u.unit_type === 'FIELD' ? '作物' : '品种',
     typeText: unitTypeNames[u.unit_type] || DASH,
@@ -44,10 +48,12 @@ function profileView(unit) {
   }
 }
 
-function readingsView(res) {
+// 地块的读数单位“—”或空白时不印单位（如土壤pH）；塘口照旧原样显示。
+function readingsView(res, unitType) {
+  const field = unitType === 'FIELD'
   const items = list(res && res.items).map(r => ({
     key: text(r.channel_key), name: text(r.metric_name) || DASH,
-    valueText: text(r.value_text) || DASH, unit: text(r.unit), timeText: clock(r.observed_at),
+    valueText: text(r.value_text) || DASH, unit: field ? unitText(r.unit) : text(r.unit), timeText: clock(r.observed_at),
   }))
   return { items, empty: !items.length }
 }
@@ -140,7 +146,12 @@ function labGroups(labs) {
   return CATEGORIES.map(category => ({ category, label: CATEGORY_LABELS[category], items: labs.map((item, index) => ({ ...item, index })).filter(item => item.category === category) }))
     .filter(group => group.items.length)
 }
-function documentsView(res) {
+// 地块的氮磷钾化验值卡片（与养殖公司地块详情同一份 nutrientView）；读失败只在卡片里写一句。
+const NUTRIENTS_FAILED = '化验值读取失败'
+const nutrientsView = raw => nutrientView(raw)
+const nutrientsFailed = () => ({ available: false, dateText: '', institution: '', basisText: '', cells: [], lines: [], assetId: '', empty: '', error: NUTRIENTS_FAILED })
+// nutrients 只有地块传：地块先显示化验值卡片，下面是资料分组，不出“养殖报告”小标题。
+function documentsView(res, nutrients) {
   const reports = list(res && res.reports).filter(r => r.asset_id).map(r => ({
     id: text(r.report_id), assetId: text(r.asset_id), title: text(r.title) || '养殖报告', kind: 'pdf',
     dateText: r.date_from && r.date_to ? day(r.date_from) + ' 至 ' + day(r.date_to) : day(r.date_to || r.date_from || r.updated_at),
@@ -149,7 +160,12 @@ function documentsView(res) {
     const category = categoryOf(d.category)
     return { id: text(d.document_id), assetId: text(d.asset_id), title: text(d.title) || CATEGORY_LABELS[category], kind: fileKind(d.content_type), dateText: day(d.updated_at), category, categoryText: CATEGORY_LABELS[category] }
   })
-  return { reports, labs, labGroups: labGroups(labs), empty: !reports.length && !labs.length, opening: '' }
+  const field = !!nutrients
+  return {
+    reports, labs, labGroups: labGroups(labs), opening: '',
+    nutrients: field ? nutrients : null, showReports: !field,
+    empty: !reports.length && !labs.length, emptyText: field ? '还没有检测资料' : '还没有报告和检测资料',
+  }
 }
 
 // 预报：每个时点一行（时间、天气、气温、风）。
@@ -162,10 +178,20 @@ function forecastView(forecast) {
   }))
 }
 
-// 天气：现在的天气交给 weatherView（读不到时它给状态文字；资料不对它会抛错，整块按读取失败处理）。
+// 天气：先是基地气象站实测（接口 observed.configured 为真才有，换算与养殖公司地块详情同一份 observedView），
+// 下面是现在的天气（交给 weatherView；读不到时它给状态文字；资料不对它会抛错，整块按读取失败处理）和预报。
+// 实测读不到（后端 observed.error 为真）时只写“气象站实测暂时读不到”，天气其余照常；单位“—”或空白的不印单位。
+const OBSERVED_ERROR = '气象站实测暂时读不到'
+function observedSection(raw) {
+  if (!raw || raw.configured !== true) return null
+  if (raw.error === true) return { configured: true, stationName: text(raw.station_name), rows: [], empty: '', error: OBSERVED_ERROR }
+  const view = observedView(raw)
+  return { ...view, rows: view.rows.map(row => ({ ...row, unit: unitText(row.unit) })) }
+}
 function weatherSectionView(res) {
   const value = res || {}
-  return { stationName: text(value.station_name), current: weatherView(value.current), forecast: forecastView(value.forecast) }
+  const observed = observedSection(value.observed)
+  return { stationName: text(value.station_name), observed, current: weatherView(value.current), forecast: forecastView(value.forecast) }
 }
 
-module.exports = { alertStateText, ORDER, TITLES, RANGES, DISCLAIMER, sectionOrder, profileView, readingsView, seriesView, devicesView, alertsView, aiView, recordsView, eventView, photoGroups, photosView, labGroups, documentsView, forecastView, weatherSectionView }
+module.exports = { alertStateText, ORDER, TITLES, RANGES, DISCLAIMER, sectionOrder, profileView, readingsView, seriesView, devicesView, alertsView, aiView, recordsView, eventView, photoGroups, photosView, labGroups, documentsView, nutrientsView, nutrientsFailed, NUTRIENTS_FAILED, forecastView, weatherSectionView, OBSERVED_ERROR }

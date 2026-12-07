@@ -62,3 +62,21 @@
 .water-ai-detail::after{border:0}
 /* 盖过全局 .screen button 的整行宽（0,2,1），按钮按文字自适应 */
 .unit-screen .water-ai-foot .water-ai-detail{width:auto;flex-shrink:0}
+
+/* ===== 地块：土壤曲线 / 设备 / 气象站实测 ===== */
+.field-card{padding:28rpx;background:var(--surface);border:1rpx solid var(--line);border-radius:var(--r-md);margin:26rpx 0}
+.field-curve{margin-top:-10rpx;border-top:5rpx solid var(--accent-strong)}
+.field-title{font-size:var(--fs-20);font-weight:650;line-height:1.4;margin-bottom:14rpx;overflow-wrap:anywhere}
+.field-title-unit{font-size:var(--fs-14);font-weight:400;color:var(--muted)}
+.field-curve-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14rpx;margin-bottom:14rpx}
+.field-curve-head .field-title{margin-bottom:0}
+.field-range{display:flex;gap:12rpx}
+/* 盖过全局 .screen button 的整行宽，两个按钮按文字自适应 */
+.unit-screen .field-range .field-range-btn{width:auto;margin:0;padding:0 24rpx;min-height:44px;line-height:44px;font-size:var(--fs-16);color:var(--muted);background:var(--bg);border-radius:var(--r-md)}
+.unit-screen .field-range .field-range-btn.is-on{color:#FFF;background:var(--accent-strong)}
+.field-range-btn::after{border:0}
+.field-note{font-size:var(--fs-14);color:var(--muted);line-height:1.6}
+.field-device{padding:18rpx 0;border-bottom:1rpx solid var(--line)}
+.field-device:last-of-type{border-bottom:0}
+.field-device-top{display:flex;align-items:center;justify-content:space-between;gap:14rpx}
+.field-device-name{font-size:var(--fs-16);font-weight:600;min-width:0;overflow-wrap:anywhere}

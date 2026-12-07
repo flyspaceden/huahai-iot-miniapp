@@ -7,7 +7,10 @@ function serviceMessage(detail, status) {
 // 设备报修的 SCOPE_FORBIDDEN 只表示“这台设备不在你可见的塘里”（设备刚被移走等），不代表公司授权失效，不能触发 blockAuthorization。
 // 只豁免这两个接口上的这一个原因码；其他 403 照旧。
 const KEEP_AUTHORIZATION = /^\/device-(?:work-orders|board)(?:[/?]|$)/
-function keepsAuthorization(path, detail) { return detail.reason_code === 'SCOPE_FORBIDDEN' && typeof path === 'string' && KEEP_AUTHORIZATION.test(path) }
+// AI 分析报告列表是“报告”页的附加读取：公司没开通、接口还没上线或这项权限刚变化时，403 只表示看不到这一项，
+// 不代表公司授权失效，任何原因码都不触发 blockAuthorization（只豁免这个列表本身，下载仍走 media 接口原规则）。
+const KEEP_AUTHORIZATION_ANY = /^\/ai-reports(?:\?|$)/
+function keepsAuthorization(path, detail) { return typeof path === 'string' && (detail.reason_code === 'SCOPE_FORBIDDEN' && KEEP_AUTHORIZATION.test(path) || KEEP_AUTHORIZATION_ANY.test(path)) }
 function createApi(platform, getConfig, session, onAuthExpired = () => {}) {
   function responseError(response, captured, company, download = false, identityExchange = false, path = '') {
     const current = session.snapshot()

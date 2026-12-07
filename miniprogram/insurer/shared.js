@@ -5,8 +5,13 @@ const f = require('../services/farm')
 const { alertState } = require('./alert-state')
 const HOME = '/insurer/home/index'
 const LOGIN = '/pages/login/index'
-// 只有塘口才有的六类数据；其他类型的单元这几类不显示。
-const POND_ONLY = ['READINGS', 'DEVICES', 'ALERTS', 'AI', 'RECORDS', 'DOCUMENTS']
+// 各类单元开哪几类数据（与后端 insurer_api.py 的 UNIT_CATEGORIES、保险大屏的同名表内容一致）。
+// 档案、现场照片、天气对所有单元一直可用，不进这张表；不在表里的类型只有这三类。
+const UNIT_CATEGORIES = {
+  POND: ['READINGS', 'DEVICES', 'ALERTS', 'AI', 'RECORDS', 'DOCUMENTS'],
+  FIELD: ['READINGS', 'DEVICES', 'DOCUMENTS'], // 第 3 期加了 DOCUMENTS（检测资料和氮磷钾化验值），第 4 期加 ALERTS、RECORDS
+}
+const ALWAYS = ['PROFILE', 'PHOTOS', 'WEATHER']
 // 读到 404 就说明“已不是保险人员”的接口（这几个对保险人员恒为 200）：其余接口 404 只是这一项看不到。
 const IDENTITY_PATHS = ['/me', '/home', '/alerts']
 const clone = value => JSON.parse(JSON.stringify(value))
@@ -28,6 +33,12 @@ function leave(f) {
   return wx.reLaunch({ url: LOGIN })
 }
 
+// 这类单元有没有这类数据（不看授权开没开；开没开用 has）。
+function supports(unit, code) {
+  if (ALWAYS.includes(code)) return true
+  const open = unit && UNIT_CATEGORIES[unit.unit_type]
+  return !!open && open.includes(code)
+}
 function has(unit, code) { return !!unit && Array.isArray(unit.categories) && unit.categories.includes(code) }
 function untilText(unit) { return unit && unit.valid_until ? '可查看到 ' + String(unit.valid_until).slice(0, 10) : '' }
 
@@ -79,4 +90,4 @@ function define(initial, loader) {
   }
 }
 
-module.exports = { f, HOME, POND_ONLY, api, define, leave, has, untilText, alertState }
+module.exports = { f, HOME, UNIT_CATEGORIES, supports, api, define, leave, has, untilText, alertState }

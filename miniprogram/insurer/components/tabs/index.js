@@ -1,7 +1,8 @@
-// 保险分包底部切换：首页、预警、我的。点别的项用 redirectTo，页面栈不加深。
+// 保险分包底部切换：首页、预警、报告、我的。点别的项用 redirectTo，页面栈不加深。
 const ITEMS = [
   { key: 'home', text: '首页', url: '/insurer/home/index' },
   { key: 'alerts', text: '预警', url: '/insurer/alerts/index' },
+  { key: 'reports', text: '报告', url: '/insurer/reports/index' },
   { key: 'me', text: '我的', url: '/insurer/me/index' },
 ]
 Component({
