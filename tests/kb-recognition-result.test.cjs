@@ -161,3 +161,17 @@ test('说错了：清单只有锦鲤时不显示品种选择，旧记录也只�
   const wxml = fs.readFileSync(path.join(ROOT, 'recognition/result/index.wxml'), 'utf8')
   assert.match(wxml, /<scroll-view wx:if="\{\{showSpeciesPicker\}\}" scroll-x class="rec-species">/)
 })
+
+test('先展开“说错了”、配置后到且只有锦鲤：面板品种改成锦鲤并重读条目', async () => {
+  const cfg = deferred()
+  const p = await open('job-1', [job({ review: null })], { permissions: { 'kb_recognition.review': true }, routes: {
+    '/kb-recognition/config': () => cfg.promise,
+    '/knowledge': { pathogens: { entries: [{ id: 'ich', name: '小瓜虫' }] } },
+    '/koi/disease-knowledge': { entries: [{ id: 'khv', name: '锦鲤疱疹病毒病' }] },
+  } })
+  await p.openWrong(); await flush()
+  assert.equal(p.data.panel.speciesKey, 'fish')
+  cfg.resolve(config({ species: [{ key: 'koi', name: '锦鲤' }], caps: { create: true, review: true } })); await flush(); await flush()
+  assert.equal(p.data.showSpeciesPicker, false)
+  assert.equal(p.data.panel.speciesKey, 'koi'); assert.equal(p.data.panel.entries[0].entryId, 'khv')
+})

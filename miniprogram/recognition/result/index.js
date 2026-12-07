@@ -55,6 +55,14 @@ Page({
       const patch = { disclaimer: config.disclaimer || r.DISCLAIMER }
       if (config.species.length) { patch.speciesOptions = config.species; patch.showSpeciesPicker = config.species.length > 1 }
       this.setData(patch)
+      // 配置比“说错了”面板晚到：面板所选品种不在新清单里（如锦鲤公司打开旧鱼类记录），改成清单第一项并重读条目，
+      // 否则品种选择隐藏后用户换不过来
+      const panel = this.data.panel, species = config.species
+      if (panel.open && species.length && !species.some(item => item.key === panel.speciesKey)) {
+        const speciesKey = species[0].key
+        this.setData({ 'panel.speciesKey': speciesKey, 'panel.entryId': '', 'panel.entries': [], 'panel.error': '' })
+        if (panel.type === 'ENTRY') this.loadEntries(speciesKey)
+      }
     } catch (_) {}
   },
 
