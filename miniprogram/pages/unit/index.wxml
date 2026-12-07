@@ -24,7 +24,7 @@
   </view>
   <view wx:if="{{unit.unit_type==='FIELD' && fieldAlerts}}" class="field-card">
     <view class="field-curve-head"><view class="field-title">预警</view><text class="field-alert-count">{{fieldAlerts.active || fieldAlerts.handling ? '无人处理 ' + fieldAlerts.active + ' · 处理中 ' + fieldAlerts.handling : '没有进行中的预警'}}</text></view>
-    <view wx:for="{{fieldAlerts.rows}}" wx:key="alert_id" class="field-device" data-id="{{item.alert_id}}" bindtap="openFieldAlert" aria-role="link"><view class="field-device-top"><text class="field-device-name">{{item.kind==='WEATHER' ? item.kindTitle + ' · ' + item.placeText : item.kindTitle + ' · ' + (item.metric_name || '')}}</text><hh-pill tone="{{item.tone}}" text="{{item.pillText}}"/></view><view class="field-note">{{item.threshold_text ? item.threshold_text + ' · ' : ''}}{{item.whenText}}</view></view>
+    <view wx:for="{{fieldAlerts.rows}}" wx:key="alert_id" class="field-device" data-id="{{item.alert_id}}" bindtap="openFieldAlert" aria-role="link"><view class="field-device-top"><text class="field-device-name">{{item.kind==='WEATHER' ? item.kindTitle + ' · ' + item.placeText : item.kind==='DEVICE' ? item.kindTitle : item.kindTitle + ' · ' + (item.metric_name || '')}}</text><hh-pill tone="{{item.tone}}" text="{{item.pillText}}"/></view><view class="field-note">{{item.threshold_text ? item.threshold_text + ' · ' : ''}}{{item.whenText}}</view></view>
     <view wx:if="{{fieldAlerts.error}}" class="field-note">{{fieldAlerts.error}}</view>
     <view class="field-alert-links"><text class="field-alert-link" bindtap="fieldAlertList" aria-role="link">全部预警 ›</text><text class="field-alert-link" bindtap="pondAlerts" aria-role="link">提醒设置 ›</text></view>
   </view>

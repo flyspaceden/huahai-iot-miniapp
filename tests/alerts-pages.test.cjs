@@ -787,6 +787,11 @@ test('措施和标题按种类：塘口照旧八项，地块土壤、天气各�
   assert(!/塘/.test(soil.titleText + soil.placeText), '地块不出现“塘”')
   const closed = alerts.rowView(row('w2', { kind: 'WEATHER', unit_id: null, condition: 'CLOSED', closed_reason_text: '基地气象站已取消' }))
   assert.match(closed.whenText, /已关闭（基地气象站已取消）/)
+  const changed = alerts.rowView(row('a9', { condition: 'CLOSED', closed_reason_text: '因修改提醒设置关闭' }))
+  assert.match(changed.whenText, /^因修改提醒设置关闭/)
+  assert(!/关闭.*关闭/.test(changed.whenText), '“关闭”不重复')
+  assert.equal(alerts.rowView(row('a8', { title: '水质预警' })).kindTitle, '水质预警')
+  assert.equal(alerts.recipientView({ source: 'RESPONSIBLE' }).sourceText, '塘负责人', '塘口不变')
 })
 
 test('天气预警只凭 alert_id 打开：无曲线、天气措施，照片归到本基地的单元', async () => {
@@ -823,7 +828,7 @@ test('地块提醒设置：按国家标准的项没改过不提交；改过或�
   const std = { metric_code: 41304, name: '土壤 pH', unit: '', enabled: true, configured: false, source: 'STANDARD', standard_text: 'pH 低于 4.5 或高于 9.0 报预警，参照 HJ 964-2018', warn_low: '4.5', warn_high: '9.0', crit_low: null, crit_high: null, sustain_minutes: 60, probe_state: 'UNBOUND' }
   const off = { metric_code: 41303, name: '电导率', unit: 'mS/cm', enabled: false, configured: false, source: null, warn_low: null, warn_high: null, crit_low: null, crit_high: null, sustain_minutes: 60 }
   const farm = farmStub((method, p, data) => {
-    if (p === '/units/f1/alert-items' && method === 'GET') return { version: 0, items: [std, off], recipients: [], recipients_version: 0 }
+    if (p === '/units/f1/alert-items' && method === 'GET') return { version: 0, items: [std, off], recipients: [{ user_id: 'u1', name: '示例员工', source: 'RESPONSIBLE', channels: {} }], recipients_version: 0 }
     if (p === '/units/f1/alert-items' && method === 'PUT') return { version: 1, items: [{ ...std, configured: true, enabled: false, source: null }, off], recipients: [], recipients_version: 0 }
     if (p === '/me/alert-channels') return {}
     throw new Error('unexpected ' + method + ' ' + p)
@@ -836,6 +841,8 @@ test('地块提醒设置：按国家标准的项没改过不提交；改过或�
   assert.equal(page.data.items[0].source, 'STANDARD')
   assert.match(page.data.items[0].standardText, /HJ 964-2018/)
   assert.equal(page.data.items[0].probeText, '这块地土壤 pH探头未绑定')
+  assert.equal(page.data.recipients[0].sourceText, '地块负责人')
+  assert(page.data.recipients.every(r => !/塘/.test(r.sourceText)), '地块接收人来源不出现“塘”')
   await page.saveItems()
   assert.match(page.data.itemsError, /没有改动需要保存/)
   assert(!farm.calls.some(c => c.method === 'PUT'), '国标项没改过不提交')

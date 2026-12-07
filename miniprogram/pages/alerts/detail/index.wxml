@@ -12,7 +12,7 @@
       <view class="hero hero-{{alert.tone}}">
         <hh-pill tone="{{alert.tone}}" text="{{alert.pillText}}"/>
         <view class="hero-where">{{alert.kindTitle}} · {{alert.placeText}}</view>
-        <view class="hero-what">{{alert.kind==='WEATHER' ? alert.kindTitle : alert.metric_name}}</view>
+        <view class="hero-what">{{alert.metric_name}}</view>
         <view wx:if="{{alert.valueText}}" class="hero-num"><text class="num hero-value">{{alert.valueText}}</text><text class="hero-unit">{{alert.unitText}}</text></view>
         <view class="hero-why">{{alert.threshold_text ? alert.threshold_text + ' · ' : ''}}{{alert.whenText}}</view>
         <view wx:if="{{alert.peak_value && alert.peak_value!==alert.valueText}}" class="hero-why">最严重时 {{alert.peak_value}} {{alert.unitText}}</view>

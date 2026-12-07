@@ -54,7 +54,8 @@ Page({
       if (!this.unitId) {
         const overview = await alerts.api.overview(f)
         if (!active()) return
-        this.setData({ units: (overview.units || []).map(u => ({ ...u, summary: (u.enabled_count ? '已开 ' + u.enabled_count + ' 项' : '未开提醒') + ' · ' + (u.recipient_count ? u.recipient_count + ' 人接收' : '无人接收'), problemText: (u.problems || []).join('；') })) })
+        const types = new Map((f.session.load('bootstrap', {}).units || []).map(x => [x.unit_id, x.unit_type]))
+        this.setData({ units: (overview.units || []).map(u => ({ ...u, isField: types.get(u.unit_id) === 'FIELD', summary: (u.enabled_count ? '已开 ' + u.enabled_count + ' 项' : '未开提醒') + ' · ' + (u.recipient_count ? u.recipient_count + ' 人接收' : '无人接收'), problemText: (u.problems || []).join('；') })) })
         return
       }
       const settings = await alerts.api.settings(f, this.unitId)
@@ -94,7 +95,7 @@ Page({
   },
   // 只改接收人时不覆盖还没保存的提醒项输入。
   apply(settings, { items = true } = {}) {
-    const view = alerts.settingsView(settings, { reveal: this.data.canConfigure, me: f.session.snapshot().userId, place: this.data.isField ? '这块地' : undefined })
+    const view = alerts.settingsView(settings, { reveal: this.data.canConfigure, me: f.session.snapshot().userId, place: this.data.isField ? '这块地' : undefined, field: this.data.isField })
     this.setData({ ...(items ? { version: view.version, items: view.items } : {}), recipients: view.recipients, recipientsVersion: view.recipientsVersion, recipientsFallback: view.recipientsFallback })
     if (items) this.attachThresholds()
   },

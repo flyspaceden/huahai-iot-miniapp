@@ -13,10 +13,10 @@
 
   <block wx:if="{{!unitId}}">
     <view class="section-title">{{hasField ? '选一口' + words.unit + '或一块地设置提醒' : '选一口' + words.unit + '设置提醒'}}</view>
-    <hh-empty wx:if="{{!loading && !error && !units.length}}" text="没有可以设置提醒的{{words.unit}}"/>
+    <hh-empty wx:if="{{!loading && !error && !units.length}}" text="{{hasField ? '没有可以设置提醒的' + words.unit + '或地块' : '没有可以设置提醒的' + words.unit}}"/>
     <view wx:for="{{units}}" wx:key="unit_id" class="card unit-row" data-id="{{item.unit_id}}" bindtap="openUnit" aria-role="link">
       <view class="unit-main">
-        <view class="unit-name">{{item.name || item.code || '未命名' + words.unit}}<text wx:if="{{item.station_name}}" class="unit-station"> · {{item.station_name}}</text></view>
+        <view class="unit-name">{{item.name || item.code || (item.isField ? '未命名地块' : '未命名' + words.unit)}}<text wx:if="{{item.station_name}}" class="unit-station"> · {{item.station_name}}</text></view>
         <view class="unit-summary">{{item.summary}}</view>
         <view wx:if="{{item.problemText}}" class="unit-problem">{{item.problemText}}</view>
       </view>

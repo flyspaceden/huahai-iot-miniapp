@@ -17,7 +17,8 @@
     </view>
     <view wx:if="{{item.materialText}}" class="rec-line">用料：{{item.materialText}}</view>
     <view wx:if="{{item.note}}" class="rec-line">{{item.note}}</view>
-    <view wx:if="{{item.photoIds.length}}" class="rec-photos">
+    <view wx:if="{{item.photoIds.length && !canPhotos}}" class="rec-line">{{item.photoText}}</view>
+    <view wx:if="{{item.photoIds.length && canPhotos}}" class="rec-photos">
       <text wx:for="{{item.photoIds}}" wx:for-item="pid" wx:for-index="pi" wx:key="*this" class="rec-photo" data-id="{{pid}}" bindtap="photo" aria-role="link">照片{{pi + 1}}</text>
     </view>
     <view class="rec-foot">

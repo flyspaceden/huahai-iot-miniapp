@@ -86,7 +86,7 @@ test('新建：网络失败后再点提交用同一个命令编号；照片归�
   const photo = farm.calls.find(c => c.path === '/photos').data
   assert.equal(photo.unit_id, 'f1'); assert.equal(photo.category_code, 'NORMAL')
   await page.submit()
-  assert.match(page.data.error, /不会重复记录/)
+  assert.match(page.data.error, /内容不变再点一次提交不会重复记录/)
   await page.submit()
   const posts = farm.calls.filter(c => c.path === '/units/f1/planting-records')
   assert.equal(posts.length, 2)
@@ -108,6 +108,7 @@ test('列表：作废前二次确认，取消不发请求；确认后从默认�
   page.onLoad({ unit_id: 'f1' })
   await page.onShow()
   assert.equal(page.data.items.length, 1)
+  assert.equal(page.data.canPhotos, false, '没有照片查看权限只显示张数')
   assert.equal(farm.calls[0].path, '/units/f1/planting-records?limit=20')
   await page.voidRecord({ currentTarget: { dataset: { id: 'r1' } } })
   assert.equal(shown, '作废后不能恢复，保险公司和报告里都不会再显示这条记录')

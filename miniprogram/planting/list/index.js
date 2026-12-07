@@ -6,13 +6,13 @@ const enc = encodeURIComponent
 const sameScope = scope => { const now = f.session.snapshot(); return now.userId === scope.userId && now.organizationId === scope.organizationId && now.generation === scope.generation }
 
 Page({
-  data: { unitId: '', unitName: '', canRead: true, canRecord: false, showVoided: false, items: [], loading: false, loadingMore: false, hasMore: false, error: '', voiding: '' },
+  data: { canPhotos: false, unitId: '', unitName: '', canRead: true, canRecord: false, showVoided: false, items: [], loading: false, loadingMore: false, hasMore: false, error: '', voiding: '' },
   onLoad(options = {}) { this.unitId = options.unit_id || '' },
   onShow() {
     if (!f.requireCompany(this)) return
     const permissions = f.permissions()
     const unit = (f.session.load('bootstrap', {}).units || []).find(u => u.unit_id === this.unitId)
-    this.setData({ unitId: this.unitId, unitName: unit ? unit.name : '', canRead: permissions['production.read'] === true, canRecord: permissions['production.observation'] === true })
+    this.setData({ unitId: this.unitId, unitName: unit ? unit.name : '', canRead: permissions['production.read'] === true, canRecord: permissions['production.observation'] === true, canPhotos: permissions['photos.read'] === true })
     if (typeof wx.setNavigationBarTitle === 'function') wx.setNavigationBarTitle({ title: unit ? unit.name + ' · 种植记录' : '种植记录' })
     if (!this.unitId) { this.setData({ items: [], error: '没有指定地块，请从地块详情进入' }); return }
     if (permissions['production.read'] !== true) { this.setData({ items: [], error: '当前账号没有生产记录查看权限，请联系场长或公司超级管理员' }); return }
@@ -59,7 +59,7 @@ Page({
   toggleVoided() { this.setData({ showVoided: !this.data.showVoided, items: [] }); return this.reload() },
   create() { if (this.data.canRecord && this.unitId) f.route('/planting/new/index' + f.query({ unit_id: this.unitId })) },
   // 照片在“现场照片”的照片详情里看
-  photo(e) { const id = e.currentTarget.dataset.id; if (id) f.route('/pages/gallery/detail/index?id=' + enc(id)) },
+  photo(e) { if (!this.data.canPhotos) return; const id = e.currentTarget.dataset.id; if (id) f.route('/pages/gallery/detail/index?id=' + enc(id)) },
   // 作废要二次确认；只有本人或公司管理员能作废，其他人后端会拒绝并说明
   voidRecord(e) {
     const row = this.data.items.find(item => item.record_id === e.currentTarget.dataset.id)

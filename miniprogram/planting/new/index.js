@@ -79,7 +79,7 @@ Page({
       if (!sameScope(scope)) return
       this.commands.failed(error)
       const retry = !error.status || error.status >= 500 || error.status === 408
-      this.setData({ error: f.displayError(error) + (retry ? '。再点一次提交不会重复记录。' : '') })
+      this.setData({ error: f.displayError(error) + (retry ? '。内容不变再点一次提交不会重复记录。' : '') })
     } finally {
       if (sameScope(scope)) this.setData({ busy: false })
     }

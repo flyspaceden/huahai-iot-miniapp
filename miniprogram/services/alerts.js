@@ -40,6 +40,8 @@ const MEASURE_LABELS = MEASURES.reduce((all, m) => { all[m.code] = m.label; retu
 const CHANNEL_LABELS = { MINIAPP: '小程序', WECHAT_OA: '服务号', SMS: '短信' }
 const telemetry = require('./telemetry-sources')
 const SOURCE_LABELS = { RESPONSIBLE: '塘负责人', MANUAL: '手动添加', MANAGER: '公司负责人' }
+// 地块设置页的接收人来源：负责人写“地块负责人”，其余同塘口
+const FIELD_SOURCE_LABELS = { ...SOURCE_LABELS, RESPONSIBLE: '地块负责人' }
 const NUMBER = /^-?(?:0|[1-9]\d{0,17})(?:\.\d{1,12})?$/
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -87,8 +89,9 @@ function rowView(row, now = Date.now()) {
   let whenText
   if (!ended) whenText = lasting ? '已持续 ' + lasting : '刚刚开始'
   else if (row.condition === 'RECOVERED') whenText = (clock(row.recovered_at, now) || '') + ' 已恢复' + (lasting ? ' · 共 ' + lasting : '')
-  else whenText = '已关闭' + (row.closed_reason_text ? '（' + row.closed_reason_text + '）' : '') + (lasting ? ' · 共 ' + lasting : '')
-  const weather = row.kind === 'WEATHER', kindTitle = titleOf(row)
+  // 关闭原因本身以“关闭”结尾（如“因修改提醒设置关闭”）就直接用，不再写“已关闭（…关闭）”
+  else whenText = (!row.closed_reason_text ? '已关闭' : /关闭$/.test(row.closed_reason_text) ? row.closed_reason_text : '已关闭（' + row.closed_reason_text + '）') + (lasting ? ' · 共 ' + lasting : '')
+  const weather = row.kind === 'WEATHER', kindTitle = row.title || titleOf(row)
   return {
     ...row,
     pondText: pond,
@@ -186,11 +189,11 @@ function itemView(item, place) {
   }
 }
 // 别人的小程序剩余次数只有有配置权的人能看到；看不到时不显示数字（避免误显示“0 条”）。
-function recipientView(r, { reveal = true, me = '' } = {}) {
+function recipientView(r, { reveal = true, me = '', field = false } = {}) {
   const c = r.channels || {}
   const show = (reveal || r.user_id === me) && Number.isInteger(c.miniapp_remaining)
   return {
-    user_id: r.user_id, name: r.name || '未命名成员', source: r.source, sourceText: SOURCE_LABELS[r.source] || '接收人',
+    user_id: r.user_id, name: r.name || '未命名成员', source: r.source, sourceText: (field ? FIELD_SOURCE_LABELS : SOURCE_LABELS)[r.source] || '接收人',
     manual: r.source === 'MANUAL',
     channelText: [show ? '小程序还能收 ' + c.miniapp_remaining + ' 条' : '', c.oa_bound ? '服务号已绑定' : '服务号未绑定', c.sms ? '可收短信' : '不能收短信'].filter(Boolean).join(' · '),
   }
@@ -367,4 +370,4 @@ function openMonitor(f, detail = {}) {
   if (detail.unit_id && typeof wx !== 'undefined' && wx.showToast) wx.showToast({ title: detail.channel_id ? '当前账号没有监测数据查看权限' : '当前账号没有预警查看权限', icon: 'none' })
 }
 
-module.exports = { MEASURES, DEVICE_MEASURE_CODES, SOIL_MEASURE_CODES, WEATHER_MEASURE_CODES, measuresFor, titleOf, MEASURE_LABELS, UUID, clock, duration, rowView, detailView, thresholdLines, timeline, settingsView, itemView, itemsPayload, channelsView, testResultsView, api, collectGrant, refreshChannels, commandIds, capturePhoto, registerPhoto, thresholdsFor, readingView, loadReadings, monitorUrl, openMonitor, legacyMatch }
+module.exports = { MEASURES, DEVICE_MEASURE_CODES, SOIL_MEASURE_CODES, WEATHER_MEASURE_CODES, measuresFor, titleOf, MEASURE_LABELS, UUID, clock, duration, rowView, detailView, thresholdLines, timeline, settingsView, itemView, recipientView, itemsPayload, channelsView, testResultsView, api, collectGrant, refreshChannels, commandIds, capturePhoto, registerPhoto, thresholdsFor, readingView, loadReadings, monitorUrl, openMonitor, legacyMatch }

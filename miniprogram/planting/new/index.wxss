@@ -9,10 +9,10 @@
 .input{height:88rpx;min-height:88rpx;padding:0 var(--sp-2);border:1rpx solid var(--line);border-radius:var(--r-sm);background:var(--surface);font-size:var(--fs-16);box-sizing:border-box;width:100%}
 .textarea{width:100%;min-height:140rpx;box-sizing:border-box;padding:var(--sp-2);border:1rpx solid var(--line);border-radius:var(--r-sm);background:var(--surface);font-size:var(--fs-16);line-height:1.5}
 .photos{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
-.photo-cell,.photo-add{position:relative;width:150rpx;height:150rpx;border-radius:var(--r-sm);overflow:hidden}
+.photo-cell,.photo-add{position:relative;width:160rpx;height:160rpx;border-radius:var(--r-sm);overflow:hidden}
 .photo-img{width:100%;height:100%}
 .photo-state{position:absolute;left:0;right:0;bottom:0;font-size:var(--fs-12);color:#FFF;background:rgba(0,0,0,.45);text-align:center}
-.photo-remove{position:absolute;top:0;right:0;width:48rpx;height:48rpx;line-height:44rpx;text-align:center;color:#FFF;background:rgba(0,0,0,.5);font-size:var(--fs-16)}
+.photo-remove{position:absolute;top:0;right:0;width:88rpx;height:88rpx;line-height:56rpx;text-align:right;padding-right:var(--sp-1);box-sizing:border-box;color:#FFF;font-size:var(--fs-20);text-shadow:0 0 6rpx rgba(0,0,0,.6)}
 .photo-add{display:flex;align-items:center;justify-content:center;border:1rpx dashed var(--line);background:var(--surface);color:var(--accent-strong);font-size:var(--fs-14)}
 .hint{font-size:var(--fs-13);color:var(--muted);line-height:1.6;margin:var(--sp-2) 0}
 .page button.submit{width:100%}
