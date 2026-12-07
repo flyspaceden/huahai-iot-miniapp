@@ -17,3 +17,9 @@
 /* 内置 wx-button 184px 定宽与左右 auto 外边距会把满宽行挤成中间一条、撑宽重试按钮；按原意重申（0,2,0 以上） */
 .koi-disease .kd-row{width:100%;max-width:none;margin-left:0;margin-right:0}
 .koi-disease .ui-feedback>.ui-action{flex:0 0 auto;width:auto;max-width:none;margin-left:0;margin-right:0}
+/* AI 拍照识别入口：照抄知识页 .recognition-entry* 规则（页面样式不共享） */
+.recognition-entry{display:flex;gap:var(--sp-2);margin:0 0 var(--sp-3)}
+.recognition-entry-button{flex:1;min-width:0;height:48px;min-height:48px;margin:0;padding:0 var(--sp-2);display:flex;align-items:center;justify-content:center;border-radius:var(--r-md);border:1rpx solid var(--line);background:var(--surface);color:var(--accent-strong);font-size:var(--fs-16);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.recognition-entry-button::after{border:0}
+.recognition-entry-create{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.recognition-entry-off{background:var(--surface);border-color:var(--line);color:var(--muted)}

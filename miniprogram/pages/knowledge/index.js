@@ -1,6 +1,8 @@
 const f = require('../../services/farm')
 const { allItems } = require('../../services/pagination')
 const speciesKnowledge = require('../../services/species-knowledge')
+const recognition = require('../../services/recognition')
+const NO_RECOGNITION = { show: false, canCreate: false, canList: false, open: false }
 const STORAGE_KEY = 'knowledge_species'
 const same = scope => { const now = f.session.snapshot(); return now.userId === scope.userId && now.organizationId === scope.organizationId && now.generation === scope.generation }
 const ALL = { id: 'all', name: '全部' }
@@ -23,7 +25,7 @@ function filter(entries, category, query) {
 function storedSpecies() { try { return typeof wx !== 'undefined' && wx.getStorageSync ? wx.getStorageSync(STORAGE_KEY) : '' } catch (_) { return '' } }
 function saveSpecies(key) { try { if (typeof wx !== 'undefined' && wx.setStorageSync) wx.setStorageSync(STORAGE_KEY, key) } catch (_) {} }
 Page({
-  data: { items: [], error: '', loading: false, denied: false, sourceExpanded: {}, tab: 'feed', showTabs: false, category: 'all', query: '', categories: [], pathogens: [], filtered: [], showSpecies: false, speciesOptions: [], species: 'fish', speciesLoading: false, speciesError: '' },
+  data: { items: [], error: '', loading: false, denied: false, sourceExpanded: {}, tab: 'feed', showTabs: false, category: 'all', query: '', categories: [], pathogens: [], filtered: [], showSpecies: false, speciesOptions: [], species: 'fish', speciesLoading: false, speciesError: '', recognition: NO_RECOGNITION },
   onShow() { this.hidden = false; return this.reload() },
   onHide() { this.hidden = true; this.sequence = (this.sequence || 0) + 1 },
   onUnload() { this.onHide() },
@@ -33,7 +35,16 @@ Page({
     this.setData({ items: [], sourceExpanded: {}, error: '', loading: false, pathogens: [], filtered: [], categories: [], speciesError: '', speciesLoading: false, denied: !f.permissions()['iot.knowledge.read'] })
     if (this.data.denied) return
     const scope = f.session.snapshot(), active = () => !this.hidden && sequence === this.sequence && same(scope)
-    this.setData({ loading: true })
+    this.setData({ loading: true, recognition: NO_RECOGNITION })
+    // AI 识别入口：本地有识别权限码才读配置（与 /knowledge 同时发）；显示什么只看配置里的 caps。
+    // 旧后端（404）或读取失败时不显示入口，知识页其余照常。
+    if (recognition.mayAsk(f.permissions())) {
+      recognition.getConfig(f.api).then(config => {
+        if (!active() || !config) return
+        const canCreate = config.caps.create, canList = config.caps.create || config.caps.review
+        this.setData({ recognition: { show: canCreate || canList, canCreate, canList, open: config.enabled } })
+      }, () => {})
+    }
     // 品种清单与 /knowledge 同时读；旧后端（404）或读取失败时不显示品种选择，页面同现在。
     const catalog = speciesKnowledge.list(f.api).catch(() => null)
     try {
@@ -131,5 +142,14 @@ Page({
     if (!this.data.items.some(item => item.id === id)) return
     this.setData({ sourceExpanded: { ...this.data.sourceExpanded, [id]: !this.data.sourceExpanded[id] } })
   },
+  // 拍照识别：带上当前品种；开关关着时只提示
+  openRecognitionCreate() {
+    const value = this.data.recognition
+    if (!value.canCreate) return
+    if (!value.open) return wx.showToast({ title: 'AI 识别暂未开放', icon: 'none' })
+    f.route('/recognition/create/index?species=' + encodeURIComponent(this.data.species))
+  },
+  // 识别记录：开关关着时记录仍可看
+  openRecognitionRecords() { if (this.data.recognition.canList) f.route('/recognition/records/index') },
   home() { f.route('/pages/home/index') }
 })

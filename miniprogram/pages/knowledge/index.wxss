@@ -1,8 +1,7 @@
-.knowledge-page{font-size:var(--fs-16);line-height:1.65}.knowledge-head{position:relative;padding-right:90rpx}.knowledge-leaf{position:absolute;right:0;top:10rpx;width:72rpx;height:72rpx;opacity:.85}.knowledge-boundary{display:flex;align-items:flex-start;gap:var(--sp-2);border-left:5rpx solid var(--warn);background:rgba(184,110,0,.10);color:var(--warn);padding:var(--sp-3);margin:var(--sp-3) 0 var(--sp-4);border-radius:0 var(--r-sm) var(--r-sm) 0}.knowledge-boundary .ui-icon{width:24px;height:24px;flex-shrink:0;margin-top:5rpx}.knowledge-topic{padding:var(--sp-4) 28rpx;margin-bottom:30rpx;border-top:5rpx solid var(--accent)}.knowledge-topic-title{font-size:var(--fs-20);line-height:1.4;font-weight:650;color:var(--ink);overflow-wrap:anywhere;margin-bottom:28rpx}.knowledge-fact{display:flex;align-items:flex-start;gap:18rpx;margin:var(--sp-3) 0}.fact-mark{width:8rpx;height:26rpx;border-radius:var(--r-sm);background:var(--accent);margin-top:15rpx;flex-shrink:0}.fact-content{flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.8}.knowledge-version{font-size:var(--fs-14);color:var(--muted);line-height:1.65;border-top:1rpx solid var(--line);padding-top:var(--sp-3);margin-top:30rpx}.source-toggle{display:flex;align-items:center;gap:var(--sp-2);width:100%;min-height:48px;font-size:var(--fs-16);text-align:left;background:transparent;margin:var(--sp-2) 0 0;padding:18rpx 0;color:var(--accent-strong);border-radius:0}.source-toggle::after{border:0}.source-toggle text{flex:1;min-width:0}.source-toggle .ui-icon{width:22px;height:22px;flex-shrink:0}.source-arrow{width:18px;height:18px;flex-shrink:0}.source-arrow-open{transform:rotate(90deg)}.knowledge-sources{padding:var(--sp-3);background:var(--accent-weak);border-radius:var(--r-sm);margin-top:12rpx;overflow-wrap:anywhere}.knowledge-source-heading{font-weight:650;color:var(--ink);margin-bottom:12rpx}.knowledge-source{padding:22rpx 0;border-bottom:1rpx solid var(--line)}.knowledge-source:last-child{border:0}.source-title{font-weight:600}.source-meta,.source-review{font-size:var(--fs-14);color:var(--muted);margin-top:var(--sp-1)}.knowledge-home{display:flex;align-items:center;gap:var(--sp-2);min-height:48px;font-size:var(--fs-16);background:transparent;text-align:left;padding:20rpx 0}.knowledge-home::after{border:0}.knowledge-home text{flex:1}.knowledge-home .ui-icon{width:24px;height:24px}.knowledge-empty{text-align:center}.knowledge-empty image{width:64rpx;height:64rpx;margin:var(--sp-2) auto}
+.knowledge-page{font-size:var(--fs-16);line-height:1.65}.knowledge-head{position:relative;padding-right:90rpx}.knowledge-leaf{position:absolute;right:0;top:10rpx;width:72rpx;height:72rpx;opacity:.85}.knowledge-topic{padding:var(--sp-4) 28rpx;margin-bottom:30rpx;border-top:5rpx solid var(--accent)}.knowledge-topic-title{font-size:var(--fs-20);line-height:1.4;font-weight:650;color:var(--ink);overflow-wrap:anywhere;margin-bottom:28rpx}.knowledge-fact{display:flex;align-items:flex-start;gap:18rpx;margin:var(--sp-3) 0}.fact-mark{width:8rpx;height:26rpx;border-radius:var(--r-sm);background:var(--accent);margin-top:15rpx;flex-shrink:0}.fact-content{flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.8}.knowledge-version{font-size:var(--fs-14);color:var(--muted);line-height:1.65;border-top:1rpx solid var(--line);padding-top:var(--sp-3);margin-top:30rpx}.source-toggle{display:flex;align-items:center;gap:var(--sp-2);width:100%;min-height:48px;font-size:var(--fs-16);text-align:left;background:transparent;margin:var(--sp-2) 0 0;padding:18rpx 0;color:var(--accent-strong);border-radius:0}.source-toggle::after{border:0}.source-toggle text{flex:1;min-width:0}.source-toggle .ui-icon{width:22px;height:22px;flex-shrink:0}.source-arrow{width:18px;height:18px;flex-shrink:0}.source-arrow-open{transform:rotate(90deg)}.knowledge-sources{padding:var(--sp-3);background:var(--accent-weak);border-radius:var(--r-sm);margin-top:12rpx;overflow-wrap:anywhere}.knowledge-source-heading{font-weight:650;color:var(--ink);margin-bottom:12rpx}.knowledge-source{padding:22rpx 0;border-bottom:1rpx solid var(--line)}.knowledge-source:last-child{border:0}.source-title{font-weight:600}.source-meta,.source-review{font-size:var(--fs-14);color:var(--muted);margin-top:var(--sp-1)}.knowledge-home{display:flex;align-items:center;gap:var(--sp-2);min-height:48px;font-size:var(--fs-16);background:transparent;text-align:left;padding:20rpx 0}.knowledge-home::after{border:0}.knowledge-home text{flex:1}.knowledge-home .ui-icon{width:24px;height:24px}.knowledge-empty{text-align:center}.knowledge-empty image{width:64rpx;height:64rpx;margin:var(--sp-2) auto}
 
 /* 清透数据：弹性子项 min-width:0，正文可换行 */
-.knowledge-topic-title,.fact-content,.knowledge-boundary>view,.knowledge-sources{overflow-wrap:anywhere}
-.knowledge-boundary>view{min-width:0;flex:1}
+.knowledge-topic-title,.fact-content,.knowledge-sources{overflow-wrap:anywhere}
 .source-toggle,.knowledge-home{white-space:nowrap;overflow:hidden}
 .source-toggle text,.knowledge-home text{overflow:hidden;text-overflow:ellipsis}
 
@@ -13,8 +12,8 @@
 .pathogen-search{display:flex;align-items:center;gap:var(--sp-2);background:var(--surface);border:1rpx solid var(--line);border-radius:var(--r-md);padding:0 var(--sp-3);min-height:48px}
 .pathogen-search .ui-icon{width:22px;height:22px;flex-shrink:0;opacity:.6}
 .pathogen-search-input{flex:1;min-width:0;font-size:var(--fs-16);height:48px}
-.pathogen-categories{white-space:nowrap;display:flex;margin:var(--sp-3) 0 var(--sp-2)}
-.pathogen-category{display:inline-flex;align-items:center;min-height:40px;padding:0 var(--sp-4);margin-right:var(--sp-2);border-radius:var(--r-lg);background:var(--accent-weak);color:var(--accent-strong);flex-shrink:0}
+.pathogen-categories{white-space:nowrap;display:flex;align-items:center;height:44px;margin:var(--sp-3) 0 var(--sp-3)}
+.pathogen-category{display:inline-flex;align-items:center;height:40px;box-sizing:border-box;padding:0 var(--sp-4);margin-right:var(--sp-2);border-radius:var(--r-lg);background:var(--accent-weak);color:var(--accent-strong);flex-shrink:0}
 .pathogen-category-on{background:var(--accent);color:var(--on-accent)}
 .pathogen-list{padding:0;overflow:hidden}
 .pathogen-name{font-size:var(--fs-16);font-weight:650;color:var(--ink);overflow-wrap:anywhere}
@@ -22,9 +21,16 @@
 .pathogen-row{line-height:1.5}
 
 /* 品种选择：横向滚动一排 */
-.species-picker{white-space:nowrap;display:flex;margin:0 0 var(--sp-3)}
-.species-chip{display:inline-flex;align-items:center;min-height:44px;padding:0 var(--sp-4);margin-right:var(--sp-2);border-radius:var(--r-md);border:1rpx solid var(--line);background:var(--surface);color:var(--ink);font-weight:600;flex-shrink:0}
+.species-picker{white-space:nowrap;display:flex;align-items:center;height:48px;margin:0 0 var(--sp-3)}
+.species-chip{display:inline-flex;align-items:center;height:44px;box-sizing:border-box;padding:0 var(--sp-4);margin-right:var(--sp-2);border-radius:var(--r-md);border:1rpx solid var(--line);background:var(--surface);color:var(--ink);font-weight:600;flex-shrink:0}
 .species-chip-on{background:var(--accent-strong);border-color:var(--accent-strong);color:var(--on-accent)}
 .species-row{display:flex;align-items:center;gap:var(--sp-3)}
 .species-thumb{width:96rpx;height:96rpx;flex-shrink:0;border-radius:var(--r-sm);background:var(--accent-weak);overflow:hidden}
 .species-thumb-image{width:96rpx;height:96rpx}
+
+/* AI 拍照识别入口：品种横栏下方、搜索框上方，两个并排按钮 */
+.recognition-entry{display:flex;gap:var(--sp-2);margin:0 0 var(--sp-3)}
+.recognition-entry-button{flex:1;min-width:0;height:48px;min-height:48px;margin:0;padding:0 var(--sp-2);display:flex;align-items:center;justify-content:center;border-radius:var(--r-md);border:1rpx solid var(--line);background:var(--surface);color:var(--accent-strong);font-size:var(--fs-16);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.recognition-entry-button::after{border:0}
+.recognition-entry-create{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.recognition-entry-off{background:var(--surface);border-color:var(--line);color:var(--muted)}

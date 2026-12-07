@@ -298,3 +298,17 @@ test('罗非鱼详情页读取中、读取失败时底部是鱼药免责声明�
   q.onLoad({ species: 'lychee', id: 'litchi-downy-blight' }); await q.onShow(); await flush()
   assert.equal(q.data.error, '断网'); assert.equal(q.data.disclaimer, CROP_DISCLAIMER)
 })
+
+test('详情页：图片没有作者时不显示“作者/授权”那一行', async () => {
+  const noCredit = () => { const g = lychee(); g.entries[0].images = [{ file: 'crop-litchi-downy-1.webp', thumb: 'crop-litchi-downy-1-thumb.webp', kind: 'SYMPTOM', caption: '病叶', credit: '', license: '', source_url: '' }]; return g }
+  const h = harness({ routes: { '/knowledge/species/lychee': noCredit } }), p = detailPage(h)
+  p.onLoad({ species: 'lychee', id: 'litchi-downy-blight' }); await p.onShow(); await flush()
+  assert.equal(p.data.images[0].credit, ''); assert.equal(p.data.images[0].license, ''); assert.equal(p.data.images[0].caption, '病叶')
+  const wxml = fs.readFileSync(path.join(ROOT, 'pages/knowledge/species.wxml'), 'utf8')
+  assert(wxml.includes('<view wx:if="{{images[current].credit}}">作者：'))
+  // 有作者但没写授权时仍显示“未注明”
+  const g = lychee(); g.entries[0].images[0].license = ''
+  const h2 = harness({ routes: { '/knowledge/species/lychee': () => g } }), q = detailPage(h2)
+  q.onLoad({ species: 'lychee', id: 'litchi-downy-blight' }); await q.onShow(); await flush()
+  assert.equal(q.data.images[0].credit, '张三'); assert.equal(q.data.images[0].license, '未注明')
+})

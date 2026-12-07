@@ -158,3 +158,45 @@ test('9 路由注册在锦鲤分包；满宽按钮用两级类选择器', () => 
     assert.match(css, new RegExp('\\.' + root + ' \\.ui-feedback>\\.ui-action\\{flex:0 0 auto;width:auto;max-width:none;margin-left:0;margin-right:0\\}'))
   }
 })
+
+// AI 识别入口：get 按地址返回；配置失败或没有识别权限码时病害列表照常
+function recognitionHarness({ permissions, config }) {
+  const calls = []
+  const h = harness({ permissions, get: async url => {
+    calls.push(url)
+    if (url === '/kb-recognition/config') { if (config instanceof Error) throw config; return structuredClone(config) }
+    return structuredClone(payload(false))
+  } })
+  h.calls = calls
+  return h
+}
+const RECOGNITION_PERMS = { 'iot.knowledge.read': true, 'kb_recognition.create': true }
+const recognitionConfig = enabled => ({ enabled, max_images: 3, species: [{ key: 'koi', name: '锦鲤' }], caps: { create: true, review: false } })
+
+test('10 拍照识别入口：开关开时跳发起页（固定锦鲤）和识别记录', async () => {
+  const h = recognitionHarness({ permissions: RECOGNITION_PERMS, config: recognitionConfig(true) }), p = listPage(h.f, {})
+  await p.onShow(); await flush()
+  assert.deepEqual({ ...p.data.recognition }, { show: true, canCreate: true, canList: true, open: true })
+  assert.equal(p.data.groups.length, 2)
+  p.openRecognitionCreate(); assert.equal(h.routes.at(-1), '/recognition/create/index?species=koi')
+  p.openRecognitionRecords(); assert.equal(h.routes.at(-1), '/recognition/records/index')
+  const wxml = fs.readFileSync(path.join(ROOT, 'koi/disease/index.wxml'), 'utf8')
+  assert(wxml.includes('拍照识别')); assert(wxml.includes('识别记录'))
+})
+
+test('11 开关关：不跳发起页，只提示暂未开放', async () => {
+  const toasts = [], h = recognitionHarness({ permissions: RECOGNITION_PERMS, config: recognitionConfig(false) }), p = listPage(h.f, { showToast: x => toasts.push(x.title) })
+  await p.onShow(); await flush()
+  assert.equal(p.data.recognition.open, false)
+  p.openRecognitionCreate()
+  assert.deepEqual(h.routes, []); assert.deepEqual(toasts, ['AI 识别暂未开放'])
+})
+
+test('12 没有识别权限码不读配置；配置读取失败不影响病害列表', async () => {
+  const none = recognitionHarness({ permissions: { 'iot.knowledge.read': true }, config: recognitionConfig(true) }), a = listPage(none.f, {})
+  await a.onShow(); await flush()
+  assert.deepEqual(none.calls, ['/koi/disease-knowledge']); assert.equal(a.data.recognition.show, false); assert.equal(a.data.groups.length, 2)
+  const failing = recognitionHarness({ permissions: RECOGNITION_PERMS, config: new Error('x') }), b = listPage(failing.f, {})
+  await b.onShow(); await flush()
+  assert.equal(b.data.recognition.show, false); assert.equal(b.data.groups.length, 2); assert.equal(b.data.error, '')
+})

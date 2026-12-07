@@ -48,6 +48,7 @@
               <view class="kfd-play" aria-hidden="true">▶</view>
               <text wx:if="{{item.duration}}" class="kfd-duration">{{item.duration}}</text>
             </block>
+            <view wx:if="{{item.scoreBadge}}" class="kfd-score" aria-role="button" aria-label="品相评分 {{item.scoreBadge}}" data-id="{{item.id}}" catchtap="openScore"><text class="kfd-score-text">{{item.scoreBadge}}</text></view>
           </view>
           <view wx:if="{{canManage && (!item.isVideo || item.canVoid)}}" class="kfd-more" aria-role="button" aria-label="{{item.isVideo ? '这段视频' : '这张照片'}}的更多操作" data-id="{{item.id}}" catchtap="photoMenu">…</view>
           <view class="kfd-cap"><text>{{item.date}}</text><text wx:if="{{item.note}}" class="kfd-cap-note">{{item.note}}</text></view>
@@ -65,6 +66,17 @@
           <view class="kfd-cap"><text>{{item.failed ? '点这里处理' : '联网后自动上传'}}</text></view>
         </view>
       </view>
+    </view>
+
+    <!-- 品相评分：有分数才显示；最新一项大字，下面新的在上，旧版本排在后面 -->
+    <view wx:if="{{scoreTrend.length}}" class="card">
+      <view class="kfd-section">品相评分</view>
+      <view class="kfd-score-latest">{{scoreLatest}}</view>
+      <view wx:for="{{scoreTrend}}" wx:key="id" class="kfd-row">
+        <text class="kfd-row-text">{{item.text}}</text>
+        <text wx:if="{{item.old}}" class="pill-muted">旧版本</text>
+      </view>
+      <view class="kfd-score-note">仅作挑选参考</view>
     </view>
 
     <!-- 参赛记录 -->
