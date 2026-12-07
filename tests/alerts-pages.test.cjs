@@ -62,7 +62,7 @@ function farmStub(handler, permissions = { 'iot.alerts.read': true, 'iot.alerts.
 }
 
 const row = (id, extra) => ({
-  alert_id: id, unit_id: 'p3', unit_name: '3号塘', unit_code: 'A3', station_name: '永兴基地', kind: 'WATER',
+  alert_id: id, unit_id: 'p3', unit_name: '3号塘', unit_code: 'A3', station_name: '示例基地', kind: 'WATER',
   metric_code: 41206, metric_name: '溶解氧', unit: 'mg/L', severity: 'CRITICAL', condition: 'ACTIVE', handling: 'NONE',
   display_state: 'OPEN', last_value: '2.8', peak_value: '2.6', threshold_text: '低于 3', opened_at: '2026-11-18T19:29:00+00:00',
   recovered_at: null, duration_minutes: 12, claimed_by_name: null, claimed_at: null, handled_by_name: null, handled_at: null, revision: 3,

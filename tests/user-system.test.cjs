@@ -55,7 +55,7 @@ test('申请时选基地：多个基地必须选一个，请求带 station_id；
   const fx = fixture('login', async path => path === '/companies/c/join-stations' ? { items: stations } : list([]), async (path, body) => { posts.push([path, body]); return { request_id: 'r' } })
   const { page } = fx; page.restoreJoinDraft(fx.scope); page.reload = async () => {}
   Object.assign(page.data, { results: [{ organization_id: 'c', name: '海丰水产' }], applicationsReady: true })
-  await page.chooseJoinCompany(event('c')); page.data.applicantName = '王小明'
+  await page.chooseJoinCompany(event('c')); page.data.applicantName = '示例成员甲'
   assert.equal(page.data.joinStations.length, 2); assert.equal(page.data.joinStationId, '')
   await page.apply(event('c')); assert.equal(page.data.joinError, '请先选择要加入的基地'); assert.equal(page.data.joinErrorAt, 'form'); assert.equal(page.data.error, ''); assert.equal(posts.length, 0)
   page.chooseStation(event('west')); await page.apply(event('c'))
@@ -70,7 +70,7 @@ test('申请时选基地：只有一个基地自动选中；没有基地（404�
   const posts = [], none = fixture('login', async path => { if (path.endsWith('/join-stations')) throw Object.assign(new Error('not found'), { status: 404 }); return list([]) }, async (path, body) => { posts.push(body); return {} })
   none.page.restoreJoinDraft(none.scope); none.page.reload = async () => {}
   Object.assign(none.page.data, { results: [{ organization_id: 'c' }], applicationsReady: true })
-  await none.page.chooseJoinCompany(event('c')); none.page.data.applicantName = '王小明'; assert.equal(none.page.data.stationsError, false); await none.page.apply(event('c'))
+  await none.page.chooseJoinCompany(event('c')); none.page.data.applicantName = '示例成员甲'; assert.equal(none.page.data.stationsError, false); await none.page.apply(event('c'))
   assert.equal(posts.length, 1); assert.ok(!('station_id' in posts[0]))
 })
 

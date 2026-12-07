@@ -118,7 +118,7 @@ test('申请时服务端说要先验证手机号：清掉这次提交命令，�
   await fx.page.reload()
   Object.assign(fx.page.data, { results: [{ organization_id: 'c', name: '海丰' }], applicationsReady: true })
   await fx.page.chooseJoinCompany({ currentTarget: { dataset: { id: 'c' } } })
-  fx.page.data.applicantName = '王小明'
+  fx.page.data.applicantName = '示例成员甲'
   await fx.page.apply({ currentTarget: { dataset: { id: 'c' } } })
   assert.deepEqual(fx.navigations, ['/pages/bindPhone/index'])
   assert.equal(fx.draft.command, null)

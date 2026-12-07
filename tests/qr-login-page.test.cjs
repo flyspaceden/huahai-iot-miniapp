@@ -11,13 +11,13 @@ function make(post, extra = {}) {
   const p = page('qrLogin', f, wx)
   return { p, calls }
 }
-const ok = p => p.endsWith('/scan') ? { status: 'SCANNED', display_name: '王小明' } : { status: 'X' }
+const ok = p => p.endsWith('/scan') ? { status: 'SCANNED', display_name: '示例成员甲' } : { status: 'X' }
 
 test('带 scene 进入：扫码并显示姓名；确认后显示成功', async () => {
   const { p, calls } = make(ok)
   p.onLoad({ scene: 'AB12CD34' }); await p.onShow()
   assert.equal(calls[0], '/me/qr-login/AB12CD34/scan')
-  assert.equal(p.data.state, 'confirm'); assert.equal(p.data.name, '王小明')
+  assert.equal(p.data.state, 'confirm'); assert.equal(p.data.name, '示例成员甲')
   await p.confirm()
   assert.equal(calls[1], '/me/qr-login/AB12CD34/confirm'); assert.equal(p.data.state, 'done')
 })

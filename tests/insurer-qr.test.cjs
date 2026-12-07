@@ -44,7 +44,7 @@ function qrPage({ insurer, pages = 2 }) {
   const f = {
     displayError: e => e.message,
     session: { authReady: () => true, snapshot: () => ({ userId: 'u1', insurer: insurer ? { insurer_id: 'i1' } : null }) },
-    api: { post: async p => { calls.push(p); return p.endsWith('/scan') ? { display_name: '王小明' } : {} } },
+    api: { post: async p => { calls.push(p); return p.endsWith('/scan') ? { display_name: '示例成员甲' } : {} } },
   }
   const wx = { navigateBack: () => calls.push('back'), reLaunch: o => calls.push('relaunch:' + o.url), switchTab: o => calls.push('tab:' + o.url), navigateTo: o => calls.push('nav:' + o.url) }
   return { p: load('pages/qrLogin/index.js', f, wx, new Array(pages).fill({})), calls }
