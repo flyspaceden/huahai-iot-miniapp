@@ -145,7 +145,8 @@
         "fish/play/index",
         "fish/score/index",
         "disease/index",
-        "disease/detail/index"
+        "disease/detail/index",
+        "monthly/index"
       ]
     },
     {

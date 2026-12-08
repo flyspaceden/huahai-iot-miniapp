@@ -20,6 +20,7 @@
       <view wx:else class="koi-summary-text koi-summary-none">{{summaryHint || '今天的摘要还没生成'}}</view>
       <view wx:if="{{summary.ai}}" class="koi-summary-note">AI 生成，仅供参考</view>
     </view>
+    <view wx:if="{{canMonthly}}" class="koi-monthly-entry" bindtap="openMonthly" aria-role="link"><text>月度报告</text><text class="koi-risk-go" aria-hidden="true">›</text></view>
 
     <!-- 病害风险提示：有需留意/季节提醒时显示整块；都没有只剩“病害知识 ›”一行；没有知识权限时不显示入口和箭头，点了没反应 -->
     <view wx:if="{{risks.has}}" class="koi-risk">
