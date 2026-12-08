@@ -139,3 +139,11 @@ test('列表：“作废”只在后端给 can_void 的记录上出，别人的�
   const wxml = require('fs').readFileSync(path.join(ROOT, 'planting/list/index.wxml'), 'utf8')
   assert.match(wxml, /canRecord && item\.canVoid/)
 })
+
+test('新建页照片的“×”放在半透明深色底上，点按区域仍是 88rpx', () => {
+  const fs = require('fs')
+  const wxss = fs.readFileSync(path.join(ROOT, 'planting/new/index.wxss'), 'utf8')
+  assert.match(wxss, /\.photo-remove\{[^}]*width:88rpx;height:88rpx/)
+  assert.match(wxss, /\.photo-remove-icon\{[^}]*background:rgba\(0,0,0,\.55\)/)
+  assert.match(fs.readFileSync(path.join(ROOT, 'planting/new/index.wxml'), 'utf8'), /<view class="photo-remove-icon">×<\/view>/)
+})

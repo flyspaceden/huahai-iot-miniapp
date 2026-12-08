@@ -29,7 +29,7 @@
         <view wx:for="{{photos}}" wx:key="key" class="photo-cell">
           <image class="photo-img" src="{{item.path}}" mode="aspectFill"/>
           <view class="photo-state">{{item.state==='done'?'已上传':item.state==='failed'?'上传失败':'上传中…'}}</view>
-          <view class="photo-remove" data-key="{{item.key}}" bindtap="removePhoto" aria-role="button" aria-label="移除这张照片">×</view>
+          <view class="photo-remove" data-key="{{item.key}}" bindtap="removePhoto" aria-role="button" aria-label="移除这张照片"><view class="photo-remove-icon">×</view></view>
         </view>
         <block wx:if="{{photos.length < limits.photos}}">
           <view class="photo-add" data-source="camera" bindtap="addPhoto" aria-role="button">拍照</view>
