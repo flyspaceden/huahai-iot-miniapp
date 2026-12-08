@@ -824,6 +824,20 @@ test('天气预警只凭 alert_id 打开：无曲线、天气措施，照片归�
   assert.equal(handle.data.create_work_order, false)
 })
 
+test('天气预警照片单元按 station_id 挑本基地在用单元；同名基地不串，停用单元不列', async () => {
+  const farm = farmStub((method, p) => {
+    if (method === 'GET' && p === '/alerts/w2') return { ...detailOf({ kind: 'WEATHER', hazard: 'RAIN', unit_id: null, unit_name: null, unit_code: null, unit_type: null, metric_name: '雨量', unit: 'mm', station_id: 'st2' }), alert_id: 'w2', series: null }
+    if (p === '/me/alert-channels') return {}
+    throw new Error('unexpected ' + method + ' ' + p)
+  }, { 'iot.alerts.read': true, 'photos.submit': true })
+  // 两个基地同名：按名字会把两边单元都列出来；按 station_id 只列 st2 的在用单元
+  farm.session.load = (key, fallback) => key === 'bootstrap' ? { stations: [{ station_id: 'st1', name: '示例基地' }, { station_id: 'st2', name: '示例基地' }], units: [{ unit_id: 'f1', name: '一块地', station_id: 'st1' }, { unit_id: 'f2', name: '二块地', station_id: 'st2' }, { unit_id: 'f3', name: '停用地', station_id: 'st2', status: 'INACTIVE' }] } : fallback
+  const page = load('pages/alerts/detail/index', farm)
+  page.onLoad({ alert_id: 'w2' })
+  await page.onShow()
+  assert.deepEqual(page.data.photoUnits.map(u => u.unit_id), ['f2'])
+})
+
 test('地块提醒设置：按国家标准的项没改过不提交；改过或关掉才当自设线；文字不出现“塘”', async () => {
   const std = { metric_code: 41304, name: '土壤 pH', unit: '', enabled: true, configured: false, source: 'STANDARD', standard_text: 'pH 低于 4.5 或高于 9.0 报预警，参照 HJ 964-2018', warn_low: '4.5', warn_high: '9.0', crit_low: null, crit_high: null, sustain_minutes: 60, probe_state: 'UNBOUND' }
   const off = { metric_code: 41303, name: '电导率', unit: 'mS/cm', enabled: false, configured: false, source: null, warn_low: null, warn_high: null, crit_low: null, crit_high: null, sustain_minutes: 60 }

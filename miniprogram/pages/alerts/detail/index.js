@@ -8,12 +8,13 @@ const measureOptions = alert => alerts.measuresFor(alert).map(m => ({ ...m, on: 
 const MEASURE_OPTIONS = measureOptions({ kind: 'WATER', unit_type: 'POND' })
 // 备注示例按预警种类给，不在地块和天气预警上出现“增氧机”
 const notePlaceholder = alert => alert.kind === 'WEATHER' ? '例如：已疏通排水沟' : alert.kind === 'DEVICE' ? '例如：重新接好了电源' : alert.unit_type === 'FIELD' ? '例如：灌溉了 1 小时' : '例如：开了两台增氧机'
-// 天气预警不挂单元：照片要归到这个基地里的某个单元（后端只收本基地单元的照片）。按基地名找本账号能看到的单元。
+// 天气预警不挂单元：照片要归到这个基地里的某个在用单元（后端只收本基地单元的照片）。
+// 按预警的 station_id 找本账号能看到的单元；旧接口没有 station_id 时退回按基地名找（同名基地可能挑错）。
 function baseUnits(alert) {
   if (!alert || alert.kind !== 'WEATHER') return []
   const boot = f.session.load('bootstrap', {}) || {}, directory = f.session.load('directory', {}) || {}
-  const ids = [...(boot.stations || []), ...(directory.stations || [])].filter(s => s && s.name && s.name === alert.station_name).map(s => s.station_id)
-  return (boot.units || []).filter(u => u && u.unit_id && ids.includes(u.station_id)).map(u => ({ unit_id: u.unit_id, name: u.name || u.code || '未命名单元' }))
+  const ids = alert.station_id ? [alert.station_id] : [...(boot.stations || []), ...(directory.stations || [])].filter(s => s && s.name && s.name === alert.station_name).map(s => s.station_id)
+  return (boot.units || []).filter(u => u && u.unit_id && ids.includes(u.station_id) && (!u.status || u.status === 'ACTIVE')).map(u => ({ unit_id: u.unit_id, name: u.name || u.code || '未命名单元' }))
 }
 const MAX_PHOTOS = 6
 
