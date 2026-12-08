@@ -46,7 +46,7 @@ function pumpThumbs() {
   }
 }
 
-// 这类单元没有的种类（如地块的预警、养殖记录）不发请求，直接显示“暂无数据”。
+// 这类单元没有的种类（如地块的 AI 分析；棚舍等其他类型只有档案、现场照片、天气）不发请求，直接显示“暂无数据”。
 const skipped = (unit, code) => !s.supports(unit, code)
 
 const base = s.define({ head: null, order: [], sections: {}, ranges: v.RANGES }, async function (ctx) {
