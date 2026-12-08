@@ -26,6 +26,15 @@ Page({
       if (error && error.reason_code === 'AUTH_REQUIRED') f.error(this, error)
     } finally { if (active()) this.setData({ loading: false }) }
   },
+  // 打开报告时的 401/403 交给统一处理（照 pdfMerge/history 的 expired）：401 = 登录已失效（接口层已退出登录，
+  // 清空本页、提示重新登录，再读取时由 requireCompany 回登录页）；403 = 当前账号没有这项权限，清空列表并提示。
+  // 文件授权无效（MEDIA_ACCESS_INVALID）和其他错误不走这里，照旧显示“报告暂时打不开”
+  expired(error, scope, current) {
+    if (!current || !error || !(error.status === 401 && f.sessionExpired(error, scope) || error.status === 403 && error.reason_code !== 'MEDIA_ACCESS_INVALID' && scope.generation === f.session.snapshot().generation)) return false
+    this.sequence = (this.sequence || 0) + 1; this.openToken = (this.openToken || 0) + 1; this.listScope = null
+    this.setData({ session: {}, permissions: {}, items: [], canDownload: false, loaded: false, loading: false, opening: '', denied: error.status === 403, error: displayError(error), errorDetail: '' })
+    return true
+  },
   // 点已生成的一行：能下载时用 DOWNLOAD 并带分享菜单，否则只看（VIEW）；打开中不可重复点
   async open(e) {
     const month = e && e.currentTarget && e.currentTarget.dataset.month
@@ -42,6 +51,8 @@ Page({
       if (!active()) return
       await new Promise((resolve, reject) => wx.openDocument({ filePath: file, fileType: 'pdf', showMenu: canDownload, success: resolve, fail: () => reject(Error('报告暂时打不开，请稍后重试')) }))
     } catch (error) {
+      // 401 时接口层已退出登录，会话不再匹配，所以先于 active() 判断（只要本次打开没被新的打开/离开页面作废）
+      if (this.expired(error, scope, !this.gone && !this.hidden && token === this.openToken)) return
       if (!active()) return
       if (error && error.reason_code === 'AUTH_REQUIRED') f.error(this, error)
       else this.setData({ error: '报告暂时打不开', errorDetail: displayError(error) })

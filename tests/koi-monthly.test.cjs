@@ -117,11 +117,11 @@ test('首页入口：问到一半刷新或组件离开，没回来的那次作�
   assert.equal(d.c.data.canMonthly, false)
 })
 
-function monthlyPage(handler) {
+function monthlyPage(handler, { realDownload = false } = {}) {
   const h = farm(url => url === '/bootstrap' ? { organization: { business_type: 'KOI' }, member: { permissions: [] }, units: [] } : handler(url))
   h.f.session.save('bootstrap', { organization: { business_type: 'KOI' }, member: { permissions: [] }, units: [] })
   const downloads = [], docs = []
-  h.f.files.download = (assetId, opts) => { downloads.push([assetId, opts.purpose]); return Promise.resolve('/tmp/' + assetId) }
+  if (!realDownload) h.f.files.download = (assetId, opts) => { downloads.push([assetId, opts.purpose]); return Promise.resolve('/tmp/' + assetId) }
   const wx = { setNavigationBarTitle() {}, showToast() {}, openDocument: x => { docs.push(x); x.success() } }
   let def
   const filename = path.join(ROOT, 'koi/monthly/index.js')
@@ -183,3 +183,31 @@ test('页面：出错可重试，空列表提示每月 1 号自动生成', async
   assert.ok(app.subPackages.find(s => s.root === 'koi').pages.includes('monthly/index'))
 })
 
+test('页面：打开报告遇到 401/403 交给统一处理，其他错误照旧显示打不开', async () => {
+  // 401：接口层已退出登录，本页清空并显示登录失效提示（再读取时由 requireCompany 回登录页）
+  const e = monthlyPage(url => { if (url === '/koi/monthly-reports') return LIST; if (url === '/media/a1/access-url') throw failure('AUTH_INVALID', 401); return { items: [] } }, { realDownload: true })
+  await e.p.onShow(); await flush()
+  await e.p.open({ currentTarget: { dataset: { month: '2026-11' } } }); await flush()
+  assert.equal(e.p.data.error, '权限或范围已变化')
+  assert.equal(e.p.data.items.length, 0)
+  assert.equal(e.p.data.opening, '')
+  assert.equal(e.p.data.denied, false)
+  assert.ok(!e.f.session.snapshot().userId)
+
+  // 403：当前账号没有这项权限，清空列表，不显示重试
+  const d = monthlyPage(url => { if (url === '/koi/monthly-reports') return LIST; if (url === '/media/a1/access-url') throw failure('SCOPE_FORBIDDEN', 403); return { items: [] } }, { realDownload: true })
+  await d.p.onShow(); await flush()
+  await d.p.open({ currentTarget: { dataset: { month: '2026-11' } } }); await flush()
+  assert.equal(d.p.data.error, '权限或范围已变化')
+  assert.equal(d.p.data.items.length, 0)
+  assert.equal(d.p.data.denied, true)
+  assert.equal(d.p.data.opening, '')
+
+  // 其他错误：照旧显示“报告暂时打不开”，列表保留
+  const o = monthlyPage(url => { if (url === '/koi/monthly-reports') return LIST; if (url === '/media/a1/access-url') throw failure('UPSTREAM_UNAVAILABLE', 503); return { items: [] } }, { realDownload: true })
+  await o.p.onShow(); await flush()
+  await o.p.open({ currentTarget: { dataset: { month: '2026-11' } } }); await flush()
+  assert.equal(o.p.data.error, '报告暂时打不开')
+  assert.equal(o.p.data.items.length, 3)
+  assert.equal(o.p.data.opening, '')
+})
