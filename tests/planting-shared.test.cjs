@@ -119,3 +119,23 @@ test('列表：作废前二次确认，取消不发请求；确认后从默认�
   await page.toggleVoided()
   assert.match(farm.calls[farm.calls.length - 1].path, /include_voided=true/)
 })
+
+test('列表：“作废”只在后端给 can_void 的记录上出，别人的记录点了也不发请求', async () => {
+  const mine = { record_id: 'r1', unit_id: 'f1', record_type: 'PATROL', type_label: '巡园', occurred_at: '2026-12-07T00:30:00+00:00', photos: [], voided: false, can_void: true }
+  const theirs = { ...mine, record_id: 'r2', can_void: false }
+  const farm = farmStub((method, p) => {
+    if (method === 'GET' && p.startsWith('/units/f1/planting-records')) return { items: [mine, theirs], next_cursor: null }
+    throw new Error('unexpected ' + method + ' ' + p)
+  }, { 'production.read': true, 'production.observation': true })
+  const page = load('planting/list/index', farm, { showModal: o => o.success({ confirm: true }) })
+  page.onLoad({ unit_id: 'f1' })
+  await page.onShow()
+  assert.deepEqual(page.data.items.map(i => i.canVoid), [true, false])
+  await page.voidRecord({ currentTarget: { dataset: { id: 'r2' } } })
+  assert(!farm.calls.some(c => c.method === 'POST'))
+  // 旧接口没有 can_void：按没作废显示，后端把关
+  assert.equal(recordView({ ...mine, can_void: undefined }).canVoid, true)
+  assert.equal(recordView({ ...mine, voided: true }).canVoid, false)
+  const wxml = require('fs').readFileSync(path.join(ROOT, 'planting/list/index.wxml'), 'utf8')
+  assert.match(wxml, /canRecord && item\.canVoid/)
+})

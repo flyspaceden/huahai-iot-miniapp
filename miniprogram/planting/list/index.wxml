@@ -23,7 +23,7 @@
     </view>
     <view class="rec-foot">
       <text class="rec-who">{{item.recorder ? item.recorder + ' 记' : ''}}</text>
-      <text wx:if="{{canRecord && !item.voided}}" class="rec-void" data-id="{{item.record_id}}" bindtap="voidRecord" aria-role="button">{{voiding===item.record_id ? '作废中…' : '作废'}}</text>
+      <text wx:if="{{canRecord && item.canVoid}}" class="rec-void" data-id="{{item.record_id}}" bindtap="voidRecord" aria-role="button">{{voiding===item.record_id ? '作废中…' : '作废'}}</text>
     </view>
   </view>
 

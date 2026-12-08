@@ -1,4 +1,4 @@
-// 某块地的种植记录：时间新的在前，可切换看作废的；能记的人可以新记、作废（本人或公司管理员，后端把关）。
+// 某块地的种植记录：时间新的在前，可切换看作废的；能记的人可以新记；“作废”只在后端给 can_void 的记录上出（本人或公司管理员）。
 const f = require('../../services/farm')
 const s = require('../shared')
 
@@ -63,7 +63,7 @@ Page({
   // 作废要二次确认；只有本人或公司管理员能作废，其他人后端会拒绝并说明
   voidRecord(e) {
     const row = this.data.items.find(item => item.record_id === e.currentTarget.dataset.id)
-    if (!row || row.voided || this.data.voiding || !this.data.canRecord) return
+    if (!row || row.voided || !row.canVoid || this.data.voiding || !this.data.canRecord) return
     return new Promise(resolve => wx.showModal({
       title: '作废这条' + row.title + '记录？', content: s.VOID_CONFIRM, confirmText: '作废', confirmColor: '#A33D31',
       success: result => resolve(result && result.confirm ? this.doVoid(row) : null), fail: () => resolve(null),

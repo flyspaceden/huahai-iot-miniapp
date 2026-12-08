@@ -99,6 +99,8 @@ function recordView(row, now = Date.now()) {
     photoText: photos.length ? photos.length + ' 张照片' : '',
     recorder: row.recorder_name || '',
     voided: row.voided === true,
+    // 能不能作废看后端的 can_void（本人或公司管理员、有记录权限、没作废）；旧接口没有这个字段时按没作废显示，后端把关
+    canVoid: row.voided !== true && (row.can_void === undefined ? true : row.can_void === true),
   }
 }
 
