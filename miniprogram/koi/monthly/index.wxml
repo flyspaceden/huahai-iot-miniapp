@@ -1,0 +1,12 @@
+<view class="page koi-monthly">
+  <view class="km-head"><view class="ui-page-title">月度报告</view></view>
+  <view wx:if="{{error}}" class="ui-feedback is-error"><view>{{error}}<view wx:if="{{errorDetail}}" class="ui-feedback-detail">{{errorDetail}}</view></view><button wx:if="{{!denied}}" bindtap="reload" class="ui-action">重试</button></view>
+  <view wx:if="{{loading && !items.length}}" class="empty">正在读取月度报告…</view>
+  <view wx:if="{{items.length}}" class="card km-list">
+    <button wx:for="{{items}}" wx:key="month" class="km-row {{item.openable ? 'is-link' : ''}}" data-month="{{item.month}}" bindtap="open" disabled="{{!item.openable || !!opening}}" aria-label="{{item.title}} {{opening === item.month ? '正在打开…' : item.stateText}}">
+      <view class="km-copy"><view class="km-title">{{item.title}}</view><view class="km-state km-state-{{item.state}}">{{opening === item.month ? '正在打开…' : item.stateText}}</view></view>
+      <image wx:if="{{item.openable}}" class="km-arrow" src="/assets/ui/arrow.png" mode="aspectFit" aria-hidden="true"/>
+    </button>
+  </view>
+  <view wx:if="{{loaded && !items.length && !error}}" class="empty">还没有月度报告，每月 1 号会自动生成上个月的</view>
+</view>

@@ -29,7 +29,7 @@
 .koi-risk-go{flex-shrink:0;color:var(--muted);font-size:var(--fs-20);line-height:1}
 .koi-risk-link .koi-risk-go{color:var(--accent-strong);font-size:var(--fs-16)}
 .koi-risk-row{display:flex;align-items:center;gap:var(--sp-2);min-height:88rpx;padding:var(--sp-1) 0;border-top:1rpx solid var(--line)}
-.koi-risk-row.is-link:active,.koi-risk-chip.is-link:active,.koi-risk-entry:active,.koi-risk-link:active,.koi-risk-more:active,.koi-risk-season:active{opacity:.7}
+.koi-risk-row.is-link:active,.koi-risk-chip.is-link:active,.koi-risk-entry:active,.koi-risk-link:active,.koi-risk-more:active,.koi-risk-season:active,.koi-monthly-entry:active{opacity:.7}
 .koi-risk-main{flex:1;min-width:0}
 .koi-risk-name{display:flex;align-items:center;gap:var(--sp-1);color:var(--ink);font-size:var(--fs-16);font-weight:600}
 .koi-risk-dot{color:var(--warn-strong);font-size:var(--fs-12)}
@@ -42,7 +42,7 @@
 .koi-risk-chip{display:flex;align-items:center;gap:4rpx;min-height:88rpx;padding:0 var(--sp-2);background:var(--bg);border-radius:var(--r-sm);color:var(--ink);font-size:var(--fs-14)}
 .koi-risk-chip .koi-risk-go{font-size:var(--fs-16)}
 .koi-risk-note{margin-top:var(--sp-1);color:var(--muted);font-size:var(--fs-12);line-height:1.55}
-.koi-risk-entry{display:flex;align-items:center;justify-content:space-between;min-height:88rpx;margin:0 0 var(--sp-3);padding:0 var(--sp-3);background:var(--surface);border:1rpx solid var(--line);border-radius:var(--r-md);color:var(--accent-strong);font-size:var(--fs-14);font-weight:600}
+.koi-risk-entry,.koi-monthly-entry{display:flex;align-items:center;justify-content:space-between;min-height:88rpx;margin:0 0 var(--sp-3);padding:0 var(--sp-3);background:var(--surface);border:1rpx solid var(--line);border-radius:var(--r-md);color:var(--accent-strong);font-size:var(--fs-14);font-weight:600}
 .koi-notices{display:flex;flex-direction:column;gap:var(--sp-1);margin:0 0 var(--sp-3)}
 .koi-notice{padding:var(--sp-2) var(--sp-3);border-radius:var(--r-sm);font-size:var(--fs-14);line-height:1.55;overflow-wrap:anywhere}
 .koi-notice-warn{background:var(--warn-weak);color:var(--warn-strong)}

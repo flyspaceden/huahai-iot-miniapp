@@ -1,6 +1,7 @@
 const f = require('../../services/farm')
 const { displayError } = require('../../services/labels')
 const koi = require('../../services/koi')
+const koiMonthly = require('../../services/koi-monthly')
 
 // 锦鲤公司的工作台：预警入口、当前鱼池（点开底部面板再选）、今日摘要、病害风险提示、提示条、四组水质格子（可收起）。
 // 每次读取都记下账号/公司快照和序号，账号公司已切或又发起了新读取时丢弃旧结果。
@@ -29,6 +30,8 @@ Component({
     // 各组收起状态：{ core: true } 表示核心指标已收起；不持久化。同一会话内 reload（如从详情返回）和切鱼池都保持，
     // 换账号/换公司（会话快照变了）或组件新建时回到全部展开
     collapsed: {},
+    // 月度报告入口：列表接口返回 200 才显示；同一账号同一公司只问一次
+    canMonthly: false,
   },
   lifetimes: {
     attached() { this.hidden = false; this.unsubscribe = f.session.subscribe ? f.session.subscribe(() => this.closePools()) : null },
@@ -51,10 +54,11 @@ Component({
       this.closePools()
       const key = scopeKey(), sameScope = this.collapseScope === key
       this.collapseScope = key
-      this.setData({ loading: true, error: '', ...(sameScope ? {} : { collapsed: {} }) })
+      this.setData({ loading: true, error: '', ...(sameScope ? {} : { collapsed: {}, canMonthly: false }) })
       try {
         const result = await koi.api.pools(f)
         if (!active()) return
+        this.checkMonthly(scope)
         const pools = f.items(result).map(p => ({ unit_id: p.unit_id, name: p.name || '未命名鱼池', warn: Number(p.warn_count) || 0, danger: Number(p.danger_count) || 0 }))
         const unitId = koi.recallPool(scope.organizationId, pools)
         if (!unitId) { this.setData({ pools: [], unitId: '', unitName: '', unitStatus: null, empty: true, groups: [], summary: null, summaryHint: '', notices: [], ...NO_RISKS(), loading: false }); return }
@@ -85,6 +89,15 @@ Component({
         if (active()) this.setData({ boardLoading: false })
       }
     },
+    // 悄悄问一次月度报告列表：200 显示入口，404 或出错都不显示、也不报错；账号或公司切了，旧结果丢弃
+    checkMonthly(scope) {
+      const key = scopeKey()
+      if (this.monthlyScope === key) return
+      this.monthlyScope = key
+      const current = () => !this.gone && this.monthlyScope === key && f.session.matches(scope)
+      return koiMonthly.fetch(f.api, scope.organizationId).then(() => { if (current()) this.setData({ canMonthly: true }) }, () => { if (current()) this.setData({ canMonthly: false }) })
+    },
+    openMonthly() { if (this.data.canMonthly) f.route('/koi/monthly/index') },
     fail(error) {
       // 被打断的读取不能让 boardLoading 卡住，否则选池面板再也打不开
       this.setData({ error: displayError(error), loading: false, boardLoading: false })

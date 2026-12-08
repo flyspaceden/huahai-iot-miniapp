@@ -1,0 +1,18 @@
+/* 锦鲤月度报告列表；颜色取 app.wxss 令牌，触控区不小于 88rpx（44px）。 */
+.koi-monthly{padding:var(--sp-3) var(--sp-3) calc(var(--sp-8) + env(safe-area-inset-bottom));font-size:var(--fs-16);line-height:1.65}
+.km-list{padding:0;overflow:hidden}
+.km-row{display:flex;align-items:center;gap:var(--sp-2);width:100%;min-height:88rpx;padding:var(--sp-2) var(--sp-3);margin:0;background:transparent;border-radius:0;text-align:left;line-height:1.5;color:var(--ink);font-size:var(--fs-16);font-weight:400}
+.km-row::after{border:0}
+.km-row+.km-row{border-top:1rpx solid var(--line)}
+.km-row.is-link:active{background:var(--accent-weak)}
+/* 不能点的行不变灰：只是没有箭头 */
+.km-row[disabled]{color:var(--ink);background:transparent;opacity:1}
+.km-copy{flex:1;min-width:0}
+.km-title{font-weight:650;color:var(--ink)}
+.km-state{color:var(--muted);font-size:var(--fs-14);overflow-wrap:anywhere}
+.km-state-READY{color:var(--ok)}
+.km-state-FAILED{color:var(--crit-strong)}
+.km-arrow{width:28rpx;height:28rpx;flex-shrink:0;opacity:.5}
+/* 内置 wx-button 184px 定宽与左右 auto 外边距会把满宽行挤成中间一条、撑宽重试按钮；按原意重申（0,2,0 以上） */
+.koi-monthly .km-row{width:100%;max-width:none;margin-left:0;margin-right:0}
+.koi-monthly .ui-feedback>.ui-action{flex:0 0 auto;width:auto;max-width:none;margin-left:0;margin-right:0}
