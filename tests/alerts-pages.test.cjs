@@ -875,3 +875,13 @@ test('地块详情：预警块列出这块地和所在基地的预警，有种�
   assert.deepEqual(app.subPackages.find(p => p.root === 'planting').pages, ['list/index', 'new/index'])
   assert(!app.pages.some(p => p.startsWith('planting/')), '种植记录页只放分包')
 })
+
+test('设备离线详情：大标题区不重复“设备离线”；水质预警照旧写指标名', () => {
+  const alerts = require('../miniprogram/services/alerts')
+  const device = alerts.detailView(detailOf({ kind: 'DEVICE', metric_name: '设备离线', title: '设备离线', unit: null }))
+  assert.equal(device.heroWhat, '')
+  assert.equal(device.kindTitle, '设备离线')
+  assert.equal(alerts.detailView(detailOf({ metric_name: '溶解氧' })).heroWhat, '溶解氧')
+  const wxml = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/alerts/detail/index.wxml'), 'utf8')
+  assert.match(wxml, /wx:if="\{\{alert\.heroWhat\}\}" class="hero-what">\{\{alert\.heroWhat\}\}/)
+})

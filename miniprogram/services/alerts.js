@@ -163,6 +163,8 @@ function detailView(data, now = Date.now()) {
     timeline: timeline(data.logs, now),
     noChannelLines: (data.no_channel_users || []).filter(Boolean).map(name => name + '：没有可用通知方式'),
     suggestion: data.suggestion || '',
+    // 详情大标题第二行写指标名；设备离线的指标名就是“设备离线”，上一行标题已经写了，不再重复
+    heroWhat: view.kind === 'DEVICE' || data.metric_name === view.kindTitle ? '' : (data.metric_name || ''),
     handledText: handled ? (handled.measures || []).map(code => MEASURE_LABELS[code] || code).join('、') : '',
     actionText: view.condition !== 'ACTIVE' ? '' : view.handling === 'NONE' ? '我来处理' : view.handling === 'CLAIMED' ? '填写处理措施' : '补充处理措施',
   }
