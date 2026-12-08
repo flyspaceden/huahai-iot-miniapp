@@ -147,3 +147,24 @@ test('新建页照片的“×”放在半透明深色底上，点按区域仍是
   assert.match(wxss, /\.photo-remove-icon\{[^}]*background:rgba\(0,0,0,\.55\)/)
   assert.match(fs.readFileSync(path.join(ROOT, 'planting/new/index.wxml'), 'utf8'), /<view class="photo-remove-icon">×<\/view>/)
 })
+
+test('列表：作废接口回假值时，已作废行保留原标题、时间和用料', async () => {
+  const row = { record_id: 'r1', unit_id: 'f1', record_type: 'FERTILIZE', type_label: '施肥', occurred_at: '2026-12-07T00:30:00+00:00', material_name: '复合肥', material_amount: '25 公斤', photos: [], voided: false, can_void: true }
+  const farm = farmStub((method, p) => {
+    if (method === 'GET' && p.startsWith('/units/f1/planting-records')) return { items: [row], next_cursor: null }
+    if (method === 'POST' && p === '/units/f1/planting-records/r1/void') return null
+    throw new Error('unexpected ' + p)
+  }, { 'production.read': true, 'production.observation': true })
+  const page = load('planting/list/index', farm, { showModal: o => o.success({ confirm: true }) })
+  page.onLoad({ unit_id: 'f1' })
+  await page.onShow()
+  page.data.showVoided = true  // 显示已作废时，作废后的行留在列表里
+  const before = page.data.items[0]
+  await page.voidRecord({ currentTarget: { dataset: { id: 'r1' } } })
+  const after = page.data.items[0]
+  assert.equal(after.voided, true)
+  assert.equal(after.canVoid, false)
+  assert.equal(after.title, '施肥')
+  assert.equal(after.timeText, before.timeText)
+  assert.equal(after.materialText, '复合肥 · 25 公斤')
+})

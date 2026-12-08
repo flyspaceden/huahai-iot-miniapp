@@ -76,7 +76,9 @@ Page({
       const done = await f.api.post('/units/' + enc(this.unitId) + '/planting-records/' + enc(row.record_id) + '/void', {})
       if (!sameScope(scope)) return
       wx.showToast({ title: '已作废', icon: 'none' })
-      const view = s.recordView(done || { ...row, voided: true })
+      // 接口回了这条记录就按它重算；没回（假值）时 row 已是换算过的显示行，直接标成已作废——
+      // 不能再交给 recordView（它要原始行，会把标题退回“种植记录”、丢掉时间和用料）
+      const view = done && done.record_id ? s.recordView(done) : { ...row, voided: true, canVoid: false }
       this.setData({ items: this.data.showVoided ? this.data.items.map(item => item.record_id === row.record_id ? view : item) : this.data.items.filter(item => item.record_id !== row.record_id) })
     } catch (error) {
       if (sameScope(scope)) wx.showToast({ title: f.displayError(error), icon: 'none' })
