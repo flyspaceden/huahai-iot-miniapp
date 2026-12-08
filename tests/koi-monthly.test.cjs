@@ -24,7 +24,7 @@ function home(handler) {
   const c = { data: { ...Object.fromEntries(Object.entries(def.properties || {}).map(([k, v]) => [k, v.value])), ...structuredClone(def.data) }, setData(values) { Object.assign(this.data, values) } }
   for (const [k, fn] of Object.entries(def.methods)) c[k] = fn.bind(c)
   def.lifetimes.attached.call(c)
-  return { ...h, c }
+  return { ...h, c, def }
 }
 const monthlyCalls = h => h.requests.filter(r => r.path === '/koi/monthly-reports').length
 
@@ -92,6 +92,31 @@ test('列表显示文字和能不能点', () => {
   assert.deepEqual(km.view(null), { canDownload: false, items: [] })
 })
 
+test('首页入口：问到一半刷新或组件离开，没回来的那次作废，刷新时重新问，入口不会卡住', async () => {
+  const gates = []
+  const h = home(url => { if (url !== '/koi/monthly-reports') return { items: [] }; const g = deferred(); gates.push(g); return g.promise })
+  await h.c.reload(); await flush()
+  assert.equal(monthlyCalls(h), 1)
+  // 第一次一直没回来：刷新照样再问
+  await h.c.reload(); await flush()
+  assert.equal(monthlyCalls(h), 2)
+  gates[1].resolve({ can_download: false, items: [] }); await flush()
+  assert.equal(h.c.data.canMonthly, true)
+  // 作废的那次后来才回 404，不改入口
+  gates[0].reject(failure('NOT_FOUND', 404)); await flush()
+  assert.equal(h.c.data.canMonthly, true)
+  await h.c.reload(); await flush()
+  assert.equal(monthlyCalls(h), 2)
+
+  // 组件离开时还在问：之后回来的结果丢弃
+  const g = deferred()
+  const d = home(url => url === '/koi/monthly-reports' ? g.promise : { items: [] })
+  await d.c.reload(); await flush()
+  d.def.lifetimes.detached.call(d.c)
+  g.resolve({ can_download: true, items: [] }); await flush()
+  assert.equal(d.c.data.canMonthly, false)
+})
+
 function monthlyPage(handler) {
   const h = farm(url => url === '/bootstrap' ? { organization: { business_type: 'KOI' }, member: { permissions: [] }, units: [] } : handler(url))
   h.f.session.save('bootstrap', { organization: { business_type: 'KOI' }, member: { permissions: [] }, units: [] })
@@ -157,3 +182,4 @@ test('页面：出错可重试，空列表提示每月 1 号自动生成', async
   const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8'))
   assert.ok(app.subPackages.find(s => s.root === 'koi').pages.includes('monthly/index'))
 })
+

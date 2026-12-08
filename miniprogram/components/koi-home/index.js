@@ -36,7 +36,7 @@ Component({
   lifetimes: {
     attached() { this.hidden = false; this.unsubscribe = f.session.subscribe ? f.session.subscribe(() => this.closePools()) : null },
     detached() {
-      this.gone = true; this.sequence = (this.sequence || 0) + 1
+      this.gone = true; this.sequence = (this.sequence || 0) + 1; this.monthlyTicket = (this.monthlyTicket || 0) + 1
       this.closePools()
       if (this.unsubscribe) { this.unsubscribe(); this.unsubscribe = null }
     },
@@ -90,18 +90,18 @@ Component({
       }
     },
     // 悄悄问月度报告列表：200 显示入口，404 或出错都不显示、也不报错；账号或公司切了，旧结果丢弃。
-    // 只有拿到 200 或 404 才算问过（同一账号同一公司不再问）；网络抖动等其他错误下次首页刷新再问
+    // 只有拿到 200 或 404 才算问过（同一账号同一公司不再问）；网络抖动等其他错误下次首页刷新再问。
+    // 每次询问带票号：首页刷新时上一次还没回来的询问作废、重新问（上一次可能永远不回，不能让入口一直卡着不问）；组件离开时票号也作废
     checkMonthly(scope) {
       const key = scopeKey()
-      if (this.monthlyScope === key || this.monthlyAsking === key) return
-      this.monthlyAsking = key
-      const current = () => !this.gone && this.monthlyAsking === key && f.session.matches(scope)
+      if (this.monthlyScope === key) return
+      const ticket = this.monthlyTicket = (this.monthlyTicket || 0) + 1
+      const current = () => !this.gone && ticket === this.monthlyTicket && f.session.matches(scope)
       return koiMonthly.fetch(f.api, scope.organizationId).then(() => {
         if (!current()) return
-        this.monthlyAsking = null; this.monthlyScope = key; this.setData({ canMonthly: true })
+        this.monthlyScope = key; this.setData({ canMonthly: true })
       }, error => {
         if (!current()) return
-        this.monthlyAsking = null
         if (error && error.status === 404) this.monthlyScope = key
         this.setData({ canMonthly: false })
       })
