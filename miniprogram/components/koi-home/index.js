@@ -89,13 +89,22 @@ Component({
         if (active()) this.setData({ boardLoading: false })
       }
     },
-    // 悄悄问一次月度报告列表：200 显示入口，404 或出错都不显示、也不报错；账号或公司切了，旧结果丢弃
+    // 悄悄问月度报告列表：200 显示入口，404 或出错都不显示、也不报错；账号或公司切了，旧结果丢弃。
+    // 只有拿到 200 或 404 才算问过（同一账号同一公司不再问）；网络抖动等其他错误下次首页刷新再问
     checkMonthly(scope) {
       const key = scopeKey()
-      if (this.monthlyScope === key) return
-      this.monthlyScope = key
-      const current = () => !this.gone && this.monthlyScope === key && f.session.matches(scope)
-      return koiMonthly.fetch(f.api, scope.organizationId).then(() => { if (current()) this.setData({ canMonthly: true }) }, () => { if (current()) this.setData({ canMonthly: false }) })
+      if (this.monthlyScope === key || this.monthlyAsking === key) return
+      this.monthlyAsking = key
+      const current = () => !this.gone && this.monthlyAsking === key && f.session.matches(scope)
+      return koiMonthly.fetch(f.api, scope.organizationId).then(() => {
+        if (!current()) return
+        this.monthlyAsking = null; this.monthlyScope = key; this.setData({ canMonthly: true })
+      }, error => {
+        if (!current()) return
+        this.monthlyAsking = null
+        if (error && error.status === 404) this.monthlyScope = key
+        this.setData({ canMonthly: false })
+      })
     },
     openMonthly() { if (this.data.canMonthly) f.route('/koi/monthly/index') },
     fail(error) {

@@ -49,6 +49,25 @@ test('首页入口：列表接口 200 才显示，404 不显示也不报错；�
   assert.deepEqual(n.routes, [])
 })
 
+test('首页入口：网络抖动等其他错误不算问过，下次刷新再问；404 之后不再问', async () => {
+  let n = 0
+  const h = home(url => { if (url !== '/koi/monthly-reports') return { items: [] }; n++; if (n === 1) throw failure('UPSTREAM_UNAVAILABLE', 503); return { can_download: false, items: [] } })
+  await h.c.reload(); await flush()
+  assert.equal(h.c.data.canMonthly, false)
+  assert.equal(h.c.data.error, '')
+  await h.c.reload(); await flush()
+  assert.equal(monthlyCalls(h), 2)
+  assert.equal(h.c.data.canMonthly, true)
+  await h.c.reload(); await flush()
+  assert.equal(monthlyCalls(h), 2)
+
+  const d = home(url => { if (url === '/koi/monthly-reports') throw failure('NOT_FOUND', 404); return { items: [] } })
+  await d.c.reload(); await flush()
+  await d.c.reload(); await flush()
+  assert.equal(monthlyCalls(d), 1)
+  assert.equal(d.c.data.canMonthly, false)
+})
+
 test('首页入口：换公司后重新问，旧结果丢弃', async () => {
   const gate = deferred()
   const h = home(url => url === '/koi/monthly-reports' ? gate.promise : { items: [] })
