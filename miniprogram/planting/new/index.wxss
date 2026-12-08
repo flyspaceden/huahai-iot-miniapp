@@ -1,0 +1,20 @@
+@import "../common.wxss";
+.head-name{font-size:var(--fs-20);font-weight:700;margin-bottom:var(--sp-2);overflow-wrap:anywhere}
+.label{font-size:var(--fs-13);color:var(--muted);font-weight:600;margin:var(--sp-3) 0 var(--sp-1)}
+.chips{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+.chip{min-height:88rpx;display:flex;align-items:center;padding:0 var(--sp-4);border:1rpx solid var(--line);border-radius:999rpx;background:var(--surface);font-size:var(--fs-16);color:var(--ink)}
+.chip.on{background:var(--accent-strong);border-color:var(--accent-strong);color:#FFF}
+.when{display:flex;gap:var(--sp-2)}
+.pick{min-height:88rpx;display:flex;align-items:center;padding:0 var(--sp-3);border:1rpx solid var(--line);border-radius:var(--r-sm);background:var(--surface);font-size:var(--fs-16)}
+.input{height:88rpx;min-height:88rpx;padding:0 var(--sp-2);border:1rpx solid var(--line);border-radius:var(--r-sm);background:var(--surface);font-size:var(--fs-16);box-sizing:border-box;width:100%}
+.textarea{width:100%;min-height:140rpx;box-sizing:border-box;padding:var(--sp-2);border:1rpx solid var(--line);border-radius:var(--r-sm);background:var(--surface);font-size:var(--fs-16);line-height:1.5}
+.photos{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+.photo-cell,.photo-add{position:relative;width:160rpx;height:160rpx;border-radius:var(--r-sm);overflow:hidden}
+.photo-img{width:100%;height:100%}
+.photo-state{position:absolute;left:0;right:0;bottom:0;font-size:var(--fs-12);color:#FFF;background:rgba(0,0,0,.45);text-align:center}
+/* 点按区域保持 88rpx；“×”放在半透明深色圆底上，浅色照片上也看得清 */
+.photo-remove{position:absolute;top:0;right:0;width:88rpx;height:88rpx;display:flex;align-items:flex-start;justify-content:flex-end;padding:8rpx;box-sizing:border-box}
+.photo-remove-icon{width:48rpx;height:48rpx;border-radius:50%;background:rgba(0,0,0,.55);color:#FFF;font-size:var(--fs-20);line-height:48rpx;text-align:center}
+.photo-add{display:flex;align-items:center;justify-content:center;border:1rpx dashed var(--line);background:var(--surface);color:var(--accent-strong);font-size:var(--fs-14)}
+.hint{font-size:var(--fs-13);color:var(--muted);line-height:1.6;margin:var(--sp-2) 0}
+.page button.submit{width:100%}

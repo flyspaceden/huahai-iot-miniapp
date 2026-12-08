@@ -155,6 +155,13 @@
         "result/index",
         "records/index"
       ]
+    },
+    {
+      "root": "planting",
+      "pages": [
+        "list/index",
+        "new/index"
+      ]
     }
   ]
 }

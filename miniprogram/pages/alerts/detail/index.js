@@ -4,12 +4,22 @@ const f = require('../../../services/farm')
 const alerts = require('../../../services/alerts')
 
 const sameScope = scope => { const now = f.session.snapshot(); return now.userId === scope.userId && now.organizationId === scope.organizationId && now.generation === scope.generation }
-const measureOptions = kind => alerts.measuresFor(kind).map(m => ({ ...m, on: false }))
-const MEASURE_OPTIONS = measureOptions('WATER')
+const measureOptions = alert => alerts.measuresFor(alert).map(m => ({ ...m, on: false }))
+const MEASURE_OPTIONS = measureOptions({ kind: 'WATER', unit_type: 'POND' })
+// 备注示例按预警种类给，不在地块和天气预警上出现“增氧机”
+const notePlaceholder = alert => alert.kind === 'WEATHER' ? '例如：已疏通排水沟' : alert.kind === 'DEVICE' ? '例如：重新接好了电源' : alert.unit_type === 'FIELD' ? '例如：灌溉了 1 小时' : '例如：开了两台增氧机'
+// 天气预警不挂单元：照片要归到这个基地里的某个在用单元（后端只收本基地单元的照片）。
+// 按预警的 station_id 找本账号能看到的单元；旧接口没有 station_id 时退回按基地名找（同名基地可能挑错）。
+function baseUnits(alert) {
+  if (!alert || alert.kind !== 'WEATHER') return []
+  const boot = f.session.load('bootstrap', {}) || {}, directory = f.session.load('directory', {}) || {}
+  const ids = alert.station_id ? [alert.station_id] : [...(boot.stations || []), ...(directory.stations || [])].filter(s => s && s.name && s.name === alert.station_name).map(s => s.station_id)
+  return (boot.units || []).filter(u => u && u.unit_id && ids.includes(u.station_id) && (!u.status || u.status === 'ACTIVE')).map(u => ({ unit_id: u.unit_id, name: u.name || u.code || '未命名单元' }))
+}
 const MAX_PHOTOS = 6
 
 Page({
-  data: { alert: null, loading: false, error: '', otherCompany: false, canRead: true, canPhoto: false, busy: '', actionError: '', formOpen: false, measures: MEASURE_OPTIONS, note: '', workOrder: true, formError: '', extraNote: '', photos: [], photoError: '', takeoverText: '', workOrderNotice: '', workOrderTone: '' },
+  data: { photoUnits: [], photoUnitIndex: 0, placeholder: '例如：开了两台增氧机', alert: null, loading: false, error: '', otherCompany: false, canRead: true, canPhoto: false, busy: '', actionError: '', formOpen: false, measures: MEASURE_OPTIONS, note: '', workOrder: true, formError: '', extraNote: '', photos: [], photoError: '', takeoverText: '', workOrderNotice: '', workOrderTone: '' },
   onLoad(options = {}) {
     this.alertId = options.alert_id || ''
     this.targetCompany = options.organization_id || ''
@@ -39,7 +49,7 @@ Page({
       const data = await alerts.api.detail(f, this.alertId)
       if (active()) this.show(data)
     } catch (error) {
-      if (active()) this.setData({ alert: null, error: error.status === 404 ? '这条预警不存在，或你没有这口塘的查看权限' : f.displayError(error) })
+      if (active()) this.setData({ alert: null, error: error.status === 404 ? '这条预警不存在，或你没有查看权限' : f.displayError(error) })
     } finally {
       if (active()) this.setData({ loading: false })
     }
@@ -50,8 +60,11 @@ Page({
     if (this.openForm && alert.condition === 'ACTIVE') { formOpen = true; this.openForm = false }
     const patch = { alert, formOpen: formOpen && alert.condition === 'ACTIVE', takeoverText: this.takeover(alert) }
     // 措施按预警类型给：设备离线只有检修/误报/其他；类型变了才重置勾选。
-    const allowed = alerts.measuresFor(alert.kind)
-    if (this.data.measures.length !== allowed.length || this.data.measures.some(m => !allowed.some(o => o.code === m.code))) patch.measures = measureOptions(alert.kind)
+    const allowed = alerts.measuresFor(alert)
+    if (this.data.measures.length !== allowed.length || this.data.measures.some(m => !allowed.some(o => o.code === m.code))) patch.measures = measureOptions(alert)
+    patch.placeholder = notePlaceholder(alert)
+    if (alert.kind === 'WEATHER') { const units = baseUnits(alert); patch.photoUnits = units; if (this.data.photoUnitIndex >= units.length) patch.photoUnitIndex = 0 }
+    if (typeof wx.setNavigationBarTitle === 'function') wx.setNavigationBarTitle({ title: alert.kindTitle || '预警详情' })
     this.setData(patch)
   },
   // 别人正在处理：提交前先说清楚“提交后改由你处理”（后端允许接手并留记录）。
@@ -115,6 +128,9 @@ Page({
   async addPhoto(e) {
     const alert = this.data.alert
     if (!alert || !this.data.canPhoto || this.data.photos.length >= MAX_PHOTOS) return
+    // 天气预警：照片归到选中的本基地单元；一个都没有就不能附照片
+    const photoUnit = alert.kind === 'WEATHER' ? (this.data.photoUnits[this.data.photoUnitIndex] || {}).unit_id : alert.unit_id
+    if (alert.kind === 'WEATHER' && !photoUnit) { this.setData({ photoError: '找不到这个基地里你能看的塘或地块，暂时不能附照片，可以不带照片提交。' }); return }
     const source = e.currentTarget.dataset.source === 'album' ? 'album' : 'camera'
     const scope = f.session.snapshot()
     let file
@@ -128,12 +144,18 @@ Page({
     this.setData({ photoError: '', photos: this.data.photos.concat({ key, path: file.local_path, state: 'uploading', photo_id: '' }) })
     const patch = values => { if (sameScope(scope) && this.data.photos.some(p => p.key === key)) this.setData({ photos: this.data.photos.map(p => p.key === key ? { ...p, ...values } : p) }) }
     try {
-      const photoId = await alerts.registerPhoto(f, file, source, alert.unit_id)
+      const photoId = await alerts.registerPhoto(f, file, source, photoUnit)
       patch({ state: 'done', photo_id: photoId })
     } catch (error) {
       patch({ state: 'failed' })
       if (sameScope(scope)) this.setData({ photoError: '照片上传失败：' + f.displayError(error) + '。可以移除后不带照片提交。' })
     }
+  },
+  // 天气预警换照片归属的单元：已拍的照片归在原单元，换了就清掉重拍，免得提交时混着两处。
+  photoUnitChange(e) {
+    const index = Number(e.detail.value)
+    if (!this.data.photoUnits[index] || index === this.data.photoUnitIndex) return
+    this.setData({ photoUnitIndex: index, photos: [], photoError: '' })
   },
   removePhoto(e) {
     const key = e.currentTarget.dataset.key
@@ -156,7 +178,7 @@ Page({
     this.mine = true
     const order = done.work_order
     const notice = order ? (order.created ? '已生成报修单' : order.reused ? '沿用了这台网关未完成的报修单' : '未生成报修单：' + (order.reason || '原因未知')) : ''
-    this.setData({ formOpen: false, note: '', measures: measureOptions(alert.kind), photos: [], photoError: '', takeoverText: '', workOrderNotice: notice, workOrderTone: order && !order.created && !order.reused ? 'warn' : 'ok' })
+    this.setData({ formOpen: false, note: '', measures: measureOptions(alert), photos: [], photoError: '', takeoverText: '', workOrderNotice: notice, workOrderTone: order && !order.created && !order.reused ? 'warn' : 'ok' })
     wx.showToast({ title: skipped ? '已记录；' + skipped + ' 张未上传成功的照片没有附上' : '已记录处理', icon: 'none' })
   },
   extraInput(e) { this.setData({ extraNote: e.detail.value }) },

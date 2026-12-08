@@ -1,0 +1,6 @@
+/* 种植记录分包共用 */
+.page{padding:var(--sp-3) var(--sp-3) calc(var(--sp-8) + env(safe-area-inset-bottom));background:var(--bg);min-height:100vh;box-sizing:border-box;color:var(--ink)}
+.error{color:var(--crit);font-size:var(--fs-14);margin:var(--sp-2) 0;overflow-wrap:anywhere}
+.muted{color:var(--muted);font-size:var(--fs-14);padding:var(--sp-4) var(--sp-1)}
+.page .error button{display:inline-flex;width:auto;margin:var(--sp-1) var(--sp-2) 0 0;min-height:88rpx}
+.num{font-variant-numeric:tabular-nums}

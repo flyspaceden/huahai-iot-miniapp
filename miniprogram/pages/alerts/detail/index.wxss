@@ -52,3 +52,4 @@
 .photo-add{width:160rpx;height:160rpx;display:flex;align-items:center;justify-content:center;border:2rpx dashed var(--line);border-radius:var(--r-sm);font-size:var(--fs-14);color:var(--accent-strong);background:var(--surface)}
 .photo-error{font-size:var(--fs-13);color:var(--crit);margin-top:var(--sp-1);overflow-wrap:anywhere}
 .order-warn{border-color:rgba(184,110,0,.4)}.order-warn .card-copy{color:var(--warn-strong)}
+.photo-unit{font-size:var(--fs-14);color:var(--accent-strong);padding:var(--sp-1) 0 var(--sp-2)}

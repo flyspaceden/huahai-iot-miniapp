@@ -114,3 +114,46 @@ test('单塘预警页标题带塘名；没有塘名只写“预警”', () => {
   tabs.onLoad({})
   assert.equal(tabs.data.title, '预警')
 })
+
+test('天气预警显示 place、按灾害取标题、详情不画曲线；地块预警不写“塘”', () => {
+  const view = require(path.join(root, 'insurer/alerts/view.js'))
+  const weather = alert({ unit_name: null, metric_name: '雨量', unit: 'mm', last_value: 62, severity: 'WARNING', title: '暴雨预警', place: '示例基地（全基地）', series: [{ v: 1 }, { v: 2 }] })
+  const row = view.rowView(weather)
+  assert.equal(row.title, '暴雨预警')
+  assert.equal(row.where, '华海公司 › 示例基地（全基地）')
+  assert.equal(view.rowView({ ...weather, severity: 'CRITICAL' }).title, '暴雨严重预警')
+  const detail = view.detailView(weather)
+  assert.deepEqual(detail.points, [])
+  assert.equal(detail.placeLabel, '范围')
+  const soil = view.detailView(alert({ unit_name: '荔枝一区', metric_name: '土壤湿度', unit: '%', title: '土壤预警', place: null }))
+  assert.equal(soil.title, '土壤湿度预警')
+  assert.equal(soil.placeLabel, '所在地块')
+  assert.equal(view.detailView(alert()).placeLabel, '所在塘')
+})
+
+test('保险接口没有 kind：按 place / unit_name / title 判断种类，“处理中”按种类写', () => {
+  const { sideOf, alertState } = require(path.join(root, 'insurer/alert-state.js'))
+  const weather = { place: '示例基地（全基地）', unit_name: null, title: '暴雨预警' }
+  const soil = { place: null, unit_name: '荔枝一区', title: '土壤预警' }
+  const pond = { place: null, unit_name: '3 号塘', title: '水质预警' }
+  assert.equal(sideOf(weather), 'WEATHER')
+  assert.equal(sideOf(soil), 'FIELD')
+  assert.equal(sideOf({ ...soil, title: '土壤严重预警' }), 'FIELD')
+  assert.equal(sideOf(pond), 'POND')
+  const handling = a => alertState({ ...a, condition: 'ACTIVE', handling: 'CLAIMED' }).text
+  assert.equal(handling(pond), '养殖方处理中')
+  assert.equal(handling(soil), '种植方处理中')
+  assert.equal(handling(weather), '处理中')
+  assert.equal(alertState({ ...weather, condition: 'ACTIVE', handling: 'NONE' }).text, '进行中')
+})
+
+test('保险接口给了 kind / unit_type：按字段认种类，不再靠标题推断', () => {
+  const { sideOf, alertState } = require(path.join(root, 'insurer/alert-state.js'))
+  // 标题、place 都故意给成会推断错的样子，确认优先用字段
+  assert.equal(sideOf({ kind: 'WEATHER', unit_type: null, place: null, unit_name: '荔枝一区', title: '水质预警' }), 'WEATHER')
+  assert.equal(sideOf({ kind: 'WATER', unit_type: 'FIELD', place: null, unit_name: '荔枝一区', title: '水质预警' }), 'FIELD')
+  assert.equal(sideOf({ kind: 'WATER', unit_type: 'POND', place: null, unit_name: '3 号塘', title: '土壤预警' }), 'POND')
+  const handling = a => alertState({ ...a, condition: 'ACTIVE', handling: 'CLAIMED' }).text
+  assert.equal(handling({ kind: 'WATER', unit_type: 'FIELD', title: '水质预警' }), '种植方处理中')
+  assert.equal(handling({ kind: 'WEATHER', unit_type: null, unit_name: '3 号塘' }), '处理中')
+})

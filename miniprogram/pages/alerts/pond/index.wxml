@@ -12,11 +12,11 @@
   <view wx:if="{{loading && !items.length && !units.length}}" class="muted">读取中…</view>
 
   <block wx:if="{{!unitId}}">
-    <view class="section-title">选一口{{words.unit}}设置提醒</view>
-    <hh-empty wx:if="{{!loading && !error && !units.length}}" text="没有可以设置提醒的{{words.unit}}"/>
+    <view class="section-title">{{hasField ? '选一口' + words.unit + '或一块地设置提醒' : '选一口' + words.unit + '设置提醒'}}</view>
+    <hh-empty wx:if="{{!loading && !error && !units.length}}" text="{{hasField ? '没有可以设置提醒的' + words.unit + '或地块' : '没有可以设置提醒的' + words.unit}}"/>
     <view wx:for="{{units}}" wx:key="unit_id" class="card unit-row" data-id="{{item.unit_id}}" bindtap="openUnit" aria-role="link">
       <view class="unit-main">
-        <view class="unit-name">{{item.name || item.code || '未命名' + words.unit}}<text wx:if="{{item.station_name}}" class="unit-station"> · {{item.station_name}}</text></view>
+        <view class="unit-name">{{item.name || item.code || (item.isField ? '未命名地块' : '未命名' + words.unit)}}<text wx:if="{{item.station_name}}" class="unit-station"> · {{item.station_name}}</text></view>
         <view class="unit-summary">{{item.summary}}</view>
         <view wx:if="{{item.problemText}}" class="unit-problem">{{item.problemText}}</view>
       </view>
@@ -43,7 +43,7 @@
     <block wx:if="{{canRead}}">
     <view class="section-head">
       <view class="section-title">提醒项</view>
-      <view class="section-link" bindtap="alerts" aria-role="link">本{{words.unit}}预警 ›</view>
+      <view class="section-link" bindtap="alerts" aria-role="link">{{place}}的预警 ›</view>
     </view>
     <view wx:if="{{!canConfigure && items.length}}" class="hint">只有公司负责人能修改提醒设置，你可以查看。</view>
     <view wx:for="{{items}}" wx:key="metric_code" class="card item {{item.enabled?'on':''}}">
@@ -51,6 +51,10 @@
         <view class="item-name">{{item.name}}<text wx:if="{{item.unit}}" class="item-unit">（{{item.unit}}）</text></view>
         <switch checked="{{item.enabled}}" data-index="{{index}}" bindchange="toggleItem" disabled="{{!canConfigure}}" color="#0B6E6F"/>
       </view>
+      <view wx:if="{{item.source==='STANDARD' && !item.touched}}" class="item-std"><text class="item-std-tag">按国家标准</text>{{item.standardText}}</view>
+      <view wx:elif="{{item.source==='STANDARD'}}" class="item-std">改动后按你填的线判断（保存后生效）；关掉就是这一项不提醒</view>
+      <view wx:elif="{{isField && item.source==='CUSTOM'}}" class="item-std"><text class="item-std-tag">自设线</text>按你们设的线判断</view>
+      <view wx:elif="{{isField && item.configured && !item.enabled}}" class="item-std">已关闭，这一项不提醒</view>
       <view wx:if="{{item.probeText}}" class="item-probe {{item.probeWarn?'is-warn':''}}">{{item.probeText}}</view>
       <view class="grid">
         <view class="field"><text class="field-label">预警下限</text><input class="input" type="text" value="{{item.warn_low}}" data-index="{{index}}" data-field="warn_low" bindinput="itemInput" disabled="{{!canConfigure}}" placeholder="不设"/></view>
@@ -65,7 +69,7 @@
 
     <view class="section-title">接收人</view>
     <view class="card">
-      <view wx:if="{{recipientsFallback}}" class="hint">这口{{words.unit}}没有负责人，预警会通知公司负责人。</view>
+      <view wx:if="{{recipientsFallback}}" class="hint">{{isField ? '这块地' : '这口' + words.unit}}没有负责人，预警会通知公司负责人。</view>
       <view wx:if="{{!recipients.length}}" class="muted-line">还没有人会收到提醒</view>
       <view wx:for="{{recipients}}" wx:key="user_id" class="person">
         <view class="person-main">

@@ -13,7 +13,7 @@ Page({
     version: 0, items: [], recipients: [], recipientsVersion: 0, recipientsFallback: false,
     saving: '', itemsError: '', recipientsError: '', members: [], memberIndex: 0,
     remainingText: '', remainingLow: false, oaText: '', smsText: '', testResults: [], testError: '',
-    words: { unit: '塘' },
+    words: { unit: '塘' }, isField: false, place: '本塘', hasField: false,
   },
   onLoad(options = {}) {
     this.unitId = options.unit_id || ''
@@ -26,8 +26,10 @@ Page({
     const unit = this.unitId ? (f.session.load('bootstrap', {}).units || []).find(u => u.unit_id === this.unitId) : null
     this.unit = unit || (this.unitId ? { unit_id: this.unitId } : null)
     const canRead = permissions['iot.alerts.read'] === true, canTelemetry = permissions['iot.telemetry.read'] === true && !!this.unitId
+    // 地块叫“这块地”，不出现“塘”；列表里有地块时标题改成“塘或地块”。
+    const isField = !!(unit && unit.unit_type === 'FIELD'), hasField = (f.session.load('bootstrap', {}).units || []).some(u => u && u.unit_type === 'FIELD')
     // 叫法按公司类型：锦鲤公司“鱼池”，水产公司“塘”；锦鲤公司的列表页导航栏标题跟着改。
-    this.setData({ words, unitId: this.unitId, unitName: unit ? unit.name : this.unitId ? '本' + words.unit : '', canRead, canTelemetry, canConfigure: canRead && permissions['iot.alerts.configure'] === true, canPickMembers: permissions['members.read'] === true })
+    this.setData({ isField, hasField, place: isField ? '这块地' : '本' + words.unit, words, unitId: this.unitId, unitName: unit ? unit.name : this.unitId ? '本' + words.unit : '', canRead, canTelemetry, canConfigure: canRead && permissions['iot.alerts.configure'] === true, canPickMembers: permissions['members.read'] === true })
     if (!this.unitId && f.isKoi()) wx.setNavigationBarTitle({ title: '本' + words.unit + '提醒' })
     if (!canRead && !canTelemetry) { this.setData({ error: this.unitId ? '当前账号没有监测数据或预警查看权限，请联系场长或公司超级管理员' : '当前账号没有预警查看权限，请联系场长或公司超级管理员' }); return }
     if (this.unitId) wx.setNavigationBarTitle({ title: (unit ? unit.name + ' · ' : '') + (canRead ? '读数与提醒' : '读数') })
@@ -52,7 +54,8 @@ Page({
       if (!this.unitId) {
         const overview = await alerts.api.overview(f)
         if (!active()) return
-        this.setData({ units: (overview.units || []).map(u => ({ ...u, summary: (u.enabled_count ? '已开 ' + u.enabled_count + ' 项' : '未开提醒') + ' · ' + (u.recipient_count ? u.recipient_count + ' 人接收' : '无人接收'), problemText: (u.problems || []).join('；') })) })
+        const types = new Map((f.session.load('bootstrap', {}).units || []).map(x => [x.unit_id, x.unit_type]))
+        this.setData({ units: (overview.units || []).map(u => ({ ...u, isField: types.get(u.unit_id) === 'FIELD', summary: (u.enabled_count ? '已开 ' + u.enabled_count + ' 项' : '未开提醒') + ' · ' + (u.recipient_count ? u.recipient_count + ' 人接收' : '无人接收'), problemText: (u.problems || []).join('；') })) })
         return
       }
       const settings = await alerts.api.settings(f, this.unitId)
@@ -92,7 +95,7 @@ Page({
   },
   // 只改接收人时不覆盖还没保存的提醒项输入。
   apply(settings, { items = true } = {}) {
-    const view = alerts.settingsView(settings, { reveal: this.data.canConfigure, me: f.session.snapshot().userId })
+    const view = alerts.settingsView(settings, { reveal: this.data.canConfigure, me: f.session.snapshot().userId, place: this.data.isField ? '这块地' : undefined, field: this.data.isField })
     this.setData({ ...(items ? { version: view.version, items: view.items } : {}), recipients: view.recipients, recipientsVersion: view.recipientsVersion, recipientsFallback: view.recipientsFallback })
     if (items) this.attachThresholds()
   },
@@ -100,12 +103,12 @@ Page({
   toggleItem(e) {
     if (!this.data.canConfigure) return
     const index = Number(e.currentTarget.dataset.index)
-    this.setData({ ['items[' + index + '].enabled']: !!e.detail.value, itemsError: '' })
+    this.setData({ ['items[' + index + '].enabled']: !!e.detail.value, ['items[' + index + '].touched']: true, itemsError: '' })
   },
   itemInput(e) {
     const { index, field } = e.currentTarget.dataset
     if (!['warn_low', 'warn_high', 'crit_low', 'crit_high', 'sustain_minutes'].includes(field)) return
-    this.setData({ ['items[' + Number(index) + '].' + field]: e.detail.value, itemsError: '' })
+    this.setData({ ['items[' + Number(index) + '].' + field]: e.detail.value, ['items[' + Number(index) + '].touched']: true, itemsError: '' })
   },
   // 写操作开始就让还在路上的读取作废（旧版本号不会覆盖保存结果）。
   beginWrite(kind, patch) { this.sequence = (this.sequence || 0) + 1; this.setData({ saving: kind, loading: false, ...patch }) },
@@ -165,7 +168,7 @@ Page({
       if (!sameScope(scope)) return
       const taken = new Set(this.data.recipients.map(r => r.user_id))
       const members = f.items(result).filter(m => m.user_id && !taken.has(m.user_id)).map(m => ({ user_id: m.user_id, name: m.display_name || m.applicant_name || '未命名成员' }))
-      this.setData({ members, memberIndex: 0, recipientsError: members.length ? '' : '本' + this.data.words.unit + '没有其他可添加的成员' })
+      this.setData({ members, memberIndex: 0, recipientsError: members.length ? '' : this.data.place + '没有其他可添加的成员' })
     } catch (error) {
       if (sameScope(scope)) this.setData({ recipientsError: f.displayError(error) })
     }

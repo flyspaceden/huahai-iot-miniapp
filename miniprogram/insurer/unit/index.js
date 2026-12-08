@@ -15,7 +15,11 @@ const LOADERS = {
   DEVICES: async (ctx, unit) => v.devicesView(await ctx.api.get(home(unit) + '/devices')),
   ALERTS: async (ctx, unit) => v.alertsView(await ctx.api.get(home(unit) + '/alerts?state=open'), unit.unit_id, unit.name),
   AI: async (ctx, unit) => v.aiView(await ctx.api.get(home(unit) + '/ai')),
-  RECORDS: async (ctx, unit) => ({ ...v.recordsView(await ctx.api.get(home(unit) + '/records')), more: false, moreError: '' }),
+  // 塘口是养殖记录，地块是种植记录（同一个接口，地块看 planting）
+  RECORDS: async (ctx, unit) => {
+    const res = await ctx.api.get(home(unit) + '/records')
+    return { ...(unit.unit_type === 'FIELD' ? v.plantingView(res) : v.recordsView(res)), more: false, moreError: '' }
+  },
   PHOTOS: async (ctx, unit) => v.photosView(await ctx.api.get(home(unit) + '/photos')),
   // 地块同时读氮磷钾化验值：化验值读失败只在卡片里写“化验值读取失败”，资料列表照常显示；塘口不读。
   DOCUMENTS: async (ctx, unit) => {
@@ -42,7 +46,7 @@ function pumpThumbs() {
   }
 }
 
-// 这类单元没有的种类（如地块的预警、养殖记录）不发请求，直接显示“暂无数据”。
+// 这类单元没有的种类（如地块的 AI 分析；棚舍等其他类型只有档案、现场照片、天气）不发请求，直接显示“暂无数据”。
 const skipped = (unit, code) => !s.supports(unit, code)
 
 const base = s.define({ head: null, order: [], sections: {}, ranges: v.RANGES }, async function (ctx) {
@@ -51,7 +55,7 @@ const base = s.define({ head: null, order: [], sections: {}, ranges: v.RANGES },
   catch (error) { ctx.set({ head: null, order: [], sections: {} }); throw error }
   const order = v.sectionOrder(unit).filter(code => LOADERS[code])
   const sections = {}
-  for (const code of order) sections[code] = { state: skipped(unit, code) ? 'none' : 'loading', title: v.TITLES[code] }
+  for (const code of order) sections[code] = { state: skipped(unit, code) ? 'none' : 'loading', title: v.titleOf(unit, code) }
   this.unit = unit
   this.seriesTicket = (this.seriesTicket || 0) + 1
   const head = v.profileView(unit)
@@ -77,7 +81,7 @@ Page({
   },
 
   async loadSection(code) {
-    const ctx = this.ctx, unit = this.unit, title = v.TITLES[code]
+    const ctx = this.ctx, unit = this.unit, title = v.titleOf(unit, code)
     if (!ctx || !unit || !LOADERS[code] || skipped(unit, code)) return
     const key = 'sections.' + code
     ctx.set({ [key]: { state: 'loading', title } })
@@ -114,16 +118,22 @@ Page({
     catch (error) { set({ state: 'error', error: failText(error) }) }
   },
 
-  // 预警：点一条进详情；底部进这口塘已结束的预警。
+  // 预警：点一条进详情（天气预警也用本单元跳详情）；底部进这口塘或这块地已结束的预警。
   openAlert(e) { const url = e.currentTarget.dataset.url; if (url) { this.viewing = false; wx.navigateTo({ url }) } },
   openEnded(e) { const url = e.currentTarget.dataset.url; if (url) { this.viewing = false; wx.navigateTo({ url }) } },
 
-  // 养殖记录：按 next_cursor 接着读，追加到时间线后面。
+  // 养殖记录 / 种植记录：按 next_cursor 接着读，追加到后面（种植记录的翻页参数是 planting_cursor）。
   async loadMoreRecords() {
     const ctx = this.ctx, now = this.data.sections.RECORDS
     if (!ctx || !now || now.state !== 'ready' || now.more || !now.nextCursor) return
     ctx.set({ 'sections.RECORDS.more': true, 'sections.RECORDS.moreError': '' })
     try {
+      if (now.planting) {
+        const next = v.plantingView(await ctx.api.get(home(this.unit) + '/records?planting_cursor=' + encodeURIComponent(now.nextCursor)))
+        const items = now.items.concat(next.items.filter(item => !now.items.some(row => row.id === item.id)))
+        ctx.set({ 'sections.RECORDS.items': items, 'sections.RECORDS.nextCursor': next.nextCursor, 'sections.RECORDS.more': false })
+        return
+      }
       const next = v.recordsView(await ctx.api.get(home(this.unit) + '/records?cursor=' + encodeURIComponent(now.nextCursor)))
       ctx.set({ 'sections.RECORDS.events': now.events.concat(next.events), 'sections.RECORDS.nextCursor': next.nextCursor, 'sections.RECORDS.more': false })
     } catch (error) { ctx.set({ 'sections.RECORDS.more': false, 'sections.RECORDS.moreError': failText(error) }) }

@@ -1,0 +1,46 @@
+<view class="page">
+  <view class="head-name">{{unitName || '这块地'}}</view>
+
+  <view class="card">
+    <view class="label">做了什么</view>
+    <view class="chips">
+      <view wx:for="{{types}}" wx:key="code" class="chip {{type===item.code?'on':''}}" data-code="{{item.code}}" bindtap="pickType" aria-role="radio" aria-checked="{{type===item.code}}">{{item.label}}</view>
+    </view>
+
+    <view class="label">什么时候（可补记最近 30 天）</view>
+    <view class="when">
+      <picker mode="date" value="{{day}}" start="{{minDay}}" end="{{maxDay}}" bindchange="dayChange"><view class="pick num">{{day}}</view></picker>
+      <picker mode="time" value="{{time}}" bindchange="timeChange"><view class="pick num">{{time}}</view></picker>
+    </view>
+
+    <block wx:if="{{material}}">
+      <view class="label">用了什么（可不填）</view>
+      <input class="input" value="{{materialName}}" bindinput="materialNameInput" maxlength="{{limits.material_name}}" placeholder="例如：复合肥"/>
+      <view class="label">用量（可不填）</view>
+      <input class="input" value="{{materialAmount}}" bindinput="materialAmountInput" maxlength="{{limits.material_amount}}" placeholder="例如：25 公斤"/>
+    </block>
+
+    <view class="label">说明（可不填）</view>
+    <textarea class="textarea" value="{{note}}" bindinput="noteInput" maxlength="{{limits.note}}" placeholder="例如：东边两垄，雨后补施" auto-height/>
+
+    <block wx:if="{{canPhoto}}">
+      <view class="label">现场照片（可不拍，最多 9 张）</view>
+      <view class="photos">
+        <view wx:for="{{photos}}" wx:key="key" class="photo-cell">
+          <image class="photo-img" src="{{item.path}}" mode="aspectFill"/>
+          <view class="photo-state">{{item.state==='done'?'已上传':item.state==='failed'?'上传失败':'上传中…'}}</view>
+          <view class="photo-remove" data-key="{{item.key}}" bindtap="removePhoto" aria-role="button" aria-label="移除这张照片"><view class="photo-remove-icon">×</view></view>
+        </view>
+        <block wx:if="{{photos.length < limits.photos}}">
+          <view class="photo-add" data-source="camera" bindtap="addPhoto" aria-role="button">拍照</view>
+          <view class="photo-add" data-source="album" bindtap="addPhoto" aria-role="button">相册</view>
+        </block>
+      </view>
+      <view wx:if="{{photoError}}" class="error">{{photoError}}</view>
+    </block>
+  </view>
+
+  <view wx:if="{{error}}" class="error">{{error}}</view>
+  <view class="hint">记录不能修改；记错了可以作废后重记。</view>
+  <button class="btn btn-primary submit" bindtap="submit" loading="{{busy}}" disabled="{{busy || !canRecord || !unitId}}">提交</button>
+</view>

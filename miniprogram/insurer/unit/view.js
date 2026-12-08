@@ -5,7 +5,7 @@ const { clock } = require('../../services/alerts')
 const { analysisView } = require('../../services/water-analysis')
 const { weatherView } = require('../../services/weather')
 const { observedView } = require('../../services/field-monitor')
-const { alertState } = require('../alert-state')
+const { alertState, sideOf } = require('../alert-state')
 const { unitText } = require('../unit-text')
 const { CATEGORIES, CATEGORY_LABELS, categoryOf } = require('../../services/lab-category')
 const { nutrientView } = require('../../services/soil-nutrients')
@@ -14,11 +14,15 @@ const DASH = '—'
 // 固定顺序：档案、读数和曲线、设备状态、预警、AI 分析和建议、养殖记录、现场照片、报告和检测资料、天气。
 const ORDER = ['PROFILE', 'READINGS', 'DEVICES', 'ALERTS', 'AI', 'RECORDS', 'PHOTOS', 'DOCUMENTS', 'WEATHER']
 const TITLES = { PROFILE: '基本档案', READINGS: '读数和曲线', DEVICES: '设备状态', ALERTS: '预警', AI: 'AI 分析和建议', RECORDS: '养殖记录', PHOTOS: '现场照片', DOCUMENTS: '报告和检测资料', WEATHER: '天气' }
+// 地块的记录块是种植记录（第 4 期）；其余块标题塘口、地块一样。
+const titleOf = (unit, code) => code === 'RECORDS' && unit && unit.unit_type === 'FIELD' ? '种植记录' : TITLES[code]
 const DISCLAIMER = 'AI 输出仅作参考'
 const RANGES = [{ code: '24h', label: '近 24 小时' }, { code: '7d', label: '近 7 天' }]
 const DEVICE_TONES = { NORMAL: 'ok', DELAYED: 'warn', OFFLINE: 'crit' }
 // 保险端预警状态只分四种，不出现处理人或处理过程（换算见 ../alert-state.js，与预警页同一份）。
 const alertStateText = a => alertState(a).text
+// 天气预警的认法与预警页同一份（../alert-state 的 sideOf：优先 kind，旧接口按 place / unit_name 推断）
+const isWeather = a => sideOf(a) === 'WEATHER'
 const STATUS_PILLS = { ALERTING: ['预警中', 'crit'], OFFLINE: ['设备离线', 'warn'] }
 
 const text = value => typeof value === 'string' ? value : value === null || value === undefined ? '' : String(value)
@@ -71,9 +75,11 @@ function devicesView(res) {
   return { items, empty: !items.length }
 }
 
+// 预警块：塘口水质、地块土壤写指标名；所在基地的天气预警（第 4 期）写灾害标题（暴雨预警等），下面一行写“某某基地（全基地）”。
 function alertsView(res, unitId, unitName) {
   const items = list(res && res.items).map(a => ({
-    alertId: text(a.alert_id), title: text(a.metric_name) || '预警',
+    alertId: text(a.alert_id), title: isWeather(a) ? text(a.title) || '天气预警' : text(a.metric_name) || '预警',
+    placeText: isWeather(a) ? text(a.place) : '',
     valueText: a.last_value === null || a.last_value === undefined ? '' : text(a.last_value) + (a.unit ? ' ' + a.unit : ''),
     stateText: alertState(a).text, tone: alertState(a).tone, openedText: clock(a.opened_at),
     url: '/insurer/alerts/detail/index?unit_id=' + encodeURIComponent(unitId) + '&alert_id=' + encodeURIComponent(text(a.alert_id)),
@@ -118,6 +124,29 @@ function recordsView(res) {
     events: list(events.items).map(eventView),
     nextCursor: events.next_cursor || '',
   }
+}
+
+// 地块的种植记录（第 4 期）：一行“类型 · 用了什么 用量 · 几张照片”，下面是北京时间、记录人和说明。
+// 保险方只看照片张数，接口不给照片本身，这里也不出任何可点的照片。
+function plantingLine(p) {
+  const r = p || {}, count = Number(r.photo_count) || 0
+  const material = [text(r.material_name).trim(), text(r.material_amount).trim()].filter(Boolean).join(' ')
+  return [text(r.type_label) || '记录', material, count > 0 ? count + ' 张照片' : ''].filter(Boolean).join(' · ')
+}
+const pad2 = n => String(n).padStart(2, '0')
+// 北京时间“年-月-日 时:分”；读不出时间时为空。
+function beijingTime(value) {
+  const ms = Date.parse(text(value))
+  if (!Number.isFinite(ms)) return ''
+  const d = new Date(ms + 8 * 3600000)
+  return d.getUTCFullYear() + '-' + pad2(d.getUTCMonth() + 1) + '-' + pad2(d.getUTCDate()) + ' ' + pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes())
+}
+function plantingView(res) {
+  const planting = res && res.planting || {}
+  const items = list(planting.items).map(r => ({
+    id: text(r.record_id), line: plantingLine(r), timeText: beijingTime(r.occurred_at), note: text(r.note), recorderText: text(r.recorder_name),
+  }))
+  return { planting: true, items, nextCursor: text(planting.next_cursor) }
 }
 
 // 现场照片：每张一格，缩略图另外下载后填 url；按拍摄日期分组（接口已按拍摄时间新的在前）。
@@ -194,4 +223,4 @@ function weatherSectionView(res) {
   return { stationName: text(value.station_name), observed, current: weatherView(value.current), forecast: forecastView(value.forecast) }
 }
 
-module.exports = { alertStateText, ORDER, TITLES, RANGES, DISCLAIMER, sectionOrder, profileView, readingsView, seriesView, devicesView, alertsView, aiView, recordsView, eventView, photoGroups, photosView, labGroups, documentsView, nutrientsView, nutrientsFailed, NUTRIENTS_FAILED, forecastView, weatherSectionView, OBSERVED_ERROR }
+module.exports = { alertStateText, ORDER, TITLES, titleOf, plantingLine, plantingView, RANGES, DISCLAIMER, sectionOrder, profileView, readingsView, seriesView, devicesView, alertsView, aiView, recordsView, eventView, photoGroups, photosView, labGroups, documentsView, nutrientsView, nutrientsFailed, NUTRIENTS_FAILED, forecastView, weatherSectionView, OBSERVED_ERROR }
