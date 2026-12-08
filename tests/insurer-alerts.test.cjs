@@ -146,3 +146,14 @@ test('保险接口没有 kind：按 place / unit_name / title 判断种类，“
   assert.equal(handling(weather), '处理中')
   assert.equal(alertState({ ...weather, condition: 'ACTIVE', handling: 'NONE' }).text, '进行中')
 })
+
+test('保险接口给了 kind / unit_type：按字段认种类，不再靠标题推断', () => {
+  const { sideOf, alertState } = require(path.join(root, 'insurer/alert-state.js'))
+  // 标题、place 都故意给成会推断错的样子，确认优先用字段
+  assert.equal(sideOf({ kind: 'WEATHER', unit_type: null, place: null, unit_name: '荔枝一区', title: '水质预警' }), 'WEATHER')
+  assert.equal(sideOf({ kind: 'WATER', unit_type: 'FIELD', place: null, unit_name: '荔枝一区', title: '水质预警' }), 'FIELD')
+  assert.equal(sideOf({ kind: 'WATER', unit_type: 'POND', place: null, unit_name: '3 号塘', title: '土壤预警' }), 'POND')
+  const handling = a => alertState({ ...a, condition: 'ACTIVE', handling: 'CLAIMED' }).text
+  assert.equal(handling({ kind: 'WATER', unit_type: 'FIELD', title: '水质预警' }), '种植方处理中')
+  assert.equal(handling({ kind: 'WEATHER', unit_type: null, unit_name: '3 号塘' }), '处理中')
+})
