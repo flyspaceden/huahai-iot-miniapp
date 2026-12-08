@@ -5,8 +5,7 @@ const { clock } = require('../../services/alerts')
 const { analysisView } = require('../../services/water-analysis')
 const { weatherView } = require('../../services/weather')
 const { observedView } = require('../../services/field-monitor')
-const { alertState } = require('../alert-state')
-const { isWeather } = require('../alerts/view')
+const { alertState, sideOf } = require('../alert-state')
 const { unitText } = require('../unit-text')
 const { CATEGORIES, CATEGORY_LABELS, categoryOf } = require('../../services/lab-category')
 const { nutrientView } = require('../../services/soil-nutrients')
@@ -22,6 +21,8 @@ const RANGES = [{ code: '24h', label: '近 24 小时' }, { code: '7d', label: '�
 const DEVICE_TONES = { NORMAL: 'ok', DELAYED: 'warn', OFFLINE: 'crit' }
 // 保险端预警状态只分四种，不出现处理人或处理过程（换算见 ../alert-state.js，与预警页同一份）。
 const alertStateText = a => alertState(a).text
+// 天气预警的认法与预警页同一份（../alert-state 的 sideOf：优先 kind，旧接口按 place / unit_name 推断）
+const isWeather = a => sideOf(a) === 'WEATHER'
 const STATUS_PILLS = { ALERTING: ['预警中', 'crit'], OFFLINE: ['设备离线', 'warn'] }
 
 const text = value => typeof value === 'string' ? value : value === null || value === undefined ? '' : String(value)
