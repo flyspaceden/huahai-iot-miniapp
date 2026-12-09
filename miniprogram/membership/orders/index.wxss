@@ -1,2 +1,10 @@
-/* AI 会员 · 我的申请（空壳） */
-.membership-shell{padding:var(--sp-3);font-size:var(--fs-16);line-height:1.65}
+/* AI 会员 · 我的申请；颜色取 app.wxss 令牌，触控区不小于 88rpx（44px）。 */
+.membership-orders{padding:var(--sp-3) var(--sp-3) calc(var(--sp-8) + env(safe-area-inset-bottom));font-size:var(--fs-16);line-height:1.65}
+.ms-caption{color:var(--muted);font-size:var(--fs-14)}
+.mr-card{display:flex;flex-direction:column;gap:var(--sp-1);margin-bottom:var(--sp-2)}
+.mr-row{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2)}
+.mr-title{font-weight:650;color:var(--ink);min-width:0;overflow-wrap:anywhere}
+.mr-line{color:var(--ink);overflow-wrap:anywhere}
+/* 内置 wx-button 184px 定宽与左右 auto 外边距会挤窄按钮；按原意重申（0,2,0 以上） */
+.membership-orders .mr-cancel{width:100%;max-width:none;margin:var(--sp-1) 0 0}
+.membership-orders .ui-feedback>.ui-action{flex:0 0 auto;width:auto;max-width:none;margin-left:0;margin-right:0}

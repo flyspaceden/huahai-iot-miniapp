@@ -1,4 +1,52 @@
-<view class="page membership-shell">
-  <view class="ui-page-title">开通与续费</view>
-  <view class="empty">这一页正在准备中，请先回到 AI 会员总览。</view>
+<view class="page membership-open">
+  <view class="ui-page-title">{{title || 'AI 会员办理'}}</view>
+  <view wx:if="{{error}}" class="ui-feedback is-error"><view>{{error}}<view wx:if="{{errorDetail}}" class="ui-feedback-detail">{{errorDetail}}</view></view><button bindtap="load" class="ui-action">重试</button></view>
+  <view wx:if="{{loading && !loaded}}" class="empty">正在读取…</view>
+
+  <block wx:if="{{loaded && !error}}">
+    <!-- 加量：两个档位，各自显示报价 -->
+    <block wx:if="{{kind === 'ADDON'}}">
+      <view class="ms-note">加量只在本周有效，周一 0 点重置。</view>
+      <view class="mo-tiers">
+        <button wx:for="{{tiers}}" wx:key="ratio" class="mo-tier {{tier === item.ratio ? 'is-on' : ''}}" data-ratio="{{item.ratio}}" bindtap="pickTier" aria-pressed="{{tier === item.ratio}}">
+          <view class="mo-tier-label">{{item.label}}</view>
+          <view class="ms-caption">{{item.payableText || (item.failed ? '价格暂时读不到' : '正在报价…')}}</view>
+        </button>
+      </view>
+    </block>
+
+    <!-- 开通 / 续费 / 加塘：勾选塘和地块 -->
+    <block wx:else>
+      <view wx:if="{{!rows.length}}" class="empty">{{kind === 'ADD_OBJECT' ? '没有可以加的塘或地块（只能加平台已核定、还没开通的）' : '公司还没有塘或地块'}}</view>
+      <view wx:else class="card mo-list">
+        <view wx:for="{{rows}}" wx:key="id" class="mo-row {{item.disabled ? 'is-disabled' : ''}}" data-id="{{item.id}}" bindtap="toggle" role="checkbox" aria-checked="{{item.checked}}" aria-disabled="{{item.disabled}}">
+          <view class="mo-check {{item.checked ? 'is-on' : ''}}">{{item.checked ? '✓' : ''}}</view>
+          <view class="mo-copy">
+            <view class="mo-name">{{item.name}}</view>
+            <view class="ms-caption">{{item.disabled ? item.hint : item.sub}}</view>
+          </view>
+          <view wx:if="{{item.priceText}}" class="mo-price">{{item.priceText}}</view>
+        </view>
+      </view>
+      <view wx:if="{{usesCycle}}" class="mo-cycles">
+        <button class="mo-cycle {{cycle === 'MONTH' ? 'is-on' : ''}}" data-cycle="MONTH" bindtap="pickCycle" aria-pressed="{{cycle === 'MONTH'}}">月付</button>
+        <button class="mo-cycle {{cycle === 'YEAR' ? 'is-on' : ''}}" data-cycle="YEAR" bindtap="pickCycle" aria-pressed="{{cycle === 'YEAR'}}">年付</button>
+      </view>
+    </block>
+
+    <!-- 底部价格和提交 -->
+    <view class="card mo-bill">
+      <view wx:if="{{summaryText}}" class="ms-caption">{{summaryText}}</view>
+      <view wx:if="{{quoting}}" class="ms-caption">正在报价…</view>
+      <view wx:if="{{quoteError}}" class="ms-warn" role="status">{{quoteError}}</view>
+      <block wx:if="{{payableText && !quoting}}">
+        <view wx:if="{{discountText}}" class="mo-line"><view class="ms-caption">原价</view><view class="mo-strike">{{listText}}</view></view>
+        <view wx:if="{{discountText}}" class="mo-line"><view class="ms-caption">优惠</view><view class="mo-discount">{{discountText}}</view></view>
+        <view class="mo-line"><view class="ms-label">应付</view><view class="mo-payable">{{payableText}}</view></view>
+      </block>
+      <view wx:if="{{submitError}}" class="ui-feedback is-error"><view>{{submitError}}</view><button wx:if="{{conflict}}" bindtap="viewOrders" class="ui-action">查看我的申请</button></view>
+      <button class="btn mo-submit" disabled="{{!canSubmit || submitting}}" bindtap="submit">{{submitting ? '正在提交…' : '提交申请'}}</button>
+      <view class="ms-caption">提交后平台确认到账即生效。</view>
+    </view>
+  </block>
 </view>

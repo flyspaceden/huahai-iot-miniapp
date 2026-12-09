@@ -1,4 +1,21 @@
-<view class="page membership-shell">
+<view class="page membership-orders">
   <view class="ui-page-title">我的申请</view>
-  <view class="empty">这一页正在准备中，请先回到 AI 会员总览。</view>
+  <view wx:if="{{error}}" class="ui-feedback is-error"><view>{{error}}<view wx:if="{{errorDetail}}" class="ui-feedback-detail">{{errorDetail}}</view></view><button bindtap="reload" class="ui-action">重试</button></view>
+  <view wx:if="{{loading && !loaded}}" class="empty">正在读取申请记录…</view>
+
+  <block wx:if="{{loaded && !error}}">
+    <view wx:if="{{pending.length}}" class="ui-feedback" role="status"><view>已提交。平台确认到账后立即生效。<view class="ui-feedback-detail">{{contactText}}</view></view></view>
+    <view wx:if="{{!groups.length}}" class="empty">还没有申请</view>
+
+    <block wx:for="{{groups}}" wx:for-item="group" wx:key="key">
+      <view class="ui-section-head">{{group.title}}</view>
+      <view wx:for="{{group.list}}" wx:key="id" class="card mr-card">
+        <view class="mr-row"><view class="mr-title">{{item.title}}</view><hh-pill tone="{{item.statusTone}}" text="{{item.statusText}}"/></view>
+        <view class="mr-line">{{item.itemsText}}<text wx:if="{{item.itemsText && item.amountText}}"> · </text>{{item.amountText}}</view>
+        <view wx:if="{{item.priceText}}" class="ms-caption">{{item.priceText}}</view>
+        <view wx:if="{{item.createdText || item.noteText}}" class="ms-caption">{{item.createdText}}<text wx:if="{{item.createdText && item.noteText}}"> · </text>{{item.noteText}}</view>
+        <button wx:if="{{item.canCancel}}" class="btn btn-ghost mr-cancel" data-id="{{item.id}}" disabled="{{cancelling === item.id}}" bindtap="cancel">{{cancelling === item.id ? '正在撤回…' : '撤回申请'}}</button>
+      </view>
+    </block>
+  </block>
 </view>

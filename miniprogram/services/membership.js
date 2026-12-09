@@ -10,6 +10,12 @@ const ORDER_STATUS_TONE = { PENDING: 'warn', ACTIVE: 'ok' }
 const RESET_TEXT = '周一 0 点重置'
 const BONUS_TEXT = '本周额度已用完，已免费为你加量一次。以后用完可以购买加量包。'
 const OPEN_URL = '/membership/open/index'
+const ORDERS_URL = '/membership/orders/index'
+const OVERVIEW_URL = '/membership/index/index'
+// 第二期线下付款：提交后联系平台付款。联系方式定了只改这一句
+const CONTACT_TEXT = '付款方式：请联系平台'
+const ADDON_TIERS = [0.5, 1]
+const AREA_UNIT_TEXT = { MU: '亩', SQM: '平方米', HA: '公顷' }
 const DAY = 86400000
 
 // 后台时间 → 北京时间日期 “2027-01-08”；读不出来返回空串
@@ -25,13 +31,26 @@ function fenText(fen) {
   return (fen < 0 ? '-' : '') + yuan + '.' + String(abs % 100).padStart(2, '0') + ' 元'
 }
 
+// 加量档位 0.5 → “本周 +50%”
+function addonText(ratio) {
+  const value = Number(ratio)
+  return Number.isFinite(value) && value > 0 ? '本周 +' + Math.round(value * 100) + '%' : ''
+}
+
 // 订单 → 列表一行
 function orderView(order) {
   const o = order || {}, status = typeof o.status === 'string' ? o.status : ''
-  const title = [KIND_TEXT[o.kind] || '申请', CYCLE_TEXT[o.cycle]].filter(Boolean).join(' · ')
-  const hold = dateText(o.hold_until), until = dateText(o.covers_until)
+  const title = [KIND_TEXT[o.kind] || '申请', o.kind === 'ADDON' ? addonText(o.addon_ratio) : CYCLE_TEXT[o.cycle]].filter(Boolean).join(' · ')
+  const hold = dateText(o.hold_until), until = dateText(o.covers_until), created = dateText(o.created_at)
   const noteText = status === 'PENDING' && hold ? '保留到 ' + hold : status === 'ACTIVE' && until ? '有效期至 ' + until : ''
-  return { id: typeof o.order_id === 'string' ? o.order_id : '', title, statusText: ORDER_STATUS_TEXT[status] || '处理中', statusTone: ORDER_STATUS_TONE[status] || 'muted', amountText: fenText(o.payable_fen), noteText, canCancel: status === 'PENDING' }
+  const names = (Array.isArray(o.items) ? o.items : []).map(item => item && item.display_name).filter(name => typeof name === 'string' && name)
+  const discount = Number.isInteger(o.discount_fen) && o.discount_fen > 0
+  const priceText = discount ? ['原价 ' + fenText(o.list_fen), (o.promotion_name || '优惠') + ' -' + fenText(o.discount_fen)].join(' · ') : ''
+  return {
+    id: typeof o.order_id === 'string' ? o.order_id : '', title, status, statusText: ORDER_STATUS_TEXT[status] || '处理中', statusTone: ORDER_STATUS_TONE[status] || 'muted',
+    amountText: fenText(o.payable_fen), noteText, canCancel: status === 'PENDING',
+    itemsText: names.join('、'), priceText, createdText: created ? created + ' 提交' : '',
+  }
 }
 
 // 总览接口 → 页面要的样子；now 用于后台没给 days_left 时按到期时间推算
@@ -66,7 +85,47 @@ function denialEntry(reasonCode, canManage) {
   return canManage === true ? { ...entry } : { text: '请联系公司管理员', url: '' }
 }
 
+function areaText(value, unit) {
+  if (value === null || value === undefined || value === '') return ''
+  const number = Number(value)
+  return ((Number.isFinite(number) ? String(Number(number.toFixed(4))) : String(value)) + ' ' + (AREA_UNIT_TEXT[unit] || unit || '')).trim()
+}
+
+// 可选的塘和地块 → 勾选列表。没核定的置灰不能勾；加塘只列已核定、还没开通的。picked 是勾上的 unit_id 数组
+function pickView(items, picked, kind) {
+  const chosen = new Set(Array.isArray(picked) ? picked : [])
+  const list = (Array.isArray(items) ? items : []).filter(item => item && typeof item.unit_id === 'string' && (kind !== 'ADD_OBJECT' || (item.verified === true && item.entitled !== true)))
+  const rows = list.map(item => {
+    const verified = item.verified === true, area = areaText(item.area_value, item.area_unit)
+    const sub = verified ? [item.unit_type === 'FIELD' ? '地块' : '', item.category_name, area ? '核定 ' + area : '', Number.isInteger(item.units) ? item.units + ' 单元' : '', item.entitled === true ? '已开通' : ''].filter(Boolean).join(' · ') : ''
+    return {
+      id: item.unit_id, name: item.name || '未命名', sub, priceText: verified && Number.isInteger(item.monthly_fen) ? fenText(item.monthly_fen) + '/月' : '',
+      checked: verified && chosen.has(item.unit_id), disabled: !verified, hint: verified ? '' : '待平台核定，暂时不能开通',
+    }
+  })
+  return { rows, count: rows.filter(row => row.checked).length }
+}
+
+// 报价 → 底部价格栏
+function quoteView(q) {
+  const d = q || {}, discount = Number.isInteger(d.discount_fen) && d.discount_fen > 0
+  const promotion = d.promotion && typeof d.promotion.name === 'string' ? d.promotion.name : ''
+  return { listText: fenText(d.list_fen), discountText: discount ? (promotion || '优惠') + ' -' + fenText(d.discount_fen) : '', payableText: fenText(d.payable_fen) }
+}
+
 // GET /organizations/{公司}/ai-membership；公司前缀由 api 按当前会话加
 function fetchOverview(f) { return f.api.get('/ai-membership') }
+// 以下只限公司最高权限（can_manage）；页面先看总览的 can_manage 再调
+function fetchObjects(f) { return f.api.get('/ai-membership/objects') }
+// 报价请求不能带 client_command_id（后台 extra=forbid）
+function quote(f, payload) { return f.api.post('/ai-membership/quote', payload) }
+// 建单 = 报价请求 + client_command_id；同一次申请重试沿用同一个 id
+function submitOrder(f, payload, commandId) { return f.api.post('/ai-membership/orders', { ...payload, client_command_id: commandId }) }
+function fetchOrders(f) { return f.api.get('/ai-membership/orders') }
+function cancelOrder(f, orderId) { return f.api.post('/ai-membership/orders/' + encodeURIComponent(orderId) + '/cancel', {}) }
 
-module.exports = { fetchOverview, overviewView, fenText, orderView, denialEntry, dateText, STATUS_TEXT, RESET_TEXT, OPEN_URL }
+module.exports = {
+  fetchOverview, fetchObjects, quote, submitOrder, fetchOrders, cancelOrder,
+  overviewView, fenText, orderView, pickView, quoteView, addonText, denialEntry, dateText,
+  STATUS_TEXT, KIND_TEXT, CYCLE_TEXT, RESET_TEXT, OPEN_URL, ORDERS_URL, OVERVIEW_URL, CONTACT_TEXT, ADDON_TIERS,
+}

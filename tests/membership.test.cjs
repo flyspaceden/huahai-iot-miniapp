@@ -64,3 +64,81 @@ test('被拒绝时的入口；会员接口的 403 不算公司授权失效', asy
   // 存 bootstrap 时会写一条 authorization-blocked=false，所以看取值而不是看有没有这个键
   assert.ok(![...h.stored].some(([k, v]) => k.includes('authorization-blocked') && v))
 })
+
+// 装办理页 / 我的申请页；防抖计时器换成立刻执行，showModal 默认点“确定”
+function managePage(file, handler, options) {
+  const h = farm(handler)
+  const routes = [], modals = []
+  const wx = { navigateTo: x => routes.push(x.url), redirectTo: x => routes.push(x.url), navigateBack: x => { routes.push('back'); if (x && x.fail) x.fail() }, showToast() {}, showModal: x => { modals.push(x); x.success && x.success({ confirm: true }) } }
+  let def
+  const filename = path.join(ROOT, file)
+  vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { Page: x => { def = x }, wx, console, setTimeout: fn => { fn(); return 1 }, clearTimeout() {}, getCurrentPages: () => [], require: name => name.endsWith('/farm') ? h.f : require(path.resolve(path.dirname(filename), name)) })
+  const p = { ...def, data: structuredClone(def.data) }
+  p.setData = values => { Object.assign(p.data, values) }
+  return { ...h, p, routes, modals }
+}
+const OBJECTS = { items: [
+  { unit_id: 'u1', name: '1 号塘', unit_type: 'POND', verified: true, category_name: '养鱼', area_value: '16', area_unit: 'MU', units: 16, monthly_fen: 16000, entitled: false, entitled_until: null },
+  { unit_id: 'u2', name: '荔枝园 A 区', unit_type: 'FIELD', verified: true, category_name: '种果树', area_value: '12', area_unit: 'MU', units: 3, monthly_fen: 4500, entitled: false, entitled_until: null },
+  { unit_id: 'u3', name: '3 号塘', unit_type: 'POND', verified: false, category_name: null, area_value: '8', area_unit: 'MU', units: null, monthly_fen: null, entitled: false, entitled_until: null },
+] }
+const QUOTE = { list_fen: 20500, discount_fen: 2050, promotion: { code: 'FIRST', name: '首单优惠 9 折' }, payable_fen: 18450, covers_from: null, covers_until: null, items: [] }
+const manager = (extra = {}) => (url, method, body) => {
+  if (url === '/ai-membership') return { status: 'NONE', can_manage: true, unavailable: false }
+  if (url === '/ai-membership/objects') return OBJECTS
+  if (url === '/ai-membership/quote') return QUOTE
+  if (extra[method + ' ' + url]) return extra[method + ' ' + url](body)
+  return { items: [] }
+}
+
+test('test_unverified_cannot_be_picked：没核定的不能勾，一个没勾不能提交；勾两个报价带这两个', async () => {
+  const v = m.pickView(OBJECTS.items, ['u3'], 'OPEN')
+  const row = v.rows.find(r => r.id === 'u3')
+  assert.equal(row.disabled, true)
+  assert.equal(row.checked, false)
+  assert.match(row.hint, /待平台核定/)
+  assert.equal(v.count, 0)
+  assert.equal(v.rows.find(r => r.id === 'u1').priceText, '160.00 元/月')
+
+  const h = managePage('membership/open/index.js', manager())
+  await h.p.onLoad({ kind: 'OPEN' }); await flush()
+  assert.equal(h.p.data.canSubmit, false)
+  h.p.toggle({ currentTarget: { dataset: { id: 'u3' } } }); await flush()
+  assert.equal(h.p.data.canSubmit, false)
+  h.p.toggle({ currentTarget: { dataset: { id: 'u1' } } }); await flush()
+  h.p.toggle({ currentTarget: { dataset: { id: 'u2' } } }); await flush()
+  const quotes = h.requests.filter(r => r.method === 'POST' && r.path === '/ai-membership/quote')
+  assert.deepEqual(quotes.at(-1).body, { kind: 'OPEN', cycle: 'MONTH', object_ids: ['u1', 'u2'] })
+  assert.equal(h.p.data.canSubmit, true)
+  assert.equal(h.p.data.payableText, '184.50 元')
+})
+
+test('test_submit_once：连点两次提交只发一次申请，成功后去我的申请', async () => {
+  const h = managePage('membership/open/index.js', manager({ 'POST /ai-membership/orders': () => ({ order_id: 'o1', status: 'PENDING' }) }))
+  await h.p.onLoad({ kind: 'OPEN' }); await flush()
+  h.p.toggle({ currentTarget: { dataset: { id: 'u1' } } }); await flush()
+  await Promise.all([h.p.submit(), h.p.submit()]); await flush()
+  const orders = h.requests.filter(r => r.method === 'POST' && r.path === '/ai-membership/orders')
+  assert.equal(orders.length, 1)
+  assert.equal(orders[0].body.kind, 'OPEN')
+  assert.deepEqual(orders[0].body.object_ids, ['u1'])
+  assert.ok(orders[0].body.client_command_id)
+  assert.deepEqual(h.routes, ['/membership/orders/index'])
+})
+
+test('我的申请：撤回待确认的申请发 cancel；普通成员进不来也不发请求', async () => {
+  const pending = { order_id: 'o9', kind: 'OPEN', cycle: 'YEAR', status: 'PENDING', list_fen: 305000, discount_fen: 30500, promotion_name: '首单优惠', payable_fen: 274500, hold_until: '2026-12-17T00:00:00+08:00', created_at: '2026-12-10T09:00:00+08:00', items: [{ object_id: 'u1', display_name: '1 号塘' }] }
+  const h = managePage('membership/orders/index.js', manager({ 'GET /ai-membership/orders': () => ({ items: [pending] }), 'POST /ai-membership/orders/o9/cancel': () => ({ ...pending, status: 'CANCELLED' }) }))
+  await h.p.onShow(); await flush()
+  assert.equal(h.p.data.pending.length, 1)
+  assert.equal(h.p.data.pending[0].canCancel, true)
+  await h.p.cancel({ currentTarget: { dataset: { id: 'o9' } } }); await flush()
+  assert.equal(h.modals.length, 1)
+  const cancels = h.requests.filter(r => r.method === 'POST' && r.path === '/ai-membership/orders/o9/cancel')
+  assert.equal(cancels.length, 1)
+
+  const member = managePage('membership/orders/index.js', url => url === '/ai-membership' ? { status: 'ACTIVE', can_manage: false } : { items: [] })
+  await member.p.onShow(); await flush()
+  assert.deepEqual(member.requests.map(r => r.method + ' ' + r.path), ['GET /ai-membership'])
+  assert.ok(member.routes.length > 0)
+})
