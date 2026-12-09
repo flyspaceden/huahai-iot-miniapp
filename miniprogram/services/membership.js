@@ -18,11 +18,18 @@ const ADDON_TIERS = [0.5, 1]
 const AREA_UNIT_TEXT = { MU: '亩', SQM: '平方米', HA: '公顷' }
 const DAY = 86400000
 
-// 后台时间 → 北京时间日期 “2027-01-08”；读不出来返回空串
-function dateText(value) {
+// 后台时间 → 北京时间日期 “2027-01-08”；读不出来返回空串。
+// endOfDay：后台的到期 / 覆盖到 / 保留到（expires_at / covers_until / hold_until）是“最后一天的次日 0 点（北京时间）”，
+// 页面要显示最后一天，所以先减 1 毫秒再换日期；提交时间等普通时刻不减。
+function dateText(value, endOfDay) {
   const t = typeof value === 'string' ? Date.parse(value) : NaN
-  return Number.isFinite(t) ? new Date(t + 8 * 3600000).toISOString().slice(0, 10) : ''
+  return Number.isFinite(t) ? new Date(t - (endOfDay ? 1 : 0) + 8 * 3600000).toISOString().slice(0, 10) : ''
 }
+// 到期类时间 → 最后一天
+const lastDayText = value => dateText(value, true)
+// 付费期中（可以续费、加塘）；其他状态（含没开通、试用、赠送、已到期、读不出来）一律走开通
+const PAID = ['ACTIVE', 'EXPIRING']
+const isPaid = status => PAID.includes(status)
 
 // 分 → “1,234.50 元”；不是整数返回空串
 function fenText(fen) {
@@ -41,7 +48,7 @@ function addonText(ratio) {
 function orderView(order) {
   const o = order || {}, status = typeof o.status === 'string' ? o.status : ''
   const title = [KIND_TEXT[o.kind] || '申请', o.kind === 'ADDON' ? addonText(o.addon_ratio) : CYCLE_TEXT[o.cycle]].filter(Boolean).join(' · ')
-  const hold = dateText(o.hold_until), until = dateText(o.covers_until), created = dateText(o.created_at)
+  const hold = lastDayText(o.hold_until), until = lastDayText(o.covers_until), created = dateText(o.created_at)
   const noteText = status === 'PENDING' && hold ? '保留到 ' + hold : (status === 'ACTIVE' || status === 'PARTIALLY_REFUNDED') && until ? '有效期至 ' + until : ''
   const names = (Array.isArray(o.items) ? o.items : []).map(item => item && item.display_name).filter(name => typeof name === 'string' && name)
   const discount = Number.isInteger(o.discount_fen) && o.discount_fen > 0
@@ -56,7 +63,7 @@ function orderView(order) {
 // 总览接口 → 页面要的样子；now 用于后台没给 days_left 时按到期时间推算
 function overviewView(data, now) {
   const d = data || {}, status = typeof d.status === 'string' && STATUS_TEXT[d.status] ? d.status : ''
-  const expires = dateText(d.expires_at)
+  const expires = lastDayText(d.expires_at)
   let days = Number.isInteger(d.days_left) ? d.days_left : null
   if (days === null && expires && Number.isFinite(now)) days = Math.ceil((Date.parse(d.expires_at) - now) / DAY)
   const live = status && status !== 'NONE' && status !== 'EXPIRED'
@@ -66,23 +73,26 @@ function overviewView(data, now) {
   const bonus = d.bonus_notice === true
   const count = Number.isInteger(d.entitled_count) ? d.entitled_count : 0
   return {
-    status, statusText: STATUS_TEXT[status] || '', statusTone: STATUS_TONE[status] || 'muted', expiresText,
+    status, statusText: STATUS_TEXT[status] || '状态待核对', statusTone: STATUS_TONE[status] || 'muted', expiresText,
     percent, percentTone: percent === null ? '' : percent >= 100 ? 'crit' : d.warn === true ? 'warn' : 'ok',
     warnText: d.warn === true && !bonus ? '本周额度即将用完' : '', resetText: RESET_TEXT, bonusText: bonus ? BONUS_TEXT : '',
     entitledText: count > 0 ? '已开通 ' + count + ' 个塘或地块' : '',
-    needsOpen: !status || status === 'NONE' || status === 'EXPIRED',
+    // 办理按钮：付费期中 → 续费 / 加塘 / 加量；其他 → 去开通（试用、赠送中另给加量）
+    paid: isPaid(status), canAddon: isPaid(status) || status === 'TRIAL' || status === 'GIFT',
     canManage: d.can_manage === true,
     pending: Array.isArray(d.pending_orders) ? d.pending_orders.map(orderView) : [],
     unavailable: d.unavailable === true,
   }
 }
 
-// AI 功能被拒绝（402）时的入口；拍照识别任务上存的 KB_RECOGNITION_ 前缀原因码同样认
-function denialEntry(reasonCode, canManage) {
+// AI 功能被拒绝（402）时的入口；拍照识别任务上存的 KB_RECOGNITION_ 前缀原因码同样认。
+// status 是总览的会员状态：付费期中（ACTIVE / EXPIRING）这口塘没开通或到期 → 加塘；其他状态 → 开通；额度用完 → 加量
+function denialEntry(reasonCode, canManage, status) {
   const code = typeof reasonCode === 'string' ? reasonCode.replace(/^KB_RECOGNITION_/, '') : ''
-  const entry = { AI_NOT_ENTITLED: { text: '去开通', url: OPEN_URL }, AI_EXPIRED: { text: '去续费', url: OPEN_URL }, AI_QUOTA_EXHAUSTED: { text: '加量', url: OPEN_URL + '?kind=ADDON' } }[code]
-  if (!entry) return null
-  return canManage === true ? { ...entry } : { text: '请联系公司管理员', url: '' }
+  if (!['AI_NOT_ENTITLED', 'AI_EXPIRED', 'AI_QUOTA_EXHAUSTED'].includes(code)) return null
+  if (canManage !== true) return { text: '请联系公司管理员', url: '' }
+  if (code === 'AI_QUOTA_EXHAUSTED') return { text: '加量', url: OPEN_URL + '?kind=ADDON' }
+  return isPaid(status) ? { text: '加塘', url: OPEN_URL + '?kind=ADD_OBJECT' } : { text: '去开通', url: OPEN_URL + '?kind=OPEN' }
 }
 
 function areaText(value, unit) {
@@ -126,6 +136,6 @@ function cancelOrder(f, orderId) { return f.api.post('/ai-membership/orders/' + 
 
 module.exports = {
   fetchOverview, fetchObjects, quote, submitOrder, fetchOrders, cancelOrder,
-  overviewView, fenText, orderView, pickView, quoteView, addonText, denialEntry, dateText,
+  overviewView, fenText, orderView, pickView, quoteView, addonText, denialEntry, dateText, lastDayText, isPaid,
   STATUS_TEXT, KIND_TEXT, CYCLE_TEXT, RESET_TEXT, OPEN_URL, ORDERS_URL, OVERVIEW_URL, CONTACT_TEXT, ADDON_TIERS,
 }

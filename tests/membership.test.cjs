@@ -54,8 +54,10 @@ test('test_unavailable_is_not_an_error：收费服务暂时不可用时显示看
 })
 
 test('被拒绝时的入口；会员下级接口的 403 不算公司授权失效', async () => {
-  assert.match(m.denialEntry('AI_QUOTA_EXHAUSTED', true).url, /kind=ADDON/)
-  assert.deepEqual(m.denialEntry('AI_NOT_ENTITLED', true), { text: '去开通', url: '/membership/open/index' })
+  assert.match(m.denialEntry('AI_QUOTA_EXHAUSTED', true, 'ACTIVE').url, /kind=ADDON/)
+  assert.deepEqual(m.denialEntry('AI_NOT_ENTITLED', true, 'NONE'), { text: '去开通', url: '/membership/open/index?kind=OPEN' })
+  assert.deepEqual(m.denialEntry('KB_RECOGNITION_AI_EXPIRED', true, 'GIFT'), { text: '去开通', url: '/membership/open/index?kind=OPEN' })
+  assert.deepEqual(m.denialEntry('AI_NOT_ENTITLED', true, 'EXPIRING'), { text: '加塘', url: '/membership/open/index?kind=ADD_OBJECT' })
   assert.equal(m.denialEntry('AI_NOT_ENTITLED', false).url, '')
   assert.equal(m.denialEntry('OTHER', true), null)
 
@@ -69,6 +71,15 @@ test('总览 GET /ai-membership 回 403 照旧算授权失效（只豁免下级�
   const h = farm(url => { if (url === '/ai-membership') throw failure('SCOPE_FORBIDDEN', 403); return { items: [] } })
   await assert.rejects(h.f.api.get('/ai-membership'), e => e.status === 403)
   assert.ok([...h.stored].some(([k, v]) => k.includes('authorization-blocked') && v))
+})
+
+test('到期类日期显示最后一天：后台给的是次日北京时间 0 点', () => {
+  assert.equal(m.lastDayText('2027-12-10T00:00:00+08:00'), '2027-12-09')
+  assert.equal(m.orderView({ status: 'ACTIVE', covers_until: '2027-12-10T00:00:00+08:00' }).noteText, '有效期至 2027-12-09')
+  assert.equal(m.orderView({ status: 'PENDING', hold_until: '2026-12-17T00:00:00+08:00' }).noteText, '保留到 2026-12-16')
+  assert.match(m.overviewView({ status: 'ACTIVE', expires_at: '2027-01-08T00:00:00+08:00' }, Date.now()).expiresText, /有效期至 2027-01-07/)
+  // 提交时间是普通时刻，不减
+  assert.equal(m.dateText('2026-12-10T00:00:00+08:00'), '2026-12-10')
 })
 
 // 装办理页 / 我的申请页；防抖计时器换成立刻执行，showModal 默认点“确定”
@@ -151,4 +162,20 @@ test('我的申请：撤回待确认的申请发 cancel；普通成员进不来�
   const open = managePage('membership/open/index.js', url => url === '/ai-membership' ? { status: 'ACTIVE', can_manage: false } : { items: [] })
   await open.p.onLoad({ kind: 'OPEN' }); await flush()
   assert.deepEqual(open.requests.map(r => r.method + ' ' + r.path), ['GET /ai-membership'])
+})
+
+test('赠送中的公司：总览只给去开通（+ 加量 + 我的申请），没有续费、加塘；办理页默认开通', async () => {
+  const gift = { status: 'GIFT', expires_at: '2027-01-08T00:00:00+08:00', percent: 20, can_manage: true, unavailable: false }
+  const v = m.overviewView(gift, Date.now())
+  assert.deepEqual([v.paid, v.canAddon, v.statusText], [false, true, '赠送中'])
+  // 页面按钮由 paid / canAddon 决定：wxml 里续费、加塘只在 paid 块里
+  const wxml = fs.readFileSync(path.join(ROOT, 'membership/index/index.wxml'), 'utf8')
+  assert.match(wxml, /<block wx:if="\{\{paid\}\}">[\s\S]*续费[\s\S]*加塘[\s\S]*<\/block>\s*<block wx:else>[\s\S]*去开通[\s\S]*canAddon[\s\S]*加量/)
+  // 状态读不出来也有文字，不给空标签
+  assert.equal(m.overviewView({ status: 'SOMETHING_NEW' }, Date.now()).statusText, '状态待核对')
+
+  const h = managePage('membership/open/index.js', url => url === '/ai-membership' ? gift : url === '/ai-membership/objects' ? OBJECTS : QUOTE)
+  await h.p.onLoad({}); await flush()
+  assert.equal(h.p.data.kind, 'OPEN')
+  assert.equal(h.p.data.title, '开通 AI 会员')
 })

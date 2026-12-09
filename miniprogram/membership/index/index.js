@@ -5,7 +5,7 @@ const f = require('../../services/farm')
 const ms = require('../../services/membership')
 const { displayError } = require('../../services/labels')
 
-const EMPTY = { status: '', statusText: '', statusTone: 'muted', expiresText: '', percent: null, percentTone: '', warnText: '', resetText: '', bonusText: '', entitledText: '', needsOpen: false, canManage: false, pending: [], unavailable: false }
+const EMPTY = { status: '', statusText: '', statusTone: 'muted', expiresText: '', percent: null, percentTone: '', warnText: '', resetText: '', bonusText: '', entitledText: '', paid: false, canAddon: false, canManage: false, pending: [], unavailable: false }
 
 Page({
   data: { ...EMPTY, loading: false, loaded: false, error: '', errorDetail: '', denied: false },

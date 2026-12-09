@@ -33,7 +33,7 @@ const ERROR_TEXT = {
 }
 
 // 识别进程被 AI 会员拒绝而结束的任务：后台存 KB_RECOGNITION_AI_* 码，message 给的就是 labels.js 里这三个码的兜底文字
-// （优先认任务上的 error_code；旧任务没有 error_code 时按 message 认）
+// （认任务上的 error_code；只有任务根本没带 error_code 字段的旧数据才按 message 认）
 const aiDenialText = code => displayError({ reason_code: code })
 const AI_DENIAL_MESSAGES = aiDenial.CODES.map(aiDenialText)
 
@@ -161,7 +161,7 @@ function jobView(job) {
     state: str(j.state), stateLabel: str(j.state_label) || '状态待核对', pending,
     message,
     // 被 AI 会员拒绝：结果页把这句话当标题，不显示“识别失败”
-    aiDenied: !pending && j.state !== 'SUCCEEDED' && (!!deniedCode || AI_DENIAL_MESSAGES.includes(message)),
+    aiDenied: !pending && j.state !== 'SUCCEEDED' && (!!deniedCode || (j.error_code === undefined && AI_DENIAL_MESSAGES.includes(message))),
     createdText: formatTime(j.created_at), byText: byText(j.created_by), retryOf: str(j.retry_of) || null,
     images: list(j.images).filter(item => item && typeof item.asset_id === 'string' && item.asset_id).map(item => ({ index: Number.isInteger(item.index) ? item.index : 0, assetId: item.asset_id })),
     outcome,

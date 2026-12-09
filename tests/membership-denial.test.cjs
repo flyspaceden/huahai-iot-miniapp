@@ -6,6 +6,7 @@ const { config, harness, mount, flush, httpError } = require('./kb-recognition-f
 const { farm } = require('./production-page-harness')
 const recognition = require('../miniprogram/services/recognition')
 const reportView = require('../miniprogram/services/report-view')
+const aiDenial = require('../miniprogram/services/ai-denial')
 const { displayError } = require('../miniprogram/services/labels')
 
 const ROOT = path.join(__dirname, '../miniprogram')
@@ -24,11 +25,11 @@ test('test_recognition_denied_shows_entry：拍照识别被拒 → 后台提示 
   p.onLoad({ species: 'fish' }); p.onShow(); await flush()
   await p.choose(tap('source', 'camera'))
   await p.submit(); await flush()
-  assert.deepEqual(p.data.denial, { message: '这口塘还没开通 AI 会员', entryText: '去开通', entryUrl: '/membership/open/index' })
+  assert.deepEqual(p.data.denial, { message: '这口塘还没开通 AI 会员', entryText: '去开通', entryUrl: '/membership/open/index?kind=OPEN' })
   assert.equal(p.data.error, '')
   assert.equal(p.data.files.length, 2)
   p.openDenial()
-  assert.deepEqual(h.navigations, ['/membership/open/index'])
+  assert.deepEqual(h.navigations, ['/membership/open/index?kind=OPEN'])
   // 改了照片等内容后提示收起
   p.inputNote({ detail: { value: '再试' } })
   assert.equal(p.data.denial, null)
@@ -55,9 +56,14 @@ test('锦鲤评分页被拒（本周额度用完）且不是最高权限 → 请
   assert.deepEqual(h.routes, ['/membership/index/index'])
 })
 
-test('后台没回中文时用兜底文字；识别记录和质量报告解读按被拒显示，不说失败', () => {
+test('后台没回中文时用兜底文字；识别记录和质量报告解读按被拒显示，不说失败', async () => {
   assert.equal(displayError({ reason_code: 'AI_EXPIRED', status: 402, message: '' }), 'AI 会员已到期')
   assert.equal(displayError({ reason_code: 'AI_QUOTA_EXHAUSTED', status: 402 }), '本周 AI 额度已用完，周一 0 点重置')
+  // 402 没带中文 message 时 api.js 给的是通用文字，被拒提示改用按原因码的中文；付费期中没开通的塘 → 加塘
+  const view = await aiDenial.denialView(farm(() => ({ status: 'ACTIVE', can_manage: true })).f, Object.assign(new Error('服务请求失败，请稍后重试'), { status: 402, reason_code: 'AI_NOT_ENTITLED' }))
+  assert.deepEqual(view, { message: '还没开通 AI 会员', entryText: '加塘', entryUrl: '/membership/open/index?kind=ADD_OBJECT' })
+  // 带了 error_code 但不是 AI 拒绝的任务，即使 message 碰巧一样也不算被拒
+  assert.equal(recognition.jobView({ job_id: 'j4', state: 'FAILED', state_label: '识别失败', message: '还没开通 AI 会员', error_code: 'EXECUTION_FAILED' }).aiDenied, false)
 
   const job = recognition.jobView({ job_id: 'j1', state: 'FAILED_BEFORE_ATTEMPT', state_label: '识别失败', message: '还没开通 AI 会员' })
   assert.equal(job.aiDenied, true)

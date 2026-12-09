@@ -16,7 +16,7 @@ const definition=createRulePage(f,{
   const jobId=value.report.current_job_id||value.report.last_job_id||this.routeJob
   if(value.report.awaiting_batch_completion===true&&!this.selectedVersion){this.scheduleBatchMetadata(scope,sequence)}else if(jobId&&!this.selectedVersion){this.jobId=jobId;this.pollCount=0;await this.readJob(scope,sequence)}
  },methods:{
-  async readAiEntry(code,scope,sequence){const manage=await aiDenial.canManage(f);if(manage&&this.current(scope,sequence))this.setData({aiEntry:aiDenial.entry(code,true)})},
+  async readAiEntry(code,scope,sequence){const o=await aiDenial.overview(f);if(o.manage&&this.current(scope,sequence))this.setData({aiEntry:aiDenial.entry(code,true,o.status)})},
   openAiEntry(){const entry=this.data.aiEntry;if(entry&&entry.url)f.route(entry.url)},
   async readVersions(scope=f.session.snapshot(),sequence=this.sequence,cursor=''){
    const request=this.versionRequest=(this.versionRequest||0)+1,active=()=>this.current(scope,sequence)&&request===this.versionRequest

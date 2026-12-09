@@ -22,8 +22,28 @@ Page({
     this.picked = []
     return this.load()
   },
+  // 回到本页（第一次显示除外）照“我的申请”再核对一次：换了账号或公司就整页重读；
+  // 同一账号再读一次总览，已经不能办理就回去
+  onShow() {
+    if (!this.shown) { this.shown = true; return }
+    if (this.submitting) return
+    if (!this.scope || !f.session.matches(this.scope)) return this.restart()
+    return this.recheck(this.scope)
+  },
   onUnload() { this.gone = true; this.quoteSeq = (this.quoteSeq || 0) + 1; clearTimeout(this.timer) },
   active(scope) { return !this.gone && f.session.matches(scope) },
+  restart() {
+    this.quoteSeq = (this.quoteSeq || 0) + 1; clearTimeout(this.timer)
+    this.commandId = f.uuid(); this.attempted = false; this.picked = []; this.items = []
+    this.setData({ loaded: false, rows: [], count: 0, summaryText: '', tiers: [], tier: null, quoting: false, quoteError: '', requote: false, ...PRICE, canSubmit: false, submitError: '', conflict: false })
+    return this.load()
+  },
+  async recheck(scope) {
+    try {
+      const overview = ms.overviewView(await ms.fetchOverview(f), Date.now())
+      if (this.active(scope) && !overview.canManage) this.leave()
+    } catch (_) { /* 读不到不打断办理；提交时后台还会再核一次权限 */ }
+  },
   async load() {
     if (!f.requireCompany(this)) return
     const scope = this.scope = f.session.snapshot()
@@ -32,7 +52,8 @@ Page({
       const overview = ms.overviewView(await ms.fetchOverview(f), Date.now())
       if (!this.active(scope)) return
       if (!overview.canManage) return this.leave()
-      const kind = this.kind = KINDS.includes(this.query.kind) ? this.query.kind : overview.needsOpen ? 'OPEN' : 'RENEW'
+      // 没指定时：付费期中默认续费，其他状态（没开通、试用、赠送、已到期）默认开通
+      const kind = this.kind = KINDS.includes(this.query.kind) ? this.query.kind : overview.paid ? 'RENEW' : 'OPEN'
       if (wx.setNavigationBarTitle) wx.setNavigationBarTitle({ title: TITLE[kind] })
       if (kind === 'ADDON') {
         this.setData({ kind, title: TITLE[kind], loaded: true, tiers: ms.ADDON_TIERS.map(ratio => ({ ratio, label: ms.addonText(ratio), payableText: '', discountText: '', listText: '', failed: false })) })
@@ -81,6 +102,8 @@ Page({
   async requestQuote() {
     const seq = this.quoteSeq = (this.quoteSeq || 0) + 1, scope = this.scope
     const current = () => seq === this.quoteSeq && this.active(scope)
+    // 账号或公司已切换（防抖期间）就不发
+    if (!current()) return
     this.setData({ quoting: true, quoteError: '', requote: false })
     try {
       const value = await ms.quote(f, this.payload())
@@ -94,6 +117,7 @@ Page({
   },
   // 加量两个档位各自报价；档位的请求固定，不会过期
   async quoteTiers(scope) {
+    if (!this.active(scope)) return
     this.tierQuoting = true
     this.setData({ requote: false })
     await Promise.all(this.data.tiers.map(async (tier, index) => {
@@ -142,9 +166,11 @@ Page({
   },
   async submit() {
     if (this.submitting || !this.data.canSubmit) return
+    const scope = this.scope
+    // 账号或公司已切换：不提交，整页按新公司重读
+    if (!this.active(scope)) return this.restart()
     this.submitting = true
     this.attempted = true
-    const scope = this.scope
     this.setData({ submitting: true, canSubmit: false, submitError: '', conflict: false })
     let done = false
     try {
