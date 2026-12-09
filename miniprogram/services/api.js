@@ -9,8 +9,9 @@ function serviceMessage(detail, status) {
 const KEEP_AUTHORIZATION = /^\/device-(?:work-orders|board)(?:[/?]|$)/
 // AI 分析报告列表是“报告”页的附加读取：公司没开通、接口还没上线或这项权限刚变化时，403 只表示看不到这一项，
 // 不代表公司授权失效，任何原因码都不触发 blockAuthorization（只豁免这个列表本身，下载仍走 media 接口原规则）。
-// AI 会员（/ai-membership 及其下级）：办理类接口只限公司最高权限，403 只表示这个人不能办理，同样不算授权失效。
-const KEEP_AUTHORIZATION_ANY = /^\/(?:ai-reports(?:\?|$)|ai-membership(?:[/?]|$))/
+// AI 会员只豁免下级接口（/ai-membership/...，办理类只限公司最高权限，403 只表示这个人不能办理）；
+// 总览 GET /ai-membership 所有成员都能读，它回 403 照旧算授权失效。
+const KEEP_AUTHORIZATION_ANY = /^\/(?:ai-reports(?:\?|$)|ai-membership\/)/
 function keepsAuthorization(path, detail) { return typeof path === 'string' && (detail.reason_code === 'SCOPE_FORBIDDEN' && KEEP_AUTHORIZATION.test(path) || KEEP_AUTHORIZATION_ANY.test(path)) }
 function createApi(platform, getConfig, session, onAuthExpired = () => {}) {
   function responseError(response, captured, company, download = false, identityExchange = false, path = '') {

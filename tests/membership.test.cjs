@@ -53,7 +53,7 @@ test('test_unavailable_is_not_an_error：收费服务暂时不可用时显示看
   assert.match(wxml, /暂时看不到会员状态/)
 })
 
-test('被拒绝时的入口；会员接口的 403 不算公司授权失效', async () => {
+test('被拒绝时的入口；会员下级接口的 403 不算公司授权失效', async () => {
   assert.match(m.denialEntry('AI_QUOTA_EXHAUSTED', true).url, /kind=ADDON/)
   assert.deepEqual(m.denialEntry('AI_NOT_ENTITLED', true), { text: '去开通', url: '/membership/open/index' })
   assert.equal(m.denialEntry('AI_NOT_ENTITLED', false).url, '')
@@ -63,6 +63,12 @@ test('被拒绝时的入口；会员接口的 403 不算公司授权失效', asy
   await assert.rejects(h.f.api.get('/ai-membership/orders'), e => e.status === 403)
   // 存 bootstrap 时会写一条 authorization-blocked=false，所以看取值而不是看有没有这个键
   assert.ok(![...h.stored].some(([k, v]) => k.includes('authorization-blocked') && v))
+})
+
+test('总览 GET /ai-membership 回 403 照旧算授权失效（只豁免下级办理接口）', async () => {
+  const h = farm(url => { if (url === '/ai-membership') throw failure('SCOPE_FORBIDDEN', 403); return { items: [] } })
+  await assert.rejects(h.f.api.get('/ai-membership'), e => e.status === 403)
+  assert.ok([...h.stored].some(([k, v]) => k.includes('authorization-blocked') && v))
 })
 
 // 装办理页 / 我的申请页；防抖计时器换成立刻执行，showModal 默认点“确定”
