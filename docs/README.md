@@ -33,8 +33,18 @@
 - **不走离线队列**：上传照片和发起识别都要在线完成；没网就提示，照片留在页面上，恢复后再点重试。照片按 `KB_RECOGNITION` 用途上传。
 - **轮询节奏**：结果页在排队中 / 识别中时，前 60 秒每 1 秒、之后每 3 秒查一次，满 180 秒停止并提示“仍在识别，可稍后在识别记录里查看”；页面隐藏时停止。逻辑在 `services/recognition.js` 的 `pollDelay`。
 - **显示约定**：不显示置信度百分比、不出现用药字样；时间按 UTC+8 固定换算 `MM-DD HH:mm`。
-- **测试**：`node --test tests/kb-recognition-*.test.cjs tests/verify-subpackages.test.cjs`（页面逻辑用假的 `f`、`wx` 加载，不调用真实模型）；全量 `TZ=Asia/Shanghai node scripts/ci-test.js`，静态检查 `node scripts/verify.js`（路由 79 = 主包 52 + 分包 27）。
+- **测试**：`node --test tests/kb-recognition-*.test.cjs tests/verify-subpackages.test.cjs`（页面逻辑用假的 `f`、`wx` 加载，不调用真实模型）；全量 `TZ=Asia/Shanghai node scripts/ci-test.js`，静态检查 `node scripts/verify.js`（路由数见下面“AI 会员”一节）。
 - **上线顺序**：后端（识别开关关着）→ 网页 → 小程序上传开发版 → 打开开关。旧版小程序没有入口，不受影响。上传、体验版、提审、发布都要用户单独授权。
+
+## AI 会员（分包 membership，第二期，2026-12-09）
+
+公司查看 AI 会员状态和本周用量，公司最高权限提交开通 / 续费 / 加塘 / 加量申请（线下付款，平台确认到账后生效）；AI 功能被拒绝时显示后台提示和办理入口。设计与接口以平台仓库 `docs/plans/AI_BILLING_PHASE2_DESIGN_20261209.md`、`docs/plans/AI_BILLING_PHASE2_PLAN_20261209.md` 为准；改动、依赖、回退和验证见 [发布说明](releases/ai-membership-phase2-20261209.md)。
+
+- **入口**：“我的”页“AI 功能 → AI 会员”，有公司的用户都显示，平台管理员身份下不显示。
+- **三页路由**（分包 `miniprogram/membership/`）：`membership/index/index`（总览，所有成员）、`membership/open/index`（办理）、`membership/orders/index`（我的申请）；后两页只给后台回 `can_manage` 的人，普通成员不发办理类请求。
+- **显示约定**：只显示百分比和“周一 0 点重置”，不显示点数；金额后台给分，显示“1,234.50 元”；被拒绝（HTTP 402）的文字用后台的中文 `message`。`/ai-membership` 的 403 不算公司授权失效（`services/api.js`）。
+- **测试**：`node --test tests/membership.test.cjs tests/membership-denial.test.cjs`；全量 `TZ=Asia/Shanghai node scripts/ci-test.js`，静态检查 `node scripts/verify.js`（路由 87 = 主包 52 + 分包 35）。
+- **上线顺序**：后端（平台分支 `claude/billing-phase2`）先上，小程序后上传。上传、体验版、提审、发布都要用户单独授权。
 
 ## 代码边界
 
