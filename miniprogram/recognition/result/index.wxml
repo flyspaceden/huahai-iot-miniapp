@@ -67,6 +67,11 @@
     </view>
 
     <button wx:if="{{job.caps.retry && !job.pending}}" class="ui-action rec-button" bindtap="retry" disabled="{{retrying}}">{{retrying ? '正在提交…' : '重新识别'}}</button>
+    <!-- 重新识别被 AI 会员拒绝：后台提示 + 入口（去开通 / 加塘 / 加量 / 请联系公司管理员） -->
+    <view wx:if="{{denial}}" class="rec-card" aria-role="alert">
+      <view class="rec-line">{{denial.message}}</view>
+      <button class="ui-action rec-button" bindtap="openDenial">{{denial.entryText}}</button>
+    </view>
 
     <!-- 判对错 -->
     <view wx:if="{{job.caps.review}}" class="rec-card">

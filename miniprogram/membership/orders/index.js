@@ -53,7 +53,8 @@ Page({
     } finally {
       const wasCancelling = this.data.cancelling
       this.cancelling = ''
-      if (wasCancelling) { this.setData({ cancelling: '' }); await this.reload() }
+      // 页面已经关掉就不再写页面、不重读
+      if (wasCancelling && !this.gone) { this.setData({ cancelling: '' }); await this.reload() }
     }
   },
 })
