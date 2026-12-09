@@ -46,6 +46,14 @@
       </view>
     </block>
 
+    <!-- AI 会员：有公司的用户都能看（平台管理员身份下不显示） -->
+    <block wx:if="{{session.organizationId && showMembership}}">
+      <view class="ui-section-head account-section">AI 功能</view>
+      <view class="ui-card account-menu">
+        <button class="ui-row-link account-link" data-url="/membership/index/index" bindtap="go"><image class="ui-icon" src="/assets/ui/leaf.png" mode="aspectFit" aria-hidden="true"/><view class="account-link-text">AI 会员<view class="alert-remaining">会员状态和本周用量</view></view><image class="account-arrow" src="/assets/ui/arrow.png" mode="aspectFit" aria-hidden="true"/></button>
+      </view>
+    </block>
+
     <!-- 预警提醒：微信提醒次数、服务号提醒 -->
     <block wx:if="{{session.organizationId && permissions['iot.alerts.read']}}">
       <view class="ui-section-head account-section">预警提醒</view>

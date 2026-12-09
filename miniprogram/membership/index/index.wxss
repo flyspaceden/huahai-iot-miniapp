@@ -1,0 +1,22 @@
+/* AI 会员总览；颜色取 app.wxss 令牌，触控区不小于 88rpx（44px）。 */
+.membership{padding:var(--sp-3) var(--sp-3) calc(var(--sp-8) + env(safe-area-inset-bottom));font-size:var(--fs-16);line-height:1.65}
+.ms-card{display:flex;flex-direction:column;gap:var(--sp-2);margin-bottom:var(--sp-3)}
+.ms-row{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2)}
+.ms-company,.ms-title{font-weight:650;color:var(--ink);min-width:0;overflow-wrap:anywhere}
+.ms-note,.ms-caption{color:var(--muted);font-size:var(--fs-14)}
+.ms-label{color:var(--ink);font-weight:600}
+.ms-percent{font-size:var(--fs-20);font-weight:700;color:var(--ok)}
+.ms-tone-warn{color:var(--warn-strong)}
+.ms-tone-crit{color:var(--crit-strong)}
+.ms-bar{height:16rpx;border-radius:999rpx;background:var(--line);overflow:hidden;margin:var(--sp-1) 0}
+.ms-bar-fill{height:100%;border-radius:999rpx;background:var(--ok)}
+.ms-fill-warn{background:var(--warn)}
+.ms-fill-crit{background:var(--crit)}
+.ms-warn{padding:var(--sp-2);border-radius:var(--r-sm);background:var(--warn-weak);color:var(--warn-strong);font-size:var(--fs-14)}
+.ms-order+.ms-order{border-top:1rpx solid var(--line);padding-top:var(--sp-2)}
+.ms-order-title{font-weight:600;color:var(--ink)}
+.ms-actions{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-2)}
+.ms-member{text-align:center;padding:var(--sp-2) 0}
+/* 内置 wx-button 184px 定宽与左右 auto 外边距会挤窄按钮；按原意重申（0,2,0 以上） */
+.membership .ms-actions .btn{width:100%;max-width:none;margin-left:0;margin-right:0}
+.membership .ui-feedback>.ui-action,.membership .ms-retry{flex:0 0 auto;width:auto;max-width:none;margin-left:0;margin-right:0}

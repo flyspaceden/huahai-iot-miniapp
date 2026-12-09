@@ -163,6 +163,14 @@
         "list/index",
         "new/index"
       ]
+    },
+    {
+      "root": "membership",
+      "pages": [
+        "index/index",
+        "open/index",
+        "orders/index"
+      ]
     }
   ]
 }

@@ -1,0 +1,2 @@
+/* AI 会员 · 开通与续费（空壳） */
+.membership-shell{padding:var(--sp-3);font-size:var(--fs-16);line-height:1.65}
