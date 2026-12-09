@@ -46,4 +46,5 @@ test('真实小程序目录通过（含新分包 recognition）', () => {
   const r = spawnSync(process.execPath, ['scripts/verify.js'], { cwd: REPO, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr)
   const app = JSON.parse(fs.readFileSync(path.join(REPO, 'miniprogram/app.json'), 'utf8'))
   assert.deepEqual(app.subPackages.find(p => p.root === 'recognition').pages, ['create/index', 'result/index', 'records/index'])
+  assert.deepEqual(app.subPackages.find(p => p.root === 'membership').pages, ['index/index', 'open/index', 'orders/index'])
 })

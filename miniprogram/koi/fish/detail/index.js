@@ -6,6 +6,7 @@ const f = require('../../../services/farm')
 const fish = require('../../../services/koi-fish')
 const clock = require('../../../services/record-time')
 const { displayError } = require('../../../services/labels')
+const aiDenial = require('../../../services/ai-denial')
 
 const ORIGIN_LABELS = { SELF_BRED: '自繁', PURCHASED: '购入' }
 const MAX_DOWNLOADS = 4
@@ -365,6 +366,7 @@ Page({
   // 发起品相评分：先直接发起，后端回 409 KOI_SCORE_LENGTH_REQUIRED 才弹补体长，保存成功后再发起一次（取消或没保存则停）。
   // 后端先查品种再查体长：品种不支持直接提示“这个品种暂不支持评分”，不问体长。
   // 命令编号按照片+体长存，失败重试沿用；成功后进结果页。其余拒绝（尺寸不支持、排队太多、服务不可用）由 act 提示后端的文字，不跳转。
+  // 被 AI 会员拒绝（402 AI_*）：弹窗显示后台的中文提示，两个按钮“入口文字 / 取消”，不再弹通用提示。
   async startScore(e) {
     const id = e.currentTarget.dataset.id
     let photo = this.data.photos.find(p => p.id === id)
@@ -379,6 +381,7 @@ Page({
         const code = error && error.reason_code
         if (code === 'KOI_SCORE_LENGTH_REQUIRED') { needLength = true; return true }
         if (code === 'KOI_SCORE_VARIETY_UNSUPPORTED') { wx.showToast({ title: '这个品种暂不支持评分', icon: 'none' }); return true }
+        if (aiDenial.denialCode(code)) { this.showDenial(error); return true }
         return false
       })
     }
@@ -388,6 +391,16 @@ Page({
     photo = this.data.photos.find(p => p.id === id)
     if (!photo || photo.lengthCm === null) return
     return send(photo)
+  },
+  // AI 会员拒绝的弹窗：先读一次总览看 can_manage（读不到当普通成员），页面切走或换账号就不弹。
+  async showDenial(error) {
+    const scope = f.session.snapshot()
+    const denial = await aiDenial.denialView(f, error)
+    if (!denial || this.unloaded || !f.session.matches(scope)) return
+    // 微信弹窗按钮最多 4 个字：普通成员的“请联系公司管理员”放进正文，按钮写“查看会员”（去总览页）
+    const long = denial.entryText.length > 4
+    const r = await this.confirm({ title: '暂时不能评分', content: long ? denial.message + '，' + denial.entryText + '办理' : denial.message, confirmText: long ? '查看会员' : denial.entryText, cancelText: '取消' })
+    if (r.confirm && !this.unloaded && f.session.matches(scope)) f.route(denial.entryUrl)
   },
   // 打开评分结果页（点角标或菜单）；能看详情的人都能看。
   openScore(e) {

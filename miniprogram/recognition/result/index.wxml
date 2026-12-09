@@ -55,6 +55,11 @@
       </view>
     </block>
 
+    <!-- 被 AI 会员拒绝：只显示后台那句话（还没开通 / 已到期 / 本周额度已用完），不说“识别失败” -->
+    <view wx:elif="{{job.aiDenied}}" class="rec-card">
+      <view class="rec-state">{{job.message}}</view>
+    </view>
+
     <!-- 失败 / 结果未知 / 结果不合格 -->
     <view wx:else class="rec-card">
       <view class="rec-state">{{job.stateLabel}}</view>
@@ -62,6 +67,11 @@
     </view>
 
     <button wx:if="{{job.caps.retry && !job.pending}}" class="ui-action rec-button" bindtap="retry" disabled="{{retrying}}">{{retrying ? '正在提交…' : '重新识别'}}</button>
+    <!-- 重新识别被 AI 会员拒绝：后台提示 + 入口（去开通 / 加塘 / 加量 / 请联系公司管理员） -->
+    <view wx:if="{{denial}}" class="rec-card" aria-role="alert">
+      <view class="rec-line">{{denial.message}}</view>
+      <button class="ui-action rec-button" bindtap="openDenial">{{denial.entryText}}</button>
+    </view>
 
     <!-- 判对错 -->
     <view wx:if="{{job.caps.review}}" class="rec-card">

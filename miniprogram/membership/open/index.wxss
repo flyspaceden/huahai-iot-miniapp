@@ -1,0 +1,26 @@
+/* AI 会员 · 开通 / 续费 / 加塘 / 加量；颜色取 app.wxss 令牌，触控区不小于 88rpx（44px）。 */
+.membership-open{padding:var(--sp-3) var(--sp-3) calc(var(--sp-8) + env(safe-area-inset-bottom));font-size:var(--fs-16);line-height:1.65}
+.ms-note,.ms-caption{color:var(--muted);font-size:var(--fs-14)}
+.ms-label{color:var(--ink);font-weight:600}
+.ms-warn{padding:var(--sp-2);border-radius:var(--r-sm);background:var(--warn-weak);color:var(--warn-strong);font-size:var(--fs-14)}
+.mo-list{padding:0;margin:var(--sp-2) 0;overflow:hidden}
+.mo-row{display:flex;align-items:center;gap:var(--sp-2);min-height:88rpx;padding:var(--sp-2) var(--sp-3)}
+.mo-row+.mo-row{border-top:1rpx solid var(--line)}
+.mo-row.is-disabled{opacity:.55}
+.mo-check{width:44rpx;height:44rpx;flex:0 0 44rpx;border:2rpx solid var(--line);border-radius:10rpx;display:flex;align-items:center;justify-content:center;color:#FFF;font-size:var(--fs-14)}
+.mo-check.is-on{background:var(--accent-strong);border-color:var(--accent-strong)}
+.mo-copy{flex:1;min-width:0}
+.mo-name{font-weight:600;color:var(--ink);overflow-wrap:anywhere}
+.mo-price{flex:0 0 auto;color:var(--ink);font-weight:600;font-size:var(--fs-14)}
+.mo-cycles,.mo-tiers{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-2);margin:var(--sp-2) 0}
+.mo-bill{display:flex;flex-direction:column;gap:var(--sp-2);margin-top:var(--sp-3)}
+.mo-line{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2)}
+.mo-strike{color:var(--muted);text-decoration:line-through}
+.mo-discount{color:var(--warn-strong)}
+.mo-payable{font-size:var(--fs-20);font-weight:700;color:var(--ink)}
+.mo-tier-label{font-weight:650}
+/* 内置 wx-button 184px 定宽与左右 auto 外边距会挤窄按钮；按原意重申（0,2,0 以上） */
+.membership-open .mo-cycle,.membership-open .mo-tier{display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;max-width:none;min-height:88rpx;margin:0;padding:var(--sp-2);border:1rpx solid var(--line);border-radius:var(--r-md);background:#FFF;color:var(--ink);font-size:var(--fs-16);line-height:1.4}
+.membership-open .mo-cycle.is-on,.membership-open .mo-tier.is-on{border-color:var(--accent-strong);background:var(--accent-weak);color:var(--accent-strong);font-weight:650}
+.membership-open .mo-submit{width:100%;max-width:none;margin-left:0;margin-right:0}
+.membership-open .ui-feedback>.ui-action{flex:0 0 auto;width:auto;max-width:none;margin-left:0;margin-right:0}

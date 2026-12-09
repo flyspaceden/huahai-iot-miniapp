@@ -6,7 +6,7 @@ const same = scope => { const now = f.session.snapshot(); return now.userId === 
 const FILTERS = [{ key: 'mine', name: '我的' }, { key: 'all', name: '全部' }, { key: 'pending', name: '待判断' }]
 const SUMMARY = { NO_MATCH: '库里没有匹配的', UNCLEAR: '照片看不清' }
 
-// 一行：品种 · 状态 / 摘要 / 时间 · 塘名 · 姓名（自己发起的不显示姓名）/ 已判断或待判断（仅已完成）
+// 一行：品种 · 状态（被 AI 会员拒绝的不写状态）/ 摘要 / 时间 · 塘名 · 姓名（自己发起的不显示姓名）/ 已判断或待判断（仅已完成）
 function rowView(job, canReview) {
   const row = r.listRowView(job), v = r.jobView(job)
   let summary
@@ -14,7 +14,7 @@ function rowView(job, canReview) {
   else summary = v.message || v.stateLabel
   const tag = v.state === 'SUCCEEDED' ? (v.review ? '已判断' : '待判断') : ''
   return {
-    jobId: row.jobId, title: row.title + ' · ' + row.stateLabel, summary,
+    jobId: row.jobId, title: [row.title, row.stateLabel].filter(Boolean).join(' · '), summary,
     meta: [row.createdText, row.unitName, row.byText === '我' ? '' : row.byText].filter(Boolean).join(' · '),
     tag,
     // 只有能判断的人，待判断才显示成可操作的样式；其他人只当状态文字

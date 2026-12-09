@@ -2,6 +2,7 @@
 // 在途请求（轮询、照片、缩略图、条目列表）都按 scope + sequence 核对，过期结果不写页面。
 const f = require('../../services/farm')
 const r = require('../../services/recognition')
+const aiDenial = require('../../services/ai-denial')
 
 const same = scope => { const now = f.session.snapshot(); return now.userId === scope.userId && now.organizationId === scope.organizationId && now.generation === scope.generation }
 const LEVEL = { '可能性较高': 'HIGH', '可能性中等': 'MEDIUM', '可能性较低': 'LOW' }
@@ -16,7 +17,7 @@ function view(job) {
 }
 
 Page({
-  data: { loading: false, error: '', denied: false, job: null, photos: [], thumbs: {}, pollNotice: '', disclaimer: r.DISCLAIMER, retrying: false, reviewing: false, speciesOptions: [], showSpeciesPicker: false, panel: emptyPanel() },
+  data: { loading: false, error: '', denied: false, job: null, photos: [], thumbs: {}, pollNotice: '', disclaimer: r.DISCLAIMER, retrying: false, denial: null, reviewing: false, speciesOptions: [], showSpeciesPicker: false, panel: emptyPanel() },
   onLoad(query) { this.jobId = decode(query && query.id) },
   onShow() { this.hidden = false; return this.reload() },
   onHide() {
@@ -151,7 +152,8 @@ Page({
     const oldId = job.jobId
     // 失败重试沿用同一个幂等编号
     if (!this.retryCommand || this.retryCommand.jobId !== oldId) this.retryCommand = { jobId: oldId, id: f.uuid() }
-    this.setData({ retrying: true })
+    const scope = f.session.snapshot()
+    this.setData({ retrying: true, denial: null })
     try {
       const result = await r.retryJob(f.api, oldId, this.retryCommand.id)
       this.retryCommand = null
@@ -162,8 +164,17 @@ Page({
       this.applyJob(result)
     } catch (error) {
       if (error && error.reason_code === 'COMMAND_PAYLOAD_CONFLICT') this.retryCommand = null
+      // 被 AI 会员拒绝（402 AI_*）：和提交页一样显示后台提示 + 入口（按总览的 can_manage 和会员状态定），不弹通用提示
+      const denial = await aiDenial.denialView(f, error)
+      if (denial) { if (!this.hidden && this.jobId === oldId && same(scope)) this.setData({ denial }); return }
       wx.showToast({ title: r.errorText(error), icon: 'none' })
     } finally { this.setData({ retrying: false }) }
+  },
+
+  // 重新识别被拒提示上的按钮：最高权限去办理页，普通成员去总览页
+  openDenial() {
+    const denial = this.data.denial
+    if (denial && denial.entryUrl) f.route(denial.entryUrl)
   },
 
   // 说对了：有候选时一律明确带上用户看到并选中的候选（一个就带那一个，多个先问是哪一个），

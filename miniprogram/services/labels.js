@@ -35,7 +35,7 @@ function displayError(error,fallback='操作未完成，请稍后重试'){
   return '暂时连不上服务，请稍后重试'
  }
  if(message&&/[\u3400-\u9fff]/.test(message)&&!raw)return message
- const known={...taskErrorNames,AUTH_REQUIRED:'请先登录并选择已确认的公司',CONTEXT_CHANGED:'账号或公司已切换，请在当前页面重新读取',LOCAL_STORAGE_FULL:'本机空间不足，文件尚未保存，请清理空间后重试',LOCAL_FILE_SAVE_FAILED:'文件尚未保存在本机，请重试',VERSION_CONFLICT:'资料已更新，请重新读取后核对',CURSOR_INVALID:'可选资料已更新，请重新读取',VALIDATION_FAILED:'填写内容有误，请核对后重试'}
+ const known={...taskErrorNames,AUTH_REQUIRED:'请先登录并选择已确认的公司',CONTEXT_CHANGED:'账号或公司已切换，请在当前页面重新读取',LOCAL_STORAGE_FULL:'本机空间不足，文件尚未保存，请清理空间后重试',LOCAL_FILE_SAVE_FAILED:'文件尚未保存在本机，请重试',VERSION_CONFLICT:'资料已更新，请重新读取后核对',CURSOR_INVALID:'可选资料已更新，请重新读取',VALIDATION_FAILED:'填写内容有误，请核对后重试',AI_NOT_ENTITLED:'还没开通 AI 会员',AI_EXPIRED:'AI 会员已到期',AI_QUOTA_EXHAUSTED:'本周 AI 额度已用完，周一 0 点重置'}
  if(Object.prototype.hasOwnProperty.call(known,code))return known[code]
  if(status===401)return '登录已失效，请重新登录'
  if(status===403)return '当前账号没有这项权限，请联系场长或公司超级管理员'

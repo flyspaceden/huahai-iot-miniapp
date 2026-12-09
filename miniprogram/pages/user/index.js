@@ -19,20 +19,21 @@ const roleText = (bootstrap, owner) => {
   return code && roles.fallback.some(r => r.code === code) ? (koi ? P.roleName(code, true) : roles.nameOf(code)) : ''
 }
 // 退出或登录失效后清掉上一位用户的资料，免得下一个人短暂看到。
-const signedOut = () => ({ session: {}, me: {}, nickname: '', permissions: {}, pending: 0, profileReady: false, platformReady: false, loading: false, saving: false, phoneText: '', phoneState: '', loginAlertCount: 0, alertChannels: {}, oa: {}, oaBusy: false, people: { show: false, pending: 0 }, roleText: '', companyManage: false, isCompanyOwner: false, nameOpen: false, pcOpen: false, koiEntries: [], showBatchHistory: false, showReports: false })
+const signedOut = () => ({ session: {}, me: {}, nickname: '', permissions: {}, pending: 0, profileReady: false, platformReady: false, loading: false, saving: false, phoneText: '', phoneState: '', loginAlertCount: 0, alertChannels: {}, oa: {}, oaBusy: false, people: { show: false, pending: 0 }, roleText: '', companyManage: false, isCompanyOwner: false, nameOpen: false, pcOpen: false, koiEntries: [], showBatchHistory: false, showReports: false, showMembership: false })
 // 锦鲤公司“鱼池”一组：鱼池管理要有现有的塘口档案查看或新增权限；设备与报修由设备页自己判断权限。
 const koiEntries = permissions => [
   ...(permissions['structure.unit.read'] || permissions['structure.unit.create'] ? [{ name: '鱼池管理', url: '/pages/company/structure/index', icon: '/assets/ui/pond.png' }] : []),
   { name: '设备与报修', url: '/pages/devices/index', icon: '/assets/ui/sensor.png' }
 ]
 // 按公司类型决定“我的”页显示哪些入口：锦鲤公司多“鱼池”一组、不显示批次历史和报告；水产公司照旧按权限。
-const entryView = (bootstrap, permissions, hasCompany) => {
+// AI 会员：有公司的用户都显示（能不能办理由总览页按后台 can_manage 决定），平台管理员身份（IAM_COOKIE）下不显示。
+const entryView = (bootstrap, permissions, hasCompany, platformAdmin = false) => {
   const koi = hasCompany && businessTypeOf(bootstrap) === 'KOI'
-  return { koiEntries: koi ? koiEntries(permissions) : [], showBatchHistory: !koi && !!permissions['production.read'], showReports: hasCompany && !koi && !!(permissions['reports.read'] || permissions['lab.read'] || permissions['lab.edit']) }
+  return { koiEntries: koi ? koiEntries(permissions) : [], showBatchHistory: !koi && !!permissions['production.read'], showReports: hasCompany && !koi && !!(permissions['reports.read'] || permissions['lab.read'] || permissions['lab.edit']), showMembership: hasCompany && !platformAdmin }
 }
 const expiredScope = (error, scope) => f.sessionExpired(error, scope) || error.status === 403 && error.reason_code === 'ADMIN_PLATFORM_REQUIRED' && f.sessionExpired({ status: 401 }, scope)
 Page({
-  data: { session: {}, me: {}, nickname: '', pending: 0, error: '', loading: false, saving: false, profileReady: false, permissions: {}, companyManage: false, isCompanyOwner: false, profileConflict:false, profileConflictReady:false, profileConflictReading:false, profileRemoteName:'', profileRemoteVersion:0, platformReady: false, logoutIncomplete: false, alertChannels: {}, oa: {}, oaBusy: false, people: { show: false, pending: 0 }, phoneText: '', phoneState: '', loginAlertCount: 0, roleText: '', nameOpen: false, pcOpen: false, koiEntries: [], showBatchHistory: false, showReports: false },
+  data: { session: {}, me: {}, nickname: '', pending: 0, error: '', loading: false, saving: false, profileReady: false, permissions: {}, companyManage: false, isCompanyOwner: false, profileConflict:false, profileConflictReady:false, profileConflictReading:false, profileRemoteName:'', profileRemoteVersion:0, platformReady: false, logoutIncomplete: false, alertChannels: {}, oa: {}, oaBusy: false, people: { show: false, pending: 0 }, phoneText: '', phoneState: '', loginAlertCount: 0, roleText: '', nameOpen: false, pcOpen: false, koiEntries: [], showBatchHistory: false, showReports: false, showMembership: false },
   onShow() { this.hidden = false; f.tab(this, 3); return this.reload() },
   onHide() { this.hidden = true; if(this.unsubscribeQueue){this.unsubscribeQueue();this.unsubscribeQueue=null} this.sequence = (this.sequence || 0) + 1 },
   onUnload() { this.onHide() },
@@ -50,14 +51,14 @@ Page({
     const restoringScope = f.session.snapshot()
     if (restoringScope.authMode === 'IAM_COOKIE') {
       try { const restored = await f.ensureAdminSession(); if (this.hidden || sequence !== this.sequence || !f.session.matches(restored)) return }
-      catch (error) { if (this.expired(error, restoringScope, sequence)) return; if (!this.hidden && sequence === this.sequence && same(restoringScope)) this.setData({ session: f.session.publicSnapshot(), me: {}, nickname: '', permissions: {}, koiEntries: [], showBatchHistory: false, showReports: false, pending: 0, profileReady: false, loading: false, saving: false, error: displayError(error) }); return }
+      catch (error) { if (this.expired(error, restoringScope, sequence)) return; if (!this.hidden && sequence === this.sequence && same(restoringScope)) this.setData({ session: f.session.publicSnapshot(), me: {}, nickname: '', permissions: {}, koiEntries: [], showBatchHistory: false, showReports: false, showMembership: false, pending: 0, profileReady: false, loading: false, saving: false, error: displayError(error) }); return }
     }
     const scope = f.session.snapshot(),owner=[scope.authMode,scope.userId].join(':')
     if(this.profileOwner!==owner){this.clearEditor();this.profileOwner=owner;this.setData({phoneText:'',phoneState:'',loginAlertCount:0,nameOpen:false,pcOpen:false})}
     if(this.latestProfileScope&&!same(this.latestProfileScope)){this.latestProfile=null;this.latestProfileScope=null;this.setData({profileConflictReady:false,profileRemoteName:'',profileRemoteVersion:0})}
     const bootstrap=scope.organizationId?f.session.load('bootstrap',{})||{}:{},owner_=!!(bootstrap.member&&bootstrap.member.is_company_permission_owner===true)
     const previous=this.data.session||{},pending=previous.userId===scope.userId&&previous.organizationId===scope.organizationId?this.data.pending:0,editing=this.profileDirty&&this.data.profileReady,permissions=scope.organizationId?f.permissions():{}
-    this.setData({ session: f.session.publicSnapshot(), error: '', ...(editing?{}:{me:{},nickname:''}), pending, loading: !!scope.userId&&!editing, profileReady: !!editing, saving: false, profileConflictReading:false, permissions, ...entryView(bootstrap, permissions, !!scope.organizationId), isCompanyOwner:owner_, roleText: roleText(bootstrap, owner_), ...(isScreenViewer(bootstrap)?{pcOpen:true}:{}), companyManage: !!(permissions['members.read']||permissions['company.directory.read']) })
+    this.setData({ session: f.session.publicSnapshot(), error: '', ...(editing?{}:{me:{},nickname:''}), pending, loading: !!scope.userId&&!editing, profileReady: !!editing, saving: false, profileConflictReading:false, permissions, ...entryView(bootstrap, permissions, !!scope.organizationId, scope.authMode === 'IAM_COOKIE'), isCompanyOwner:owner_, roleText: roleText(bootstrap, owner_), ...(isScreenViewer(bootstrap)?{pcOpen:true}:{}), companyManage: !!(permissions['members.read']||permissions['company.directory.read']) })
     if(scope.organizationId&&permissions['iot.alerts.read'])this.loadAlertChannels(scope);else this.setData({alertChannels:{},oa:{}})
     if(scope.userId&&scope.organizationId)this.loadPeople(scope);else this.setData({people:{show:false,pending:0}})
     if(!this.hidden&&scope.userId&&scope.organizationId)this.unsubscribeQueue=f.queue.subscribe(()=>this.refreshPending(scope))

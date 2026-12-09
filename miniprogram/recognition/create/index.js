@@ -2,8 +2,10 @@
 // 参数：species（品种 key，不在清单里选第一个；清单里有锦鲤时一律默认锦鲤）。清单只有一项（如锦鲤公司只剩锦鲤）时不显示品种卡片，直接用这一项。识别不走离线队列：没网就提示，照片留在页面上，再点重试。
 // client_job_id 第一次提交时生成并保存在页面上，失败后再点沿用；改了照片、品种、塘或备注，或 409 内容不一致后清掉换新的。
 // 账号或公司切换（generation 变化）后，迟到的选图 / 上传 / 建任务结果一律不写页面、不跳转。
+// 被 AI 会员拒绝（402 AI_*）：显示后台的中文提示和入口（denial），不走“识别失败”文案，照片留在页面上。
 const f = require('../../services/farm')
 const recognition = require('../../services/recognition')
+const aiDenial = require('../../services/ai-denial')
 
 const NO_UNIT = { unit_id: '', name: '不关联' }
 const cancelled = error => /cancel/i.test(String(error && (error.errMsg || error.message) || ''))
@@ -16,7 +18,7 @@ Page({
     speciesOptions: [], speciesIndex: 0, showSpecies: false,
     unitOptions: [NO_UNIT], unitIndex: 0, unitWord: '塘',
     note: '', noteMax: recognition.NOTE_MAX, maxImages: recognition.MAX_IMAGES, files: [],
-    busy: false, selecting: false, progress: '',
+    busy: false, selecting: false, progress: '', denial: null,
   },
   onLoad(query = {}) {
     this.speciesKey = query.species || ''
@@ -42,7 +44,7 @@ Page({
     this.busy = false
     this.selecting = false
     this.captureSequence += 1
-    this.setData({ denied: false, disabled: false, loading: true, error: '', loadFailed: false, speciesOptions: [], speciesIndex: 0, showSpecies: false, unitOptions: [NO_UNIT], files: [], note: '', unitIndex: 0, busy: false, selecting: false, progress: '' })
+    this.setData({ denied: false, disabled: false, loading: true, error: '', loadFailed: false, speciesOptions: [], speciesIndex: 0, showSpecies: false, unitOptions: [NO_UNIT], files: [], note: '', unitIndex: 0, busy: false, selecting: false, progress: '', denial: null })
     return this.load()
   },
   onHide() { this.hidden = true },
@@ -85,7 +87,7 @@ Page({
   },
 
   // 请求内容变了：下次提交换新的幂等编号
-  changed(values) { this.clientJobId = null; this.setData({ ...values, error: '' }) },
+  changed(values) { this.clientJobId = null; this.setData({ ...values, error: '', denial: null }) },
   ready() { return !this.data.loading && !this.data.denied && !this.data.disabled && this.data.speciesOptions.length > 0 },
 
   selectSpecies(e) {
@@ -154,7 +156,7 @@ Page({
     this.busy = true
     if (!this.clientJobId) this.clientJobId = f.uuid()
     const clientJobId = this.clientJobId, unit = this.data.unitOptions[this.data.unitIndex] || NO_UNIT, note = this.data.note
-    this.setData({ busy: true, error: '' })
+    this.setData({ busy: true, error: '', denial: null })
     try {
       // 逐张上传；已拿到 asset_id 的照片不重传
       const total = this.data.files.length
@@ -172,6 +174,10 @@ Page({
     } catch (error) {
       if (!this.active(generation)) return
       const code = error && error.reason_code
+      // AI 会员拒绝：要不要显示办理入口按总览的 can_manage 定，读总览期间按钮仍是忙碌态
+      const denial = await aiDenial.denialView(f, error)
+      if (!this.active(generation)) return
+      if (denial) { this.setData({ denial }); return }
       const values = { error: recognition.errorText(error) }
       // 所选塘看不到了：回到“不关联”，照片和已拿到的 asset_id 保留
       if (code === 'KB_RECOGNITION_UNIT_NOT_FOUND') { values.unitIndex = 0; this.clientJobId = null }
@@ -182,5 +188,11 @@ Page({
     } finally {
       if (this.active(generation)) { this.busy = false; this.setData({ busy: false, progress: '' }) }
     }
+  },
+
+  // 被拒提示上的按钮：最高权限去办理页，普通成员去总览页
+  openDenial() {
+    const denial = this.data.denial
+    if (denial && denial.entryUrl) f.route(denial.entryUrl)
   },
 })

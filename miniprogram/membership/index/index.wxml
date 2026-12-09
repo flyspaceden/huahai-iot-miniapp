@@ -1,0 +1,48 @@
+<view class="page membership">
+  <view class="ms-head"><view class="ui-page-title">AI 会员</view></view>
+  <view wx:if="{{error}}" class="ui-feedback is-error"><view>{{error}}<view wx:if="{{errorDetail}}" class="ui-feedback-detail">{{errorDetail}}</view></view><button wx:if="{{!denied}}" bindtap="reload" class="ui-action">重试</button></view>
+  <view wx:if="{{loading && !loaded}}" class="empty">正在读取会员状态…</view>
+
+  <block wx:if="{{loaded && !error}}">
+    <view wx:if="{{unavailable}}" class="card ms-card">
+      <view class="ms-title">暂时看不到会员状态</view>
+      <view class="ms-note">请稍后再来看。监测数据和普通预警不受影响，始终可以看。</view>
+      <button bindtap="reload" class="ui-action ms-retry">重新读取</button>
+    </view>
+    <block wx:else>
+      <view class="card ms-card">
+        <view class="ms-row"><view class="ms-company">{{session.company.name || '当前公司'}}</view><hh-pill tone="{{statusTone}}" text="{{statusText}}"/></view>
+        <view wx:if="{{expiresText}}" class="ms-note">{{expiresText}}</view>
+        <view wx:if="{{status === 'NONE'}}" class="ms-note">开通后可以使用拍照识别、报告 AI 解读等功能。</view>
+        <view wx:if="{{percent !== null}}" class="ms-usage">
+          <view class="ms-row"><view class="ms-label">本周已用</view><view class="ms-percent ms-tone-{{percentTone}}">{{percent}}%</view></view>
+          <view class="ms-bar" aria-hidden="true"><view class="ms-bar-fill ms-fill-{{percentTone}}" style="width:{{percent}}%"></view></view>
+          <view class="ms-caption">{{resetText}}</view>
+        </view>
+        <view wx:if="{{warnText}}" class="ms-warn" role="status">{{warnText}}</view>
+        <view wx:if="{{bonusText}}" class="ms-warn" role="status">{{bonusText}}</view>
+        <view wx:if="{{entitledText}}" class="ms-note">{{entitledText}}</view>
+      </view>
+
+      <view wx:if="{{canManage && pending.length}}" class="card ms-card">
+        <view class="ms-label">待确认的申请</view>
+        <view wx:for="{{pending}}" wx:key="id" class="ms-order"><view class="ms-row"><view class="ms-order-title">{{item.title}}</view><hh-pill tone="{{item.statusTone}}" text="{{item.statusText}}"/></view><view class="ms-caption">{{item.amountText}}<text wx:if="{{item.noteText}}"> · {{item.noteText}}</text></view></view>
+      </view>
+
+      <view wx:if="{{canManage}}" class="ms-actions">
+        <!-- 付费期中（已开通 / 快到期）：续费、加塘、加量；没开通、试用、赠送、已到期：去开通（试用、赠送中另给加量） -->
+        <block wx:if="{{paid}}">
+          <button class="btn" data-url="/membership/open/index?kind=RENEW" bindtap="go">续费</button>
+          <button class="btn btn-ghost" data-url="/membership/open/index?kind=ADD_OBJECT" bindtap="go">加塘</button>
+          <button class="btn btn-ghost" data-url="/membership/open/index?kind=ADDON" bindtap="go">加量</button>
+        </block>
+        <block wx:else>
+          <button class="btn" data-url="/membership/open/index?kind=OPEN" bindtap="go">去开通</button>
+          <button wx:if="{{canAddon}}" class="btn btn-ghost" data-url="/membership/open/index?kind=ADDON" bindtap="go">加量</button>
+        </block>
+        <button class="btn btn-ghost" data-url="/membership/orders/index" bindtap="go">我的申请</button>
+      </view>
+      <view wx:else class="ms-note ms-member">开通、续费、加量由公司管理员办理</view>
+    </block>
+  </block>
+</view>

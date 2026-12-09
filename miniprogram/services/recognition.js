@@ -3,6 +3,7 @@
 // 可能性只给文字标签，接口多给的置信度、百分比、模型名等字段一律不放进页面数据。
 const speciesKnowledge = require('./species-knowledge')
 const { displayError } = require('./labels')
+const aiDenial = require('./ai-denial')
 
 const DISCLAIMER = 'AI 识别结果仅供参考，请结合现场检查确认'
 const MAX_IMAGES = 3
@@ -30,6 +31,11 @@ const ERROR_TEXT = {
   COMMAND_PAYLOAD_CONFLICT: '这次提交和上一次内容不一致，请重试',
   NETWORK_ERROR: '网络不通，照片还在页面上，联网后再试',
 }
+
+// 识别进程被 AI 会员拒绝而结束的任务：后台存 KB_RECOGNITION_AI_* 码，message 给的就是 labels.js 里这三个码的兜底文字
+// （认任务上的 error_code；只有任务根本没带 error_code 字段的旧数据才按 message 认）
+const aiDenialText = code => displayError({ reason_code: code })
+const AI_DENIAL_MESSAGES = aiDenial.CODES.map(aiDenialText)
 
 const list = value => Array.isArray(value) ? value : []
 const str = value => typeof value === 'string' ? value : ''
@@ -147,12 +153,15 @@ function byText(createdBy) {
 function jobView(job) {
   const j = obj(job), result = j.state === 'SUCCEEDED' ? obj(j.result) : {}, caps = obj(j.caps)
   const pending = isPending(j), outcome = str(result.outcome)
+  const deniedCode = pending ? '' : aiDenial.denialCode(j.error_code), message = str(j.message) || (deniedCode ? aiDenialText(deniedCode) : '')
   return {
     jobId: str(j.job_id),
     speciesKey: str(j.species_key), speciesName: str(j.species_name),
     unitName: str(j.unit_name), note: str(j.note),
     state: str(j.state), stateLabel: str(j.state_label) || '状态待核对', pending,
-    message: str(j.message),
+    message,
+    // 被 AI 会员拒绝：结果页把这句话当标题，不显示“识别失败”
+    aiDenied: !pending && j.state !== 'SUCCEEDED' && (!!deniedCode || (j.error_code === undefined && AI_DENIAL_MESSAGES.includes(message))),
     createdText: formatTime(j.created_at), byText: byText(j.created_by), retryOf: str(j.retry_of) || null,
     images: list(j.images).filter(item => item && typeof item.asset_id === 'string' && item.asset_id).map(item => ({ index: Number.isInteger(item.index) ? item.index : 0, assetId: item.asset_id })),
     outcome,
@@ -174,7 +183,8 @@ function listRowView(job) {
   if (v.pending) summary = v.message || v.stateLabel
   else if (v.state === 'SUCCEEDED') summary = v.candidates.length ? v.candidates.map(item => item.name + '（' + item.likelihoodLabel + '）').join('、') : v.outcomeText || v.stateLabel
   else summary = v.message || v.stateLabel
-  return { jobId: v.jobId, title: v.speciesName || v.speciesKey, stateLabel: v.stateLabel, summary, createdText: v.createdText, unitName: v.unitName, byText: v.byText,
+  // 被 AI 会员拒绝的任务不写“识别失败”，摘要用后台的中文提示
+  return { jobId: v.jobId, title: v.speciesName || v.speciesKey, stateLabel: v.aiDenied ? '' : v.stateLabel, aiDenied: v.aiDenied, summary, createdText: v.createdText, unitName: v.unitName, byText: v.byText,
     reviewTag: v.review ? v.review.verdictText : v.state === 'SUCCEEDED' ? '待判断' : '' }
 }
 

@@ -39,6 +39,10 @@
     </view>
 
     <view wx:if="{{error}}" class="rc-error" aria-role="alert">{{error}}</view>
+    <view wx:if="{{denial}}" class="rec-card rc-denial" aria-role="alert">
+      <view class="rc-denial-text">{{denial.message}}</view>
+      <button class="btn btn-ghost rc-denial-action" bindtap="openDenial">{{denial.entryText}}</button>
+    </view>
     <button class="btn rc-submit" bindtap="submit" disabled="{{busy || selecting}}" loading="{{busy}}">{{busy ? progress : '开始识别'}}</button>
   </block>
   <view wx:if="{{!speciesOptions.length && error}}" class="rc-error" aria-role="alert">{{error}}</view>
