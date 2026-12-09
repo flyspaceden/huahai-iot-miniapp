@@ -56,5 +56,4 @@ Page({
       if (wasCancelling) { this.setData({ cancelling: '' }); await this.reload() }
     }
   },
-  back() { wx.navigateBack({ delta: 1, fail: () => wx.redirectTo({ url: ms.OVERVIEW_URL }) }) },
 })

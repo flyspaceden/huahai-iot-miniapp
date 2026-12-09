@@ -42,7 +42,7 @@ function orderView(order) {
   const o = order || {}, status = typeof o.status === 'string' ? o.status : ''
   const title = [KIND_TEXT[o.kind] || '申请', o.kind === 'ADDON' ? addonText(o.addon_ratio) : CYCLE_TEXT[o.cycle]].filter(Boolean).join(' · ')
   const hold = dateText(o.hold_until), until = dateText(o.covers_until), created = dateText(o.created_at)
-  const noteText = status === 'PENDING' && hold ? '保留到 ' + hold : status === 'ACTIVE' && until ? '有效期至 ' + until : ''
+  const noteText = status === 'PENDING' && hold ? '保留到 ' + hold : (status === 'ACTIVE' || status === 'PARTIALLY_REFUNDED') && until ? '有效期至 ' + until : ''
   const names = (Array.isArray(o.items) ? o.items : []).map(item => item && item.display_name).filter(name => typeof name === 'string' && name)
   const discount = Number.isInteger(o.discount_fen) && o.discount_fen > 0
   const priceText = discount ? ['原价 ' + fenText(o.list_fen), (o.promotion_name || '优惠') + ' -' + fenText(o.discount_fen)].join(' · ') : ''

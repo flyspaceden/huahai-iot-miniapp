@@ -39,6 +39,7 @@
       <view wx:if="{{summaryText}}" class="ms-caption">{{summaryText}}</view>
       <view wx:if="{{quoting}}" class="ms-caption">正在报价…</view>
       <view wx:if="{{quoteError}}" class="ms-warn" role="status">{{quoteError}}</view>
+      <button wx:if="{{requote && !quoting}}" class="ui-action" bindtap="retryQuote">重新报价</button>
       <block wx:if="{{payableText && !quoting}}">
         <view wx:if="{{discountText}}" class="mo-line"><view class="ms-caption">原价</view><view class="mo-strike">{{listText}}</view></view>
         <view wx:if="{{discountText}}" class="mo-line"><view class="ms-caption">优惠</view><view class="mo-discount">{{discountText}}</view></view>

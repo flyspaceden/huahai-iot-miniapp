@@ -13,7 +13,7 @@ Page({
   data: {
     kind: '', title: '', loading: false, loaded: false, error: '', errorDetail: '',
     rows: [], count: 0, summaryText: '', usesCycle: false, cycle: 'MONTH',
-    tiers: [], tier: null, quoting: false, quoteError: '', ...PRICE,
+    tiers: [], tier: null, quoting: false, quoteError: '', requote: false, ...PRICE,
     canSubmit: false, submitting: false, submitError: '', conflict: false,
   },
   onLoad(query) {
@@ -68,7 +68,7 @@ Page({
     const units = chosen.reduce((sum, item) => sum + (Number.isInteger(item.units) ? item.units : 0), 0)
     const summaryText = chosen.length ? '已选 ' + [ponds ? ponds + ' 口塘' : '', fields ? fields + ' 个地块' : ''].filter(Boolean).join('、') + ' · ' + units + ' 单元' : ''
     this.changed()
-    this.setData({ rows: view.rows, count: view.count, summaryText, ...PRICE, quoteError: '', quoting: view.count > 0, canSubmit: false })
+    this.setData({ rows: view.rows, count: view.count, summaryText, ...PRICE, quoteError: '', requote: false, quoting: view.count > 0, canSubmit: false })
     clearTimeout(this.timer)
     if (view.count > 0) this.timer = setTimeout(() => this.requestQuote(), 300)
   },
@@ -81,19 +81,21 @@ Page({
   async requestQuote() {
     const seq = this.quoteSeq = (this.quoteSeq || 0) + 1, scope = this.scope
     const current = () => seq === this.quoteSeq && this.active(scope)
-    this.setData({ quoting: true, quoteError: '' })
+    this.setData({ quoting: true, quoteError: '', requote: false })
     try {
       const value = await ms.quote(f, this.payload())
       if (!current()) return
       this.setData({ ...ms.quoteView(value), quoting: false, canSubmit: !this.submitting })
     } catch (error) {
       if (!current()) return
-      this.setData({ ...PRICE, quoting: false, quoteError: displayError(error, '暂时算不出价格，请稍后重试') })
+      this.setData({ ...PRICE, quoting: false, quoteError: displayError(error, '暂时算不出价格，请稍后重试'), requote: true })
       if (error && error.reason_code === 'AUTH_REQUIRED') f.error(this, error)
     }
   },
   // 加量两个档位各自报价；档位的请求固定，不会过期
   async quoteTiers(scope) {
+    this.tierQuoting = true
+    this.setData({ requote: false })
     await Promise.all(this.data.tiers.map(async (tier, index) => {
       try {
         const price = ms.quoteView(await ms.quote(f, { kind: 'ADDON', addon_ratio: tier.ratio }))
@@ -102,7 +104,19 @@ Page({
         if (this.active(scope)) this.setData({ ['tiers[' + index + ']']: { ...this.data.tiers[index], failed: true } })
       }
     }))
-    if (this.active(scope)) this.pickTier()
+    this.tierQuoting = false
+    if (!this.active(scope)) return
+    this.setData({ requote: this.data.tiers.some(tier => tier.failed) })
+    this.pickTier()
+  },
+  // 报价失败后“重新报价”：按当前选择再报一次；加量两个档位都重报
+  retryQuote() {
+    if (this.submitting || this.data.quoting || this.tierQuoting) return
+    if (this.kind === 'ADDON') {
+      this.setData({ tiers: this.data.tiers.map(tier => ({ ...tier, failed: false })), quoteError: '' })
+      return this.quoteTiers(this.scope)
+    }
+    if (this.data.count > 0) return this.requestQuote()
   },
   toggle(e) {
     const id = e && e.currentTarget && e.currentTarget.dataset.id

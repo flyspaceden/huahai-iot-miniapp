@@ -141,4 +141,8 @@ test('我的申请：撤回待确认的申请发 cancel；普通成员进不来�
   await member.p.onShow(); await flush()
   assert.deepEqual(member.requests.map(r => r.method + ' ' + r.path), ['GET /ai-membership'])
   assert.ok(member.routes.length > 0)
+  // 办理页同样：普通成员只发总览
+  const open = managePage('membership/open/index.js', url => url === '/ai-membership' ? { status: 'ACTIVE', can_manage: false } : { items: [] })
+  await open.p.onLoad({ kind: 'OPEN' }); await flush()
+  assert.deepEqual(open.requests.map(r => r.method + ' ' + r.path), ['GET /ai-membership'])
 })

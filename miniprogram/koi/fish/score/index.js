@@ -95,7 +95,8 @@ Page({
     if (this.timer) clearTimeout(this.timer)
     this.timer = null
     const { scope, active } = this.ticket()
-    if (!polls) this.setData({ loading: true, error: '' })
+    // 重新读时连带清掉上一次的“被 AI 会员拒绝”卡片
+    if (!polls) this.setData({ loading: true, error: '', denial: null })
     try {
       const env = (await fish.api.score(f, this.photoId)) || {}
       if (!active()) return

@@ -70,3 +70,20 @@ test('后台没回中文时用兜底文字；识别记录和质量报告解读�
   assert.equal(reportView.narrativeView({ state: 'REJECTED', error_code: 'AI_EXPIRED', reason: '', items: [] }).reason, 'AI 会员已到期')
   assert.equal(reportView.narrativeView({ state: 'FAILED', error_code: 'EXECUTION_FAILED', reason: 'x', items: [] }).aiDenied, '')
 })
+
+test('识别记录里被拒的不写“识别失败”；鱼详情页被拒弹窗给普通成员“查看会员”去总览', async () => {
+  const denied = { job_id: 'j9', species_key: 'fish', species_name: '鱼类', state: 'FAILED_BEFORE_ATTEMPT', state_label: '识别失败', message: '还没开通 AI 会员', error_code: 'KB_RECOGNITION_AI_NOT_ENTITLED', created_by: { is_me: true } }
+  const r = harness({ routes: { '/kb-recognition/config': config(), '/kb-recognition-jobs?scope=mine&limit=20': { items: [denied], next_cursor: null } } })
+  const records = mount('recognition/records/index.js', r.f, r.wx)
+  await records.onShow(); await flush()
+  assert.deepEqual([records.data.items[0].title, records.data.items[0].summary], ['鱼类', '还没开通 AI 会员'])
+
+  const h = farm(url => url === '/ai-membership' ? { status: 'EXPIRED', can_manage: false } : {})
+  const modals = [], filename = path.join(ROOT, 'koi/fish/detail/index.js')
+  let def
+  vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { Page: x => { def = x }, wx: { showModal: x => { modals.push(x); x.success({ confirm: true }) }, showToast() {} }, console, setTimeout, clearTimeout, require: name => name.endsWith('/farm') ? h.f : require(path.resolve(path.dirname(filename), name)) })
+  const p = { ...def, data: structuredClone(def.data) }
+  p.setData = values => { Object.assign(p.data, values) }
+  await p.showDenial(Object.assign(new Error('AI 会员已到期'), { status: 402, reason_code: 'AI_EXPIRED' })); await flush()
+  assert.deepEqual([modals[0].confirmText, h.routes], ['查看会员', ['/membership/index/index']])
+})
