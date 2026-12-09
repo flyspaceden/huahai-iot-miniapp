@@ -40,5 +40,9 @@
     <view wx:if="{{actionError}}" class="ui-feedback is-error" aria-role="alert">
       <view>{{actionError}}</view>
     </view>
+    <view wx:if="{{denial}}" class="ui-feedback" aria-role="alert">
+      <view>{{denial.message}}</view>
+    </view>
+    <view wx:if="{{denial}}" class="btn kfs-action" aria-role="button" bindtap="openDenial">{{denial.entryText}}</view>
   </block>
 </view>

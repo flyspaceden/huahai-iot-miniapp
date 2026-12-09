@@ -55,6 +55,11 @@
       </view>
     </block>
 
+    <!-- 被 AI 会员拒绝：只显示后台那句话（还没开通 / 已到期 / 本周额度已用完），不说“识别失败” -->
+    <view wx:elif="{{job.aiDenied}}" class="rec-card">
+      <view class="rec-state">{{job.message}}</view>
+    </view>
+
     <!-- 失败 / 结果未知 / 结果不合格 -->
     <view wx:else class="rec-card">
       <view class="rec-state">{{job.stateLabel}}</view>

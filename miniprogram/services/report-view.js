@@ -1,6 +1,7 @@
 const s=require('./reports')
 const clock=require('./record-time')
 const {alertView}=require('./alert-center')
+const aiDenial=require('./ai-denial'),{displayError}=require('./labels')
 const count=value=>Number.isSafeInteger(value)&&value>=0?String(value):'未提供'
 const field=(label,value)=>({label,value:s.amount(value)})
 const productionWeights=[['stock','放养'],['supplement','补苗'],['mortality','死亡'],['harvest','捕捞']]
@@ -44,10 +45,15 @@ function comparison(row){
  const bounds=[row.lower!=null?'不低于 '+row.lower:'',row.upper!=null?'不高于 '+row.upper:''].filter(Boolean).join('，')
  return{...row,outcomeLabel:s.outcome(row.outcome),standard:[row.standard_number,row.standard_title].filter(Boolean).join(' · ')||'标准名称未提供',versionLabel:row.standard_version?'第'+row.standard_version+'版':'版本未提供',pageLabel:row.clause_page?'原文第'+row.clause_page+'页':'原文页码未提供',actual:s.amount(row.value,row.unit?' '+row.unit:''),bounds:hasBounds?bounds+(unit?' '+unit:'（条款单位未记录）'):'界限未提供'}
 }
+// 综合解读（AI 解读）；被 AI 会员拒绝（error_code 为 AI_*）时 aiDenied 是那个码，文字用后台 reason，没有就用 labels 的兜底，不说“暂不可用 / 未采用”
+function narrativeView(narrative,limits={}){
+ const items=Array.isArray(narrative.items)?narrative.items:[],aiDenied=aiDenial.denialCode(narrative.error_code)
+ return{state:narrative.state,ready:narrative.state==='READY',aiDenied,label:aiDenied?displayError({reason_code:aiDenied}):{READY:items.length?'综合解读':'本版没有可引用的综合解读',NO_DATA:'暂无可供综合解读的数据',NOT_CONFIGURED:'综合解读尚未配置',FAILED:'综合解读暂不可用',REJECTED:'综合解读未采用'}[narrative.state]||'综合解读状态待核对',reason:narrative.reason||(aiDenied?displayError({reason_code:aiDenied}):''),count:items.length,items:narrative.state==='READY'?items.slice(0,limits.narrative||10).map((row,index)=>({...row,index})):[],evidence:(narrative.evidence||[]).slice(0,limits.aggregate||30).map((row,index)=>({index,label:row.label,value:s.amount(row.value,row.unit?' '+row.unit:'')})),evidenceCount:(narrative.evidence||[]).length}
+}
 function body(version,limits={}){
  const x=version.summary,p=x.production,m=x.monitoring,l=x.lab,photos=x.photos,labels=businessLabels(version)
  if(!p||!m||!l||!photos||!x.alerts||!Array.isArray(x.issues)||!Array.isArray(m.channels)||!Array.isArray(l.results))throw Error('报告汇总未完整读取，请重试')
- const narrative=version.narrative,water=m.standard_comparisons||[],labLimit=limits.lab||20,issueLimit=limits.issues||20,narrativeLimit=limits.narrative||10,waterLimit=limits.water||20,documents=(l.documents||[]).map(row=>labDocument(row,version)),docMap=new Map(documents.map(row=>[row.key,row])),sampleFail=Number.isSafeInteger(l.failed_sample_results)?l.failed_sample_results:null
+ const narrative=version.narrative,water=m.standard_comparisons||[],labLimit=limits.lab||20,issueLimit=limits.issues||20,waterLimit=limits.water||20,documents=(l.documents||[]).map(row=>labDocument(row,version)),docMap=new Map(documents.map(row=>[row.key,row])),sampleFail=Number.isSafeInteger(l.failed_sample_results)?l.failed_sample_results:null
  const scope=version.scope||{}
  const withCountUnit=value=>labels.present&&(typeof value==='string'&&/^\d+(?:\.\d+)?$/.test(value)||typeof value==='number'&&Number.isFinite(value)&&value>=0)?s.amount(value,labels.count_unit?' '+labels.count_unit:'（单位未提供）'):value
  const quantity=key=>withCountUnit(p[key+'_count']===null&&p[key+'_weight_kg']!==undefined?'未知':p[key+'_count'])
@@ -75,7 +81,7 @@ function body(version,limits={}){
  issueCount:x.issues.length,issues:x.issues.slice(0,issueLimit).map((row,index)=>({index,message:row.message,evidence:row.evidence_ids||[]})),
  labDocumentCount:l.documents_count,labMetadataCount:documents.length,labDocuments:documents.slice(0,labLimit),labResultCount:l.results.length,labResults:l.results.slice(0,labLimit).map((row,index)=>{const doc=docMap.get(labKey(row)),sampleState=row.sample_outcome||row.outcome;return{index,name:row.name||'检测项目未识别',raw:row.raw_result||'原文未识别',outcome:s.outcome(row.outcome),state:row.outcome,sampleOutcome:s.outcome(sampleState),sampleState,showSubject:row.sample_outcome&&row.sample_outcome!==row.outcome,scopeNote:row.scope_note||'',scopeLabel:doc?doc.scopeLabel:sampleScopeLabel(row.subject_scope,version),sampleCaption:doc?doc.sampleCaption:'该版未提供样本信息',documentTitle:doc?doc.title:'检测资料',evidenceId:doc?doc.evidenceId:'',reason:row.reason||'',sampleReason:row.sample_reason&&row.sample_reason!==row.reason?row.sample_reason:'',value:s.amount(row.value,row.unit?' '+row.unit:''),method:row.method||'方法未识别',comparisonCount:(row.comparisons||[]).length,comparisons:(row.comparisons||[]).slice(0,(limits.clauses||{})[index]||20).map((row,index)=>({...comparison(row),index}))}}),
  waterCount:water.length,waterComparisons:water.slice(0,waterLimit).map((row,index)=>({...comparison(row),index,actual:'已采样最低 '+s.amount(row.minimum)+'，最高 '+s.amount(row.maximum)+(row.unit?' '+row.unit:''),scope:row.date||'报告区间'})),
- narrative:{state:narrative.state,ready:narrative.state==='READY',label:{READY:narrative.items.length?'综合解读':'本版没有可引用的综合解读',NO_DATA:'暂无可供综合解读的数据',NOT_CONFIGURED:'综合解读尚未配置',FAILED:'综合解读暂不可用',REJECTED:'综合解读未采用'}[narrative.state]||'综合解读状态待核对',reason:narrative.reason||'',count:narrative.items.length,items:narrative.state==='READY'?narrative.items.slice(0,narrativeLimit).map((row,index)=>({...row,index})):[],evidence:(narrative.evidence||[]).slice(0,limits.aggregate||30).map((row,index)=>({index,label:row.label,value:s.amount(row.value,row.unit?' '+row.unit:'')})),evidenceCount:(narrative.evidence||[]).length},
+ narrative:narrativeView(narrative,limits),
  limitations:(x.limitations||[]).slice(0,limits.limitations||20).map((row,index)=>({index,message:typeof row==='string'?row:row.message})),limitationCount:(x.limitations||[]).length,
  defaultSections:{monitoring:x.comparison!==undefined||m.channels.length>0||x.alerts.count>0||!!(x.weather&&x.weather.observed&&x.weather.observed.sample_count)||water.some(row=>row.outcome==='FAIL'),lab:sampleFail>0||l.results.some(row=>row.sample_outcome==='FAIL'||row.outcome==='FAIL'||(row.comparisons||[]).some(c=>c.outcome==='FAIL')),production:false,evidence:false},channelCount:m.channels.length,evidenceCount:sourceEvidence(version).length,
  hashes:[field('精确统计末界（不含）',version.time_to),field('报告文件校验值',version.pdf_sha256),field('资料清单校验值',version.sources_sha256),field('内容校验值',version.content_sha256)]}
@@ -84,7 +90,7 @@ function channels(version,limit=20){return version.summary.monitoring.channels.s
  rows:[field('有效／总采样',count(row.valid_count)+' / '+count(row.sample_count)),field('排除采样',count(row.excluded_count)),field('已采样最低值',s.amount(row.minimum,row.unit?' '+row.unit:'')),field('已采样最高值',s.amount(row.maximum,row.unit?' '+row.unit:'')),field('样本均值',s.amount(row.mean,row.unit?' '+row.unit:'')),field('采样振幅',s.amount(row.range,row.unit?' '+row.unit:'')),field('首个采样',s.at(row.first_at,version.time_zone)),field('最后采样',s.at(row.last_at,version.time_zone)),field('最长采样间隔',s.amount(row.max_gap_seconds,' 秒')),field('连续采样记录跨度',row.coverage_state==='KNOWN'?s.amount(row.coverage_seconds,' 秒'):'未知')],comparison:!version.summary.comparison&&version.summary.monitoring.comparison_state==='NOT_IMPLEMENTED'?'上一时段比较尚未提供':'',days:Array.isArray(row.daily)?row.daily.length:0}))}
 function days(version,index,limit=15){const row=version.summary.monitoring.channels[index];if(!row)return[];return(row.daily||[]).slice(0,limit).map((day,index)=>({index,date:day.date,rows:[field('采样',day.sample_count),field('最低值',s.amount(day.minimum,row.unit?' '+row.unit:'')),field('最高值',s.amount(day.maximum,row.unit?' '+row.unit:'')),field('样本均值',s.amount(day.mean,row.unit?' '+row.unit:'')),field('振幅',s.amount(day.range,row.unit?' '+row.unit:''))],periods:(day.periods||[]).map(p=>({name:p.name,values:'采样 '+count(p.sample_count)+' · 最低 '+s.amount(p.minimum)+' · 最高 '+s.amount(p.maximum)+' · 均值 '+s.amount(p.mean)}))}))}
 function evidence(version,limit=30){return sourceEvidence(version).slice(0,limit).map(row=>({...row,route:s.evidenceRoute(row)}))}
-module.exports={body,channels,days,evidence,count,comparison,weather,environment,environmentDays,environmentDay,inventory,context,labDocument}
+module.exports={body,narrativeView,channels,days,evidence,count,comparison,weather,environment,environmentDays,environmentDay,inventory,context,labDocument}
 
 function periodCompare(version,group='water',limit=20){
  const c=version.summary.comparison;if(c===undefined)return null;s.periodComparison(c)

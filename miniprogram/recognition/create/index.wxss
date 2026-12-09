@@ -13,3 +13,7 @@
 .rc-error{margin:var(--sp-2) 0;padding:var(--sp-2);background:var(--crit-weak);color:var(--crit-strong);border-radius:var(--r-sm);font-size:var(--fs-14);line-height:1.5;overflow-wrap:anywhere}
 .rec-create .rc-submit{width:100%;max-width:none;margin:var(--sp-3) 0 0}
 .rc-retry{margin-top:var(--sp-2)}
+/* 被 AI 会员拒绝：提示 + 入口按钮（去开通 / 去续费 / 加量 / 请联系公司管理员） */
+.rec-create .rc-denial{background:var(--warn-weak);color:var(--warn-strong)}
+.rc-denial-text{font-size:var(--fs-14);line-height:1.5;overflow-wrap:anywhere}
+.rec-create .rc-denial-action{width:100%;max-width:none;min-height:44px;margin:var(--sp-2) 0 0}

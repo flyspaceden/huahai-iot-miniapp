@@ -2,9 +2,11 @@
 // 参数：photo_id。第一次发起评分在鱼档案页做；这里只有“重试 / 按新体长重新评分 / 用新模型重新评分”会重新发起。
 // 每次读取记下账号/公司快照和序号，页面切走或又发起新读取时丢弃旧结果；AUTH_REQUIRED 交给 f.error。
 // 每个按钮各用一个命令编号：失败后再点沿用同一个（后端据此去重），成功后清掉，下次点用新的。
+// 重新发起被 AI 会员拒绝（402 AI_*）：显示后台的中文提示和入口（denial），不显示通用报错。
 const f = require('../../../services/farm')
 const fish = require('../../../services/koi-fish')
 const { displayError } = require('../../../services/labels')
+const aiDenial = require('../../../services/ai-denial')
 
 const POLL_MS = 3000
 // 5 分钟 ÷ 3 秒：连续读这么多次仍未完成就停下。
@@ -56,7 +58,7 @@ function view(env = {}) {
 
 Page({
   data: {
-    loaded: false, loading: false, error: '', actionError: '', busy: false, thumb: '',
+    loaded: false, loading: false, error: '', actionError: '', denial: null, busy: false, thumb: '',
     state: '', pending: false, pendingText: '', scoreText: '', rankText: '', infoLine: '',
     reasons: [], failureText: '', staleText: '', oldModel: false, canRetry: false, canRescoreLength: false, canRescoreModel: false,
   },
@@ -134,7 +136,7 @@ Page({
     const { scope, active } = this.ticket()
     if (this.timer) clearTimeout(this.timer)
     this.timer = null
-    this.setData({ busy: true, actionError: '' })
+    this.setData({ busy: true, actionError: '', denial: null })
     try {
       const score = await fish.api.requestScore(f, this.photoId, commandId)
       if (!active()) return
@@ -142,10 +144,18 @@ Page({
       this.show({ ...(this.env || {}), score: score || null }, scope, active, 0)
     } catch (error) {
       if (!active() || (error && error.reason_code === 'CONTEXT_CHANGED')) return
+      const denial = await aiDenial.denialView(f, error)
+      if (!active()) return
+      if (denial) { this.setData({ denial }); return }
       this.setData({ actionError: displayError(error) })
       if (error && error.reason_code === 'AUTH_REQUIRED') f.error(this, error)
     } finally {
       if (!this.unloaded) this.setData({ busy: false })
     }
+  },
+  // 被拒提示上的按钮：最高权限去办理页，普通成员去总览页
+  openDenial() {
+    const denial = this.data.denial
+    if (denial && denial.entryUrl) f.route(denial.entryUrl)
   },
 })

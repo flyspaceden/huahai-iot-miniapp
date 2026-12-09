@@ -1,18 +1,23 @@
 const f=require('../../../services/farm'),s=require('../../../services/reports'),v=require('../../../services/report-view')
 const {createRulePage}=require('../../../services/rule-page'),api=s.createReports(f.api)
+const aiDenial=require('../../../services/ai-denial')
 const definition=createRulePage(f,{
- data:{periodComparison:null,comparisonGroup:'water',comparisonLimit:20,report:null,version:null,access:{},view:null,versions:[],versionIndex:-1,versionLoading:false,versionError:'',versionMore:false,versionCursor:null,selectedVersion:0,job:null,jobError:'',batchMetaError:'',downloading:false,channels:[],channelLimit:20,channelIndex:-1,days:[],dayLimit:15,dayIndex:0,evidence:[],evidenceLimit:30,opened:{},viewLimits:{},environment:null,environmentLimit:20,environmentIndex:-1,environmentDays:[],environmentDay:null,environmentDayIndex:0,environmentDayLimit:15},
+ data:{aiEntry:null,periodComparison:null,comparisonGroup:'water',comparisonLimit:20,report:null,version:null,access:{},view:null,versions:[],versionIndex:-1,versionLoading:false,versionError:'',versionMore:false,versionCursor:null,selectedVersion:0,job:null,jobError:'',batchMetaError:'',downloading:false,channels:[],channelLimit:20,channelIndex:-1,days:[],dayLimit:15,dayIndex:0,evidence:[],evidenceLimit:30,opened:{},viewLimits:{},environment:null,environmentLimit:20,environmentIndex:-1,environmentDays:[],environmentDay:null,environmentDayIndex:0,environmentDayLimit:15},
  onLoad(options){this.id=options.id;this.selectedVersion=/^[1-9]\d*$/.test(options.version||'')?Number(options.version):0;this.routeJob=s.identifier(options.job_id)?options.job_id:null},
  load:async function(scope,sequence){
   this.rawVersion=null;if(!s.identifier(this.id))throw Error('缺少报告标识，请从养殖报告重新进入')
   const value=await api.detail(this.id,this.selectedVersion);if(!this.current(scope,sequence))return
   if(!value.permissions.can_read)throw Object.assign(Error('暂无这份报告的查看权限'),{status:403})
-  this.rawVersion=value.version;const view=value.version?v.body(value.version):null;this.setData({periodComparison:null,comparisonLimit:20,report:value.report,access:value.permissions,selectedVersion:this.selectedVersion,view,opened:view?view.defaultSections:{},channels:value.version&&view.defaultSections.monitoring?v.channels(value.version,this.data.channelLimit):[],version:value.version?{version:value.version.version,title:value.version.title}:null})
+  this.rawVersion=value.version;const view=value.version?v.body(value.version):null;this.setData({aiEntry:null,periodComparison:null,comparisonLimit:20,report:value.report,access:value.permissions,selectedVersion:this.selectedVersion,view,opened:view?view.defaultSections:{},channels:value.version&&view.defaultSections.monitoring?v.channels(value.version,this.data.channelLimit):[],version:value.version?{version:value.version.version,title:value.version.title}:null})
+  // AI 解读被 AI 会员拒绝：读总览，只有 can_manage 才给办理入口；不等它，读不到就不显示入口
+  if(view&&view.narrative.aiDenied)this.readAiEntry(view.narrative.aiDenied,scope,sequence)
   await this.readVersions(scope,sequence)
   if(!this.current(scope,sequence))return
   const jobId=value.report.current_job_id||value.report.last_job_id||this.routeJob
   if(value.report.awaiting_batch_completion===true&&!this.selectedVersion){this.scheduleBatchMetadata(scope,sequence)}else if(jobId&&!this.selectedVersion){this.jobId=jobId;this.pollCount=0;await this.readJob(scope,sequence)}
  },methods:{
+  async readAiEntry(code,scope,sequence){const manage=await aiDenial.canManage(f);if(manage&&this.current(scope,sequence))this.setData({aiEntry:aiDenial.entry(code,true)})},
+  openAiEntry(){const entry=this.data.aiEntry;if(entry&&entry.url)f.route(entry.url)},
   async readVersions(scope=f.session.snapshot(),sequence=this.sequence,cursor=''){
    const request=this.versionRequest=(this.versionRequest||0)+1,active=()=>this.current(scope,sequence)&&request===this.versionRequest
    if(!cursor){this.versionCursors=new Set();this.setData({versions:[],versionMore:false,versionCursor:null})}this.setData({versionLoading:true,versionError:''})
