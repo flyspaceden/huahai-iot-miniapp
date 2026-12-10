@@ -1,3 +1,4 @@
+<hh-quota-bar/>
 <view class="page">
   <view class="topbar">
     <view wx:if="{{hasMine}}" class="switch {{mine?'on':''}}" bindtap="toggleMine" aria-role="button">{{mine?'只看我负责的塘':'显示全部塘'}}</view>

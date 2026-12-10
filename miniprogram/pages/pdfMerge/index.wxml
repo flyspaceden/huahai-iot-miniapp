@@ -1,3 +1,4 @@
+<hh-quota-bar/>
 <view class="screen media-page document-page">
   <view class="media-head"><view class="media-mark"><image class="media-mark-icon" src="/assets/ui/folder-white.png" mode="aspectFit" aria-hidden="true"/></view><view class="media-head-copy"><view class="ui-page-title">资料整理</view></view></view>
   <view wx:if="{{error}}" class="error">{{error}}</view><view wx:if="{{loading}}" class="empty">正在读取…</view>

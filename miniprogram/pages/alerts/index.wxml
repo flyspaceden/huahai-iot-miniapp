@@ -1,3 +1,4 @@
+<hh-quota-bar/>
 <view class="page alerts-page">
   <view wx:if="{{otherCompany}}" class="card notice">
     <view class="notice-title">这条提醒属于其他公司</view>

@@ -1,3 +1,4 @@
+<hh-quota-bar/>
 <view class="screen sync-page">
   <view class="sync-scope"><view class="sync-scope-company">{{session.company.name || '当前公司'}}</view></view>
   <view wx:if="{{error}}" class="error">{{error}}<button size="mini" bindtap="reload" class="ui-action">重试加载</button></view><view wx:if="{{loading}}" class="empty">正在读取…</view><button wx:if="{{busy || (pendingCount && !loading)}}" class="primary sync-primary" bindtap="synchronize" loading="{{busy}}" disabled="{{busy}}"><image src="/assets/ui/sync-white.png" mode="aspectFit" aria-hidden="true"/>{{busy?'正在同步…':'现在同步'}}</button>

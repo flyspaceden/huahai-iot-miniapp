@@ -1,3 +1,4 @@
+<hh-quota-bar/>
 <view class="page koi-fish-status">
   <view wx:if="{{loadError}}" class="ui-feedback is-error"><view>资料暂不可用<view class="ui-feedback-detail">{{loadError}}</view></view><button wx:if="{{fishId}}" bindtap="reload" class="ui-action">重试</button></view>
   <view wx:if="{{loading && !loaded}}" class="ui-loading">正在读取…</view>

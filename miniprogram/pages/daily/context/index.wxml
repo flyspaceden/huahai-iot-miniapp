@@ -1,3 +1,4 @@
+<hh-quota-bar/>
 <view class="screen tab-screen context-page">
   <view class="context-topline"><view class="context-company">{{session.company.name}}</view><button wx:if="{{pondMapsAvailable}}" class="context-map-entry" bindtap="pondMaps"><image src="/assets/ui/pond.png" aria-hidden="true"/><text>基地地图</text><text aria-hidden="true">›</text></button></view>
   <view wx:if="{{feedingDirectory || supplementDirectory}}" class="context-purpose">{{feedingDirectory?'选择投喂塘口':'选择补苗塘口'}}</view>

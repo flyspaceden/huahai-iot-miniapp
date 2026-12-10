@@ -1,3 +1,4 @@
+<hh-quota-bar/>
 <view class="page koi-disease">
   <view class="kd-head"><view class="ui-page-title">AI病害模型</view></view>
   <view wx:if="{{recognition.show}}" class="recognition-entry"><button wx:if="{{recognition.canCreate}}" class="recognition-entry-button recognition-entry-create {{recognition.open ? '' : 'recognition-entry-off'}}" bindtap="openRecognitionCreate">{{recognition.open ? '拍照识别' : '拍照识别（暂未开放）'}}</button><button wx:if="{{recognition.canList}}" class="recognition-entry-button" bindtap="openRecognitionRecords">识别记录</button></view>

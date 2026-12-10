@@ -1,3 +1,4 @@
+<hh-quota-bar/>
 <view class="screen media-page photo-detail-page">
   <view wx:if="{{pendingCommandId}}" class="warning"><view>{{pendingConflict?'照片已更新，原更正未生效。':'照片更正／撤销：'+pendingState}}</view><view wx:if="{{pendingConflict && photo.photo_id}}">当前第{{photo.current_version}}版 · 原更正基于第{{pendingVersion}}版</view><button wx:if="{{pendingConflict && photo.photo_id && canCorrect}}" bindtap="reviewConflict" disabled="{{busy || loading}}" class="ui-action">已核对，继续更正</button><button bindtap="sync" class="ui-action">查看同步记录</button></view>
   <view wx:if="{{dirty && !pendingCommandId}}" class="warning"><view>{{draftConflict?'照片资料已更新，未保存修改仍保留。':'有未保存的修改'}}</view><button bindtap="discardDraft" disabled="{{busy || loading}}" class="ui-action">放弃修改并重新读取</button></view>

@@ -1,3 +1,4 @@
+<hh-quota-bar/>
 <view class="screen people-page people-list-page">
   <view class="ui-page-head"><view class="people-company">{{session.company.name || session.company.organization_name}}</view><view class="ui-page-title">人员管理</view></view>
   <button wx:if="{{isPlatform}}" class="btn btn-ghost people-switch" bindtap="switchCompany">换公司</button>

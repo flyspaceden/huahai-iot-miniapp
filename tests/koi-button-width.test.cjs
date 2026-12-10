@@ -19,7 +19,7 @@ const CASES=[
 
 for(const c of CASES)test(c.page+' 满宽按钮用两级类选择器占满宽度',()=>{
  const wxml=read(c.page+'.wxml'),css=read(c.page+'.wxss')
- assert.match(wxml,new RegExp('^<view class="page '+c.root+'">'),'页根类应为 '+c.root)
+ assert.match(wxml,new RegExp('^(?:<hh-quota-bar/>\\n)?<view class="page '+c.root+'">'),'页根类应为 '+c.root)
  for(const cls of c.buttons)assert.match(wxml,new RegExp('<button[^>]*class="[^"]*\\b'+cls+'\\b'),cls+' 应是原生 button')
  assert.match(only(css,c.selector),FULL)
  assert(!/(^|[}\s,])button[.{:\[]/.test(css),'不应出现 button 标签选择器')

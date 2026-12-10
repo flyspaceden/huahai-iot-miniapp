@@ -1,3 +1,4 @@
+<hh-quota-bar/>
 <view class="page koi-fish-score">
   <view wx:if="{{error}}" class="ui-feedback is-error" aria-role="alert">
     <view>评分结果暂时读不到<view class="ui-feedback-detail">{{error}}</view></view>

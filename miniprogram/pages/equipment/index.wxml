@@ -1,3 +1,4 @@
+<hh-quota-bar/>
 <view class="page equipment-page">
   <view class="equipment-head"><view class="equipment-title">设备换塘</view><button class="ui-action equipment-refresh" bindtap="reload" disabled="{{loading || saving}}">重新读取</button></view>
   <view wx:if="{{error}}" class="error">{{error}}</view>

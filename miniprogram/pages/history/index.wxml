@@ -1,3 +1,4 @@
+<hh-quota-bar/>
 <view class="screen history-page">
   <view class="ui-page-head"><view class="head-symbol"><image src="/assets/ui/batch-white.png" mode="aspectFit" aria-hidden="true"/></view><view class="head-copy"><view class="ui-page-title">批次与历史</view></view></view>
   <view wx:if="{{error}}" class="error">{{error}}<button size="mini" bindtap="reload" class="ui-action">重试加载</button></view>

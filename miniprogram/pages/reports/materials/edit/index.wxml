@@ -1,3 +1,4 @@
+<hh-quota-bar/>
 <view class="screen report-screen">
  <view class="report-head"><view class="ui-page-title">{{legacyPendingUpgraded?'保留的旧单样本请求':serverVersion?'资质与检测资料':'上传资质与检测资料'}}</view><text wx:if="{{serverVersion && !legacyPendingUpgraded}}">第{{serverVersion}}版</text></view>
  <view wx:if="{{error}}" class="error">{{error}}<button class="ui-action" bindtap="reload" disabled="{{saving || selecting}}">重新读取</button></view><view wx:if="{{loading}}" class="empty">正在读取检测资料…</view><view wx:if="{{notice}}" class="report-notice">{{notice}}</view>

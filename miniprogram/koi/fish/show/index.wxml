@@ -1,3 +1,4 @@
+<hh-quota-bar/>
 <view class="page koi-fish-show">
   <view class="card">
     <view class="kfw-label">比赛名<text class="kfw-required">必填</text></view>

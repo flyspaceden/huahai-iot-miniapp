@@ -1,3 +1,4 @@
+<hh-quota-bar/>
 <view class="screen rec-create">
   <view wx:if="{{loading}}" class="empty">正在读取…</view>
   <view wx:elif="{{disabled}}" class="empty">AI 识别暂未开放</view>
