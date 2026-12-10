@@ -1,3 +1,4 @@
+<hh-quota-bar/>
 <view class="screen tab-screen account-page">
   <view class="ui-page-head"><view class="ui-page-title">我的</view></view>
   <view wx:if="{{error}}" class="error">{{error}}<button wx:if="{{logoutIncomplete}}" bindtap="logout" class="ui-action">重试退出</button><button wx:else bindtap="reload" class="ui-action">重试</button></view><view wx:if="{{loading}}" class="empty">正在读取个人资料…</view>
@@ -46,11 +47,13 @@
       </view>
     </block>
 
-    <!-- AI 会员：有公司的用户都能看（平台管理员身份下不显示） -->
+    <!-- AI 额度卡片：会员状态 + 本周已用 x% + 同色细条；未开通只写“未开通”。有公司的用户都能看（平台管理员、保险公司身份下不显示） -->
     <block wx:if="{{session.organizationId && showMembership}}">
       <view class="ui-section-head account-section">AI 功能</view>
-      <view class="ui-card account-menu">
-        <button class="ui-row-link account-link" data-url="/membership/index/index" bindtap="go"><image class="ui-icon" src="/assets/ui/leaf.png" mode="aspectFit" aria-hidden="true"/><view class="account-link-text">AI 会员<view class="alert-remaining">会员状态和本周用量</view></view><image class="account-arrow" src="/assets/ui/arrow.png" mode="aspectFit" aria-hidden="true"/></button>
+      <view class="ui-card quota-card" data-url="/membership/index/index" bindtap="go" aria-role="button" aria-label="AI 会员{{quota.statusText ? '，' + quota.statusText : ''}}{{quota.percentText ? '，' + quota.percentText : ''}}">
+        <view class="quota-top"><image class="ui-icon" src="/assets/ui/leaf.png" mode="aspectFit" aria-hidden="true"/><view class="account-link-text">AI 会员</view><text wx:if="{{quota.statusText}}" class="quota-status">{{quota.statusText}}</text><image class="account-arrow" src="/assets/ui/arrow.png" mode="aspectFit" aria-hidden="true"/></view>
+        <view wx:if="{{quota.percentText || !quota.ready}}" class="alert-remaining">{{quota.percentText || '会员状态和本周用量'}}</view>
+        <view wx:if="{{quota.showBar}}" class="quota-track"><view class="quota-fill quota-{{quota.tone}}" style="width:{{quota.width}}%"></view></view>
       </view>
     </block>
 
