@@ -38,7 +38,7 @@ Component({
       const view = quota.store(f).peek()
       if (!quota.showBar(view)) return
       wx.showModal({
-        title: quota.TITLE, content: quota.modalContent(view), confirmText: '查看额度', cancelText: '关闭',
+        title: quota.TITLE, content: quota.modalContent(view, quota.companyName(f.session.snapshot())), confirmText: '查看额度', cancelText: '关闭',
         success: res => { if (res && res.confirm) quota.openOverview(wx) },
       })
     },

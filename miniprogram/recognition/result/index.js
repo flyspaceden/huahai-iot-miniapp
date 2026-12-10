@@ -77,8 +77,12 @@ Page({
     // 清单只有一项（如锦鲤公司只剩锦鲤）时“说错了”不显示品种选择，直接列这一项的条目
     this.setData({ job: v, speciesOptions: species, showSpeciesPicker: species.length > 1 })
     this.loadPhotos(v, scope)
-    if (v.pending) { if (!this.pollScope) this.startPoll(v) }
-    else { this.stopPoll(); this.loadThumbs(v, scope) }
+    if (v.pending) { if (!this.pollScope) this.startPoll(v); this.sawPending = this.jobId }
+    else {
+      this.stopPoll(); this.loadThumbs(v, scope)
+      // 本页看着它从等待变成结束（成功或失败）：额度已按结果扣完，让额度细线重读一次
+      if (this.sawPending && this.sawPending === this.jobId) { this.sawPending = null; quota.invalidate() }
+    }
   },
 
   startPoll(job) {

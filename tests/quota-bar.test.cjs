@@ -255,3 +255,39 @@ test('组件：换公司后不显示上一家的用量，等新公司读回来�
   assert.equal(b.c.data.percent, 47)
   b.def.lifetimes.detached.call(b.c)
 })
+
+test('弹窗第一行写当前公司；拿不到公司名就不写', async t => {
+  assert.equal(q.modalContent(q.summaryView(DATA), '华海水产').split('\n')[0], '公司：华海水产')
+  assert.equal(q.modalContent(q.summaryView(DATA), '').split('\n')[0], '本周已用 47%')
+  assert.equal(q.companyName({ company: { organization_name: '某公司' } }), '某公司')
+  assert.equal(q.companyName({}), '')
+  const b = mountBar({ scope: { ...COMPANY, company: { name: '华海水产' } } }); t.after(b.restore)
+  b.def.lifetimes.attached.call(b.c); await flush()
+  b.c.onTap(); assert.match(b.modals[0].content, /^公司：华海水产\n本周已用 47%/)
+  b.def.lifetimes.detached.call(b.c)
+})
+
+test('“我的”页卡片：收费服务暂不可用时写“暂时无法获取”', () => {
+  const card = q.cardView(q.summaryView({ unavailable: true }))
+  assert.deepEqual([card.ready, card.statusText, card.showBar], [true, '暂时无法获取', false])
+  assert.equal(q.cardView(q.summaryView({ status: 'ACTIVE', percent: null })).statusText, '已开通')
+})
+
+test('识别结果页：本页看着任务从等待变成结束时刷新一次额度；打开已结束的任务不刷新', async t => {
+  const farm = fakeFarm()
+  const store = q.store(farm)
+  let notified = 0
+  const off = store.subscribe(() => { notified++ }); t.after(off)
+  let def
+  const saved = global.Page
+  global.Page = d => { def = d }
+  const target = path.join(ROOT, 'recognition/result/index.js'), original = Module._load
+  Module._load = function (request, ...rest) { return /\/services\/farm$/.test(request) ? farm : original.call(this, request, ...rest) }
+  try { delete require.cache[target]; require(target) } finally { Module._load = original; global.Page = saved }
+  const page = { ...def, hidden: false, jobId: 'j1', config: null, data: {}, setData() {}, loadPhotos() {}, startPoll() {}, stopPoll() {}, loadThumbs() {} }
+  page.applyJob({ job_id: 'j1', state: 'SUCCEEDED' }); assert.equal(notified, 0, '一打开就是已结束的不刷新')
+  page.applyJob({ job_id: 'j1', state: 'QUEUED' }); page.pollScope = {}
+  page.applyJob({ job_id: 'j1', state: 'RUNNING' }); assert.equal(notified, 0)
+  page.applyJob({ job_id: 'j1', state: 'FAILED' }); assert.equal(notified, 1, '结束时刷新一次')
+  page.applyJob({ job_id: 'j1', state: 'FAILED' }); assert.equal(notified, 1, '只刷新一次')
+})

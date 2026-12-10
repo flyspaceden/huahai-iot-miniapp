@@ -37,20 +37,28 @@ function summaryView(data) {
 // 细线是否显示：有有效权益（percent 不为空）才显示
 const showBar = view => !!view && view.percent !== null
 
-// 点细线弹出的说明
-function modalContent(view) {
+// 点细线弹出的说明；company 是当前选中公司的名称，拿不到就不写这一行
+function modalContent(view, company) {
   const v = view || {}
-  const lines = ['本周已用 ' + v.percent + '%', RESET_TEXT + (v.resetsText ? '（下次 ' + v.resetsText + '）' : '')]
+  const lines = [...(typeof company === 'string' && company ? ['公司：' + company] : []), '本周已用 ' + v.percent + '%', RESET_TEXT + (v.resetsText ? '（下次 ' + v.resetsText + '）' : '')]
   if (v.statusText) lines.push('状态：' + v.statusText + (v.expiresText ? '，到期日 ' + v.expiresText : ''))
   if (v.used) lines.push(PAUSED_TEXT)
   return lines.join('\n')
 }
 
 // “我的”页卡片：状态 + 本周已用 x% + 同色细条；未开通只写“未开通”；读不到时保持原来的说明文字
+// 读到了但既没状态也没百分比（收费服务暂不可用等）：写“暂时无法获取”
 function cardView(view) {
   if (!view) return { ready: false, statusText: '', percentText: '', tone: '', width: 0, showBar: false }
-  const bar = showBar(view)
-  return { ready: true, statusText: view.status === 'NONE' ? '未开通' : view.statusText, percentText: bar ? '本周已用 ' + view.percent + '%' : '', tone: view.tone, width: view.width, showBar: bar }
+  const bar = showBar(view), statusText = view.status === 'NONE' ? '未开通' : view.statusText
+  return { ready: true, statusText: statusText || (bar ? '' : '暂时无法获取'), percentText: bar ? '本周已用 ' + view.percent + '%' : '', tone: view.tone, width: view.width, showBar: bar }
+}
+
+// 当前选中公司的名称（只从会话里取，不发请求）
+function companyName(scope) {
+  const c = scope && scope.company
+  const name = c && (c.name || c.organization_name)
+  return typeof name === 'string' ? name : ''
 }
 
 // 去 AI 会员页；已经在会员页就不再叠一层
@@ -131,4 +139,4 @@ function store(f) {
 function invalidate() { if (shared) shared.invalidate() }
 function prime(data) { if (shared) shared.prime(data) }
 
-module.exports = { TTL, TITLE, RESET_TEXT, PAUSED_TEXT, toneOf, eligible, summaryView, showBar, modalContent, cardView, openOverview, createStore, store, invalidate, prime }
+module.exports = { TTL, TITLE, RESET_TEXT, PAUSED_TEXT, toneOf, eligible, summaryView, showBar, modalContent, companyName, cardView, openOverview, createStore, store, invalidate, prime }
