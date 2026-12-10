@@ -54,7 +54,7 @@
     "pages/qrLogin/index"
   ],
   "window": {
-    "navigationBarTitleText": "华海农业物联网",
+    "navigationBarTitleText": "华海农业",
     "navigationBarBackgroundColor": "#F3F7F6",
     "navigationBarTextStyle": "black",
     "backgroundTextStyle": "light",
