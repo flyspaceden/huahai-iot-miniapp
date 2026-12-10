@@ -1,5 +1,5 @@
 <view class="screen login-page">
-  <view class="ui-page-head login-head"><view class="login-brand"><image src="/assets/ui/leaf.png" mode="aspectFit" aria-hidden="true"/><text>华海农业物联网</text></view><view class="ui-page-title">{{pageTitle}}</view></view>
+  <view class="ui-page-head login-head"><view class="login-brand"><image src="/assets/ui/leaf.png" mode="aspectFit" aria-hidden="true"/><text>华海农业</text></view><view class="ui-page-title">{{pageTitle}}</view></view>
   <view wx:if="{{error}}" class="error">{{error}}<button bindtap="retry" disabled="{{loading || listLoading}}" class="ui-action">{{logoutIncomplete?'重试退出':'重试'}}</button></view><view wx:if="{{loading || listLoading}}" class="empty">正在处理，请稍候…</view>
   <button wx:if="{{platformReady && session.authMode==='IAM_COOKIE' && session.authVerified}}" class="ui-inline-action admin-entry" bindtap="openPlatform">平台管理</button>
 
