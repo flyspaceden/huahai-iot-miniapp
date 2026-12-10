@@ -1,3 +1,5 @@
+/* 宿主按块级排版，占位条才稳定占一整行 */
+:host{display:block}
 /* 点击区约 16px 高、透明，固定在页面最顶上（系统导航栏正下方）；层级低于各页弹层遮罩（50 起） */
 .qb-spacer{height:16px}
 .qb-hit{position:fixed;left:0;right:0;top:0;height:16px;z-index:30}
