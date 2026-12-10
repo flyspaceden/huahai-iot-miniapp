@@ -1,3 +1,4 @@
+<hh-quota-bar/>
 <view class="screen migration-page">
   <view class="ui-page-head"><view class="migration-brand"><image class="ui-icon" src="/assets/ui/leaf.png" mode="aspectFit" aria-hidden="true"/><text>华海农业</text></view><view class="ui-page-title">{{title}}</view></view>
   <view class="ui-card card migration-explain"><button class="ui-row-link migration-link" bindtap="pondRegistry"><image class="ui-icon" src="/assets/ui/pond.png" mode="aspectFit" aria-hidden="true"/><text>{{registryText}}</text><image class="migration-chevron" src="/assets/ui/arrow.png" mode="aspectFit" aria-hidden="true"/></button><view class="migration-description">{{description}}</view></view>

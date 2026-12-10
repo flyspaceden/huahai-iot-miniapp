@@ -1,3 +1,4 @@
+<hh-quota-bar/>
 <view class="page pond-page">
   <view wx:if="{{canRead}}" class="card mine">
     <view class="mine-main">

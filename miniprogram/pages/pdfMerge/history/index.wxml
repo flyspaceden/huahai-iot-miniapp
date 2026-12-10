@@ -1,3 +1,4 @@
+<hh-quota-bar/>
 <view class="screen media-page document-history-page">
   <view class="media-head"><view class="media-mark"><image class="media-mark-icon" src="/assets/ui/folder-white.png" mode="aspectFit" aria-hidden="true"/></view><view class="media-head-copy"><view class="ui-page-title">整理任务</view></view></view>
   <view wx:if="{{error}}" class="error">{{error}}<button size="mini" bindtap="reload" class="ui-action">重试加载</button></view><view wx:if="{{loading}}" class="empty">正在读取…</view>

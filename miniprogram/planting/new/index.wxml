@@ -1,3 +1,4 @@
+<hh-quota-bar/>
 <view class="page">
   <view class="head-name">{{unitName || '这块地'}}</view>
 

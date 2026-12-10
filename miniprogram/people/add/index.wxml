@@ -1,3 +1,4 @@
+<hh-quota-bar/>
 <view class="screen people-page">
   <view class="ui-page-head"><view class="ui-page-title">{{title}}</view></view>
   <view wx:if="{{error && !ready}}" class="error" role="alert">{{error}}

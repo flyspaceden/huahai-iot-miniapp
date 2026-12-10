@@ -1,3 +1,4 @@
+<hh-quota-bar/>
 <view class="page koi-fish-play">
   <video wx:if="{{src}}" class="kfp-video" src="{{src}}" autoplay show-fullscreen-btn binderror="onVideoError"></video>
   <view wx:else class="kfp-stage">

@@ -1,3 +1,4 @@
+<hh-quota-bar/>
 <view class="page koi-fish-detail">
   <view wx:if="{{error}}" class="ui-feedback is-error"><view>鱼档案暂不可用<view class="ui-feedback-detail">{{error}}</view></view><view wx:if="{{fishId}}" class="kfd-retry" aria-role="button" bindtap="retry">重试</view></view>
   <view wx:if="{{loading && !loaded}}" class="empty">正在读取鱼档案…</view>

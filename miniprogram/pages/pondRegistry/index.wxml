@@ -1,3 +1,4 @@
+<hh-quota-bar/>
 <view class="screen pond-registry-page">
   <view wx:if="{{failedCommands.length}}" class="warning"><view>保留的失败草稿</view><view wx:for="{{failedCommands}}" wx:key="command_id"><view>{{item.body.title || item.body.reason || '原请求'}}：{{item.error}}</view><button class="ui-action" bindtap="restoreFailed" data-id="{{item.body.client_command_id}}" disabled="{{pending || pendingKind || saving || mutationBusy || loading}}">恢复输入并核对</button></view></view>
   <view class="ui-page-head registry-heading"><view class="ui-icon-plate"><image class="ui-icon" src="/assets/ui/pond.png" aria-hidden="true"/></view><view><view class="ui-page-title">塘口档案</view><view class="ui-page-desc">{{session.company.name}}</view></view></view>

@@ -1,3 +1,4 @@
+<hh-quota-bar/>
 <view class="screen unit-screen tab-screen">
   <block wx:if="{{!unit}}">
     <view wx:if="{{loading || overviewLoading}}" class="empty">正在读取资料…</view>

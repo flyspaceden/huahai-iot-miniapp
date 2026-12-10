@@ -1,3 +1,4 @@
+<hh-quota-bar/>
 <view class="screen report-screen">
  <view class="report-head"><view class="ui-page-title">养殖报告</view><button wx:if="{{access.can_read_lab || access.can_edit_lab}}" class="report-link" bindtap="materials">检测资料</button></view>
  <view wx:if="{{error}}" class="error">{{error}}<button class="ui-action" bindtap="reload" disabled="{{saving}}">重新读取</button></view>

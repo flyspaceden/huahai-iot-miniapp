@@ -1,3 +1,4 @@
+<hh-quota-bar/>
 <koi-fish-list wx:if="{{isKoi}}" id="fish"/>
 <block wx:else>
 <view class="screen tab-screen media-page gallery-page">

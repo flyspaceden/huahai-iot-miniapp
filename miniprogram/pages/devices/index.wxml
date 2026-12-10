@@ -1,3 +1,4 @@
+<hh-quota-bar/>
 <view class="page devices-page">
   <view wx:if="{{unitName}}" class="filter"><text class="filter-text">只看 {{unitName}}</text><text class="filter-clear" bindtap="allDevices" aria-role="button">看全部设备</text></view>
   <view wx:if="{{error}}" class="error" role="alert">{{error}}<button wx:if="{{!denied}}" class="ui-action" bindtap="reload" disabled="{{loading || saving}}">重新读取</button></view>

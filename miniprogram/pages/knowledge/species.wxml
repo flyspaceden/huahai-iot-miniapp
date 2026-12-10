@@ -1,3 +1,4 @@
+<hh-quota-bar/>
 <view class="screen pathogen-page">
   <view wx:if="{{error}}" class="error">{{error}}<button bindtap="reload" class="ui-action">重新读取</button></view><view wx:if="{{loading}}" class="empty">正在读取病虫害资料…</view><view wx:if="{{denied}}" class="warning">暂无知识资料查看权限，请联系公司负责人。</view>
   <block wx:if="{{entry && !denied}}">

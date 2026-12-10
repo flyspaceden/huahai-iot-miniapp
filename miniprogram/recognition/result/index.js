@@ -3,6 +3,7 @@
 const f = require('../../services/farm')
 const r = require('../../services/recognition')
 const aiDenial = require('../../services/ai-denial')
+const quota = require('../../services/quota-bar')
 
 const same = scope => { const now = f.session.snapshot(); return now.userId === scope.userId && now.organizationId === scope.organizationId && now.generation === scope.generation }
 const LEVEL = { '可能性较高': 'HIGH', '可能性中等': 'MEDIUM', '可能性较低': 'LOW' }
@@ -76,8 +77,12 @@ Page({
     // 清单只有一项（如锦鲤公司只剩锦鲤）时“说错了”不显示品种选择，直接列这一项的条目
     this.setData({ job: v, speciesOptions: species, showSpeciesPicker: species.length > 1 })
     this.loadPhotos(v, scope)
-    if (v.pending) { if (!this.pollScope) this.startPoll(v) }
-    else { this.stopPoll(); this.loadThumbs(v, scope) }
+    if (v.pending) { if (!this.pollScope) this.startPoll(v); this.sawPending = this.jobId }
+    else {
+      this.stopPoll(); this.loadThumbs(v, scope)
+      // 本页看着它从等待变成结束（成功或失败）：额度已按结果扣完，让额度细线重读一次
+      if (this.sawPending && this.sawPending === this.jobId) { this.sawPending = null; quota.invalidate() }
+    }
   },
 
   startPoll(job) {
@@ -157,6 +162,8 @@ Page({
     try {
       const result = await r.retryJob(f.api, oldId, this.retryCommand.id)
       this.retryCommand = null
+      // 重新识别 = 又用了一次 AI：额度细线重新读取
+      quota.invalidate()
       if (this.jobId !== oldId || !result || typeof result.job_id !== 'string' || !result.job_id) return
       this.stopPoll()
       this.jobId = result.job_id; this.sequence = (this.sequence || 0) + 1; this.reviewCommand = null; this.entrySeq = (this.entrySeq || 0) + 1

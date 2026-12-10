@@ -1,3 +1,4 @@
+<hh-quota-bar/>
 <view class="screen people-page">
   <view class="ui-page-head"><view class="ui-page-title">人员资料</view></view>
   <view wx:if="{{error && !member}}" class="error" role="alert">{{error}}

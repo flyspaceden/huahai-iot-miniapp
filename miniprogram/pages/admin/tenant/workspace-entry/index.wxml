@@ -1,3 +1,4 @@
+<hh-quota-bar/>
 <view class="screen migration-page">
   <view class="ui-page-head"><view class="migration-brand"><image class="ui-icon" src="/assets/ui/leaf.png" mode="aspectFit" aria-hidden="true"/><text>华海农业</text></view><view class="ui-page-title">{{title}}</view></view>
   <view class="ui-card card migration-explain"><view class="migration-description">{{description}}</view></view>

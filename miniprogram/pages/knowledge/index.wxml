@@ -1,3 +1,4 @@
+<hh-quota-bar/>
 <view class="screen knowledge-page">
   <view class="ui-page-head knowledge-head"><image class="knowledge-leaf" src="/assets/ui/leaf.png" mode="aspectFit" aria-hidden="true"/><view class="ui-page-title">养殖种植知识</view></view>
   <view wx:if="{{error}}" class="error">{{error}}<button bindtap="reload" class="ui-action">重新读取知识资料</button></view><view wx:if="{{loading}}" class="empty">正在读取知识资料…</view><view wx:if="{{denied}}" class="warning">暂无知识资料查看权限，请联系公司负责人。</view>

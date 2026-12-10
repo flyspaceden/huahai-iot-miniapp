@@ -1,3 +1,4 @@
+<hh-quota-bar/>
 <view class="page koi-metric">
   <view wx:if="{{error}}" class="ui-feedback is-error"><view>指标数据暂不可用<view class="ui-feedback-detail">{{error}}</view></view><button bindtap="retry" class="ui-action">重试</button></view>
   <view wx:if="{{loading && !loaded}}" class="empty">正在读取指标…</view>

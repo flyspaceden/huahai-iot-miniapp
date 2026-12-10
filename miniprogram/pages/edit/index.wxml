@@ -1,3 +1,4 @@
+<hh-quota-bar/>
 <view class="screen edit-page">
 <block wx:if="{{historical}}">
  <view wx:if="{{loading}}" class="empty">正在读取原版本…</view>

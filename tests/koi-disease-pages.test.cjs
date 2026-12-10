@@ -152,7 +152,7 @@ test('9 路由注册在锦鲤分包；满宽按钮用两级类选择器', () => 
   const koi = app.subPackages.find(s => s.root === 'koi')
   assert(koi.pages.includes('disease/index')); assert(koi.pages.includes('disease/detail/index'))
   for (const [rel, root] of [['koi/disease/index', 'koi-disease'], ['koi/disease/detail/index', 'koi-disease-detail']]) {
-    assert.match(fs.readFileSync(path.join(ROOT, rel + '.wxml'), 'utf8'), new RegExp('^<view class="page ' + root + '">'))
+    assert.match(fs.readFileSync(path.join(ROOT, rel + '.wxml'), 'utf8'), new RegExp('^(?:<hh-quota-bar/>\\n)?<view class="page ' + root + '">'))
     const css = fs.readFileSync(path.join(ROOT, rel + '.wxss'), 'utf8')
     assert(!/(^|[}\s,])button[.{:\[]/.test(css), '不应出现 button 标签选择器')
     assert.match(css, new RegExp('\\.' + root + ' \\.ui-feedback>\\.ui-action\\{flex:0 0 auto;width:auto;max-width:none;margin-left:0;margin-right:0\\}'))

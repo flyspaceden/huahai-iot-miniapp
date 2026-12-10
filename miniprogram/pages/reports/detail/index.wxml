@@ -1,3 +1,4 @@
+<hh-quota-bar/>
 <view class="screen report-screen">
  <view class="report-head"><view class="ui-page-title">{{view.title || report.title || '养殖报告'}}</view><button class="report-link" bindtap="refresh" disabled="{{loading || downloading}}">刷新</button></view>
  <view wx:if="{{loading}}" class="empty">正在读取报告…</view><view wx:if="{{error}}" class="error">{{error}}</view>

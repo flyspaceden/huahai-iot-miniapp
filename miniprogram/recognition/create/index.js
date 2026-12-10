@@ -6,6 +6,7 @@
 const f = require('../../services/farm')
 const recognition = require('../../services/recognition')
 const aiDenial = require('../../services/ai-denial')
+const quota = require('../../services/quota-bar')
 
 const NO_UNIT = { unit_id: '', name: '不关联' }
 const cancelled = error => /cancel/i.test(String(error && (error.errMsg || error.message) || ''))
@@ -169,6 +170,8 @@ Page({
       }
       this.setData({ progress: '正在提交识别…' })
       const job = await recognition.createJob(f.api, { clientJobId, speciesKey: species.key, assetIds: this.data.files.map(file => file.asset_id), unitId: unit.unit_id, note })
+      // 建好识别任务 = 用了一次 AI：额度细线下一次显示时重新读取
+      quota.invalidate()
       if (!this.active(generation)) return
       wx.redirectTo({ url: '/recognition/result/index?id=' + encodeURIComponent(job.job_id) })
     } catch (error) {

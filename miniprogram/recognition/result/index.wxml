@@ -1,3 +1,4 @@
+<hh-quota-bar/>
 <view class="screen rec-result">
   <view wx:if="{{denied}}" class="warning">当前账号没有 AI 识别权限，请联系公司负责人。</view>
   <view wx:if="{{error}}" class="error">{{error}}<button bindtap="reload" class="ui-action">重新读取</button></view>

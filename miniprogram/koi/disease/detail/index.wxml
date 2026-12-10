@@ -1,3 +1,4 @@
+<hh-quota-bar/>
 <view class="page koi-disease-detail">
   <view wx:if="{{denied}}" class="warning">暂无知识资料查看权限，请联系公司负责人。</view>
   <view wx:if="{{error}}" class="ui-feedback is-error"><view>{{error}}<view wx:if="{{errorDetail}}" class="ui-feedback-detail">{{errorDetail}}</view></view><button bindtap="reload" class="ui-action">重试</button></view>

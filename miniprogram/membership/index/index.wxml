@@ -1,3 +1,4 @@
+<hh-quota-bar/>
 <view class="page membership">
   <view class="ms-head"><view class="ui-page-title">AI 会员</view></view>
   <view wx:if="{{error}}" class="ui-feedback is-error"><view>{{error}}<view wx:if="{{errorDetail}}" class="ui-feedback-detail">{{errorDetail}}</view></view><button wx:if="{{!denied}}" bindtap="reload" class="ui-action">重试</button></view>

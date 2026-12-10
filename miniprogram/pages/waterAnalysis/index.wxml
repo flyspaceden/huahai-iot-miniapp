@@ -1,3 +1,4 @@
+<hh-quota-bar/>
 <view class="screen water-basis">
   <view class="water-basis-head"><view class="ui-page-title">AI 分析依据</view><text class="water-basis-tag">AI 分析</text></view>
   <view class="ui-caption">{{unitName}}<text wx:if="{{view && view.analyzedText}}"> · {{view.analyzedText}}</text></view>
