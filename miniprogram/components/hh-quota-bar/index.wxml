@@ -1,0 +1,5 @@
+<!-- 占位条：和点击区一样高，页面内容整体下移，点击区不会盖住页面最上面的按钮 -->
+<view wx:if="{{show}}" class="qb-spacer"></view>
+<view wx:if="{{show}}" class="qb-hit" bindtap="onTap" aria-role="button" aria-label="本周 AI 额度已用 {{percent}}%，点按查看说明">
+  <view class="qb-track"><view class="qb-fill qb-{{tone}}" style="width:{{width}}%"></view></view>
+</view>

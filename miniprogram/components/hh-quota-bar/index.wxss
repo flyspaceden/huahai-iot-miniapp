@@ -1,0 +1,10 @@
+/* 点击区约 16px 高、透明，固定在页面最顶上（系统导航栏正下方）；层级低于各页弹层遮罩（50 起） */
+.qb-spacer{height:16px}
+.qb-hit{position:fixed;left:0;right:0;top:0;height:16px;z-index:30}
+.qb-track{height:3px;background:var(--line,#E2E7EA);overflow:hidden}
+.qb-fill{height:100%}
+/* 颜色分界：<50 绿、≥50 黄、≥80 橙、≥90 红；黄色沿用天气卡片的 #FACC15 */
+.qb-green{background:var(--ok,#13805B)}
+.qb-yellow{background:#FACC15}
+.qb-orange{background:var(--warn,#B86E00)}
+.qb-red{background:var(--crit,#D3261C)}

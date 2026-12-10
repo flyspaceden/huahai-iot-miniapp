@@ -99,7 +99,8 @@
     "timezone-label": "/components/timezone-label/index",
     "hh-empty": "/components/hh-empty/index",
     "hh-pill": "/components/hh-pill/index",
-    "hh-sparkline": "/components/hh-sparkline/index"
+    "hh-sparkline": "/components/hh-sparkline/index",
+    "hh-quota-bar": "/components/hh-quota-bar/index"
   },
   "subPackages": [
     {
