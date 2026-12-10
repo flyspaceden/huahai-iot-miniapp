@@ -124,9 +124,11 @@ Page({
     // 换了账号或公司：先清掉上一家的用量，免得短暂看到
     const key = [scope.authMode, scope.userId, scope.organizationId].join(':')
     if (this.quotaKey !== key) { this.quotaKey = key; this.setData({ quota: quota.cardView(null) }) }
-    let view = null
-    try { view = await quota.store(f).load() } catch (_) { /* 读不到就不显示用量 */ }
-    if (!this.hidden && same(scope) && this.data.showMembership) this.setData({ quota: quota.cardView(view) })
+    // 有缓存（过期的也算）先显示，读回来再按当前公司更新
+    const store = quota.store(f), cached = store.peek()
+    if (cached) this.setData({ quota: quota.cardView(cached) })
+    try { await store.load() } catch (_) { /* 读不到就不显示用量 */ }
+    if (!this.hidden && same(scope) && this.data.showMembership) this.setData({ quota: quota.cardView(store.peek() || null) })
   },
   // “我的”页显示还能收几条微信提醒；点一下顺带攒一次（微信授权弹窗），登记后刷新次数。
   async loadAlertChannels(scope = f.session.snapshot()) {

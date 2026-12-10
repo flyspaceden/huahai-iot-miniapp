@@ -26,7 +26,9 @@ function summaryView(data) {
   const percent = d.unavailable === true ? null : v.percent
   return {
     status: v.status, statusText: v.status ? v.statusText : '',
-    percent, tone: toneOf(percent), width: percent === null ? 0 : percent, used: percent !== null && percent >= 100,
+    percent, tone: toneOf(percent), width: percent === null ? 0 : percent,
+    // 暂停句看后台原始百分比：99.5 取整显示 100%，但还没用完，不说已暂停
+    used: percent !== null && typeof d.percent === 'number' && d.percent >= 100,
     expiresText: v.status && v.status !== 'NONE' ? ms.lastDayText(d.expires_at) : '',
     resetsText: ms.dateText(d.resets_at),
   }
@@ -59,39 +61,51 @@ function openOverview(platform = wx) {
   platform.navigateTo({ url: ms.OVERVIEW_URL, fail: () => platform.redirectTo({ url: ms.OVERVIEW_URL }) })
 }
 
-// 缓存：同一账号 + 公司 60 秒内共用一次请求（请求中的也共用）；失败也记 60 秒，免得每个页面都重试
+// 缓存（过期先用旧值，后台再刷新）：按 账号身份:账号:公司 分开存，同一家公司 60 秒内共用一次请求（请求中的也共用）。
+// 过期、invalidate 只是标成“该重读”，旧值照常显示；重读失败保留旧值，免得细线一会儿收起一会儿出现、页面上下跳。
+// 从没读到过的公司（第一次、或读取一直失败）没有值，不显示；失败也算读过一次，60 秒内不再重试。
 function createStore({ fetch, scope, now = () => Date.now() }) {
-  let entry = null
+  const entries = new Map()
   const listeners = new Set()
+  let epoch = 0
   const keyOf = s => [s.authMode, s.userId, s.organizationId].join(':')
   const notify = () => { for (const listener of [...listeners]) { try { listener() } catch (_) { /* 某个页面出错不影响其他页面 */ } } }
-  const fresh = key => !!entry && entry.key === key && (entry.pending || now() - entry.at < TTL)
-  // 已经读到、还在 60 秒内的结果；没有返回 undefined（不能显示时返回 null）
+  const fresh = entry => !!entry && (!!entry.promise || entry.epoch === epoch && now() - entry.at < TTL)
+  // 当前登录选中的公司最近一次读到的值（过期了也给）；这家公司还没有值返回 undefined；不能显示返回 null
   function peek() {
     const s = scope()
     if (!eligible(s)) return null
-    return fresh(keyOf(s)) && !entry.pending ? entry.view : undefined
+    const entry = entries.get(keyOf(s))
+    return entry && entry.view !== undefined ? entry.view : undefined
   }
+  // 需要时去读；返回的是发起时那家公司的值（调用方显示前应再用 peek 核对当前公司）
   function load() {
     const s = scope()
     if (!eligible(s)) return Promise.resolve(null)
-    const key = keyOf(s)
-    if (fresh(key)) return entry.promise
-    const current = entry = { key, at: now(), pending: true, view: null }
-    current.promise = Promise.resolve().then(fetch).then(summaryView, () => null).then(view => {
-      current.view = view; current.pending = false; current.at = now()
-      return view
+    const key = keyOf(s), entry = entries.get(key) || { view: undefined, at: 0, epoch: -1, promise: null }
+    entries.set(key, entry)
+    if (fresh(entry)) return entry.promise || Promise.resolve(entry.view === undefined ? null : entry.view)
+    const started = epoch
+    entry.promise = Promise.resolve().then(fetch).then(data => { entry.view = summaryView(data) }, () => {
+      // 读取失败：有旧值就留着旧值；从没读到过就记成“读不到”
+      if (entry.view === undefined) entry.view = null
+    }).then(() => {
+      // 请求途中又被 invalidate 过：这次结果先显示，但仍算过期，下次再读
+      entry.promise = null; entry.at = now(); entry.epoch = started
+      if (started !== epoch) Promise.resolve().then(notify)
+      return entry.view
     })
-    return current.promise
+    return entry.promise
   }
-  // 用完一次 AI 功能、从 AI 会员页返回：丢掉缓存，通知正在显示的细线重新读取
-  function invalidate() { entry = null; notify() }
+  // 用完一次 AI 功能、从 AI 会员页返回：全部标成过期（旧值照常显示），通知正在显示的细线去重读
+  function invalidate() { epoch++; notify() }
   // AI 会员页自己读到的总览直接放进缓存，免得再请求一次
   function prime(data) {
     const s = scope()
     if (!eligible(s)) return
-    const view = summaryView(data)
-    entry = { key: keyOf(s), at: now(), pending: false, view, promise: Promise.resolve(view) }
+    const key = keyOf(s), entry = entries.get(key) || { promise: null }
+    Object.assign(entry, { view: summaryView(data), at: now(), epoch })
+    entries.set(key, entry)
     notify()
   }
   function subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener) }

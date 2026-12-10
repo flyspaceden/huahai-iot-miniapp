@@ -20,21 +20,23 @@ Component({
     hide() { this.visible = false },
   },
   methods: {
+    // 先用缓存里“当前选中公司”的值（过期的也用，页面不跳）；这家公司还没有值就先不显示（换公司后不会显示上一家的用量）。
+    // 读回来后再按当前公司取一次值显示，途中切了公司也不会把旧公司的数据显示出来。
     refresh() {
       const store = quota.store(f), sequence = this.sequence = (this.sequence || 0) + 1
-      const cached = store.peek()
-      if (cached !== undefined) this.apply(cached)
-      return store.load().then(view => { if (!this.gone && sequence === this.sequence) this.apply(view) }, () => {})
+      this.apply(store.peek())
+      return store.load().then(() => { if (!this.gone && sequence === this.sequence) this.apply(store.peek()) }, () => {})
     },
     apply(view) {
-      this.view = quota.showBar(view) ? view : null
-      const next = this.view ? { show: true, percent: view.percent, tone: view.tone, width: view.width } : { show: false, percent: 0, tone: '', width: 0 }
+      const show = quota.showBar(view)
+      const next = show ? { show: true, percent: view.percent, tone: view.tone, width: view.width } : { show: false, percent: 0, tone: '', width: 0 }
       const d = this.data
       if (d.show !== next.show || d.percent !== next.percent || d.tone !== next.tone || d.width !== next.width) this.setData(next)
     },
     onTap() {
-      const view = this.view
-      if (!view) return
+      // 弹窗内容按点击时的当前公司现取，不用组件上可能过时的值
+      const view = quota.store(f).peek()
+      if (!quota.showBar(view)) return
       wx.showModal({
         title: quota.TITLE, content: quota.modalContent(view), confirmText: '查看额度', cancelText: '关闭',
         success: res => { if (res && res.confirm) quota.openOverview(wx) },

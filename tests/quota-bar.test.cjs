@@ -27,6 +27,9 @@ test('颜色分界：<50 绿、≥50 黄、≥80 橙、≥90 红，100 时整条
   // 超过 100 按 100 显示，整条红
   assert.equal(q.summaryView({ status: 'ACTIVE', percent: 130 }).width, 100)
   assert.equal(q.summaryView({ status: 'ACTIVE', percent: 99 }).used, false)
+  // 99.5 取整显示 100%、整条红，但后台还没到 100，不说已暂停
+  const almost = q.summaryView({ status: 'ACTIVE', percent: 99.5 })
+  assert.deepEqual([almost.percent, almost.tone, almost.used], [100, 'red', false])
 })
 
 test('不显示：没公司、平台管理员、保险公司、percent 为空、收费服务暂不可用、请求失败', async () => {
@@ -56,11 +59,12 @@ test('60 秒内各页共用一次请求；过了 60 秒、invalidate、换公司
   h.tick(1001); await h.store.load(); assert.equal(h.calls.length, 2, '过了 60 秒重读')
   let notified = 0
   const off = h.store.subscribe(() => { notified++ })
-  h.store.invalidate(); assert.equal(notified, 1); assert.equal(h.store.peek(), undefined)
+  h.store.invalidate(); assert.equal(notified, 1); assert.equal(h.store.peek().percent, 47, 'invalidate 只标过期，旧值照常给')
   await h.store.load(); assert.equal(h.calls.length, 3, 'invalidate 后重读')
   off(); h.store.invalidate(); assert.equal(notified, 1, '取消订阅后不再通知')
   await h.store.load()
-  h.setScope({ ...COMPANY, organizationId: 'B' }); await h.store.load(); assert.equal(h.calls.length, 5, '换公司重读')
+  h.setScope({ ...COMPANY, organizationId: 'B' }); assert.equal(h.store.peek(), undefined, '新公司还没值，不拿上一家的')
+  await h.store.load(); assert.equal(h.calls.length, 5, '换公司重读')
   // AI 会员页读到的总览直接放进缓存
   h.store.prime({ status: 'ACTIVE', percent: 91 }); await h.store.load()
   assert.equal(h.calls.length, 5); assert.equal(h.store.peek().tone, 'red')
@@ -86,9 +90,14 @@ test('“我的”页卡片：状态 + 本周已用 x% + 同色细条；未开�
 })
 
 // 装组件（Component / wx / farm 都是假的），用完原样恢复全局
-function mountBar({ scope = COMPANY, respond = () => DATA, pages = [{ route: 'pages/home/index' }] } = {}) {
-  const modals = [], navs = [], calls = []
-  const farm = { session: { snapshot: () => ({ ...scope }) }, api: { get: async p => { calls.push(p); return respond() } } }
+function fakeFarm({ scope = COMPANY, respond = () => DATA } = {}) {
+  const farm = { scope, respond, calls: [] }
+  farm.session = { snapshot: () => ({ ...farm.scope }) }
+  farm.api = { get: async p => { farm.calls.push(p); return farm.respond() } }
+  return farm
+}
+function mountBar({ scope = COMPANY, respond = () => DATA, pages = [{ route: 'pages/home/index' }], farm = fakeFarm({ scope, respond }) } = {}) {
+  const modals = [], navs = [], calls = farm.calls
   const wx = { showModal: o => modals.push(o), navigateTo: o => navs.push(o.url), redirectTo: o => navs.push('redirect:' + o.url) }
   let def
   const saved = { Component: global.Component, wx: global.wx, getCurrentPages: global.getCurrentPages }
@@ -179,4 +188,70 @@ test('“我的”页：AI 会员入口换成额度卡片；保险公司、平�
     assert.equal(other.page.data.showMembership, false)
     assert.equal(other.calls.includes('/ai-membership'), false)
   }
+})
+
+test('缓存过期后先用旧值：重读途中照常给旧值，读回来换新值；重读失败保留旧值', async () => {
+  let percent = 47, fail = false
+  const h = storeWith({ respond: () => { if (fail) throw new Error('网络不通'); return { ...DATA, percent } } })
+  await h.store.load()
+  h.tick(61000); percent = 60
+  const pending = h.store.load()
+  assert.equal(h.store.peek().percent, 47, '过期重读途中仍给旧值')
+  await pending; assert.equal(h.store.peek().percent, 60)
+  h.store.invalidate(); fail = true
+  await h.store.load(); assert.equal(h.calls.length, 3)
+  assert.equal(h.store.peek().percent, 60, '重读失败保留旧值')
+  await h.store.load(); assert.equal(h.calls.length, 3, '失败后 60 秒内不再重试')
+})
+
+test('请求途中被 invalidate：结果先显示，随后再通知重读一次', async () => {
+  const h = storeWith()
+  let notified = 0
+  h.store.subscribe(() => { notified++ })
+  const pending = h.store.load(); h.store.invalidate(); assert.equal(notified, 1)
+  await pending; await flush()
+  assert.equal(notified, 2, '回来后再通知一次')
+  await h.store.load(); assert.equal(h.calls.length, 2)
+})
+
+test('组件：缓存过期或 invalidate 后新打开的页面首帧就有细线，不跳', async t => {
+  const farm = fakeFarm()
+  const first = mountBar({ farm }); t.after(first.restore)
+  first.def.lifetimes.attached.call(first.c); await flush()
+  assert.equal(first.c.data.show, true)
+  // 拍照识别提交成功 → invalidate → redirectTo 结果页：新页面挂上时同步就显示旧值
+  farm.respond = () => ({ ...DATA, percent: 52 })
+  q.invalidate()
+  const next = mountBar({ farm }); t.after(next.restore)
+  next.def.lifetimes.attached.call(next.c)
+  assert.deepEqual(next.c.data, { show: true, percent: 47, tone: 'green', width: 47 }, '首帧用旧值')
+  await flush()
+  assert.deepEqual(next.c.data, { show: true, percent: 52, tone: 'yellow', width: 52 }, '读回来换新值')
+  // 重读失败：细线不收起
+  farm.respond = () => { throw new Error('网络不通') }
+  q.invalidate(); await flush()
+  assert.equal(next.c.data.show, true); assert.equal(next.c.data.percent, 52)
+  first.def.lifetimes.detached.call(first.c); next.def.lifetimes.detached.call(next.c)
+})
+
+test('组件：换公司后不显示上一家的用量，等新公司读回来再显示；弹窗也按当前公司', async t => {
+  const farm = fakeFarm()
+  const b = mountBar({ farm }); t.after(b.restore)
+  b.def.lifetimes.attached.call(b.c); await flush()
+  assert.equal(b.c.data.percent, 47)
+  // 切到 B 公司（tab 页不销毁，回到前台走 show）
+  farm.scope = { ...COMPANY, organizationId: 'B' }
+  let release
+  farm.respond = () => new Promise(resolve => { release = () => resolve({ ...DATA, percent: 95 }) })
+  b.def.pageLifetimes.show.call(b.c)
+  assert.equal(b.c.data.show, false, '新公司数据回来前不显示')
+  b.c.onTap(); assert.equal(b.modals.length, 0, '也不弹上一家的说明')
+  await flush(); release(); await flush()
+  assert.deepEqual(b.c.data, { show: true, percent: 95, tone: 'red', width: 95 })
+  b.c.onTap(); assert.match(b.modals[0].content, /^本周已用 95%/)
+  // 切回 A：A 的旧值属于 A，可以马上显示
+  farm.scope = COMPANY; farm.respond = () => DATA
+  b.def.pageLifetimes.show.call(b.c)
+  assert.equal(b.c.data.percent, 47)
+  b.def.lifetimes.detached.call(b.c)
 })
