@@ -7,6 +7,7 @@ const fish = require('../../../services/koi-fish')
 const clock = require('../../../services/record-time')
 const { displayError } = require('../../../services/labels')
 const aiDenial = require('../../../services/ai-denial')
+const quota = require('../../../services/quota-bar')
 
 const ORIGIN_LABELS = { SELF_BRED: '自繁', PURCHASED: '购入' }
 const MAX_DOWNLOADS = 4
@@ -376,6 +377,8 @@ Page({
       const key = 'score:' + p.id + ':' + p.lengthCm, commandId = this.voidCommands[key] || (this.voidCommands[key] = f.uuid())
       return this.act(() => fish.api.requestScore(f, p.id, commandId), () => {
         delete this.voidCommands[key]
+        // 发起评分 = 用了一次 AI：额度细线重新读取
+        quota.invalidate()
         f.route(fish.SCORE_PAGE + '?photo_id=' + encodeURIComponent(p.id))
       }, error => {
         const code = error && error.reason_code

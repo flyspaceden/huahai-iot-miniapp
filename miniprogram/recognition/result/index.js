@@ -3,6 +3,7 @@
 const f = require('../../services/farm')
 const r = require('../../services/recognition')
 const aiDenial = require('../../services/ai-denial')
+const quota = require('../../services/quota-bar')
 
 const same = scope => { const now = f.session.snapshot(); return now.userId === scope.userId && now.organizationId === scope.organizationId && now.generation === scope.generation }
 const LEVEL = { '可能性较高': 'HIGH', '可能性中等': 'MEDIUM', '可能性较低': 'LOW' }
@@ -157,6 +158,8 @@ Page({
     try {
       const result = await r.retryJob(f.api, oldId, this.retryCommand.id)
       this.retryCommand = null
+      // 重新识别 = 又用了一次 AI：额度细线重新读取
+      quota.invalidate()
       if (this.jobId !== oldId || !result || typeof result.job_id !== 'string' || !result.job_id) return
       this.stopPoll()
       this.jobId = result.job_id; this.sequence = (this.sequence || 0) + 1; this.reviewCommand = null; this.entrySeq = (this.entrySeq || 0) + 1

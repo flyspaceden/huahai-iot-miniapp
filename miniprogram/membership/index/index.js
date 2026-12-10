@@ -4,6 +4,7 @@
 const f = require('../../services/farm')
 const ms = require('../../services/membership')
 const { displayError } = require('../../services/labels')
+const quota = require('../../services/quota-bar')
 
 const EMPTY = { status: '', statusText: '', statusTone: 'muted', expiresText: '', percent: null, percentTone: '', warnText: '', resetText: '', bonusText: '', entitledText: '', paid: false, canAddon: false, canManage: false, pending: [], unavailable: false }
 
@@ -11,15 +12,18 @@ Page({
   data: { ...EMPTY, loading: false, loaded: false, error: '', errorDetail: '', denied: false },
   onShow() { this.hidden = false; return this.reload() },
   onHide() { this.hidden = true; this.sequence = (this.sequence || 0) + 1 },
-  onUnload() { this.gone = true; this.onHide() },
+  // 离开会员页（返回上一页）：额度细线重新读取，办理、加量后的变化马上看得到
+  onUnload() { this.gone = true; this.onHide(); quota.invalidate() },
   async reload() {
     const sequence = this.sequence = (this.sequence || 0) + 1
     if (!f.requireCompany(this)) return
     const scope = f.session.snapshot(), active = () => !this.hidden && !this.gone && sequence === this.sequence && f.session.matches(scope)
     this.setData({ loading: true, error: '', errorDetail: '', denied: false })
     try {
-      const v = ms.overviewView(await ms.fetchOverview(f), Date.now())
+      const data = await ms.fetchOverview(f), v = ms.overviewView(data, Date.now())
       if (!active()) return
+      // 本页读到的总览顺带更新额度细线的缓存，不再多发一次请求
+      quota.prime(data)
       this.setData({ ...v, loaded: true })
     } catch (error) {
       if (!active()) return

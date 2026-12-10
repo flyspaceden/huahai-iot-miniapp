@@ -7,6 +7,7 @@ const f = require('../../../services/farm')
 const fish = require('../../../services/koi-fish')
 const { displayError } = require('../../../services/labels')
 const aiDenial = require('../../../services/ai-denial')
+const quota = require('../../../services/quota-bar')
 
 const POLL_MS = 3000
 // 5 分钟 ÷ 3 秒：连续读这么多次仍未完成就停下。
@@ -140,6 +141,8 @@ Page({
     this.setData({ busy: true, actionError: '', denial: null })
     try {
       const score = await fish.api.requestScore(f, this.photoId, commandId)
+      // 重新评分 = 用了一次 AI：额度细线重新读取
+      quota.invalidate()
       if (!active()) return
       delete this.commands[kind]
       this.show({ ...(this.env || {}), score: score || null }, scope, active, 0)
