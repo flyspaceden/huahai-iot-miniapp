@@ -15,6 +15,21 @@ test('气象实测：七项、没更新的写多久以前、雨量中断有说�
   assert.equal(v.rows[2].unit, '')
 })
 
+test('气象站带二氧化碳时跟在后面多一格', () => {
+  const at = new Date(NOW).toISOString()
+  const v = observedView({ configured: true, items: [
+    { code: 'light', label: '光照强度', value_text: '90', unit: 'lux', observed_at: at, state: 'AVAILABLE' },
+    { code: 'co2', label: '二氧化碳', value_text: '757', unit: 'ppm', observed_at: at, state: 'AVAILABLE' }] }, NOW)
+  assert.deepEqual(v.rows.map(r => [r.key, r.label, r.valueText, r.unit]), [['light', '光照强度', '90', 'lux'], ['co2', '二氧化碳', '757', 'ppm']])
+})
+
+// rpx 会向下取整成整像素：430 宽时 8rpx→4px、16rpx→9px，“一半减 8rpx”的两格加间距比一行多 1 像素，第二格被挤到下一行。
+test('气象格子用固定两列，不靠百分比减 rpx 凑宽度', () => {
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../miniprogram/components/weather-observed/index.wxss'), 'utf8')
+  assert.match(css, /\.wo-grid\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/)
+  assert.ok(!/calc\(50% ?- ?\d+rpx\)/.test(css))
+})
+
 test('没配气象站', () => {
   assert.equal(observedView({ configured: false, items: [] }).empty, '这个基地还没有气象站')
 })
