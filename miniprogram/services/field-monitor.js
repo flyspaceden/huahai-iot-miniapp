@@ -2,7 +2,7 @@
 // 后端接口（平台 /api/iot/farm/v1/organizations/{公司} 下，经 f.api 自动拼前缀）：
 //   GET /units/{unit_id}/iot/series?gateway_id&channel_id&time_from&time_to&buckets=48   一个通道的读数曲线（后端每项读数各占一个通道）
 //   GET /device-board?unit_id=                                                     这个地块的设备
-//   GET /stations/{station_id}/weather-observed                                    基地气象站实测七项
+//   GET /stations/{station_id}/weather-observed                                    基地气象站实测七项，气象站带二氧化碳时多一项
 const { deviceView } = require('./devices')
 const alerts = require('./alerts')
 
@@ -24,7 +24,7 @@ function agoText(value, now = Date.now()) {
   return minutes < 60 ? minutes + ' 分钟前' : Math.floor(minutes / 60) + ' 小时前'
 }
 
-// 气象实测：七项按后端给的顺序；无数据写“无数据”、不写单位；没更新的写多久以前；雨量有中断时加说明。
+// 气象实测：各项按后端给的顺序；无数据写“无数据”、不写单位；没更新的写多久以前；雨量有中断时加说明。
 function observedView(raw, now = Date.now()) {
   if (!raw || raw.configured !== true) return { configured: false, stationName: '', rows: [], empty: NO_STATION }
   const rows = (Array.isArray(raw.items) ? raw.items : []).filter(Boolean).map((item, index) => {
