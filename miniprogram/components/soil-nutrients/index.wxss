@@ -1,6 +1,8 @@
 .sn-head{display:flex;align-items:baseline;flex-wrap:wrap;gap:14rpx;margin-bottom:18rpx}
 .sn-title{font-size:var(--fs-20);font-weight:650;line-height:1.4}
 .sn-tag{font-size:var(--fs-12);color:var(--accent-strong);background:var(--accent-weak);border-radius:999rpx;padding:2rpx 14rpx;line-height:1.6}
+/* 点按区域 88rpx，用负外边距抵掉多出的高度，卡片标题行不变高 */
+.sn-edit{display:flex;align-items:center;justify-content:flex-end;min-width:112rpx;min-height:88rpx;margin:-22rpx 0 -22rpx auto;font-size:var(--fs-16);color:var(--accent-strong)}
 .sn-grid{display:flex;gap:16rpx}
 .sn-cell{box-sizing:border-box;flex:1;min-width:0;padding:20rpx;background:var(--bg);border-radius:var(--r-md)}
 .sn-label{font-size:var(--fs-14);color:var(--muted);line-height:1.4;overflow-wrap:anywhere}

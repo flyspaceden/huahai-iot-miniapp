@@ -162,7 +162,8 @@
       "root": "planting",
       "pages": [
         "list/index",
-        "new/index"
+        "new/index",
+        "soil/index"
       ]
     },
     {

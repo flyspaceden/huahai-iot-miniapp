@@ -1,5 +1,5 @@
 <view wx:if="{{value}}" class="sn">
-  <view class="sn-head"><view class="sn-title">土壤养分（氮磷钾）</view><text class="sn-tag">化验值</text></view>
+  <view class="sn-head"><view class="sn-title">土壤养分（氮磷钾）</view><text class="sn-tag">化验值</text><view wx:if="{{canEdit}}" class="sn-edit" bindtap="edit" aria-role="button">填写</view></view>
   <view wx:if="{{value.available}}">
     <view class="sn-grid">
       <view wx:for="{{value.cells}}" wx:key="code" class="sn-cell">
