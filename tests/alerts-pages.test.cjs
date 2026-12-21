@@ -872,7 +872,7 @@ test('地块详情：预警块列出这块地和所在基地的预警，有种�
   assert.match(wxml, /bindtap="planting"/)
   assert.match(wxml, /fieldAlerts/)
   const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8'))
-  assert.deepEqual(app.subPackages.find(p => p.root === 'planting').pages, ['list/index', 'new/index'])
+  assert.deepEqual(app.subPackages.find(p => p.root === 'planting').pages, ['list/index', 'new/index', 'soil/index'])
   assert(!app.pages.some(p => p.startsWith('planting/')), '种植记录页只放分包')
 })
 

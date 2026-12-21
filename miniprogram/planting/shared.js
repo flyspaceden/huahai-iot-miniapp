@@ -73,12 +73,13 @@ function buildBody(form, clientCommandId) {
 }
 
 // 同样内容重试时沿用同一个命令编号（网络断了再点不会记两条）；内容改了或成功、被明确拒绝后换新号。
-function commandHolder(uuid) {
+// build 换成别的提交体也能用；target 是要改的那条记录（编号在路径里、不在提交体里时传），换了记录就换新号。
+function commandHolder(uuid, build = buildBody) {
   let held = null
   return {
-    body(form) {
-      const draft = buildBody(form, '')
-      const key = JSON.stringify(draft)
+    body(form, target = '') {
+      const draft = build(form, '')
+      const key = target + JSON.stringify(draft)
       if (!held || held.key !== key) held = { key, id: uuid() }
       return { ...draft, client_command_id: held.id }
     },

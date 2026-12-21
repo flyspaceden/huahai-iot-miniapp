@@ -61,7 +61,7 @@ Page({
   else if(this.data.fieldCurve)this.loadCurve(unit,active)
   const tasks=[]
   if(devices.canView(permissions))tasks.push(f.api.get('/device-board'+f.query({unit_id:unit.unit_id})).then(raw=>{if(!active())return;const rows=fieldMonitor.deviceRows({items:((raw&&raw.items)||[]).filter(item=>item&&(!item.unit_id||item.unit_id===unit.unit_id))});this.setData({fieldDevices:{rows,empty:rows.length?'':fieldMonitor.NO_DEVICE,error:''}})},error=>{if(active())this.setData({fieldDevices:{rows:[],empty:'',error:displayError(error)}})}))
-  // 化验值只来自真实化验单；能看检测资料的人才去读、才显示
+  // 化验值来自化验单或直接填的化验结果；能看检测资料的人才去读、才显示
   if(canLab)tasks.push(f.api.get('/units/'+encodeURIComponent(unit.unit_id)+'/soil-nutrients').then(raw=>{if(active())this.setData({fieldNutrients:soilNutrients.nutrientView(raw)})},error=>{if(active())this.setData({fieldNutrients:{available:false,cells:[],lines:[],assetId:'',empty:'',error:displayError(error)}})}))
   // 预警块（照塘口的预警入口）：这块地的土壤预警 + 所在基地的天气预警，列出前 3 条无人处理的
   if(permissions['iot.alerts.read'])tasks.push(alerts.api.list(f,'active',{unit_id:unit.unit_id,limit:3}).then(raw=>{if(!active())return;const counts=(raw&&raw.counts)||{};this.setData({fieldAlerts:{rows:((raw&&raw.items)||[]).slice(0,3).map(row=>alerts.rowView(row)),active:counts.active||0,handling:counts.handling||0,error:''}})},error=>{if(active())this.setData({fieldAlerts:{rows:[],active:0,handling:0,error:displayError(error)}})}))
@@ -71,6 +71,8 @@ Page({
   }
   return Promise.all(tasks)
  },
+ // 直接填化验值：只有能编辑检测资料的人；填完返回时 onShow 会整页重读
+ editNutrients(){const unit=this.data.unit;if(!this.hidden&&unit&&unit.unit_type==='FIELD'&&f.permissions()['lab.edit'])f.route('/planting/soil/index'+f.query({unit_id:unit.unit_id}))},
  // 查看化验单：走现有看原件流程（申请查看凭据再下载），按文件头判断 PDF 还是图片，打开时不给转发菜单
  async openLab(){
   const nutrients=this.data.fieldNutrients,assetId=nutrients&&nutrients.assetId,unit=this.data.unit
