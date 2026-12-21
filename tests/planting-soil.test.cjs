@@ -62,11 +62,49 @@ test('新填：提交体对；网络失败再点用同一个编号；成功后�
   const [first, second] = t.writes()
   assert.deepEqual(first, { method: 'POST', path: LIST, data: { client_command_id: 'cmd-1', sampled_on: '2026-12-18', n_value: '96', p_value: '18.5', k_value: null, institution: null } })
   assert.deepEqual(second, first)
+  assert.deepEqual(t.calls.map(c => c.method), ['GET', 'POST', 'GET', 'POST', 'GET'], '结果不确定时也重读一次列表')
   assert.equal(t.page.data.form.n_value, ''); assert.equal(t.page.data.busy, '')
   assert.equal(t.calls.at(-1).method, 'GET')
 })
 
-test('修改带 expected_version；409 重读、保留输入，核对后再存用新版本号', async () => {
+test('新填结果不确定、重读也失败：保留输入和原来的提示', async () => {
+  let down = false
+  const t = open(() => { if (down) throw Object.assign(new Error('服务暂不可用'), { status: 503 }); return { items: [], can_edit: true } })
+  await t.page.onShow()
+  t.page.valueInput(on({ key: 'n_value' }, '96'))
+  down = true
+  await t.page.submit()
+  assert.match(t.page.data.error, /不会重复记录/)
+  assert.equal(t.page.data.loadError, '服务暂不可用')
+  assert.equal(t.page.data.form.n_value, '96'); assert.equal(t.page.data.canEdit, true); assert.equal(t.page.data.busy, '')
+})
+
+test('保存进行中输入框和日期都禁用', () => {
+  const controls = read('planting/soil/index.wxml').match(/<(?:input|picker) [^>]*>/g)
+  assert.equal(controls.length, 3)
+  for (const tag of controls) assert.match(tag, /disabled="\{\{!!busy\}\}"/)
+})
+
+test('连续两次 409：没动过的项一直跟最新值，两人改了同一项时写明改成多少', async () => {
+  const versions = [ENTRY, { ...ENTRY, version: 3, n_value: '90' }, { ...ENTRY, version: 4, n_value: '91', k_value: '100' }]
+  let at = 0
+  const t = open((method, p, data) => {
+    if (method === 'GET') return { items: [versions[at]], can_edit: true }
+    if (at < 2) { at++; throw Object.assign(new Error('版本冲突'), { status: 409, reason_code: 'VERSION_CONFLICT' }) }
+    return { ...versions[at], version: 5 }
+  })
+  await t.page.onShow()
+  t.page.edit(on({ id: 'e1' }))
+  t.page.valueInput(on({ key: 'k_value' }, '112'))
+  await t.page.submit()
+  assert.match(t.page.data.error, /已换成最新内容/)
+  await t.page.submit()
+  assert.equal(t.page.data.error, '速效钾已被改成 100，请核对后再保存')
+  await t.page.submit()
+  assert.deepEqual(t.writes().map(c => [c.data.expected_version, c.data.n_value, c.data.k_value]), [[2, '96', '112'], [3, '90', '112'], [4, '91', '112']])
+})
+
+test('修改带 expected_version；409 重读、保留自己动过的项，核对后再存用新版本号', async () => {
   let row = ENTRY
   const t = open((method, p, data) => {
     if (method === 'GET') return { items: [row], can_edit: true }
@@ -83,6 +121,8 @@ test('修改带 expected_version；409 重读、保留输入，核对后再存�
   assert.equal(t.page.data.form.k_value, '112'); assert.equal(t.page.data.items[0].n_value, '90')
   await t.page.submit()
   assert.equal(t.writes()[1].data.expected_version, 3)
+  assert.equal(t.writes()[1].data.n_value, '90', '别人改的氮不能被盖回旧值')
+  assert.equal(t.writes()[1].data.k_value, '112')
   assert.equal(t.writes()[1].data.client_command_id, 'cmd-2')
   assert.equal(t.page.data.editing, null)
 })

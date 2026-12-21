@@ -5,16 +5,16 @@
   <view wx:if="{{canEdit}}" class="card">
     <view class="row">
       <text class="row-label">采样日期</text>
-      <picker class="row-main" mode="date" value="{{form.sampled_on}}" start="{{minDay}}" end="{{maxDay}}" bindchange="dayChange"><view class="pick num">{{form.sampled_on}}</view></picker>
+      <picker class="row-main" mode="date" value="{{form.sampled_on}}" start="{{minDay}}" end="{{maxDay}}" disabled="{{!!busy}}" bindchange="dayChange"><view class="pick num">{{form.sampled_on}}</view></picker>
     </view>
     <view wx:for="{{fields}}" wx:key="key" class="row">
       <text class="row-label">{{item.label}}</text>
-      <input class="input row-main" type="digit" value="{{form[item.key]}}" data-key="{{item.key}}" bindinput="valueInput" maxlength="8" placeholder="没检就留空" aria-label="{{item.label}}，毫克每千克"/>
+      <input class="input row-main" type="digit" value="{{form[item.key]}}" data-key="{{item.key}}" disabled="{{!!busy}}" bindinput="valueInput" maxlength="8" placeholder="没检就留空" aria-label="{{item.label}}，毫克每千克"/>
       <text class="row-unit">mg/kg</text>
     </view>
     <view class="row">
       <text class="row-label">检测机构</text>
-      <input class="input row-main" value="{{form.institution}}" bindinput="institutionInput" maxlength="{{maxInstitution}}" placeholder="可不填" aria-label="检测机构"/>
+      <input class="input row-main" value="{{form.institution}}" disabled="{{!!busy}}" bindinput="institutionInput" maxlength="{{maxInstitution}}" placeholder="可不填" aria-label="检测机构"/>
     </view>
     <view wx:if="{{error}}" class="error">{{error}}</view>
     <button class="btn btn-primary submit" bindtap="submit" loading="{{busy==='form'}}" disabled="{{!!busy}}">{{editing ? '保存修改' : '保存'}}</button>

@@ -54,4 +54,22 @@ function entryView(row) {
   }
 }
 
-module.exports = { FIELDS, MIN_DAY, MAX_INSTITUTION, validate, buildBody, entryView }
+// 一条记录里能改的几项，化成表单用的字符串
+const formOf = row => ({ sampled_on: row.sampled_on, n_value: row.n_value || '', p_value: row.p_value || '', k_value: row.k_value || '', institution: row.institution || '' })
+
+const MERGE_FIELDS = [{ key: 'sampled_on', label: '采样日期' }, ...FIELDS, { key: 'institution', label: '检测机构' }]
+const isAmount = key => FIELDS.some(field => field.key === key)
+const same = (key, a, b) => isAmount(key) ? amount(a) === amount(b) : trim(a) === trim(b)
+// 别人先改过：自己没动过的项换成最新值，动过的保留自己的输入。
+// form 现在的表单、base 点“修改”时的原始值、latest 最新值；changed 写明两人都改了、又不一样的项。
+function merge(form, base, latest) {
+  const merged = {}, changed = []
+  for (const { key, label } of MERGE_FIELDS) {
+    const touched = !same(key, form[key], base[key])
+    merged[key] = touched ? form[key] : latest[key]
+    if (touched && !same(key, latest[key], base[key]) && !same(key, latest[key], form[key])) changed.push(trim(latest[key]) ? label + '已被改成 ' + trim(latest[key]) : label + '已被清空')
+  }
+  return { form: merged, changed }
+}
+
+module.exports = { FIELDS, MIN_DAY, MAX_INSTITUTION, validate, buildBody, entryView, formOf, merge }

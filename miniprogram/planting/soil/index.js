@@ -1,5 +1,5 @@
 // 直接填一块地的土壤化验值（氮磷钾）：上面是表单，下面是填过的，可以修改、停用、恢复。
-// 能不能填看后端给的 can_edit；提交重试沿用同一个命令编号；别人先改过（409）就重读列表、保留输入。
+// 能不能填看后端给的 can_edit；提交重试沿用同一个命令编号；别人先改过（409）就重读列表，只保留自己动过的项。
 const f = require('../../services/farm')
 const s = require('../shared')
 const soil = require('../soil-form')
@@ -61,8 +61,8 @@ Page({
     const row = this.row(e)
     if (!row || row.inactive || this.data.busy || !this.data.canEdit) return
     this.setData({
-      editing: { entry_id: row.entry_id, version: row.version, status: row.status },
-      form: { sampled_on: row.sampled_on, n_value: row.n_value || '', p_value: row.p_value || '', k_value: row.k_value || '', institution: row.institution },
+      editing: { entry_id: row.entry_id, version: row.version, status: row.status, base: soil.formOf(row) },
+      form: soil.formOf(row),
       error: '',
     })
     if (typeof wx.pageScrollTo === 'function') wx.pageScrollTo({ scrollTop: 0 })
@@ -83,13 +83,22 @@ Page({
       wx.showToast({ title: '已保存', icon: 'none' })
     }, async (error, active) => {
       this.commands.failed(error)
-      if (error.status !== 409) { this.setData({ error: f.displayError(error) + (unsure(error) ? '。内容不变再点一次保存不会重复记录。' : '') }); return }
+      if (error.status !== 409) {
+        this.setData({ error: f.displayError(error) + (unsure(error) ? '。内容不变再点一次保存不会重复记录。' : '') })
+        // 不确定存没存进去：重读列表让人看得到；重读失败只写 loadError，不盖掉上面的提示
+        if (unsure(error)) await this.reload()
+        return
+      }
       const fresh = await this.reload()
       if (!active()) return
-      // 重读成功才换成最新版本号，核对后再点就能存；没读到就保持旧版本号，不会盖掉别人的改动
+      // 重读成功才合并并换成最新版本号，核对后再点就能存；没读到就保持旧版本号，不会盖掉别人的改动
       const latest = fresh && entryId ? this.data.items.find(item => item.entry_id === entryId) : null
-      if (latest) this.setData({ editing: { entry_id: entryId, version: latest.version, status: latest.status } })
-      this.setData({ error: latest ? '这条刚被改过，下面是最新内容，请核对后再保存' : f.displayError(error) })
+      if (!latest) { this.setData({ error: f.displayError(error) }); return }
+      const base = soil.formOf(latest), { form: merged, changed } = soil.merge(this.data.form, editing.base, base)
+      this.setData({
+        editing: { entry_id: entryId, version: latest.version, status: latest.status, base }, form: merged,
+        error: changed.length ? changed.join('，') + '，请核对后再保存' : '这条刚被改过，你没改的项已换成最新内容，请核对后再保存',
+      })
     })
   },
   // 停用要确认一次；恢复不用
