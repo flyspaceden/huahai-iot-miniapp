@@ -288,15 +288,16 @@ test('单塘与概况卡编号面积只读原值，false/缺单位不显示，�
   const { unitView } = require('../miniprogram/services/overview')
   const original = { unit_id: 'u', name: '原来的塘名称', code: '0043', area_value: 0, area_unit: '平方米' }, view = unitView(original)
   assert.equal(view.code, '0043'); assert.equal(view.area_value, 0); assert.equal(view.area_unit, '平方米'); assert.equal(view.name, original.name)
-  for (const [filename, prefix] of [['pages/unit/index.wxml', 'unit-identity'], ['components/unit-summary/index.wxml', 'summary']]) {
-    const code = markupCondition(filename, prefix + '-code'), area = markupCondition(filename, prefix + '-area')
-    assert.equal(code(view, false), true); assert.equal(code({ code: false }, false), false); assert.equal(code({}, false), false)
-    for (const value of [0, '0.000', '24.500']) assert.equal(area({ area_value: value, area_unit: '平方米' }, false), true)
-    for (const value of [false, true, null, undefined, '']) assert.equal(area({ area_value: value, area_unit: '亩' }, false), false)
-    for (const unit of [false, true, null, undefined, '']) assert.equal(area({ area_value: 24, area_unit: unit }, false), false)
-    const source = fs.readFileSync(path.join(__dirname, '../miniprogram', filename), 'utf8'); assert(source.includes('{{unit.area_value}} {{unit.area_unit}}')); assert(source.includes('{{unit.name}}'))
-  }
-  const summary = markupCondition('components/unit-summary/index.wxml', 'summary-static'); assert.equal(summary(view, true), false, '单塘页头已有档案字段，重点读数不重复展示')
+  const code = markupCondition('pages/unit/index.wxml', 'unit-identity-code'), area = markupCondition('pages/unit/index.wxml', 'unit-identity-area')
+  assert.equal(code(view, false), true); assert.equal(code({ code: false }, false), false); assert.equal(code({}, false), false)
+  for (const value of [0, '0.000', '24.500']) assert.equal(area({ area_value: value, area_unit: '平方米' }, false), true)
+  for (const value of [false, true, null, undefined, '']) assert.equal(area({ area_value: value, area_unit: '亩' }, false), false)
+  for (const unit of [false, true, null, undefined, '']) assert.equal(area({ area_value: 24, area_unit: unit }, false), false)
+  const source = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/unit/index.wxml'), 'utf8'); assert(source.includes('{{unit.area_value}} {{unit.area_unit}}')); assert(source.includes('{{unit.name}}'))
+  // 列表里的塘卡写在一行：单位照旧，只去掉末尾多余的 0
+  const meta = fields => unitView(fields).card.meta
+  assert.equal(view.card.meta, '编号 0043 · 0 平方米'); assert.equal(meta({ area_value: '0.000', area_unit: '平方米' }), '0 平方米'); assert.equal(meta({ area_value: '24.500', area_unit: '亩' }), '24.5 亩')
+  for (const value of [false, true, null, undefined, '']) { assert.equal(meta({ code: value }), ''); assert.equal(meta({ area_value: value, area_unit: '亩' }), ''); assert.equal(meta({ area_value: 24, area_unit: value }), '') }
 })
 
 test('实际单塘读取保留名称及新编号面积，换公司/撤权不残留旧静态字段或修改作业对象', async () => {

@@ -142,7 +142,7 @@ Page({
   },
   // 预警读不到时，塘卡上旧的预警数不能当真
   doubt(alerts){return alerts&&alerts.state!=='FORBIDDEN'?{...alerts,state:'ERROR',total:null,items:[],label:UNVERIFIED}:alerts},
-  doubted(row,sure){return (sure||this.overviewAlertFailure)&&row.alerts&&row.alerts.state!=='FORBIDDEN'?{...row,alerts:this.doubt(row.alerts),alertsText:UNVERIFIED}:row},
+  doubted(row,sure){return (sure||this.overviewAlertFailure)&&row.alerts&&row.alerts.state!=='FORBIDDEN'?{...row,alerts:this.doubt(row.alerts),alertsText:UNVERIFIED,alertsHint:UNVERIFIED}:row},
   doubtAlerts() {
     const change={},value=this.data.overview
     if(value)change['overview.modules.alerts']=this.doubt(value.modules.alerts)
@@ -165,7 +165,7 @@ Page({
   unitList() {
     if(!this.units)this.units=createList(this,'units',{name:'塘口/地块',unit:'个',id:'unit_id',search:'塘名、编号',
       scope:()=>[f.session.snapshot().generation,this.data.scopeMode,this.denied||0].join(':'),errorText:displayError,
-      filters:[{key:'station_id',label:'基地'}],load:query=>this.readUnits(query),view:row=>this.doubted(row),
+      filters:[{key:'station_id',label:'基地'}],load:query=>this.readUnits(query),view:row=>this.doubted(this.placed(row)),
       // 重读没成：塘卡留着，预警数标成待核实；一张都没有时合计也不留旧数
       onError:()=>{if(!this.data.units.items.length){if(!this.data.units.bar.active)this.setData({overview:null})}else if(this.failedAt===0)this.doubtAlerts()}})
     return this.units
@@ -187,8 +187,9 @@ Page({
       return page.units
     }catch(error){this.failedAt=offset;if(live()&&isForbidden(error))this.deny(error);throw error}
   },
-  // 有两个以上基地才需要选基地
-  stationOptions(boot){const rows=boot.stations||[];this.unitList().options('station_id',rows.length>1?rows.map(row=>({value:row.station_id,label:row.name})):[])},
+  // 有两个以上基地才需要选基地；这时塘卡也写上在哪个基地
+  placed(row){return this.stationNames&&this.stationNames.size>1?{...row,locationLabel:this.stationNames.get(row.station_id)||''}:row},
+  stationOptions(boot){const rows=boot.stations||[];this.stationNames=new Map(rows.map(row=>[row.station_id,row.name]));this.unitList().options('station_id',rows.length>1?rows.map(row=>({value:row.station_id,label:row.name})):[])},
   toggleOverviewIssues(){this.setData({overviewIssuesOpen:!this.data.overviewIssuesOpen})},
   scope(e){const value=e.currentTarget.dataset.scope;if(!['COMPANY','RESPONSIBLE','FOLLOWING'].includes(value)||value===this.data.scopeMode)return;f.session.save('overview-scope',value);this.setData({scopeMode:value,followOpen:false,overview:null,overviewIssuesOpen:false});return this.reload()},
   deny(error){this.locationSequence=(this.locationSequence||0)+1;this.locationAt=0;this.setLocation({phase:'IDLE'});this.alertReadDenied=true;if(f.alerts&&typeof f.alerts.stop==='function')f.alerts.stop();this.setData({alertCenter:null});this.overviewReady=false;this.overviewReady=false;this.unitsTask=(this.unitsTask||0)+1;this.shownWhere=this.shownRecords='';this.picks=null;this.sequence=(this.sequence||0)+1;this.denied=(this.denied||0)+1;this.unitList().fail(displayError(error));this.setData({overview:null,workspace:null,events:[],unit:null,bootstrap:null,permissions:{},recordsReadable:false,canRecord:false,followOpen:false,picks:blank(),followLoading:false,loading:false,error:displayError(error)})},
