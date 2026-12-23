@@ -1,4 +1,4 @@
-const {displayError}=require('../../services/labels')
+const {displayError,feedQuantitySummary}=require('../../services/labels')
 const f = require('../../services/farm')
 const drafts=require('../../services/event-drafts')
 const {zoneForStation,cycleView}=require('../history/display')
@@ -50,17 +50,16 @@ Page({
     return {...row,type,name}
   },
   // 每口塘只在第一次打开时找一次，之后以页面上正在填的为准（拍照回来也会重新读取页面）。
-  // 没填完的草稿，和这种作业最后提交、还没同步成功的那笔，哪个更近先显示哪个。后者直接看队列，点过再记一笔也不会漏，免得重复记。
-  // “我的塘”页记的投喂、死亡不带塘口编号，这里认不出来。
+  // 没填完的草稿，和这种作业最近一笔还没同步成功的，哪个更近先显示哪个。后者直接看队列，点过再记一笔也不会漏，免得重复记。
+  // 升级前在“我的塘”记的喂料、死鱼没带塘口编号，还没同步的话这里认不出来。
   restoreDraft() {
     if(this.restored||!this.data.types.length)return
     const types=this.requestedEventType?[this.data.form.event_type]:this.data.types.map(x=>x.code)
-    const unitId=this.data.unit.unit_id,seen=f.session.load(drafts.seen(unitId),{})
-    const events=f.queue.list().filter(x=>x.path==='/production/events'&&x.payload.unit_id===unitId)
+    const unitId=this.data.unit.unit_id,seen=f.session.load(drafts.seen(unitId),[])
+    const waiting=f.queue.list().filter(x=>x.path==='/production/events'&&x.payload.unit_id===unitId&&(x.state==='NEEDS_ATTENTION'?!seen.includes(x.id):x.state!=='SYNCED'))
     const last=types.flatMap(type=>{
-      const sent=events.filter(x=>x.payload.event_type===type).pop()
-      const waiting=sent&&(sent.state==='NEEDS_ATTENTION'?seen[type]!==sent.id:sent.state!=='SYNCED')
-      return [this.storedDraft(type),waiting&&{type,sent,savedAt:Date.parse(sent.created_at)}]
+      const sent=waiting.filter(x=>x.payload.event_type===type).pop()
+      return [this.storedDraft(type),sent&&{type,sent,savedAt:Date.parse(sent.created_at)}]
     }).filter(Boolean).sort((a,b)=>b.savedAt-a.savedAt)[0]
     this.restored=true
     if(!last)return
@@ -71,8 +70,8 @@ Page({
   passRejected() {
     if(this.data.pendingQueueState!=='NEEDS_ATTENTION')return
     try{
-      const sent=this.queued(this.data.pendingCommandId),name=drafts.seen(this.data.unit.unit_id)
-      f.session.save(name,{...f.session.load(name,{}),[sent.payload.event_type]:sent.id})
+      const name=drafts.seen(this.data.unit.unit_id)
+      f.session.save(name,[...new Set([...f.session.load(name,[]),this.data.pendingCommandId])])
     }catch(_){/* 没记下来，下次打开会再显示一次 */}
   },
   // 换成另一张表：有草稿就接着填，没有就是空表
@@ -222,7 +221,7 @@ Page({
   clearDraftReference(e){const index=Number(e.currentTarget.dataset.index);this.referenceSequence=(this.referenceSequence||0)+1;this.setData({'form.calculation_corrections':(this.data.form.calculation_corrections||[]).filter((_,i)=>i!==index),referenceVerified:false,referenceLoading:false})},
   async attach(){const commandId=this.commandId;try{const files=await f.files.capture();if(this.commandId!==commandId||this.data.pendingCommandId)throw Error('照片没有加上：原来那张表已经提交或换成了别的作业，请核对。');this.setData({files:this.data.files.concat(files)});this.saveDraft()}catch(e){if(!String(e.errMsg||'').includes('cancel'))f.error(this,e)}},
   nextEventType(){return this.requestedEventType&&this.data.types.some(t=>t.code===this.requestedEventType)&&f.permissions()[EVENT_PERMISSIONS[this.requestedEventType]]?this.requestedEventType:this.data.form.event_type},
-  showPending(item){const p=item.payload||{},parts=[];if(p.count!==null&&p.count!==undefined)parts.push('本次数量 '+p.count);if(p.weight_kg!==null&&p.weight_kg!==undefined)parts.push('人工重量 '+p.weight_kg+' 公斤');if(p.event_type==='TRANSFER')parts.push(transferQuantitySummary(p));if(p.feeds&&p.feeds.length)parts.push('实际投喂 '+p.feeds.map(x=>x.quantity_kg+' 公斤').join('、'));const result=item.result||{},success=item.state==='SYNCED'?((result.discrepancies||[]).length?'已记录，有账实差异':result.review_status==='EXEMPT'?'已记录，免复核':result.review_status==='VERIFIED'?'已记录，已复核':'已记录，待事后复核'):'';this.setData({pendingCommandId:item.id,pendingState:f.queue.states[item.state],pendingQueueState:item.state,nextRecordText:this.nextEventType()!==p.event_type?'另记'+((TYPES.find(x=>x.code===this.nextEventType())||{}).name||'作业'):'再记一笔',pendingOperationName:(TYPES.find(x=>x.code===p.event_type)||{}).name||'本次作业',pendingQuantityText:parts.join('；'),success})},
+  showPending(item){const p=item.payload||{},parts=[];if(p.count!==null&&p.count!==undefined)parts.push('本次数量 '+p.count);if(p.weight_kg!==null&&p.weight_kg!==undefined)parts.push('人工重量 '+p.weight_kg+' 公斤');if(p.event_type==='TRANSFER')parts.push(transferQuantitySummary(p));const fed=feedQuantitySummary(p);if(fed)parts.push('实际投喂 '+fed);const result=item.result||{},success=item.state==='SYNCED'?((result.discrepancies||[]).length?'已记录，有账实差异':result.review_status==='EXEMPT'?'已记录，免复核':result.review_status==='VERIFIED'?'已记录，已复核':'已记录，待事后复核'):'';this.setData({pendingCommandId:item.id,pendingState:f.queue.states[item.state],pendingQueueState:item.state,nextRecordText:this.nextEventType()!==p.event_type?'另记'+((TYPES.find(x=>x.code===this.nextEventType())||{}).name||'作业'):'再记一笔',pendingOperationName:(TYPES.find(x=>x.code===p.event_type)||{}).name||'本次作业',pendingQuantityText:parts.join('；'),success})},
   async submit(){
     if(this.data.saving)return
     if(this.data.pendingCommandId){this.setData({error:'这一笔已经保存。请先查看同步结果；另一件实际发生的作业请点击再记一笔。'});return}

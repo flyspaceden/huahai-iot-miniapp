@@ -160,6 +160,28 @@ test('还没同步成功的那笔：再打开先显示原来那笔，不会多�
   assert.equal((await h.open({ type: 'OBSERVATION' })).data.pendingCommandId, null, '同步成功后就是空表')
 })
 
+test('在“我的塘”记的喂料、死鱼没同步时，记一笔也先显示那笔和数量；同步成功后是空表', async () => {
+  const h = setup(), cycle = { cycle_id: 'pond-a-cycle' }
+  const online = (url, method) => url === '/pond-board' ? { items: [{ unit_id: 'pond-a', name: '甲塘', responsible: true, today: {}, cycle }] } : answer(url, method)
+  h.respond(online)
+  const ponds = page('ponds', h.f, h.wx); await ponds.onShow()
+  h.respond(() => { throw offline() })
+  for (const [kind, form] of [['FEED', { feed: '膨化料', kg: '18.5' }], ['MORTALITY', { count: '6' }]]) {
+    ponds.openSheet({ currentTarget: { dataset: { kind, unit: 'pond-a' } } })
+    for (const [field, value] of Object.entries(form)) ponds.input(input(field, value))
+    await ponds.save()
+  }
+  const shown = async code => { const p = await h.open({ type: code }); return [p.data.pendingCommandId, p.data.pendingQuantityText] }
+  const [feed, death] = events(h)
+  assert.deepEqual(await shown('FEED'), [feed.id, '实际投喂 膨化料 18.5 公斤'])
+  assert.deepEqual(await shown('MORTALITY'), [death.id, '本次数量 6'])
+  const sync = page('sync', h.f, h.wx); sync.onLoad({}); await sync.onShow()
+  assert.match(JSON.stringify(sync.data), /实际投喂 膨化料 18\.5 公斤/, '点过去同步页写的也是这个数')
+  h.f.setUnit(pondB); assert.equal((await shown('FEED'))[0], null, '别的塘看不到'); h.f.setUnit(pondA)
+  h.respond(online); for (const { id } of events(h)) await h.f.queue.retry(id)
+  for (const code of ['FEED', 'MORTALITY']) assert.equal((await shown(code))[0], null)
+})
+
 test('没填完的草稿和没同步的那笔，哪个更近先显示哪个；点再记一笔能接回较早的草稿', async () => {
   const h = setup(), later = () => new Promise(done => setTimeout(done, 5))
   const first = await h.open({ type: 'MORTALITY' }); first.input(input('count', '9')); await first.submit(); first.onUnload()
@@ -187,6 +209,28 @@ test('被服务端拒收的那笔：看过并点了再记一笔就不再挡在�
   for (const options of [{}, { type: 'MORTALITY' }]) assert.equal((await h.open(options)).data.pendingCommandId, null)
   const again = await h.open({ type: 'MORTALITY' }); again.input(input('count', '3')); await again.submit(); again.onUnload()
   assert.equal((await h.open({ type: 'MORTALITY' })).data.pendingCommandId, events(h)[1].id, '后来又被拒收的是另一笔，要显示')
+})
+
+test('连着记几笔：前一笔没同步成功、后一笔成功了，仍先显示前一笔；两笔都被拒收，各看过一次就不再显示', async () => {
+  const h = setup(), broken = new Set(['10'])
+  const server = (url, method, body) => {
+    if (url.startsWith('/sync/receipts/')) throw failure('RECEIPT_NOT_FOUND', 404)
+    if (method === 'POST' && broken.has(body.count)) throw failure('SERVER_ERROR', 500)
+    if (method === 'POST' && Number(body.count) > 90) throw failure('QUANTITY_INVALID', 422)
+    return answer(url, method)
+  }
+  const record = async count => { const p = await h.open({ type: 'MORTALITY' }); if (p.data.pendingCommandId) await p.nextRecord(); p.input(input('count', count)); await p.submit(); p.onUnload() }
+  const shown = async options => { const p = await h.open(options); return [p.data.pendingQuantityText, p] }
+  h.respond(server); await record('10'); await record('20')
+  assert.deepEqual(events(h).map(x => x.state), ['RETRYABLE_ERROR', 'SYNCED'])
+  for (const options of [{}, { type: 'MORTALITY' }]) assert.equal((await shown(options))[0], '本次数量 10')
+  broken.clear(); await h.f.queue.retry(events(h)[0].id)
+  assert.equal((await h.open()).data.pendingCommandId, null)
+  h.respond(() => { throw offline() }); await record('91'); await record('92')
+  h.respond(server); await h.f.queue.retry(events(h)[2].id)
+  assert.deepEqual(events(h).slice(2).map(x => x.state), ['NEEDS_ATTENTION', 'NEEDS_ATTENTION'])
+  for (const count of ['92', '91']) { const [text, p] = await shown({}); assert.equal(text, '本次数量 ' + count); await p.nextRecord(); p.onUnload() }
+  for (const options of [{}, { type: 'MORTALITY' }]) assert.equal((await h.open(options)).data.pendingCommandId, null)
 })
 
 test('已同步成功的不再当草稿：再打开是空表；刚入队就被系统关掉、旧草稿还在时也一样', async () => {
