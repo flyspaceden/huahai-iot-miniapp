@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path')
 const {metadataCorrection}=require('../miniprogram/services/photo-metadata')
 const {visibleFields,validateFields,groupedFields}=require('../miniprogram/services/templates')
-function page(route,f,wx={}){let p;vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../miniprogram/pages',route+'/index.js'),'utf8'),{Page:x=>p=x,require:()=>f,wx,console});p.data=structuredClone(p.data);p.setData=d=>Object.assign(p.data,d);return p}
+function page(route,f,wx={}){let p;vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../miniprogram/pages',route+'/index.js'),'utf8'),{Page:x=>p=x,require:name=>/list-view|job-list/.test(name)?require(path.resolve(__dirname,'../miniprogram/pages',route,name)):f,wx,console});p.data=structuredClone(p.data);p.setData=d=>Object.assign(p.data,d);return p}
 async function run(){
  const grouped=groupedFields({sections:['生产','水质']},[{key:'ph',section:'水质'},{key:'note'},{key:'a',section:'生产'},{key:'b',section:'生产'}]);assert.deepEqual(grouped.map(x=>[x.key,x.sectionHeading]),[['a','生产'],['b',''],['ph','水质'],['note','']]);assert.deepEqual(groupedFields({},[{key:'old'}]),[{key:'old',sectionHeading:''}]);for(const route of ['daily','edit'])assert.match(fs.readFileSync(path.join(__dirname,'../miniprogram/pages',route+'/index.wxml'),'utf8'),/item.sectionHeading/);
  const fields=[{key:'actual',label:'实际值',value_type:'NUMBER',required:true,event_types:['OBSERVATION']},{key:'tested',label:'已检查',value_type:'BOOLEAN',required:true},{key:'day',label:'日期',value_type:'DATE'}]

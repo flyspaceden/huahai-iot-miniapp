@@ -1,4 +1,7 @@
 {
   "navigationBarTitleText": "同步与本机资料",
-  "usingComponents": {}
+  "usingComponents": {
+    "list-bar": "/components/list-bar/index",
+    "list-foot": "/components/list-foot/index"
+  }
 }

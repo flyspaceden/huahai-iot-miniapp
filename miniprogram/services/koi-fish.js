@@ -10,8 +10,8 @@ function qs(f, values) { const text = f.query(values); return text === '?' ? '' 
 const api = {
   options: f => f.api.get('/koi/fish-options'),
   // 分批读：offset 从 0 起，每批 limit 条（后端缺省 50、最多 100）；返回 next_offset 为 null 表示没有下一批了。
-  list: (f, { status, unitId, variety, q, offset, limit } = {}) => f.api.get('/koi/fish' + qs(f, {
-    status: status || '', unit_id: unitId || '', variety: variety || '', q: q || '',
+  list: (f, { status, unitId, variety, q, sort, offset, limit } = {}) => f.api.get('/koi/fish' + qs(f, {
+    status: status || '', unit_id: unitId || '', variety: variety || '', q: q || '', sort: sort || '',
     offset: Number.isInteger(offset) && offset >= 0 ? offset : '', limit: Number.isInteger(limit) && limit > 0 ? limit : '',
   })),
   create: (f, body) => f.api.post('/koi/fish', body),

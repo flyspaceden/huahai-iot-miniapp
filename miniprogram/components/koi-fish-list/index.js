@@ -3,13 +3,15 @@ const { displayError } = require('../../services/labels')
 const NOT_OPEN = '鱼档案功能还没开通，请联系平台'
 const fish = require('../../services/koi-fish')
 
-// 锦鲤“我的鱼”：顶部条数 + 新建入口、在养/已离场/全部筛选、鱼池/品种筛选、按编号搜索、鱼卡片（小图、标题、资料行、照片数）。
-// 每批读 50 条，页面触底时调 loadMore() 读下一批；改筛选、搜索、页面重新显示时从第一批重读。
+// 锦鲤“我的鱼”：顶部条数 + 新建入口、在养/已离场/全部筛选、鱼池/品种筛选、排序、按编号搜索、鱼卡片（小图、标题、资料行、照片数）。
+// 每批读 50 条，页面触底时调 loadMore() 读下一批；改筛选、排序、搜索、页面重新显示时从第一批重读。
 // 每次重读都记下账号/公司快照和序号，账号公司已切或又发起了新读取时丢弃旧结果（含还在路上的“加载更多”）。
 // 小图只下载进入（或接近）可见区的卡片，同时最多下 4 张。
 const FILTERS = [{ code: 'KEEPING', name: '在养' }, { code: 'GONE', name: '已离场' }, { code: 'ALL', name: '全部' }]
 const ALL_POOL = { unit_id: '', name: '全部鱼池' }
 const ALL_VARIETY = { code: '', label: '全部品种' }
+// 排序：默认按编号，不带参数；没有这项资料的鱼后端排在最后
+const SORTS = [{ key: '', name: '按编号', label: '按编号' }, { key: '-photo', name: '最近拍照', label: '最近拍照的在前' }, { key: '-length', name: '体长', label: '体长大的在前' }, { key: '-birth_year', name: '出生年份', label: '出生晚的在前' }]
 const SEARCH_DELAY = 300
 const MAX_DOWNLOADS = 4
 const PAGE_SIZE = 50
@@ -46,7 +48,7 @@ const countLine = counts => '在养 ' + (Number(counts.keeping) || 0) + ' 条 ·
 Component({
   data: {
     filters: FILTERS, status: 'KEEPING', query: '',
-    pools: [ALL_POOL], poolIndex: 0, unitId: '', varieties: [ALL_VARIETY], varietyIndex: 0, variety: '',
+    pools: [ALL_POOL], poolIndex: 0, unitId: '', varieties: [ALL_VARIETY], varietyIndex: 0, variety: '', sorts: SORTS, sortIndex: 0,
     loading: false, loaded: false, error: '', cards: [], countText: '', canManage: false, empty: false, noFish: false, emptyText: '',
     total: 0, nextOffset: null, loadingMore: false, moreError: '', endText: '',
   },
@@ -63,7 +65,7 @@ Component({
     // 同一会话、筛选没变时重读到之前已加载的条数为止（从详情返回不缩回第一批），否则只读第一批
     reload() { return this.refresh(true, true) },
     // 本次读取用的筛选条件快照：loadMore 用它接着读，不受搜索框里还没生效的输入影响
-    filtersNow() { const d = this.data; return { status: d.status, unitId: d.unitId, variety: d.variety, q: d.query.trim() } },
+    filtersNow() { const d = this.data; return { status: d.status, unitId: d.unitId, variety: d.variety, q: d.query.trim(), sort: SORTS[d.sortIndex].key } },
     listKey(scope, filters) { return JSON.stringify([scope.userId, scope.organizationId, scope.generation, filters]) },
     fetch(filters, offset, limit = PAGE_SIZE) { return fish.api.list(f, { ...filters, offset, limit }) },
     // 从第一批重读；withOptions 时同时重读鱼池/品种选项（只改筛选时沿用已读到的选项）
@@ -245,6 +247,12 @@ Component({
       const index = Number(e && e.detail && e.detail.value), row = this.data.varieties[index]
       if (!row || row.code === this.data.variety) return
       this.setData({ variety: row.code, varietyIndex: index })
+      return this.refresh(false)
+    },
+    pickSort(e) {
+      const index = Number(e && e.detail && e.detail.value)
+      if (!SORTS[index] || index === this.data.sortIndex) return
+      this.setData({ sortIndex: index })
       return this.refresh(false)
     },
     // 输入停 300 毫秒后再查，连续输入只查最后一次

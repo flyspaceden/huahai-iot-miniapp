@@ -1,4 +1,7 @@
 {
   "navigationBarTitleText": "独立AI点数",
-  "usingComponents": {}
+  "usingComponents": {
+    "list-bar": "/components/list-bar/index",
+    "list-foot": "/components/list-foot/index"
+  }
 }

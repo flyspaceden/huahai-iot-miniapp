@@ -190,7 +190,7 @@ test('同步页：鱼照片项标题“鱼照片”、可重试；水产作业�
   h.f.queue.update(event.id, { state: 'RETRYABLE_ERROR', error: '网络中断' })
   const p = page('sync', h.f, {}); const raw = p.setData; p.setData = (v, cb) => { raw(v); if (cb) cb() }
   p.onLoad({}); p.reload()
-  const fishView = p.data.items.find(x => x.id === fish.id), eventView = p.data.items.find(x => x.id === event.id)
+  const fishView = p.data.list.items.find(x => x.id === fish.id), eventView = p.data.list.items.find(x => x.id === event.id)
   assert.equal(fishView.koiFishPhoto, true)
   assert.equal(evalTitle(titleExpr, fishView, p.data), '鱼照片')
   assert.equal(evalTitle(baseline, fishView, p.data), '业务记录')

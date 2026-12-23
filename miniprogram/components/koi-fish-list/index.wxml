@@ -14,6 +14,9 @@
     <view class="kfl-picker"><large-selector range="{{varieties}}" range-key="label" value="{{varietyIndex}}" title="选择品种" bindchange="pickVariety">
       <view class="kfl-pick {{varietyIndex > 0 ? 'is-active' : ''}}"><text class="kfl-pick-text">{{varieties[varietyIndex].label}}</text><text class="kfl-pick-arrow" aria-hidden="true">⌄</text></view>
     </large-selector></view>
+    <view class="kfl-picker"><large-selector range="{{sorts}}" range-key="label" value="{{sortIndex}}" title="排序" bindchange="pickSort">
+      <view class="kfl-pick {{sortIndex > 0 ? 'is-active' : ''}}"><text class="kfl-pick-text">{{sorts[sortIndex].name}}</text><text class="kfl-pick-arrow" aria-hidden="true">⌄</text></view>
+    </large-selector></view>
   </view>
   <input class="kfl-search" placeholder="按编号找" value="{{query}}" confirm-type="search" bindinput="searchInput" bindconfirm="search"/>
 

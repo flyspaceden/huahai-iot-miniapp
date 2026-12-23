@@ -24,9 +24,9 @@ function fixture() {
     if (resource === '/material-destination-summary') return { items: [{ issue_line_id: 'issue-' + c, unit_id: selected.unit_id, issued_kg: '100', unused_kg: '40' }] }
     if (/^\/records\/[^/]+$/.test(resource)) return { record: { record_id: 'record-' + c, current_version: 1 }, current_revision: { operation: 'CREATE', occurred_at: '2026-10-01T00:00:00Z' }, payload: { event_type: 'OBSERVATION', unit_id: selected.unit_id, note: '远端备注' + c }, allowed_actions: ['CORRECT'], source_intakes: [{ intake_id: 'intake-' + c }], source_context: { state: 'KNOWN' } }
     if (resource.endsWith('/revisions')) return { items: [{ revision_id: 'revision-' + c, reason: '更正原因' + c }] }
-    if (resource === '/counting-jobs') return { items: [{ job_id: 'job-' + c, state: 'SUCCEEDED' }], has_more: true, next_cursor: 'next' }
+    if (resource === '/counting-jobs') return { items: Array.from({ length: 20 }, (_, i) => ({ job_id: i ? 'job-' + c + i : 'job-' + c, state: 'SUCCEEDED' })), total: 40 }
     if (resource.startsWith('/counting-jobs/')) return { job_id: 'job-' + c, state: 'SUCCEEDED', result: { count: 999 }, output_asset_id: 'asset-' + c }
-    if (resource === '/document-jobs') return { items: [{ job_id: 'document-' + c, name: '资料' + c, state: 'SUCCEEDED' }], has_more: true, next_cursor: 'next' }
+    if (resource === '/document-jobs') return { items: Array.from({ length: 20 }, (_, i) => ({ job_id: i ? 'document-' + c + i : 'document-' + c, name: '资料' + c, state: 'SUCCEEDED' })), total: 40 }
     if (resource.startsWith('/document-jobs/')) return { job_id: 'document-' + c, state: 'SUCCEEDED', result_asset_id: 'asset-' + c }
     if (resource.endsWith('/access-url')) return { url: '/private/' + c }
     if (resource === '/me') return { user_id: 'farmer', display_name: '远端姓名' + c, version: 1 }
@@ -81,12 +81,12 @@ function fixture() {
 
 const cases = [
   { name: '塘工作台', route: 'unit', fail: p => p.endsWith('/workspace'), assert: p => assert.equal(p.data.workspace.quantity, undefined) },
-  { name: '饲料领用', route: 'feed', fail: p => p === '/warehouses', assert: p => assert.equal(p.data.summary.length, 0) },
+  { name: '饲料领用', route: 'feed', fail: p => p === '/warehouses', assert: p => assert.equal(p.data.where.items.length, 0) },
   { name: '作业更正', route: 'edit', fail: p => p === '/records/record-A', assert: p => { assert.equal(p.data.detail, null); assert.equal(p.data.history.length, 0); assert.equal(p.data.sourceIntakes.length, 0) } },
   { name: '现场作业', route: 'daily', fail: p => p.endsWith('/workspace'), assert: p => { assert.equal(p.data.workspace.quantity, undefined); assert.equal(p.data.batches.length, 0); assert.equal(p.data.sourceIntakes.length, 0) } },
-  { name: '生产范围', route: 'daily/context', fail: p => p === '/units', assert: p => { assert.equal(p.data.units.length, 0); assert.equal(p.data.stations.length, 0) } },
-  { name: '点数分页', route: 'aiPoints', initial: 'reloadJobs', action: 'loadMoreJobs', fail: p => p === '/counting-jobs', assert: p => { assert.equal(p.data.jobs.length, 0); assert.equal(p.data.jobsLoadingMore, false) } },
-  { name: '文档分页', route: 'pdfMerge/history', action: 'loadMore', fail: p => p === '/document-jobs', assert: p => { assert.equal(p.data.jobs.length, 0); assert.equal(p.data.loadingMore, false) } },
+  { name: '生产范围', route: 'daily/context', fail: p => p === '/units', assert: p => { assert.equal(p.data.list.items.length, 0); assert.equal(p.stations.length, 0) } },
+  { name: '点数分页', route: 'aiPoints', initial: 'reloadJobs', action: 'onReachBottom', fail: p => p === '/counting-jobs', assert: p => { assert.equal(p.data.list.items.length, 0); assert.equal(p.data.list.foot.text, '') } },
+  { name: '文档分页', route: 'pdfMerge/history', action: 'onReachBottom', fail: p => p === '/document-jobs', assert: p => { assert.equal(p.data.list.items.length, 0); assert.equal(p.data.list.foot.text, '') } },
   { name: '个人资料保存', route: 'user', action: 'save', fail: (p, m) => p === '/me' && m === 'PATCH', assert: p => { assert.equal(Object.keys(p.data.me).length, 0); assert.equal(p.data.profileReady, false); assert.equal(p.data.saving, false) } }
 ]
 
@@ -94,10 +94,10 @@ async function ready(h, scenario) {
   const p = h.page(scenario.route)
   await p[scenario.initial || 'reload'](); await flush()
   if (['unit', 'daily'].includes(scenario.route)) assert.equal(p.data.workspace.quantity.count, '111')
-  if (scenario.route === 'feed') assert.equal(p.data.summary.length, 1)
+  if (scenario.route === 'feed') { await p.switchTab({ detail: { values: { tab: 'where' } } }); assert.equal(p.data.where.items.length, 1) }
   if (scenario.route === 'edit') assert.equal(p.data.detail.payload.note, '远端备注A')
-  if (scenario.route === 'daily/context') assert.equal(p.data.units.length, 1)
-  if (['aiPoints', 'pdfMerge/history'].includes(scenario.route)) assert.equal(p.data.jobs.length, 1)
+  if (scenario.route === 'daily/context') assert.equal(p.data.list.items.length, 1)
+  if (['aiPoints', 'pdfMerge/history'].includes(scenario.route)) assert.equal(p.data.list.items.length, 20)
   if (scenario.route === 'user') assert.equal(p.data.me.display_name, '远端姓名A')
   p.setData({ note: '未提交现场说明', reason: '未提交更正原因', files: [{ local_path: '/persistent/unsubmitted.jpg' }] })
   if (scenario.route === 'daily') { p.setData({ 'form.note': '未提交现场说明' }); p.onHide(); h.protect('draft:event:pond-A') }
@@ -154,10 +154,10 @@ for (const [route, action, prepare] of [
   assert(!p.data.session || !p.data.session.userId)
   assert.equal(Object.keys(p.data.permissions || {}).length, 0)
   if (route === 'unit') assert.equal(p.data.workspace.quantity, undefined)
-  if (route === 'daily/context') assert.equal(p.data.units.length, 0)
+  if (route === 'daily/context') assert.equal(p.data.list.items.length, 0)
   if (route === 'daily') { assert.equal(p.data.sourceIntakes.length, 0); assert.equal(p.data.referenceLoading, false) }
   if (route === 'aiPoints') { assert.equal(p.data.job, null); assert.equal(p.data.annotatedUrl, '') }
-  if (route === 'pdfMerge/history') { assert.equal(p.data.jobs.length, 0); assert.equal(p.data.downloadingId, '') }
+  if (route === 'pdfMerge/history') { assert.equal(p.data.list.items.length, 0); assert.equal(p.data.downloadingId, '') }
   assert.equal(JSON.stringify(p.data.files), localFiles)
   h.unchanged()
 })
@@ -181,16 +181,16 @@ for (const [route, name] of [['history', '历史列表'], ['batch/detail', '批�
   const h = fixture(), p = h.page(route)
   if (route === 'batch/detail') p.onLoad({ id: 'batch-A' })
   await p.reload()
-  if (route === 'history') assert.equal(p.data.batches.length, 1)
+  if (route === 'history') assert.equal(p.data.events.items.length, 1)
   else assert.equal(p.data.batch.batch_id, 'batch-A')
   h.state.fail = () => true
   await p.reload()
   assert.equal(h.f.session.snapshot().userId, '')
-  assert.equal(p.data.loading, false)
+  if (route !== 'history') assert.equal(p.data.loading, false)
   assert.equal(Object.keys(p.data.session).length, 0)
   assert.equal(Object.keys(p.data.permissions).length, 0)
-  assert.match(p.data.error, /会话失效/)
-  if (route === 'history') { assert.equal(p.data.batches.length, 0); assert.equal(p.data.events.length, 0) }
+  assert.match(route === 'history' ? p.data.events.foot.text : p.data.error, /会话失效/)
+  if (route === 'history') { assert.equal(p.data.batches.items.length, 0); assert.equal(p.data.events.items.length, 0) }
   else { assert.equal(Object.keys(p.data.batch).length, 0); assert.equal(p.data.cycles.length, 0); assert.equal(p.data.trace.length, 0) }
   h.unchanged()
 })
