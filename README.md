@@ -20,7 +20,7 @@
 
 ## 本地运行
 
-1. 在 `miniprogram/` 执行 `npm ci`、`npm run build:ui`。沿用锁文件中的 Vant Weapp，无新增运行依赖。
+1. 没有第三方运行依赖，不用安装或构建 npm 包。
 2. 复制 `miniprogram/config.example.js` 为受忽略保护的 `config.js`，填写新服务 `apiBaseUrl`。真实环境必须 HTTPS；本机隔离服务只有显式 `localTest: true` 才允许 `http://127.0.0.1:8941/api/iot/farm/v1`。
 3. 用微信开发者工具打开本工程。AppID 为 `wx3532523752fe7543`，主按钮已有 `wx.login`，可以在开发者工具测试真实 code；本机显式 `localTest:true` 可继续使用 `127.0.0.1:8941`，合法域名检查设置仅留本机。不是必须先有手机或部署服务器才能开始该项；实际微信交换仍需匹配 AppSecret，非本机环境仍须合法 HTTPS 域名。
 4. 本地测试登录按钮仅在本地配置显式启用时显示。正常流程使用 `wx.login` 的临时code交服务端验证，没有客户端假openid路径。

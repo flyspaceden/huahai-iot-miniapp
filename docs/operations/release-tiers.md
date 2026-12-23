@@ -56,13 +56,13 @@ CI 碰到上述大部分路径会打一条 L2 警告，只是提醒，定档以�
 - 上传步骤（用户同意后）：
   1. 在 `main` 的待上传提交上新建干净的 worktree。
   2. 从上一次上传用的目录复制 `miniprogram/config.js`，把 `version` 改成新版本号；确认 `apiBaseUrl` 是正式 HTTPS 地址、`localTest` 为 `false`。
-  3. `cd miniprogram && npm ci && npm run build:ui`，再跑一次 `npm run check`。
+  3. 确认 `miniprogram/` 下没有 `miniprogram_npm/`（旧目录里可能还留着已删掉的组件库，会一起传上去），再在 `miniprogram/` 跑一次 `npm run check`。没有第三方运行依赖，不用安装或构建 npm 包。
   4. 用微信开发者工具命令行上传：
      ```bash
      /Applications/wechatwebdevtools.app/Contents/MacOS/cli upload --project <worktree> \
        -v '<版本号>' -d '<说明>' --info-output <worktree外的文件>.json
      ```
-     看到 `✔ upload` 才算成功；包大小从 `--info-output` 写出的文件里读，主包超过 2 MB 就停下报告。
+     看到 `✔ upload` 才算成功；包大小从 `--info-output` 写出的文件里读，主包超过 2 MB 就停下报告。没用到的文件也会传上去、算进包里（`project.config.json` 没开 `ignoreUploadUnusedFiles`），所以不要引入整套组件库。
   5. 打标签：`git tag v<版本号> <上传的提交SHA>`（沿用现有轻量标签），经用户同意后 `git push origin v<版本号>`。
   6. 在发布记录或 runbook 里记下：版本号、提交 SHA、上传时间、包大小。
 - 只上传为开发版。设体验版、提审、发布由用户在公众平台操作或单独授权。
