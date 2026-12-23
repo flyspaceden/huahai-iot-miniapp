@@ -10,7 +10,7 @@ const UNIT = { key: 'unit_id', label: '塘口' }
 // day：一打开就看哪一天，UNKNOWN 是拍摄日期不明的
 const days = (day = '') => [
   { key: 'time', label: '拍摄日期', kind: 'time', initial: day && day !== UNKNOWN ? day + '~' + day : '' },
-  { key: 'capture_date', label: '日期不明', options: [{ value: UNKNOWN, label: '拍摄日期不明的' }], initial: day === UNKNOWN ? UNKNOWN : '' },
+  { key: 'capture_date', label: '日期不明', single: true, options: [{ value: UNKNOWN, label: '拍摄日期不明的' }], initial: day === UNKNOWN ? UNKNOWN : '' },
 ]
 function arrange(photos, sort) {
   const out = groups(photos)

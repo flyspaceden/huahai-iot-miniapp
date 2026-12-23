@@ -41,6 +41,11 @@ test('本机筛：搜索、筛选、排序后从头给一批，往下接着加�
   assert.equal(page.list.matched.at(-1).stock, null, '没有值的排最后')
   assert.equal(page.list.reveal('u0') >= 20, true)
   assert.ok(ids(page).includes('u0'))
+  // 只有一个基地时不摆“基地”；本来就只有一个选项的照摆
+  const one = host(), option = [{ value: 'a', label: '东基地' }]
+  one.list = createList(one, 'list', { filters: [{ key: 'base', label: '基地', options: option, of: row => row.base }, { key: 'only', label: '只看东边', single: true, options: option, of: row => row.base }] })
+  one.list.set(rows)
+  assert.deepEqual(one.data.list.bar.groups.map(group => group.key), ['only'])
 })
 
 test('条数少不摆工具条；没读出来能重试；换公司旧的不留', () => {

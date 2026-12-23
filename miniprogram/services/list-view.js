@@ -60,7 +60,8 @@ const blank = () => ({ items: [], bar: { visible: false }, foot: { state: 'loadi
  * spec：
  *   name 叫什么（“作业”）、unit 量词、id 一行的编号字段或函数、view(row) 画一行要的内容
  *   search 搜索框提示；filters [{ key, label, options, kind }]，kind：choice 放进筛选面板（默认）/ time 时间 /
- *     tabs 直接铺开，带 all: false 就没有“全部”，initial 是一打开选哪个，always 是条数少时也摆出来
+ *     tabs 直接铺开，带 all: false 就没有“全部”，initial 是一打开选哪个，always 是条数少时也摆出来；
+ *     只有一种可选的不摆，本来就只有一个选项的写 single: true
  *   sorts [{ key, label }]，第一项是默认；key 前面加 - 是从大到小
  *   接口取：load({ q, values, sort, limit, offset, cursor }) → { items, total?, has_more?, next_cursor? }；只认游标的写 cursorOnly
  *   本机筛：text(row) 搜哪些字；filters 里加 of(row)；sorts 里加 by(row)，不写 by 就是原来的顺序；
@@ -125,7 +126,7 @@ function createList(page, field, spec) {
       ...(item.kind === 'tabs' ? { all: item.all === false ? '' : item.all || '全部', ...(item.counts ? { count: item.count } : {}) } : {}),
     })
     const visible = Boolean(spec.always || active() || (everything === undefined ? hasMore || rows.length > FEW : everything > FEW))
-    const groups = filters.filter(item => item.kind !== 'tabs' && (item.kind === 'time' || item.options.length > 0 || state.values[item.key])).map(pick)
+    const groups = filters.filter(item => item.kind !== 'tabs' && (item.kind === 'time' || item.options.length > (item.single ? 0 : 1) || state.values[item.key])).map(pick)
     const chips = groups.filter(item => item.value).map(item => ({ key: item.key, text: item.kind === 'time' ? timeText(item.value) : (item.options.find(option => option.value === item.value) || { label: item.label }).label }))
     return {
       visible, name, search: spec.search || '', q: state.q,
