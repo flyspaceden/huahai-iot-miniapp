@@ -1,5 +1,5 @@
 const p=require('../shared')
-const { listEvents } = require('../../services/list-view')
+const { listEvents, compare } = require('../../services/list-view')
 const { actionName } = require('./actions')
 const components={api:'接口服务',postgresql:'业务数据库',tdengine:'时序数据库',worker:'任务进程',disk:'磁盘',backup:'备份',mqtt:'设备消息服务',redis:'缓存'}
 const TABS=[{value:'health',label:'系统健康'},{value:'audit',label:'操作记录'}]
@@ -12,7 +12,7 @@ function names(page){return page.namesRead||(page.namesRead=(async()=>{
  const [users,companies]=await Promise.all([safe(all(cursor=>ctx.adminPage('/users'+p.query({limit:200,cursor})))),safe(all(cursor=>ctx.admin('/organizations'+p.query({management_summary:'true',sort:'name',limit:200,cursor}))))])
  page.users=new Map(users.map(user=>{const name=String(user.display_name||'').trim(),login=String(user.login_name||'').trim();return [user.user_id,name&&login&&name!==login?name+'（'+login+'）':name||login]}).filter(([,name])=>name))
  page.orgs=new Map(companies.map(row=>[row.organization_id,row.name]))
- const options=map=>[...map].map(([value,label])=>({value,label})).sort((a,b)=>a.label.localeCompare(b.label,'zh-CN',{numeric:true}))
+ const options=map=>[...map].map(([value,label])=>({value,label})).sort((a,b)=>compare(a.label,b.label))
  page.audit.options('actor',options(page.users));page.audit.options('organization_id',options(page.orgs));page.audit.repaint()
 })())}
 function auditList(page){return p.createList(page,'audit',{name:'操作记录',id:'event_id',scope:p.key,errorText:p.err,

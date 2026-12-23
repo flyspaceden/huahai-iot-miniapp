@@ -36,9 +36,18 @@ function listQuery({ q, values = {}, sort, limit, offset, cursor }) {
 
 const none = value => value === null || value === undefined || value === '' || Number.isNaN(value)
 // “2 号塘”排在“10 号塘”前面；没有值的不论正反都在最后
+// 名字里的数字按大小排（2号塘在10号塘前）：有的手机没有 Intl，localeCompare 的 numeric 不管用，自己拆开比
+function natural(a, b) {
+  const x = a.split(/(\d+)/), y = b.split(/(\d+)/)
+  for (let i = 0; i < Math.min(x.length, y.length); i++) {
+    const order = i % 2 ? x[i] - y[i] : x[i] === y[i] ? 0 : x[i].localeCompare(y[i], 'zh-CN')
+    if (order) return order
+  }
+  return x.length - y.length
+}
 function compare(a, b, down) {
   if (none(a) || none(b)) return none(a) === none(b) ? 0 : none(a) ? 1 : -1
-  const order = typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b), 'zh-CN', { numeric: true })
+  const order = typeof a === 'number' && typeof b === 'number' ? a - b : natural(String(a), String(b))
   return down ? -order : order
 }
 const plain = text => String(text).replace(/\s+/g, '').toLowerCase()

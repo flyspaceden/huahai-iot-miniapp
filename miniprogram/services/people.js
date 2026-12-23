@@ -2,6 +2,7 @@
 // 越界一律由服务端拒绝；这里只负责不把越界的选项摆出来，并把服务端的中文原因原样交给页面。
 const roleDefs = require('./roles')
 const { allItems } = require('./pagination')
+const { compare } = require('./list-view')
 
 const ORDER = ['FARMER', 'TECHNICIAN', 'MANAGER', 'WAREHOUSE', 'EQUIPMENT', 'OBSERVER', 'SCREEN_VIEWER']
 const DESC = {
@@ -86,7 +87,7 @@ function unitChoices(stationRows, units) {
     .map(u => ({ unit_id: u.unit_id, name: u.name || '未命名塘', station_id: u.station_id, stationName: names.get(u.station_id) })).sort(byName)
 }
 // 名字里的数字按大小排：2 号塘在 10 号塘前面
-const byName = (a, b) => String(a.name).localeCompare(String(b.name), 'zh-CN', { numeric: true })
+const byName = (a, b) => compare(String(a.name), String(b.name))
 // 搜索：几个词都要有；不分大小写和空格
 function finder(q) {
   const words = String(q || '').toLowerCase().split(/\s+/).filter(Boolean)

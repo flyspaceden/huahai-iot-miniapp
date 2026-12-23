@@ -4,7 +4,7 @@
 const f = require('../../services/farm')
 const ms = require('../../services/membership')
 const { displayError } = require('../../services/labels')
-const { createList, listEvents, blank } = require('../../services/list-view')
+const { createList, listEvents, blank, compare } = require('../../services/list-view')
 
 const KINDS = ['OPEN', 'RENEW', 'ADD_OBJECT', 'ADDON']
 const TITLE = { OPEN: '开通 AI 会员', RENEW: '续费 AI 会员', ADD_OBJECT: '加塘或地块', ADDON: '加量' }
@@ -90,8 +90,9 @@ Page({
   chosen() { return (this.rows || []).filter(row => !row.disabled && this.picked.has(row.id)) },
   // 建勾选列表：公司有两个以上基地才显示、才能筛基地；老后台不给基地名时照旧
   show(items) {
-    const rows = this.rows = ms.pickView(items, [], this.kind).rows
-    const bases = [...new Set(rows.map(row => row.base).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'zh-CN', { numeric: true })), many = bases.length > 1
+    // 现在能办理的在前，再按基地、名称排
+    const rows = this.rows = ms.pickView(items, [], this.kind).rows.sort((a, b) => !!a.disabled - !!b.disabled || compare(a.base || '', b.base || '') || compare(a.name, b.name))
+    const bases = [...new Set(rows.map(row => row.base).filter(Boolean))].sort((a, b) => compare(a, b)), many = bases.length > 1
     const ponds = rows.filter(row => !row.field).length
     const option = (value, label) => ({ value, label })
     this.list = createList(this, 'list', {
@@ -104,7 +105,7 @@ Page({
         { key: 'type', label: '类型', options: ponds && ponds < rows.length ? [option('POND', '塘'), option('FIELD', '地块')] : [], of: row => row.field ? 'FIELD' : 'POND' },
         { key: 'state', label: '开通情况', options: this.kind === 'ADD_OBJECT' ? [] : [option('on', '已开通'), option('off', '还没开通'), option('wait', '待平台核定')], of: row => row.disabled ? 'wait' : row.entitled ? 'on' : 'off' },
       ],
-      sorts: many ? [{ key: 'base', label: '按基地', by: row => row.base }, { key: 'name', label: '按名称', by: row => row.name }] : [{ key: 'given', label: '默认顺序' }, { key: 'name', label: '按名称', by: row => row.name }],
+      sorts: many ? [{ key: 'base', label: '按基地' }, { key: 'name', label: '按名称', by: row => row.name }] : [],
       view: row => ({ id: row.id, name: row.name, sub: [many ? row.base : '', row.disabled ? row.hint : row.sub].filter(Boolean).join(' · '), priceText: row.priceText, disabled: row.disabled, checked: !row.disabled && this.picked.has(row.id) }),
     })
     this.many = many
