@@ -10,8 +10,8 @@ function names(page){return page.namesRead||(page.namesRead=(async()=>{
  const all=async read=>{const rows=[],seen=new Set();let cursor='';for(;;){const result=p.pageResult(await read(cursor));rows.push(...result.items);if(!result.has_more||seen.has(result.next_cursor))return rows;cursor=result.next_cursor;seen.add(cursor)}}
  const ctx=await p.context(page),safe=promise=>promise.catch(()=>{page.namesRead=null;return null})
  const [users,companies]=await Promise.all([safe(all(cursor=>ctx.adminPage('/users'+p.query({limit:200,cursor})))),safe(all(cursor=>ctx.admin('/organizations'+p.query({management_summary:'true',sort:'name',limit:200,cursor}))))])
- // 没读出来的那份照旧，不拿空名单去改写名字、去掉已选的条件
- if(users)page.users=new Map(users.map(user=>{const name=String(user.display_name||'').trim(),login=String(user.login_name||'').trim();return [user.user_id,name&&login&&name!==login?name+'（'+login+'）':name||login]}).filter(([,name])=>name))
+ // 没读出来的那份照旧，不拿空名单去改写名字、去掉已选的条件；短信登录的账号，登录名是一长串内部编号，不显示
+ if(users)page.users=new Map(users.map(user=>{const name=String(user.display_name||'').trim(),login=String(user.login_name||'').trim().replace(/^sms_.*/,'');return [user.user_id,name&&login&&name!==login?name+'（'+login+'）':name||login]}).filter(([,name])=>name))
  if(companies)page.orgs=new Map(companies.map(row=>[row.organization_id,row.name]))
  const options=map=>[...map].map(([value,label])=>({value,label})).sort((a,b)=>compare(a.label,b.label))
  if(users)page.audit.options('actor',options(page.users));if(companies)page.audit.options('organization_id',options(page.orgs));page.audit.repaint()
