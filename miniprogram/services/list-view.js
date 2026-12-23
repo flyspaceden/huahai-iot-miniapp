@@ -37,8 +37,12 @@ function listQuery({ q, values = {}, sort, limit, offset, cursor }) {
 const none = value => value === null || value === undefined || value === '' || Number.isNaN(value)
 // “2 号塘”排在“10 号塘”前面；没有值的不论正反都在最后
 // 名字里的数字按大小排（2号塘在10号塘前）：有的手机没有 Intl，localeCompare 的 numeric 不管用，自己拆开比
+// “二组”“十二号塘”先换成“2组”“12号塘”，中文数字也按大小排
+const DIGITS = '零一二三四五六七八九'
+const numbered = text => text.replace(/([一二三四五六七八九]?)(十?)([一二三四五六七八九]?)(?=[组号塘池棚区队班期场排栋舍园片块])/g, (_, a, ten, b) =>
+  ten ? String((DIGITS.indexOf(a) || 1) * 10 + DIGITS.indexOf(b)) : a && `${DIGITS.indexOf(a)}${b && DIGITS.indexOf(b)}`)
 function natural(a, b) {
-  const x = a.split(/(\d+)/), y = b.split(/(\d+)/)
+  const x = numbered(a).split(/(\d+)/), y = numbered(b).split(/(\d+)/)
   for (let i = 0; i < Math.min(x.length, y.length); i++) {
     const order = i % 2 ? x[i] - y[i] : x[i] === y[i] ? 0 : x[i].localeCompare(y[i], 'zh-CN')
     if (order) return order
@@ -192,7 +196,7 @@ function createList(page, field, spec) {
   function enter() {
     const where = scope()
     if (readScope === where) return false
-    readScope = where; rows = []; matched = []; shown = at = 0; total = everything = undefined; hasMore = false
+    readScope = where; rows = []; matched = []; shown = at = 0; total = everything = undefined; hasMore = false; painted = {}
     return true
   }
   // keep：已经显示了几条就重读几条（从详情返回、下拉刷新），不把人拉回开头
@@ -268,7 +272,11 @@ function createList(page, field, spec) {
     set(next, more) { enter(); rows = next || []; coming = Boolean(more); return read(true) },
     /** 本机筛的列表：开始读 / 没读出来。眼前有内容时不换成一整页“读取中”或报错。 */
     wait() { if (enter() || !rows.length) { phase = 'loading'; paint(0) } },
-    fail(text) { if (enter() || !rows.length) { phase = 'error'; failure = text; paint(0) } },
+    fail(text) {
+      if (enter() || !rows.length) { phase = 'error'; failure = text; paint(0) }
+      // 换条件读到一半就离开了，回来又没连上：旧的不能一直变淡挂着，给个重试
+      else if (phase === 'loading') { phase = 'failed'; retry = () => read(false); paint() }
+    },
     /** 接口取的列表：从第一批读。 */
     load() { return read(false) },
     /** 重读已经显示的那些条。第一次用等于 load。 */
@@ -296,6 +304,7 @@ function createList(page, field, spec) {
       rows[index] = { ...rows[index], ...next }
       if (local()) { read(true); return }
       if (index < shown) page.setData({ [field + '.items[' + index + ']']: view(rows[index]) })
+      if (task) read(phase !== 'loading')
     },
     remove(id) {
       const before = rows.length
@@ -306,8 +315,10 @@ function createList(page, field, spec) {
       at = Math.max(0, at - 1)
       if (total !== undefined) total -= 1
       if (everything !== undefined) everything -= 1
-      if (!rows.length && hasMore) { read(false); return }
-      paint(0)
+      if (rows.length || !task && !hasMore) paint(0)
+      // 正在路上的那次读取还带着这一行，不能接在后面：作废，按去掉以后的重新读
+      if (task || !rows.length && hasMore) read(rows.length > 0 && phase !== 'loading')
+      else if (phase === 'reading') { sequence++; phase = 'ready'; more() }
     },
     /** 本机筛的列表：保证某一行已经画出来，返回它是第几条；不在当前条件里返回 -1。 */
     reveal(id) {
@@ -335,4 +346,11 @@ const listEvents = {
   tapListFoot(e) { const list = this[e.currentTarget.dataset.list]; return list && list.tap() },
 }
 
-module.exports = { createList, listEvents, listQuery, blank, dayRange, timeText, chinaDay, compare }
+// 底部选择框里按名字找：空格隔开的几个词都要有。单独一段的面积（12.300亩）不算名字，找“12”只出 12号塘
+const AREA = /(^|[/·])\s*[\d.]+\s*(?:亩|平方米|公顷)\s*(?=$|[/·])/g
+function named(label, word) {
+  const name = String(label).replace(AREA, '$1').toLowerCase().replace(/\s+/g, '')
+  return String(word || '').toLowerCase().split(/\s+/).filter(Boolean).every(part => name.includes(part))
+}
+
+module.exports = { createList, listEvents, listQuery, blank, dayRange, timeText, chinaDay, compare, named }

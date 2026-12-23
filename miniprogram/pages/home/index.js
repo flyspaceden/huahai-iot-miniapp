@@ -112,7 +112,7 @@ Page({
       if(isForbidden(error)&&!this.hidden&&sequence===this.sequence&&same(scope)){this.deny(error);return}
       if (!active()) return
       if (error.reason_code === 'SCOPE_FORBIDDEN' || error.reason_code === 'RESOURCE_NOT_FOUND') { f.setUnit(null); this.setData({ unit: null, loading: false }) }
-      this.setData({ roleKnown: true, workspace: null, events: [] }); if (!this.data.overview) this.unitList().fail(displayError(error)); f.error(this, error)
+      this.setData({ roleKnown: true, workspace: null, events: [] }); if (!this.data.overview || this.data.units.busy) this.unitList().fail(displayError(error)); f.error(this, error)
     } finally { if (active()) this.setData({ loading: false }) }
   },
   // 等 wx:if 把 <koi-home> 渲染出来（setData 回调）再取组件，切公司后组件是新建的也能拿到。

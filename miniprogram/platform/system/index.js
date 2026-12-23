@@ -8,12 +8,13 @@ const opaque=value=>/^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-
 // 记录里操作人、公司只有编号：账号和公司名单各读一次对成名字。记录先出来，名字到了再补上；读不到下次再试。
 function names(page){return page.namesRead||(page.namesRead=(async()=>{
  const all=async read=>{const rows=[],seen=new Set();let cursor='';for(;;){const result=p.pageResult(await read(cursor));rows.push(...result.items);if(!result.has_more||seen.has(result.next_cursor))return rows;cursor=result.next_cursor;seen.add(cursor)}}
- const ctx=await p.context(page),safe=promise=>promise.catch(()=>{page.namesRead=null;return []})
+ const ctx=await p.context(page),safe=promise=>promise.catch(()=>{page.namesRead=null;return null})
  const [users,companies]=await Promise.all([safe(all(cursor=>ctx.adminPage('/users'+p.query({limit:200,cursor})))),safe(all(cursor=>ctx.admin('/organizations'+p.query({management_summary:'true',sort:'name',limit:200,cursor}))))])
- page.users=new Map(users.map(user=>{const name=String(user.display_name||'').trim(),login=String(user.login_name||'').trim();return [user.user_id,name&&login&&name!==login?name+'（'+login+'）':name||login]}).filter(([,name])=>name))
- page.orgs=new Map(companies.map(row=>[row.organization_id,row.name]))
+ // 没读出来的那份照旧，不拿空名单去改写名字、去掉已选的条件
+ if(users)page.users=new Map(users.map(user=>{const name=String(user.display_name||'').trim(),login=String(user.login_name||'').trim();return [user.user_id,name&&login&&name!==login?name+'（'+login+'）':name||login]}).filter(([,name])=>name))
+ if(companies)page.orgs=new Map(companies.map(row=>[row.organization_id,row.name]))
  const options=map=>[...map].map(([value,label])=>({value,label})).sort((a,b)=>compare(a.label,b.label))
- page.audit.options('actor',options(page.users));page.audit.options('organization_id',options(page.orgs));page.audit.repaint()
+ if(users)page.audit.options('actor',options(page.users));if(companies)page.audit.options('organization_id',options(page.orgs));page.audit.repaint()
 })())}
 function auditList(page){return p.createList(page,'audit',{name:'操作记录',id:'event_id',scope:p.key,errorText:p.err,
  filters:[{key:'actor',label:'操作人'},{key:'result',label:'结果',options:RESULTS.slice(0,4).map(([value,label])=>({value,label}))},{key:'time',label:'时间',kind:'time'},{key:'organization_id',label:'公司'}],

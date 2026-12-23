@@ -1,6 +1,6 @@
 // 长列表统一部件：services/list-view.js 算什么，components/list-bar 点了交回什么。
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm')
-const { createList, listEvents, listQuery, blank, dayRange, timeText } = require('../miniprogram/services/list-view')
+const { createList, listEvents, listQuery, blank, dayRange, timeText, compare } = require('../miniprogram/services/list-view')
 
 const flush = async () => { for (let i = 0; i < 30; i++) await Promise.resolve() }
 function host() {
@@ -144,6 +144,29 @@ test('重读和往下接碰到一起：不漏、不重，也不会早早说到�
   assert.equal(page.data.list.items.length, 90); assert.equal(page.data.list.foot.state, 'more')
 })
 
+test('读取还在路上时去掉一行：不留空白、不把它接回来；换条件时离开又没连上，能重试', async () => {
+  const page = host(), box = server(70), list = remote(page, box)
+  const settle = async job => { const held = box.waiting; box.waiting = null; held.forEach(done => done()); await job; await flush() }
+  await list.load()
+  // 正在接下一批
+  box.waiting = []; const next = list.more(); await flush()
+  const second = box.data[1].id; box.data = box.data.filter(row => row.id !== second); list.remove(second)
+  await settle(next)
+  assert.deepEqual(ids(page), box.data.slice(0, 39).map(row => row.id))
+  // 正在后台重读
+  box.waiting = []; const again = list.refresh(); await flush()
+  const third = box.data[2].id; box.data = box.data.filter(row => row.id !== third); list.remove(third)
+  await settle(again)
+  assert.ok(!ids(page).includes(third)); assert.deepEqual(ids(page), box.data.slice(0, ids(page).length).map(row => row.id))
+  // 换条件读到一半离开，回来没连上
+  box.waiting = []; const lost = list.change({ type: 'search', value: '换个词' }); await flush()
+  list.stop(); assert.equal(page.data.list.busy, true); await settle(lost)
+  list.fail('网络不通')
+  assert.equal(page.data.list.busy, false); assert.equal(page.data.list.bar.note, '没刷新成功，显示的是之前的内容')
+  await list.change({ type: 'retry' })
+  assert.equal(page.data.list.bar.note, ''); assert.equal(page.data.list.bar.q, '换个词')
+})
+
 test('重读没读成：旧内容留着、上面写明能重试，往下滑先重试；没有权限了就一条不留', async () => {
   const page = host(), box = server(90), failures = [], list = remote(page, box, { onError: error => failures.push(error.message) })
   await list.load(); await list.more()
@@ -209,4 +232,9 @@ test('工具条：停下来才搜，外面清空才动输入框；筛选确定�
   self.confirm()
   assert.deepEqual(sent.at(-1), { type: 'pick', values: { unit_id: 'u32', time: '2026-12-01~2026-12-20' } })
   assert.equal(self.data.panel, '')
+})
+
+test('名字里的数字按大小排，中文数字也认得', () => {
+  assert.deepEqual(['东湾十组', '东湾二组', '东湾一组', '东湾二十一组', '10号塘', '三号塘', '2号塘'].sort((a, b) => compare(a, b)).filter(x => x.endsWith('组')), ['东湾一组', '东湾二组', '东湾十组', '东湾二十一组'])
+  assert.deepEqual(['10号塘', '三号塘', '2号塘'].sort((a, b) => compare(a, b)), ['2号塘', '三号塘', '10号塘'])
 })
