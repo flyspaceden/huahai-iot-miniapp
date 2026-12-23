@@ -2,3 +2,5 @@
 .report-checks{display:block}
 .report-check{display:flex;align-items:center;gap:var(--sp-2);min-height:50px;font-size:var(--fs-16);overflow-wrap:anywhere}
 .report-check>text{min-width:0}
+.scope-list{max-height:720rpx}
+.scope-foot{padding:var(--sp-3) 0;color:var(--muted);font-size:var(--fs-13);text-align:center}

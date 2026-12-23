@@ -1,4 +1,5 @@
 const s=require('./reports'),clock=require('./record-time'),c=require('./lab-category')
+const {createList,compare}=require('./list-view')
 const clone=v=>JSON.parse(JSON.stringify(v)),object=v=>!!v&&typeof v==='object'&&!Array.isArray(v)
 const fields=['institution','report_number','sample_number','sample_matrix','species_name','sampled_at','sample_date','report_date','sampling_location']
 const empty=()=>Object.fromEntries(fields.map(k=>[k,null])),same=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
@@ -22,7 +23,7 @@ function refresh(p){const rows=p.v2Rows||[],limit=p.data.sampleLimit||20,index=p
 }
 function snapshot(p){collect(p);return{schema_version:2,rows:clone(p.v2Rows),sampleIndex:p.data.sampleIndex,title:p.data.title,file:p.data.file,filename:p.data.filename,assetId:p.data.assetId,status:p.data.status,reason:p.data.reason,resultDraft:p.data.resultDraft,resultIndex:p.data.resultIndex,category:p.data.category,categoryTouched:p.data.categoryTouched,scopeLevel:p.data.scopeLevel,scopeStationIds:clone(p.data.scopeStationIds||[]),scopeUnitIds:clone(p.data.scopeUnitIds||[]),validUntil:p.data.validUntil||''}}
 function restore(p,value){if(!value||value.schema_version!==2||!Array.isArray(value.rows)||!value.rows.length)invalid('本机样本草稿未完整读取，原稿保留');p.v2Rows=value.rows.map(row=>editable(row,true));p.setData({title:value.title||'',file:value.file||null,filename:value.filename===undefined?null:value.filename,assetId:value.assetId||null,status:value.status||'ACTIVE',reason:value.reason||'',sampleIndex:Math.min(value.sampleIndex||0,p.v2Rows.length-1)});if(value.category!==undefined)p.setData({category:c.categoryOf(value.category),categoryTouched:value.categoryTouched===true,scopeLevel:c.scopeOf(value.scopeLevel),scopeStationIds:Array.isArray(value.scopeStationIds)?value.scopeStationIds:[],scopeUnitIds:Array.isArray(value.scopeUnitIds)?value.scopeUnitIds:[],validUntil:value.validUntil||''});if(p.catalog)scopes(p);refresh(p);if(value.resultDraft)p.setData({resultDraft:value.resultDraft,resultIndex:value.resultIndex})}
-function load(p,f,l,catalog,value,command,version){p.catalog=catalog;p.command=command;p.serverDocument=value?value.document:null;p.rawVersion=value?value.version:null;p.serverVersion=value?value.document.current_version:0;const info=value?meta(value):null;p.v2Original=value?clone(value.version):null;p.v2Job=value&&info.category==='LAB_REPORT'?value.extraction_job||null:null
+function load(p,f,l,catalog,value,command,version){p.catalog=catalog;p.scopeKey='';p.command=command;p.serverDocument=value?value.document:null;p.rawVersion=value?value.version:null;p.serverVersion=value?value.document.current_version:0;const info=value?meta(value):null;p.v2Original=value?clone(value.version):null;p.v2Job=value&&info.category==='LAB_REPORT'?value.extraction_job||null:null
  let calendarZone='';try{calendarZone=Intl.DateTimeFormat().resolvedOptions().timeZone||''}catch(_){};p.setData({calendarZone})
  const access={...catalog.permissions,can_edit_lab:catalog.permissions.can_edit_lab&&!version},docEdit=!version&&access.can_edit_lab&&(!value||value.permissions.can_edit_document),any=!version&&access.can_edit_lab&&(!value||value.permissions.can_edit_any_sample||value.permissions.can_edit_document)
  p.setData({legacyPendingUpgraded:false,legacyConflictResolved:false,legacyAssetMatched:true,labV2:true,access,canEditDocument:!!docEdit,canEditAny:!!any,serverVersion:value?value.version.version:0,isHistorical:!!version,canOpenOriginal:!!(value&&value.can_open_original),asset:value?value.version.asset:null,assetId:value?value.version.asset_id:null,title:value?value.version.title:'',filename:value?value.version.filename:null,status:value?value.version.status:'ACTIVE',reason:'',pending:!!command,extractionJob:p.v2Job?{job_id:value.extraction_job.job_id,status:value.extraction_job.status,phase:value.extraction_job.phase,is_current_source:value.extraction_job.is_current_source}:null,sampleIndex:0,sampleLimit:20,resultLimit:20})
@@ -91,16 +92,33 @@ function defaultScope(p,catalog){const opts=p.options||{},unit=catalog.unit_opti
  return{category:'LAB_REPORT',categoryTouched:false,scopeLevel:units.length||opts.unit_id||opts.batch_id?'UNIT':catalog.permissions.can_edit_company_lab===true?'COMPANY':writableStations(catalog).length?'STATION':'UNIT',scopeStationIds:[],scopeUnitIds:units,validUntil:''}}
 const stationName=row=>row&&row.base_name||'未命名基地'
 // 归属可选项：基地取自报告目录 station_options（可写时只列有基地级写权限的），塘口取可写塘；原有归属不在可写范围时仍保留显示
-function scopes(p){const catalog=p.catalog,d=p.data,write=!!d.canEditDocument,stationIds=d.scopeStationIds||[],unitIds=d.scopeUnitIds||[],known=stationOptions(catalog)
- const stations=(write?writableStations(catalog):known).map(r=>({station_id:r.station_id,name:stationName(r)}))
- for(const id of stationIds)if(!stations.some(x=>x.station_id===id)){const row=known.find(r=>r.station_id===id)||catalog.unit_options.find(r=>r.station_id===id);stations.unshift({station_id:id,name:row?stationName(row):'基地标识 '+id})}
- const units=catalog.unit_options.filter(r=>!write||r.can_edit_lab).map(r=>({unit_id:r.unit_id,name:r.choiceLabel}))
- for(const id of unitIds)if(!units.some(x=>x.unit_id===id)){const row=catalog.unit_options.find(r=>r.unit_id===id);units.unshift({unit_id:id,name:row?row.choiceLabel:'单元标识 '+id})}
+function scopes(p,ticked){const catalog=p.catalog,d=p.data,write=!!d.canEditDocument,stationIds=d.scopeStationIds||[],unitIds=d.scopeUnitIds||[],known=stationOptions(catalog)
+ const stations=(write?writableStations(catalog):known).map(r=>({id:r.station_id,name:stationName(r)}))
+ for(const id of stationIds)if(!stations.some(x=>x.id===id)){const row=known.find(r=>r.station_id===id)||catalog.unit_options.find(r=>r.station_id===id);stations.unshift({id,name:row?stationName(row):'基地标识 '+id})}
+ const units=catalog.unit_options.filter(r=>!write||r.can_edit_lab).map(r=>({id:r.unit_id,name:r.choiceLabel,station:r.station_id,field:!c.isPond(r)}))
+ for(const id of unitIds)if(!units.some(x=>x.id===id)){const row=catalog.unit_options.find(r=>r.unit_id===id);units.unshift({id,name:row?row.choiceLabel:'单元标识 '+id,station:row?row.station_id:''})}
  // 单元级归属的叫法按所选单元类型：全是地块写“地块”，两种都有写“塘口和地块”，还没选写“塘口或地块”
  const unitWord=c.unitScopeLabel(unitIds,catalog.unit_options,'塘','塘口或地块')
  const levels=c.SCOPES.filter(code=>code==='UNIT'||code===d.scopeLevel||(code==='COMPANY'?d.canEditCompany:writableStations(catalog).length>0)).map(code=>({code,name:code==='UNIT'?unitWord:c.SCOPE_LABELS[code]}))
- const chosen=d.scopeLevel==='STATION'?stations.filter(x=>stationIds.includes(x.station_id)).map(x=>x.name):d.scopeLevel==='UNIT'?units.filter(x=>unitIds.includes(x.unit_id)).map(x=>x.name):[]
- p.setData({showSamples:d.category==='LAB_REPORT',categories:c.CATEGORIES.map(code=>({code,name:c.CATEGORY_LABELS[code]})),categoryLabel:c.CATEGORY_LABELS[d.category],scopeLevels:levels,scopeStations:stations.map(x=>({...x,selected:stationIds.includes(x.station_id)})),scopeUnits:units.map(x=>({...x,selected:unitIds.includes(x.unit_id)})),scopeLabel:d.scopeLevel==='COMPANY'?'公司':(d.scopeLevel==='STATION'?'基地':unitWord)+(chosen.length?' · '+chosen.join('、'):''),validUntilExpired:d.category==='QUALIFICATION'&&c.isExpired(d.validUntil,c.shanghaiToday())})}
+ const rows=d.scopeLevel==='STATION'?stations:d.scopeLevel==='UNIT'?units:[],ids=d.scopeLevel==='STATION'?stationIds:unitIds,chosen=rows.filter(x=>ids.includes(x.id)).map(x=>x.name)
+ p.setData({showSamples:d.category==='LAB_REPORT',categories:c.CATEGORIES.map(code=>({code,name:c.CATEGORY_LABELS[code]})),categoryLabel:c.CATEGORY_LABELS[d.category],scopeLevels:levels,scopeLabel:d.scopeLevel==='COMPANY'?'公司':(d.scopeLevel==='STATION'?'基地':unitWord)+(chosen.length?' · '+chosen.slice(0,10).join('、')+(chosen.length>10?' 等 '+chosen.length+' 个':''):''),validUntilExpired:d.category==='QUALIFICATION'&&c.isExpired(d.validUntil,c.shanghaiToday())})
+ if(d.scopeLevel!=='COMPANY')showScope(p,rows,ids,ticked,catalog)}
+// 归属名单：能搜、能按基地筛、能只看已选，一次二十条往下接。换了归属或名单才重排（已选的在前，塘口排在地块前面），边勾边选时位置不动
+const SCOPE_IDS={STATION:'scopeStationIds',UNIT:'scopeUnitIds'}
+function showScope(p,rows,ids,ticked,catalog){
+ const level=p.data.scopeLevel,key=JSON.stringify([level,rows.map(x=>x.id),ids]),picked=x=>(p.data[SCOPE_IDS[level]]||[]).includes(x.id)
+ if(key===p.scopeKey)return
+ p.scopeKey=key
+ if(ticked){p.scopeList.recount();return}
+ const name=level==='STATION'?'基地':'塘口或地块',bases=new Map(catalog.unit_options.map(r=>[r.station_id,stationName(r)]))
+ p.scopeList=createList(p,'scopeRows',{name,unit:'个',search:level==='STATION'?'基地名':'塘名、基地名',empty:'暂无可选'+name,text:x=>x.name,
+  filters:[{key:'only',label:'已选',kind:'tabs',options:[{value:'1',label:'只看已选'}],of:x=>picked(x)?'1':''},
+   ...(level==='UNIT'?[{key:'station',label:'基地',options:[...bases].map(([value,label])=>({value,label})).sort((a,b)=>compare(a.label,b.label)),of:x=>x.station}]:[])],
+  view:x=>({id:x.id,name:x.name,checked:picked(x)})})
+ p.scopeList.set([...rows].sort((a,b)=>ids.includes(b.id)-ids.includes(a.id)||!!a.field-!!b.field||compare(a.name,b.name)))}
+// 勾选框只报眼前这些；没画出来、被搜索藏起来的已选照旧留着
+function pickScope(p,values){const field=SCOPE_IDS[p.data.scopeLevel],seen=p.data.scopeRows.items.map(x=>x.id);if(!field)return
+ p.setData({[field]:(p.data[field]||[]).filter(id=>!seen.includes(id)).concat(values.filter(id=>seen.includes(id)))});scopes(p,true)}
 // 改分类：改成资质/其他且还没选塘时，沿用当前样本所在的可写塘
 function setCategory(p,code){if(!c.CATEGORIES.includes(code))return;collect(p);const patch={category:code,categoryTouched:true,...(code!=='QUALIFICATION'?{validUntil:''}:{})}
  if(code!=='LAB_REPORT'&&p.data.scopeLevel==='UNIT'&&!(p.data.scopeUnitIds||[]).length){const ids=[...new Set((p.v2Rows||[]).map(r=>r.unit_id).filter(id=>id&&p.catalog.unit_options.some(u=>u.unit_id===id&&u.can_edit_lab)))];if(ids.length)patch.scopeUnitIds=ids}
@@ -121,4 +139,4 @@ async function saveDocument(p,f,l,platform,scope,seq){const d=p.data
  const fields=snapshot(p),body={schema_version:2,client_command_id:f.uuid(),expected_version:p.serverVersion,asset_id:d.file?null:d.assetId,title:d.title,filename:d.filename===undefined?null:d.filename,status:d.status,reason:d.reason.trim()||'上传资料',category:d.category,scope_level:d.scopeLevel,station_ids:d.scopeLevel==='STATION'?clone(d.scopeStationIds):[],unit_ids:d.scopeLevel==='UNIT'?clone(d.scopeUnitIds):[],valid_until:d.category==='QUALIFICATION'&&d.validUntil?d.validUntil:null,samples:[]},file=d.file
  if(await s.knownOffline(platform)){if(p.current(scope,seq))p.setData({notice:'当前离线，表单和原件保留在本机；联网后再保存'});return}if(!p.current(scope,seq))return
  p.command={id:p.options.id||'',body,file,fields};p.ordinaryCreatedCommandId=body.client_command_id;f.session.save('lab-document-command:'+String(p.options.id||'new'),p.command);p.setData({pending:true});return p.retry()}
-Object.assign(module.exports,{stationOptions,writableStations,meta,defaultScope,scopes,setCategory,guessFromFile,jobLabel,jobError})
+Object.assign(module.exports,{stationOptions,writableStations,meta,defaultScope,scopes,pickScope,setCategory,guessFromFile,jobLabel,jobError})

@@ -88,7 +88,7 @@ const page=createRulePage(f,{
    if(this.data.access.can_read!==true){this.aiData=null;this.setData({aiEnabled:false,aiTab:false,aiGroups:[],aiEmpty:false,aiError:''});return}
    let raw=null;this.setData({aiLoading:true})
    try{raw=await api.aiReports();if(!active())return;const view=ai.aiReportView(raw);this.aiData=view
-    this.setData({aiEnabled:view.enabled,aiCanDownload:view.canDownload,aiGroups:view.groups,aiEmpty:view.empty,aiError:'',aiTab:view.enabled&&(this.data.aiTab||this.aiTabWanted===true)})
+    this.setData({aiEnabled:view.enabled,aiCanDownload:view.canDownload,aiGroups:this.aiRows(),aiEmpty:view.empty,aiError:'',aiTab:view.enabled&&(this.data.aiTab||this.aiTabWanted===true)})
    }catch(error){if(!active())return
     if(error&&error.status===401){this.fail(error,scope,sequence);return}
     // 没有权限或接口还没有：当作没开通，不提示
@@ -98,6 +98,9 @@ const page=createRulePage(f,{
   },
   aiMode(){if(!this.browsable()||!this.data.aiEnabled)return;this.aiTabWanted=true;this.setData({aiTab:true});this.rememberSelection();return this.readAi()},
   retryAi(){if(!this.browsable())return;return this.readAi()},
+  // 每个基地先露最近三份，点“展开全部”看其余的（和保险公司的报告页一样）
+  aiRows(){const open=this.aiOpened||(this.aiOpened=new Set());return (this.aiData?this.aiData.groups:[]).map(group=>({...group,rows:open.has(group.key)?group.rows:group.rows.slice(0,3),total:group.rows.length>3?group.rows.length:0,expanded:open.has(group.key)}))},
+  aiMore(e){const key=e.currentTarget.dataset.key;if(!this.aiRows().some(group=>group.key===key))return;if(!this.aiOpened.delete(key))this.aiOpened.add(key);this.setData({aiGroups:this.aiRows()})},
   aiView(e){return this.readAiPdf(e.currentTarget.dataset.asset,'VIEW')},aiDownload(e){return this.readAiPdf(e.currentTarget.dataset.asset,'DOWNLOAD')},
   async readAiPdf(assetId,purpose){const view=this.aiData,scope=f.session.snapshot(),sequence=this.sequence
    if(this.hidden||this.data.aiOpening||this.loadedGeneration!==scope.generation||!['VIEW','DOWNLOAD'].includes(purpose)||!ai.findAsset(view,assetId)||purpose==='DOWNLOAD'&&!view.canDownload)return

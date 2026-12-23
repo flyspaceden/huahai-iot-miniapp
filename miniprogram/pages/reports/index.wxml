@@ -27,6 +27,7 @@
   <view wx:if="{{aiLoading}}" class="empty">正在读取列表…</view>
   <view wx:for="{{aiGroups}}" wx:for-item="group" wx:key="key" class="ai-report-group"><view class="ai-report-base">{{group.title}}</view>
    <view wx:for="{{group.rows}}" wx:key="reportId" class="report-list-row ai-report-row"><view class="report-row-top"><view>{{item.title}}</view></view><view class="report-row-period">{{item.periodLabel}}</view><view class="ai-report-meta">{{item.meta}}</view><view class="ai-report-actions"><button class="ui-action" data-asset="{{item.assetId}}" bindtap="aiView" loading="{{aiOpening===item.assetId}}" disabled="{{!!aiOpening}}">查看</button><button wx:if="{{aiCanDownload}}" class="ui-action" data-asset="{{item.assetId}}" bindtap="aiDownload" disabled="{{!!aiOpening}}">下载</button></view></view>
+   <button wx:if="{{group.total}}" class="ai-report-more" data-key="{{group.key}}" bindtap="aiMore">{{group.expanded?'收起':'展开全部（'+group.total+' 份）'}}</button>
   </view>
   <hh-empty wx:if="{{aiEmpty && !aiLoading && !aiError}}" text="暂无 AI 分析报告"/>
  </block>

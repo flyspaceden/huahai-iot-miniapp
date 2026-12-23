@@ -90,7 +90,7 @@ test('基地候选只列有基地级写权限的基地；无公司权限时默�
   fx.permissions(['lab.read', 'lab.edit'])
   const p = await open('reports/materials/edit', fx, {})
   assert.equal(p.data.scopeLevel, 'STATION'); assert.deepEqual(p.data.scopeLevels.map(r => r.code), ['STATION', 'UNIT'])
-  assert.deepEqual(p.data.scopeStations.map(r => r.name), ['东湖基地'])
+  assert.deepEqual(p.data.scopeRows.items.map(r => r.name), ['东湖基地'])
 })
 
 test('非检测报告首次提交被拒（403）：转存失败记录、清掉待办、保留填写并提示改选', async () => {
@@ -137,12 +137,29 @@ test('上传页：样本可选地块，选项带类型；归属全是地块写�
   p.unit(pick(1)); assert.equal(p.data.unitId, FIELD)
   p.category({ currentTarget: { dataset: { code: 'OTHER' } } })
   p.scopeLevel({ currentTarget: { dataset: { code: 'UNIT' } } })
-  p.scopeUnits({ detail: { value: [] } })
+  p.pickScope({ detail: { value: [] } })
   assert.equal(p.data.scopeLevels.find(r => r.code === 'UNIT').name, '塘口或地块')
-  p.scopeUnits({ detail: { value: [FIELD] } })
+  p.pickScope({ detail: { value: [FIELD] } })
   assert.equal(p.data.scopeLevels.find(r => r.code === 'UNIT').name, '地块'); assert.match(p.data.scopeLabel, /^地块 · /)
-  p.scopeUnits({ detail: { value: [UNIT, FIELD] } })
+  p.pickScope({ detail: { value: [UNIT, FIELD] } })
   assert.match(p.data.scopeLabel, /^塘口和地块 · /)
+})
+
+test('归属勾塘：一次画二十口；搜索以后再勾，原来已选的还在；只看已选只列已选', async () => {
+  const many = () => { const o = options(true); o.unit_options = Array.from({ length: 60 }, (_, i) => ({ ...o.unit_options[0], unit_id: id(100 + i), code: 'P' + (i + 1), name: (i + 1) + '号塘' })); o.unit_options.unshift({ ...o.unit_options[0], unit_id: id(99), code: 'F1', name: '1号地', unit_type: 'FIELD' }); return o }
+  const fx = farm(path => { if (path === '/quality-report-options') return many(); throw Error('意外请求 ' + path) })
+  fx.permissions(['lab.read', 'lab.edit'])
+  const p = await open('reports/materials/edit', fx, {}), names = () => p.data.scopeRows.items.map(row => row.name.split(' · ').pop())
+  const change = detail => p.changeList({ currentTarget: { dataset: { list: 'scopeList' } }, detail })
+  p.category({ currentTarget: { dataset: { code: 'OTHER' } } }); p.scopeLevel({ currentTarget: { dataset: { code: 'UNIT' } } })
+  assert.equal(names().length, 20); assert.deepEqual(names().slice(0, 3), ['1号塘', '2号塘', '3号塘'])
+  assert.ok(!names().includes('1号地'), '地块排在塘口后面')
+  p.pickScope({ detail: { value: [id(101)] } }); assert.equal(names()[1], '2号塘', '边勾边选，位置不动')
+  p.moreScope(); assert.equal(names().length, 40)
+  await change({ type: 'search', value: '58号' }); assert.deepEqual(names(), ['58号塘'])
+  p.pickScope({ detail: { value: [id(157)] } }); assert.deepEqual(p.data.scopeUnitIds, [id(101), id(157)])
+  await change({ type: 'clear' }); await change({ type: 'pick', values: { only: '1' } }); assert.deepEqual(names(), ['2号塘', '58号塘'])
+  assert.equal(p.data.scopeLabel.split(' · ')[0], '塘')
 })
 
 test('列表：单元级资料全挂地块时归属写“地块”', async () => {

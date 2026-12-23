@@ -61,6 +61,17 @@ test('开通后显示切换项，切过去按基地列出，切回塘口报告',
   assert.equal(p.data.aiTab, false); assert.equal(p.data.mode, 'POND')
 })
 
+test('一个基地的报告多了：先露最近三份，点“展开全部”看其余的，再点收起', async () => {
+  const item = ENABLED.items[0]
+  const items = Array.from({ length: 5 }, (_, i) => ({ ...item, report_id: 'r' + i, asset_id: 'a' + i, period_label: '第 ' + (5 - i) + ' 期' }))
+  const { p } = await loadReportsPage({ aiReports: { ...ENABLED, items } })
+  await p.aiMode()
+  const group = () => p.data.aiGroups[0], tap = () => p.aiMore({ currentTarget: { dataset: { key: group().key } } })
+  assert.deepEqual([group().rows.length, group().total, group().expanded], [3, 5, false])
+  tap(); assert.deepEqual([group().rows.length, group().expanded], [5, true])
+  tap(); assert.equal(group().rows.length, 3)
+})
+
 test('下载按权限带菜单', async () => {
   const { p, files, wx } = await loadReportsPage({ aiReports: ENABLED })
   await p.aiView({ currentTarget: { dataset: { asset: 'a1' } } })
