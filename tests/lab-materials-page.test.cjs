@@ -162,6 +162,16 @@ test('归属勾塘：一次画二十口；搜索以后再勾，原来已选的�
   assert.equal(p.data.scopeLabel.split(' · ')[0], '塘')
 })
 
+test('旧单样本资料改成多样本后切到后台再回来，再改一次，归属名单还在', async () => {
+  const old = () => ({ ...detail(), legacy_sample_id: SAMPLE, permissions: permissions(true), version: { document_id: DOC, version: 1, asset_id: ASSET, asset: { asset_id: ASSET, content_type: 'application/pdf', filename: '原件.pdf', byte_size: 10, sha256: 'a'.repeat(64) }, unit_id: UNIT, batch_id: null, title: '旧资料', status: 'ACTIVE', sample: emptySample(), results: [], created_at: '2026-01-01T00:00:00Z', reason: '首次登记' } })
+  const fx = farm(path => { if (path === '/quality-report-options') return options(true); if (path.startsWith('/lab-documents/' + DOC)) return old(); throw Error('意外请求 ' + path) })
+  fx.permissions(['lab.read', 'lab.edit'])
+  const p = await open('reports/materials/edit', fx, { id: DOC })
+  await p.v2Upgrade(); p.category({ currentTarget: { dataset: { code: 'OTHER' } } }); assert.equal(p.data.scopeRows.items.length, 1)
+  p.onHide(); await p.onShow(); await wait(0); await p.v2Upgrade()
+  assert.equal(p.data.scopeRows.items.length, 1); assert.deepEqual(p.data.scopeUnitIds, [UNIT])
+})
+
 test('列表：单元级资料全挂地块时归属写“地块”', async () => {
   const fx = farm(path => {
     if (path === '/quality-report-options') return typedOptions()
