@@ -24,7 +24,10 @@ function load(route, farm, wxStub = {}) {
   const page = { ...definition, data: JSON.parse(JSON.stringify(definition.data)) }
   page.setData = function (patch) {
     for (const [key, value] of Object.entries(patch)) {
-      if (key.includes('.')) { const [a, b] = key.split('.'); this.data[a] = { ...this.data[a], [b]: value } } else this.data[key] = value
+      const parts = key.replace(/\[(\d+)\]/g, '.$1').split('.')
+      let node = this.data
+      for (const part of parts.slice(0, -1)) node = node[part] = Array.isArray(node[part]) ? node[part].slice() : { ...node[part] }
+      node[parts[parts.length - 1]] = value
     }
   }
   return page
@@ -70,10 +73,9 @@ test('services: board view puts problems first, maps repair progress, summarises
   assert.equal(all.problems[1].lastText, '还没有收到数据')
   assert.equal(all.normal[0].orderText, '已完成 · 检查没问题')
   assert.equal(all.normal[0].canRepair, true)
-  assert.equal(all.records.length, 3)
   const pond = devices.boardView(board, orders, { unitId: 'u2' })
   assert.deepEqual(pond.problems.map(d => d.device_id), ['s2'])
-  assert.deepEqual(pond.records, [])
+  assert.equal(pond.names.g1, '1号盒（1号塘）')
   const summary = devices.pondSummaries(board, [order('o1', 'g1', 'OPEN')])
   assert.equal(summary.u1.text, '设备 1 台异常 · 1 台已报修')
   assert.equal(summary.u1.tone, '')
@@ -85,7 +87,6 @@ test('services: board view puts problems first, maps repair progress, summarises
   // can_report=false 的设备不给报修按钮，也不进卡片摘要
   const locked = devices.boardView({ items: [gateway('g7', { can_report: false })] }, [])
   assert.equal(locked.problems[0].canRepair, false)
-  assert.equal(locked.canReport, false)
   assert.deepEqual(devices.pondSummaries({ items: [gateway('g7', { can_report: false })] }, []), {})
   // 后端 open_orders>0 但报修单列表没带回来：仍显示已报修、不重复报修
   const opened = devices.boardView({ items: [gateway('g8', { open_orders: 1 })] }, [])
@@ -111,9 +112,9 @@ test('page: one-click repair with note and photo, then the device shows 已报�
   let created = null
   const farm = farmStub((method, p, data) => {
     if (p === '/device-board?unit_id=u1') return { items: [gateway('g1'), sensor('s1')], scope: 'PONDS' }
-    if (p === '/device-work-orders' || p === '/device-work-orders?unit_id=u1') {
+    if (p.startsWith('/device-work-orders')) {
       if (method === 'POST') { created = order('o9', data.device_id, 'OPEN', { title: data.title, detail: data.detail, photo_ids: data.photo_ids }); return created }
-      return { items: created ? [created] : [] }
+      return { items: created ? [created] : [], total: created ? 1 : 0 }
     }
     if (p === '/photos') return { photo_id: 'photo-1' }
     return {}
@@ -121,7 +122,7 @@ test('page: one-click repair with note and photo, then the device shows 已报�
   const page = load('pages/devices/index', farm)
   page.onLoad({ unit_id: 'u1' }); await page.onShow()
   assert.equal(page.data.unitName, '1号塘')
-  assert.deepEqual(page.data.problems.map(d => d.device_id), ['g1'])
+  assert.deepEqual(page.data.lists.problems.items.map(d => d.device_id), ['g1'])
   page.openRepair({ currentTarget: { dataset: { id: 'g1' } } })
   assert.equal(page.data.form.title, '1号盒 离线')
   page.input({ currentTarget: { dataset: { field: 'detail' } }, detail: { value: '指示灯不亮' } })
@@ -139,10 +140,33 @@ test('page: one-click repair with note and photo, then the device shows 已报�
   assert.deepEqual(post.data.photo_ids, ['photo-1'])
   assert.ok(post.data.client_command_id)
   assert.equal(page.data.sheet, null)
-  assert.equal(page.data.problems[0].orderText, '已报修')
-  assert.equal(page.data.problems[0].canRepair, false)
-  assert.equal(page.data.records[0].statusText, '已报修')
-  assert.equal(page.data.records[0].photoText, '附现场照片 1 张')
+  assert.equal(page.data.lists.problems.items[0].orderText, '已报修')
+  assert.equal(page.data.lists.problems.items[0].canRepair, false)
+  await page.switchTab({ detail: { type: 'pick', values: { tab: 'records' } } })
+  assert.equal(farm.calls.at(-1).path, '/device-work-orders?limit=10&offset=0&unit_id=u1')
+  const [record] = page.data.lists.records.items
+  assert.equal(record.statusText, '已报修')
+  assert.equal(record.deviceText, '1号盒（1号塘）')
+  assert.equal(record.photoText, '附现场照片 1 张')
+})
+
+test('page: opens on 正常 when nothing needs handling; a refresh keeps the unsent form, the tab, the filter and the depth', async () => {
+  const items = Array.from({ length: 30 }, (_, i) => sensor('s' + i, { unit_name: (i + 1) + '号塘', unit_id: 'u' + i })).concat(gateway('g1', { data_status: 'NORMAL' }))
+  const farm = farmStub((method, p) => p === '/device-board' ? { items } : { items: [], total: 0 })
+  const page = load('pages/devices/index', farm)
+  page.onLoad({}); await page.onShow()
+  assert.equal(page.data.tab, 'normal')
+  assert.deepEqual(page.data.tabs.tabs[0].options.map(o => o.count), [0, 31, undefined])
+  page.changeList({ currentTarget: { dataset: { list: 'normal' } }, detail: { type: 'pick', values: { kind: 'SENSOR' } } })
+  page.onReachBottom()
+  page.openRepair({ currentTarget: { dataset: { id: 's3' } } })
+  page.input({ currentTarget: { dataset: { field: 'detail' } }, detail: { value: '线断了' } })
+  await page.addPhoto({ currentTarget: { dataset: { source: 'camera' } } })
+  page.onHide(); await page.onShow()
+  assert.equal(page.data.tab, 'normal')
+  assert.equal(page.data.lists.normal.items.length, 30)
+  assert.equal(page.data.form.detail, '线断了')
+  assert.equal(page.data.photos.length, 1)
 })
 
 test('page: network failure keeps the form and retries with the same command id; 4xx gets a new one', async () => {
@@ -181,7 +205,7 @@ test('page: no permission reads nothing; 403 explains; stale reads after hide ar
   const forbidden = farmStub(() => { throw Object.assign(new Error('forbidden'), { status: 403 }) })
   const page = load('pages/devices/index', forbidden)
   page.onLoad({}); await page.onShow()
-  assert.match(page.data.error, /没有设备查看或报修权限/)
+  assert.match(page.data.lists.problems.foot.text, /没有设备查看或报修权限/)
 
   let release
   const slow = farmStub(p => (p === 'GET' ? null : null))
@@ -191,7 +215,7 @@ test('page: no permission reads nothing; 403 explains; stale reads after hide ar
   for (let i = 0; i < 5; i++) await Promise.resolve()
   hidden.onHide()
   release({ items: [gateway('g1')] }); await shown
-  assert.deepEqual(hidden.data.problems, [], '离开后迟到的清单不写入')
+  assert.deepEqual(hidden.data.lists.problems.items, [], '离开后迟到的清单不写入')
   // 换公司后迟到的清单也不写入
   const other = farmStub(() => ({}))
   other.api.get = p => p === '/device-board' ? new Promise(r => { release = r }) : Promise.resolve({ items: [] })
@@ -200,7 +224,7 @@ test('page: no permission reads nothing; 403 explains; stale reads after hide ar
   for (let i = 0; i < 5; i++) await Promise.resolve()
   other.setScope({ userId: 'me', organizationId: 'org2', generation: 2 })
   release({ items: [gateway('g1')] }); await loading
-  assert.deepEqual(switched.data.problems, [])
+  assert.deepEqual(switched.data.lists.problems.items, [])
 })
 
 test('ponds card shows a device summary that opens the pond device page; hidden without permission', async () => {
@@ -210,7 +234,7 @@ test('ponds card shows a device summary that opens the pond device page; hidden 
     const farm = {
       tab() {}, requireCompany: () => true, permissions: () => permissions, displayError: e => e.message,
       items: r => (r && r.items) || [],
-      session: { load: (k, d) => d, save() {} },
+      session: { snapshot: () => ({ userId: 'me', organizationId: 'org1', generation: 1 }), load: (k, d) => d, save() {} },
       queue: { add() {}, synchronize: async () => {}, list: () => [], subscribe: () => () => {} },
       query,
       api: { get: async p => { paths.push(p); return p === '/device-board' ? { items: [gateway('g1')] } : p.startsWith('/device-work-orders') ? { items: [] } : pondBoard } },
@@ -243,9 +267,8 @@ test('devices page is registered and uses shared design pieces', () => {
   const app = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8'))
   assert(app.pages.includes('pages/devices/index'))
   const wxml = fs.readFileSync(path.join(ROOT, 'pages/devices/index.wxml'), 'utf8')
-  for (const tag of wxml.match(/<button\b[^>]*>/g)) assert.match(tag, /class="(btn btn-(primary|ghost)|ui-action)\b/, tag)
-  assert.match(wxml, /class="ui-loading"/)
-  assert.match(wxml, /<hh-empty /)
+  for (const tag of wxml.match(/<button\b[^>]*>/g)) assert.match(tag, /class="(btn (\{\{[^}]*\}\}|btn-(primary|ghost))|ui-action)/, tag)
+  assert.match(wxml, /<list-foot /, '读取中、没读出来、没有内容都由列表末尾说')
   const css = fs.readFileSync(path.join(ROOT, 'pages/devices/index.wxss'), 'utf8')
   assert.doesNotMatch(css, /#[0-9A-Fa-f]{3,6}\b/, '颜色只用令牌')
 })

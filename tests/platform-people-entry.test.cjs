@@ -21,8 +21,8 @@ function load() {
   const root = path.resolve(__dirname, '../miniprogram/platform')
   try { for (const f of ['shared.js', 'companies/index.js']) delete require.cache[path.join(root, f)]; require(path.join(root, 'companies/index.js')) } finally { Module._load = original }
   const page = { ...definition, data: JSON.parse(JSON.stringify(definition.data)) }
-  page.setData = function (patch) { Object.assign(this.data, patch) }
-  page.ctx = { active: () => true, set: v => page.setData(v) }
+  page.setData = function (patch) { for (const [key, value] of Object.entries(patch)) { const parts = key.replace(/\[(\d+)\]/g, '.$1').split('.'); let at = this.data; for (const part of parts.slice(0, -1)) at = at[part]; at[parts.at(-1)] = value } }
+  page.ctx = { active: () => true, set: v => page.setData(v), admin: async () => ({ items: [{ organization_id: 'org1', name: '海湾水产', status: 'ACTIVE', version: 1 }], has_more: false }) }
   return { page, entered, navs }
 }
 
@@ -31,7 +31,7 @@ test('平台首页“人员”入口先选公司；选中后进入公司并打�
   assert.match(home, /title:'人员',url:'\/platform\/companies\/index\?next=people'/)
   const { page, entered, navs } = load()
   page.onLoad({ next: 'people' })
-  page.setData({ companies: [{ organization_id: 'org1', name: '海湾水产', status: 'ACTIVE' }] })
+  await page.companies.load()
   await page.open({ currentTarget: { dataset: { id: 'org1' } } })
   assert.deepEqual(entered, ['org1'])
   assert.deepEqual(navs, ['/people/list/index'])

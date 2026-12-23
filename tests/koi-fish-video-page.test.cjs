@@ -116,7 +116,7 @@ test('同步页：视频项标题“鱼视频”，鱼照片项仍是“鱼照�
   const photo = h.f.queue.add({ path: PHOTOS, payload: { taken_at: '2026-11-20T02:03:04.000Z', time_source: 'DEVICE', length_cm: null }, files: [localFile(h.f, { mime: 'image/jpeg' })], kind: 'record', requiredAttachments: true })
   const p = page('sync', h.f, {}); const raw = p.setData; p.setData = (v, cb) => { raw(v); if (cb) cb() }
   p.onLoad({}); p.reload()
-  const videoView = p.data.items.find(x => x.id === video.id), photoView = p.data.items.find(x => x.id === photo.id)
+  const videoView = p.data.list.items.find(x => x.id === video.id), photoView = p.data.list.items.find(x => x.id === photo.id)
   assert.equal(evalTitle(titleExpr, videoView, p.data), '鱼视频')
   assert.equal(evalTitle(titleExpr, photoView, p.data), '鱼照片')
 })

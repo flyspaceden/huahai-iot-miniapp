@@ -3,15 +3,21 @@
 // 不带 ?unit_id= 打开时先列出各塘（开了几项、有没有人收、探头问题），点进某口塘再设置。
 const f = require('../../../services/farm')
 const alerts = require('../../../services/alerts')
+const { createList, listEvents, blank } = require('../../../services/list-view')
+const { allItems } = require('../../../services/pagination')
 
 const sameScope = scope => { const now = f.session.snapshot(); return now.userId === scope.userId && now.organizationId === scope.organizationId && now.generation === scope.generation }
 
+// 后端把“没开提醒、没人接收”也写在 problems 里，多出来的才是探头的问题
+const unitState = u => [u.enabled_count ? '' : 'off', u.recipient_count ? '' : 'nobody', u.enabled_count && (u.problems || []).length > (u.recipient_count ? 0 : 1) ? 'probe' : '']
+
 Page({
+  ...listEvents,
   data: {
-    unitId: '', unitName: '', units: [], loading: false, error: '', canRead: true, canTelemetry: false, canConfigure: false, canPickMembers: false,
+    unitId: '', unitName: '', units: blank(), loading: false, error: '', canRead: true, canTelemetry: false, canConfigure: false, canPickMembers: false,
     readings: [], readingsLoading: false, readingsError: '',
     version: 0, items: [], recipients: [], recipientsVersion: 0, recipientsFallback: false,
-    saving: '', itemsError: '', recipientsError: '', members: [], memberIndex: 0,
+    saving: '', itemsError: '', recipientsError: '', picking: false, people: blank(),
     remainingText: '', remainingLow: false, oaText: '', smsText: '', testResults: [], testError: '',
     words: { unit: '塘' }, isField: false, place: '本塘', hasField: false,
   },
@@ -19,6 +25,23 @@ Page({
     this.unitId = options.unit_id || ''
     this.focus = { gateway_id: options.gateway_id || '', channel_id: options.channel_id || '' }
     this.commands = alerts.commandIds(() => f.uuid())
+    const scope = () => { const now = f.session.snapshot(); return [now.userId, now.organizationId, now.generation].join(':') }
+    const page = this, field = (f.session.load('bootstrap', {}).units || []).some(u => u && u.unit_type === 'FIELD'), unitWord = f.words().unit + (field ? '或地块' : '')
+    if (!this.unitId) this.units = createList(this, 'units', {
+      name: unitWord, unit: field ? '个' : '口', id: 'unit_id', search: '名字、基地', scope, text: row => [row.title, row.station_name],
+      filters: [
+        { key: 'state', label: '还差什么', options: [{ value: 'off', label: '没开提醒' }, { value: 'nobody', label: '没人接收' }, { value: 'probe', label: '探头没绑定或没数据' }], of: unitState },
+        { key: 'station', label: '基地', of: row => row.station_name },
+      ],
+      sorts: [{ key: 'name', label: '按名字', by: row => row.title }, { key: '-problems', label: '有问题的在前', by: row => (row.problems || []).length }],
+      view: u => ({ unit_id: u.unit_id, title: u.title, station_name: u.station_name, summary: (u.enabled_count ? '已开 ' + u.enabled_count + ' 项' : '未开提醒') + ' · ' + (u.recipient_count ? u.recipient_count + ' 人接收' : '无人接收'), problemText: (u.problems || []).join('；') }),
+      empty: '没有可以设置提醒的' + unitWord,
+      reload: () => this.reload(),
+    })
+    this.people = createList(this, 'people', {
+      name: '成员', unit: '人', id: 'user_id', batch: 30, search: '姓名', scope, text: row => row.name, sorts: [{ key: 'name', label: '按姓名', by: row => row.name }],
+      get empty() { return page.data.place + '没有其他可添加的成员' }, reload: () => this.loadMembers(),
+    })
   },
   onShow() {
     if (!f.requireCompany(this)) return
@@ -36,6 +59,7 @@ Page({
     return this.reload()
   },
   onHide() { this.sequence = (this.sequence || 0) + 1 },
+  onReachBottom() { if (this.units && !this.data.error) this.units.more() },
   onPullDownRefresh() { return Promise.resolve(this.reload()).finally(() => wx.stopPullDownRefresh()) },
   async reload() {
     if (!this.data.canRead && !this.data.canTelemetry) return
@@ -47,6 +71,7 @@ Page({
     const keep = readingsKey === this.readingsKey
     this.readingsKey = readingsKey
     if (!keep) this.readingsRaw = []
+    if (this.units) this.units.wait()
     this.setData({ loading: true, error: '', readingsError: '', ...(keep ? {} : { readings: [] }) })
     const side = [this.data.canRead ? this.loadChannels() : null, this.data.canTelemetry ? this.loadReadings(active) : null]
     try {
@@ -54,14 +79,19 @@ Page({
       if (!this.unitId) {
         const overview = await alerts.api.overview(f)
         if (!active()) return
-        const types = new Map((f.session.load('bootstrap', {}).units || []).map(x => [x.unit_id, x.unit_type]))
-        this.setData({ units: (overview.units || []).map(u => ({ ...u, isField: types.get(u.unit_id) === 'FIELD', summary: (u.enabled_count ? '已开 ' + u.enabled_count + ' 项' : '未开提醒') + ' · ' + (u.recipient_count ? u.recipient_count + ' 人接收' : '无人接收'), problemText: (u.problems || []).join('；') })) })
+        const types = new Map((f.session.load('bootstrap', {}).units || []).map(x => [x.unit_id, x.unit_type])), rows = overview.units || []
+        this.units.set(rows.map(u => ({ ...u, title: u.name || u.code || (types.get(u.unit_id) === 'FIELD' ? '未命名地块' : '未命名' + this.data.words.unit) })))
+        const stations = [...new Set(rows.map(u => u.station_name).filter(Boolean))]
+        this.units.options('station', stations.length > 1 ? stations.map(name => ({ value: name, label: name })) : [])
         return
       }
       const settings = await alerts.api.settings(f, this.unitId)
       if (active()) this.apply(settings)
     } catch (error) {
-      if (active()) this.setData({ error: f.displayError(error) })
+      if (!active()) return
+      const text = f.displayError(error)
+      if (this.units) this.units.fail(text)
+      if (!this.units || this.units.rows.length) this.setData({ error: text })
     } finally {
       await Promise.all(side)
       if (active()) this.setData({ loading: false })
@@ -145,7 +175,7 @@ Page({
       if (!sameScope(scope)) return
       this.commands.settle('recipients')
       this.apply(result, { items: false })
-      this.setData({ members: [] })
+      this.setData({ picking: false })
     } catch (error) {
       if (!sameScope(scope)) return
       this.commands.failed('recipients', error)
@@ -159,23 +189,28 @@ Page({
     if (!id) return
     return this.saveRecipients(this.manualIds().filter(user => user !== id))
   },
-  // 可选的人：本塘范围内的在职成员（需要成员查看权限）；没有查看预警权限的人保存时会被拒绝并提示。
+  // 可选的人：本塘范围内的在职成员，全部读完再按姓名搜（需要成员查看权限）；没有查看预警权限的人保存时会被拒绝并提示。
   async loadMembers() {
-    if (!this.data.canConfigure || !this.data.canPickMembers) return
-    const scope = f.session.snapshot()
+    if (!this.data.canConfigure || !this.data.canPickMembers || this.data.saving) return
+    const scope = f.session.snapshot(), sequence = this.memberSequence = (this.memberSequence || 0) + 1
+    const active = () => sequence === this.memberSequence && sameScope(scope)
+    this.people.set([]); this.people.change({ type: 'clear' }); this.people.wait()
+    this.setData({ picking: true, recipientsError: '' })
     try {
-      const result = await f.api.get('/members' + f.query({ unit_id: this.unitId, status: 'ACTIVE' }))
-      if (!sameScope(scope)) return
+      const members = await allItems(f.api, '/members' + f.query({ unit_id: this.unitId, status: 'ACTIVE', limit: 200 }))
+      if (!active()) return
       const taken = new Set(this.data.recipients.map(r => r.user_id))
-      const members = f.items(result).filter(m => m.user_id && !taken.has(m.user_id)).map(m => ({ user_id: m.user_id, name: m.display_name || m.applicant_name || '未命名成员' }))
-      this.setData({ members, memberIndex: 0, recipientsError: members.length ? '' : this.data.place + '没有其他可添加的成员' })
+      this.people.set(members.filter(m => m.user_id && !taken.has(m.user_id)).map(m => ({ user_id: m.user_id, name: m.display_name || m.applicant_name || '未命名成员' })))
     } catch (error) {
-      if (sameScope(scope)) this.setData({ recipientsError: f.displayError(error) })
+      if (active()) this.people.fail(f.displayError(error))
     }
   },
-  memberChange(e) {
-    const member = this.data.members[Number(e.detail.value)]
-    if (member) return this.saveRecipients(this.manualIds().concat(member.user_id))
+  morePeople() { this.people.more() },
+  closePeople() { if (this.data.saving) return; this.memberSequence++; this.setData({ picking: false, recipientsError: '' }) },
+  noop() {},
+  addMember(e) {
+    const id = e.currentTarget.dataset.id
+    if (id) return this.saveRecipients(this.manualIds().concat(id))
   },
   // 测试提醒会用掉一次小程序提醒次数：点的时候顺带再攒一次。
   async sendTest() {

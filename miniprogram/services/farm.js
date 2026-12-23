@@ -10,7 +10,6 @@ const { createFeedSources } = require('./feed-sources')
 const { createAlertCenter } = require('./alert-center')
 const { createKnowledgeMedia } = require('./knowledge-media')
 const labels = require('./labels')
-const { groups: photoGroups } = require('./photo-dates')
 const {feedLabel,displayError, ...displayLabels} = labels
 let config
 try { config = require('../config') } catch (_) { config = require('../config.example') }
@@ -83,17 +82,18 @@ function pumpPhotoDownloads() {
     }).finally(() => { photoDownloadsActive--; pumpPhotoDownloads() })
   }
 }
+// page.thumbs 记着下过的缩略图：翻批、返回时不重下；下好一张只让页面改那一格（photoLoaded）
 function photoItems(result, page, scope = session.snapshot(), sequence = page && page.sequence) {
-  const photos = items(result).map(photo => ({ ...photo, thumbnail_url: '', preview_error: '' }))
+  const photos = items(result)
   if (page) {
     const active = () => !page.hidden && page.sequence === sequence && session.snapshot().generation === scope.generation
+    if (!page.thumbs || page.thumbs.generation !== scope.generation) page.thumbs = { generation: scope.generation, seen: {} }
+    const { seen } = page.thumbs
     for (const photo of photos) {
-      if (!photo.asset_id || photo.assignment_state === 'RETRACTED' || photo.effect_status === 'VOIDED') continue
-      photoDownloads.push({ photo, scope, active, fail: error => page.photoError(error, scope.generation, sequence), update: patch => {
-        if (!active() || !page.data.photos.some(row => row.photo_id === patch.photo_id)) return
-        const updated = page.data.photos.map(row => row.photo_id === patch.photo_id ? { ...row, ...patch } : row)
-        page.setData({ photos: updated, photoGroups: photoGroups(updated) })
-      } })
+      const key = photo.photo_id + '|' + photo.asset_id
+      if (!photo.asset_id || photo.assignment_state === 'RETRACTED' || photo.effect_status === 'VOIDED') { delete seen[key]; continue }
+      if (seen[key] && seen[key].thumbnail_url) continue
+      photoDownloads.push({ photo, scope, active, fail: error => page.photoError(error, scope.generation, sequence), update: patch => { seen[key] = patch; page.photoLoaded(patch) } })
     }
     pumpPhotoDownloads()
   }

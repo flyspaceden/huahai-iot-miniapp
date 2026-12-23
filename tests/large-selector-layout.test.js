@@ -58,3 +58,20 @@ test('不可选项用三级类选择器重申颜色，盖过内置 wx-button[dis
  assert.match(only(css,'.selector-option.selector-option-unavailable'),/^color:#526C62;opacity:1;background:#F6F9F7$/)
  assert.match(read('components/large-selector/index.wxml'),/disabled="\{\{item\.unavailable\}\}"/)
 })
+
+// 上百口塘、批次：找名字以后点的仍是原来那一项
+test('选项多时能输入名字找，一次画 60 个；选项少不出输入框',()=>{
+ const Module=require('node:module'),target=require.resolve('../miniprogram/components/large-selector/index'),load=Module._load,saved=global.Component
+ let def;global.Component=value=>{def=value};Module._load=function(name,...rest){return name.endsWith('services/farm')?{session:{snapshot:()=>({userId:'u',organizationId:'o',generation:1})}}:load.call(this,name,...rest)}
+ try{delete require.cache[target];require(target)}finally{Module._load=load;global.Component=saved;delete require.cache[target]}
+ const make=(count,value=-1)=>{const sent=[],c={...def.methods,data:{...def.data},properties:{range:Array.from({length:count},(_,i)=>({name:'东湾基地 / '+(i+1)+'号塘'})),rangeKey:'name',value,disabled:false},setData(next){Object.assign(this.data,next)},triggerEvent(_,detail){sent.push(detail.value)}};c.sync();c.open();return{c,sent}}
+ const {c,sent}=make(140,99),tap=index=>c.choose({currentTarget:{dataset:{index,ticket:c.data.ticket}}})
+ assert.equal(c.data.many,true);assert(c.data.options.length>99&&c.data.options.length<=160,'已选的那一项要画出来')
+ c.find({detail:{value:'东湾 13'}});assert.deepEqual(c.data.options.map(row=>row.index+1),[13,113,130,131,132,133,134,135,136,137,138,139])
+ tap(c.data.options[1].index);assert.deepEqual(sent,[112]);assert.equal(c.data.visible,false)
+ const {named}=require('../miniprogram/services/list-view')
+ assert.equal(named('东湾基地 / 23号塘 / 12.300亩','12'),false,'面积不算名字');assert.equal(named('东湾基地 / 30亩塘 / 5亩','30亩'),true)
+ const long=make(140).c;assert.equal(long.data.options.length,60);long.more();long.more();assert.equal(long.data.options.length,140)
+ long.find({detail:{value:'没有'}});assert.equal(long.data.options.length,0)
+ assert.equal(make(12).c.data.many,false)
+})

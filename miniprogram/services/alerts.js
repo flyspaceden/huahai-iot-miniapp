@@ -250,7 +250,7 @@ function testResultsView(results) {
 // ---------------------------------------------------------------- 接口
 const enc = encodeURIComponent
 const api = {
-  list: (f, status, { unit_id, cursor, limit } = {}) => f.api.get('/alerts' + f.query({ status, unit_id, cursor, limit })),
+  list: (f, status, params = {}) => f.api.get('/alerts' + f.query({ status, ...params })),
   detail: (f, id) => f.api.get('/alerts/' + enc(id)),
   claim: (f, id, body) => f.api.post('/alerts/' + enc(id) + '/claim', body),
   handle: (f, id, body) => f.api.post('/alerts/' + enc(id) + '/handle', body),

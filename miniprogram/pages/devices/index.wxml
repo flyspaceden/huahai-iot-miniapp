@@ -1,44 +1,27 @@
 <hh-quota-bar/>
 <view class="page devices-page">
   <view wx:if="{{unitName}}" class="filter"><text class="filter-text">只看 {{unitName}}</text><text class="filter-clear" bindtap="allDevices" aria-role="button">看全部设备</text></view>
-  <view wx:if="{{error}}" class="error" role="alert">{{error}}<button wx:if="{{!denied}}" class="ui-action" bindtap="reload" disabled="{{loading || saving}}">重新读取</button></view>
-  <view wx:if="{{loading && !count}}" class="ui-loading" role="status">正在读取设备…</view>
-  <hh-empty wx:if="{{!loading && !error && !count}}" text="{{unitName ? '这口' + words.unit + '还没有装设备' : '还没有可以查看的设备'}}"/>
+  <view wx:if="{{error}}" class="error" role="alert">{{error}}<button wx:if="{{!denied}}" class="ui-action" bindtap="reload" disabled="{{saving}}">重新读取</button></view>
 
-  <block wx:if="{{problems.length}}">
-    <view class="section-title">需要处理（{{problems.length}}）</view>
-    <view wx:for="{{problems}}" wx:key="device_id" class="card device is-problem">
-      <view class="device-head">
-        <view class="device-name">{{item.name}}<text class="device-kind"> · {{item.kindText}}</text></view>
-        <hh-pill tone="{{item.statusTone}}" text="{{item.statusText}}"/>
-      </view>
-      <view class="device-sub">{{item.placeText}}<text wx:if="{{item.lastText}}"> · {{item.lastText}}</text><text wx:if="{{item.reviewText}}"> · {{item.reviewText}}</text></view>
-      <view class="device-foot">
-        <hh-pill wx:if="{{item.orderText}}" tone="{{item.orderTone}}" text="{{item.orderText}}"/>
-        <button wx:if="{{item.canRepair}}" class="btn btn-primary repair-btn" data-id="{{item.device_id}}" bindtap="openRepair" disabled="{{saving}}">一键报修</button>
-      </view>
-    </view>
-  </block>
+  <block wx:if="{{!denied}}">
+    <list-bar bar="{{tabs}}" bindchange="switchTab"/>
+    <list-bar bar="{{lists[tab].bar}}" data-list="{{tab}}" bindchange="changeList"/>
 
-  <block wx:if="{{normal.length}}">
-    <view class="section-title">正常（{{normal.length}}）</view>
-    <view wx:for="{{normal}}" wx:key="device_id" class="card device">
-      <view class="device-head">
-        <view class="device-name">{{item.name}}<text class="device-kind"> · {{item.kindText}}</text></view>
-        <hh-pill tone="{{item.statusTone}}" text="{{item.statusText}}"/>
+    <block wx:if="{{tab!=='records'}}">
+      <view wx:for="{{lists[tab].items}}" wx:key="device_id" class="card device {{tab==='problems'?'is-problem':''}}">
+        <view class="device-head">
+          <view class="device-name">{{item.name}}<text class="device-kind"> · {{item.kindText}}</text></view>
+          <hh-pill tone="{{item.statusTone}}" text="{{item.statusText}}"/>
+        </view>
+        <view class="device-sub">{{item.placeText}}<text wx:if="{{item.lastText}}"> · {{item.lastText}}</text><text wx:if="{{item.reviewText}}"> · {{item.reviewText}}</text></view>
+        <view wx:if="{{item.orderText || item.canRepair}}" class="device-foot">
+          <hh-pill wx:if="{{item.orderText}}" tone="{{item.orderTone}}" text="{{item.orderText}}"/>
+          <button wx:if="{{item.canRepair}}" class="btn {{tab==='problems'?'btn-primary':'btn-ghost'}} repair-btn" data-id="{{item.device_id}}" bindtap="openRepair" disabled="{{saving}}">{{tab==='problems'?'一键报修':'报修'}}</button>
+        </view>
       </view>
-      <view class="device-sub">{{item.placeText}}<text wx:if="{{item.lastText}}"> · {{item.lastText}}</text></view>
-      <view class="device-foot">
-        <hh-pill wx:if="{{item.orderText}}" tone="{{item.orderTone}}" text="{{item.orderText}}"/>
-        <button wx:if="{{item.canRepair}}" class="btn btn-ghost repair-btn" data-id="{{item.device_id}}" bindtap="openRepair" disabled="{{saving}}">报修</button>
-      </view>
-    </view>
-  </block>
-
-  <block wx:if="{{records.length}}">
-    <view class="section-title">报修记录</view>
-    <view class="card">
-      <view wx:for="{{records}}" wx:key="order_id" class="record">
+    </block>
+    <view wx:elif="{{lists.records.items.length}}" class="card {{lists.records.busy?'list-busy':''}}">
+      <view wx:for="{{lists.records.items}}" wx:key="order_id" class="record">
         <view class="record-head"><view class="record-title">{{item.title}}</view><hh-pill tone="{{item.tone}}" text="{{item.statusText}}"/></view>
         <view class="record-sub">{{item.deviceText}}<text wx:if="{{item.timeText}}"> · {{item.timeText}}</text><text wx:if="{{item.closedText}}"> · {{item.closedText}}</text></view>
         <view wx:if="{{item.detail}}" class="record-detail">{{item.detail}}</view>
@@ -46,6 +29,8 @@
         <view wx:if="{{item.noteText}}" class="record-detail">{{item.noteLabel}}：{{item.noteText}}</view>
       </view>
     </view>
+
+    <list-foot foot="{{lists[tab].foot}}" data-list="{{tab}}" bindact="tapListFoot"/>
   </block>
 
   <view wx:if="{{sheet}}" class="mask" catchtap="closeRepair">

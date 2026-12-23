@@ -2,6 +2,7 @@
 // 越界一律由服务端拒绝；这里只负责不把越界的选项摆出来，并把服务端的中文原因原样交给页面。
 const roleDefs = require('./roles')
 const { allItems } = require('./pagination')
+const { compare } = require('./list-view')
 
 const ORDER = ['FARMER', 'TECHNICIAN', 'MANAGER', 'WAREHOUSE', 'EQUIPMENT', 'OBSERVER', 'SCREEN_VIEWER']
 const DESC = {
@@ -83,20 +84,53 @@ function stationChoices(authority, stations) {
 function unitChoices(stationRows, units) {
   const names = new Map(stationRows.map(s => [s.station_id, s.name]))
   return (units || []).filter(u => u && u.unit_id && names.has(u.station_id) && (u.status === undefined || u.status === 'ACTIVE'))
-    .map(u => ({ unit_id: u.unit_id, name: u.name || '未命名塘', station_id: u.station_id, stationName: names.get(u.station_id) }))
+    .map(u => ({ unit_id: u.unit_id, name: u.name || '未命名塘', station_id: u.station_id, stationName: names.get(u.station_id) })).sort(byName)
 }
-// “指定的塘”按基地分组，每组带“全选本基地”。
-function unitGroups(stationRows, units) {
+// 名字里的数字按大小排：2 号塘在 10 号塘前面
+const byName = (a, b) => compare(String(a.name), String(b.name))
+// 搜索：几个词都要有；不分大小写和空格
+function finder(q) {
+  const words = String(q || '').toLowerCase().split(/\s+/).filter(Boolean)
+  return text => { const hay = String(text).replace(/\s+/g, '').toLowerCase(); return words.every(word => hay.includes(word)) }
+}
+// “指定的塘”按基地分组。q 搜塘名和基地名；only 只看已选；open 是展开着的基地；shown 是每组先画几口。
+// 搜索或只看已选时，组里只剩符合的，组按钮也只管这些，所以按钮上写明是几口。
+const SHOWN = 30
+function unitGroups(stationRows, units, picked, { q = '', only = false, open = new Set(), shown = {} } = {}) {
+  const match = finder(q), narrow = !!(q || only)
   return (stationRows || []).map(s => {
     const rows = (units || []).filter(u => u.station_id === s.station_id)
-    return { station_id: s.station_id, name: s.name, units: rows, allChecked: rows.length > 0 && rows.every(u => u.checked) }
-  }).filter(g => g.units.length)
+    const found = narrow ? rows.filter(u => (!only || picked.has(u.unit_id)) && match(u.name + '|' + s.name)) : rows
+    const limit = shown[s.station_id] || SHOWN, opened = narrow || open.has(s.station_id)
+    const allChecked = found.length > 0 && found.every(u => picked.has(u.unit_id))
+    return {
+      station_id: s.station_id, name: s.name, total: rows.length, found: found.length, picked: rows.filter(u => picked.has(u.unit_id)).length, open: opened, narrow, allChecked,
+      action: groupAction(narrow, allChecked, found.length),
+      units: opened ? found.slice(0, limit).map(u => ({ unit_id: u.unit_id, name: u.name, checked: picked.has(u.unit_id) })) : [], more: opened ? Math.max(0, found.length - limit) : 0
+    }
+  }).filter(g => g.found)
 }
+const groupAction = (narrow, all, count) => narrow ? (all ? '取消这 ' : '选上这 ') + count + ' 口' : all ? '取消全选' : '全选本基地'
+// 选基地、选塘上面的工具条（components/list-bar）：条数少时不出现
+function pickBar({ name, search, q, only, total, count }) {
+  const visible = total > 8 || !!q || only
+  return { visible, name, search, q, groups: [], chips: [], sorts: [], total: '', tabs: visible ? [{ key: 'only', value: only ? '1' : '', all: '全部', count: total, options: [{ value: '1', label: '只看已选', count }] }] : [] }
+}
+// 名单筛职责的选项
+const roleOptions = koi => (koi === true ? ['COMPANY_ADMIN', 'FARMER'] : ['COMPANY_ADMIN', ...ORDER]).map(code => ({ value: code, label: roleName(code, koi) }))
+// 服务端一个人最多收这么多；超出时拦住说清楚，不能悄悄少给。
+const MAX_STATIONS = 50, MAX_UNITS = 500
 // 把页面上的选择组装成服务端的范围输入；选择不完整时返回 { error }。
 function buildScope(mode, stationIds, unitIds) {
   if (mode === 'ALL_COMPANY') return { scope: { mode } }
-  if (mode === 'STATIONS') return stationIds.length ? { scope: { mode, station_ids: stationIds.slice(0, 50) } } : { error: '请至少选一个基地' }
-  if (mode === 'UNITS') return unitIds.length ? { scope: { mode, unit_ids: unitIds.slice(0, 500) } } : { error: '请至少选一口塘' }
+  if (mode === 'STATIONS') {
+    if (stationIds.length > MAX_STATIONS) return { error: '一个人最多选 ' + MAX_STATIONS + ' 个基地，现在选了 ' + stationIds.length + ' 个，请去掉 ' + (stationIds.length - MAX_STATIONS) + ' 个' }
+    return stationIds.length ? { scope: { mode, station_ids: stationIds } } : { error: '请至少选一个基地' }
+  }
+  if (mode === 'UNITS') {
+    if (unitIds.length > MAX_UNITS) return { error: '一个人最多选 ' + MAX_UNITS + ' 口塘，现在选了 ' + unitIds.length + ' 口，请去掉 ' + (unitIds.length - MAX_UNITS) + ' 口，或者改选“整个基地”' }
+    return unitIds.length ? { scope: { mode, unit_ids: unitIds } } : { error: '请至少选一口塘' }
+  }
   return { error: '请先选范围' }
 }
 const statusName = status => status === 'ACTIVE' ? '在用' : '已停用'
@@ -149,7 +183,8 @@ const api = {
     return { stations: stationRows, units: unitChoices(stationRows, units) }
   },
   // 默认新加入的排最前（-joined_at）；status 只能一个值：ACTIVE / SUSPENDED / LEFT。
-  members: (f, { q = '', status = '', sort = '-joined_at', cursor = '', limit = 30 } = {}) => f.api.get('/members' + f.query({ q, status, sort, cursor, limit })),
+  members: (f, { q = '', status = '', sort = '-joined_at', cursor = '', limit = 20, role_code = '', station_id = '' } = {}) => f.api.get('/members' + f.query({ q, status, sort, cursor, limit, role_code, station_id })),
+  stations: async (f, authority) => stationChoices(authority, await allItems(f.api, '/stations')),
   member: async (f, id) => memberView(await f.api.get('/members/' + encodeURIComponent(id)), koiOf(f)),
   pending: async f => (await allItems(f.api, '/join-requests?status=PENDING')).map(applicationView),
   phoneCheck: (f, phone) => f.api.post('/members/phone-check', { phone }),
@@ -159,4 +194,4 @@ const api = {
   unbind: (f, id, body) => f.api.post('/members/' + encodeURIComponent(id) + '/wechat-unbind', body),
   decide: (f, id, body) => f.api.post('/join-requests/' + encodeURIComponent(id) + '/decision', body)
 }
-module.exports = { api, phoneText, roleName, koiOf, normalizePhone, phoneValid, authorityView, roleCards, scopeOptions, scopeTitle, scopeDesc, defaultScopeMode, unitGroups, manageRefusal, isDenied, stationChoices, unitChoices, buildScope, memberView, applicationView, statusName, SCOPE_LABEL }
+module.exports = { api, phoneText, roleName, koiOf, normalizePhone, phoneValid, authorityView, roleCards, scopeOptions, scopeTitle, scopeDesc, defaultScopeMode, unitGroups, groupAction, pickBar, finder, roleOptions, manageRefusal, isDenied, stationChoices, unitChoices, buildScope, memberView, applicationView, statusName, SCOPE_LABEL }

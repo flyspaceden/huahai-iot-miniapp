@@ -1,5 +1,7 @@
-// 保险“报告”页的显示数据：GET /insurer/ai-reports 的结果 → 每个基地一组，组里“月度 / 季度 / 年度”三个小标题。
-const SECTIONS = [['MONTH', '月度'], ['QUARTER', '季度'], ['YEAR', '年度']]
+// 保险“报告”页的显示数据：GET /insurer/ai-reports 的结果 → 每个基地一组，组里月度 / 季度 / 年度的报告排在一起，新的在前。
+const KINDS = [{ value: 'MONTH', label: '月度' }, { value: 'QUARTER', label: '季度' }, { value: 'YEAR', label: '年度' }]
+// 每个基地先露这么多份
+const SHOWN = 3
 const UNITS = { MONTH: '个月', QUARTER: '个季度', YEAR: '年' }
 const EMPTY = '还没有 AI 分析报告。每期结束后的第二天早上 6 点自动生成。'
 const text = value => typeof value === 'string' ? value.trim() : ''
@@ -41,23 +43,37 @@ function beijing(value) {
   return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()) + ' ' + pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes())
 }
 
-function rowView(row) {
-  return { reportId: String(row.report_id), periodLabel: text(row.period_label) || text(row.title), meta: metaText(row) }
+function rowView(report) {
+  return { reportId: String(report.report_id), kindText: KINDS.find(item => item.value === report.kind).label, periodLabel: text(report.period_label) || text(report.title), meta: metaText(report) }
 }
 
-function reportsView(raw) {
-  const items = raw && Array.isArray(raw.items) ? raw.items : []
-  const groups = items.map(item => ({
-    key: String(item.station_id || ''),
-    title: text(item.station_name) || '基地',
-    sub: text(item.organization_name),
-    sections: SECTIONS.map(([kind, name]) => {
-      const rows = (Array.isArray(item[kind]) ? item[kind] : []).filter(row => row && row.report_id).map(rowView)
-      return { kind, name, rows, empty: rows.length ? '' : '还没有报告' }
-    }),
-    upcoming: upcomingText(item.upcoming),
-  }))
-  return { groups, empty: groups.length ? '' : EMPTY }
+// 一份报告跨两年时两年都能筛到；期间写在 period_label 里（2026-11-17 至 2026-12-16…），读不出就按生成时间
+function reportOf(row, kind) {
+  const days = text(row.period_label).match(/\d{4}-\d{2}-\d{2}/g) || [beijing(row.generated_at).slice(0, 10)].filter(Boolean)
+  return { ...row, kind, end: days[days.length - 1] || '', years: Array.from(new Set(days.map(day => day.slice(0, 4)))) }
+}
+const matches = (report, { kind, year } = {}) => (!kind || report.kind === kind) && (!year || report.years.includes(year))
+
+// 接口给几组就是几组（同一基地万一分成几组也不合并），key 带上序号免得重复
+function reportGroups(raw) {
+  const items = raw && Array.isArray(raw.items) ? raw.items : [], seen = {}
+  return items.map(item => {
+    const id = String(item.station_id || '')
+    seen[id] = (seen[id] || 0) + 1
+    return {
+      key: seen[id] > 1 ? id + '#' + seen[id] : id,
+      title: text(item.station_name) || '基地', sub: text(item.organization_name), upcoming: upcomingText(item.upcoming),
+      reports: KINDS.flatMap(({ value }) => (Array.isArray(item[value]) ? item[value] : []).filter(row => row && row.report_id).map(row => reportOf(row, value)))
+        .sort((a, b) => a.end < b.end ? 1 : a.end > b.end ? -1 : 0),
+    }
+  })
+}
+function groupView(group, values, expanded) {
+  const found = group.reports.filter(report => matches(report, values))
+  return {
+    key: group.key, title: group.title, sub: group.sub, upcoming: group.upcoming, expanded: !!expanded,
+    rows: (expanded ? found : found.slice(0, SHOWN)).map(rowView), empty: found.length ? '' : '还没有报告', total: found.length > SHOWN ? found.length : 0,
+  }
 }
 
-module.exports = { reportsView, upcomingText, EMPTY }
+module.exports = { KINDS, reportGroups, groupView, matches, upcomingText, EMPTY }

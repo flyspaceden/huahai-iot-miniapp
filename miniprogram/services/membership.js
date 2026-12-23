@@ -1,6 +1,7 @@
 // AI 会员：接口封装 + 显示换算（纯函数，便于测试）。
 // 路径不带 /organizations/，由 services/api.js 按当前会话自动加公司前缀。小程序不算价格、不判断能不能用，只显示后台给的结果；
 // 办理按钮显示与否只看后台回的 can_manage。页面上只显示百分比和“周一 0 点重置”，不显示点数。
+const { compare } = require('./list-view')
 const STATUS_TEXT = { NONE: '未开通', TRIAL: '试用中', GIFT: '赠送中', ACTIVE: '已开通', EXPIRING: '已开通', EXPIRED: '已到期' }
 const STATUS_TONE = { NONE: 'muted', TRIAL: 'ok', GIFT: 'ok', ACTIVE: 'ok', EXPIRING: 'warn', EXPIRED: 'crit' }
 const KIND_TEXT = { OPEN: '开通', RENEW: '续费', ADD_OBJECT: '加塘', ADDON: '加量' }
@@ -50,7 +51,7 @@ function orderView(order) {
   const title = [KIND_TEXT[o.kind] || '申请', o.kind === 'ADDON' ? addonText(o.addon_ratio) : CYCLE_TEXT[o.cycle]].filter(Boolean).join(' · ')
   const hold = lastDayText(o.hold_until), until = lastDayText(o.covers_until), created = dateText(o.created_at)
   const noteText = status === 'PENDING' && hold ? '保留到 ' + hold : (status === 'ACTIVE' || status === 'PARTIALLY_REFUNDED') && until ? '有效期至 ' + until : ''
-  const names = (Array.isArray(o.items) ? o.items : []).map(item => item && item.display_name).filter(name => typeof name === 'string' && name)
+  const names = (Array.isArray(o.items) ? o.items : []).map(item => item && item.display_name).filter(name => typeof name === 'string' && name).sort((a, b) => compare(a, b))
   const discount = Number.isInteger(o.discount_fen) && o.discount_fen > 0
   const priceText = discount ? ['原价 ' + fenText(o.list_fen), (o.promotion_name || '优惠') + ' -' + fenText(o.discount_fen)].join(' · ') : ''
   return {
@@ -109,7 +110,7 @@ function pickView(items, picked, kind) {
     const verified = item.verified === true, area = areaText(item.area_value, item.area_unit)
     const sub = verified ? [item.unit_type === 'FIELD' ? '地块' : '', item.category_name, area ? '核定 ' + area : '', Number.isInteger(item.units) ? item.units + ' 单元' : '', item.entitled === true ? '已开通' : ''].filter(Boolean).join(' · ') : ''
     return {
-      id: item.unit_id, name: item.name || '未命名', sub, priceText: verified && Number.isInteger(item.monthly_fen) ? fenText(item.monthly_fen) + '/月' : '',
+      id: item.unit_id, name: item.name || '未命名', sub, base: typeof item.station_name === 'string' ? item.station_name.trim() : '', field: item.unit_type === 'FIELD', entitled: item.entitled === true, units: Number.isInteger(item.units) ? item.units : 0, priceText: verified && Number.isInteger(item.monthly_fen) ? fenText(item.monthly_fen) + '/月' : '',
       checked: verified && chosen.has(item.unit_id), disabled: !verified, hint: verified ? '' : '待平台核定，暂时不能开通',
     }
   })

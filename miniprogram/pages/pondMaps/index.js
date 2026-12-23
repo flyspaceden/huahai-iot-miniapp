@@ -1,6 +1,6 @@
 const {displayError}=require('../../services/labels')
 const f = require('../../services/farm')
-const inputDraft = require('../../services/input-draft')
+const { createList, listEvents, blank } = require('../../services/list-view')
 
 const states = { AUTO_CREATED: '已建档', CREATED: '已建档', MATCHED: '已匹配', NEEDS_REVIEW: '待核对', CORRECTED: '已更正', KEPT_EXISTING: '保留原档案', IGNORED: '已忽略' }
 const jobs = { QUEUED: '等待识别', RUNNING: '正在识别', SUCCEEDED: '已整理', FAILED_BEFORE_ATTEMPT: '暂未完成识别', UNKNOWN: '未取得可用识别结果', HELD_PERMISSION: '等待负责人核对' }
@@ -52,18 +52,40 @@ function pageRows(value, cursor, seen) {
   return value
 }
 
+const hasCode = row => row.codeDisplay !== '塘号待核对'
+const reviewFields = ['reviewCode', 'reviewArea', 'reviewUnit', 'reviewReason', 'reviewGroupId', 'reviewGroupName']
+
 Page({
-  data: { failedCommands: [], session: {}, available: false, unavailable: false, stations: [], groups: [], canUpload: false, canAnalyze: false, canResolve: false, canCorrectCode: false, canRegistry: false, canAssignGroup: false, providerConfigured: false, stationOptions: [{ name: '全部基地', station_id: '' }], stationId: '', stationIndex: 0, stationPickerOpen: false, stationDraftIndex: 0, stationPickerTicket: 0, stationPickerOptions: [], stationPickerTitle: '选择基地', maps: [], filteredMaps: [], hasMore: false, cursor: '', loading: false, loadingMore: false, detailLoading: false, previewLoading: false, error: '', currentMap: null, selectedMapId: '', itemCount: 0, filteredItems: [], selectedItem: null, search: '', imageUrl: '', imageFailed: false, imageTicket: 0, boxStyle: '', jobDisplay: '', jobMessage: '', latestJob: null, analysisAllowed: false, uploadOpen: false, uploadTitle: '', uploadStationId: '', uploadStationName: '', uploadGroupId: '', uploadGroupName: '不指定管理组', uploadImage: '', captureBusy: false, mutationBusy: false, pendingKind: '', pendingCanRetry: false, commandMessage: '', reviewCode: '', reviewArea: '', reviewUnit: '', reviewReason: '', reviewGroupId: '', reviewGroupName: '' },
-  onLoad(options) { this.initialStation = text(options.station_id) },
-  onShow() { this.hidden = false; return this.reload(false) },
-  onHide() { if (this.searchFilter) this.searchFilter.cancel(); this.hidden = true; this.stopPoll(); this.cancelStationPicker(); this.mutation = null; this.setData({ mutationBusy: false }) },
+  ...listEvents,
+  data: { failedCommands: [], session: {}, available: false, unavailable: false, stations: [], groups: [], canUpload: false, canAnalyze: false, canResolve: false, canCorrectCode: false, canRegistry: false, canAssignGroup: false, providerConfigured: false, stationOptions: [{ name: '全部基地', station_id: '' }], stationId: '', stationIndex: 0, stationPickerOpen: false, stationDraftIndex: 0, stationPickerTicket: 0, stationPickerOptions: [], stationPickerTitle: '选择基地', maps: [], filteredMaps: [], hasMore: false, cursor: '', loading: false, loadingMore: false, detailLoading: false, previewLoading: false, error: '', currentMap: null, selectedMapId: '', itemCount: 0, ponds: blank(), selectedItem: null, imageUrl: '', imageFailed: false, imageTicket: 0, boxStyle: '', jobDisplay: '', jobMessage: '', latestJob: null, analysisAllowed: false, uploadOpen: false, uploadTitle: '', uploadStationId: '', uploadStationName: '', uploadGroupId: '', uploadGroupName: '不指定管理组', uploadImage: '', captureBusy: false, mutationBusy: false, pendingKind: '', pendingCanRetry: false, commandMessage: '', reviewCode: '', reviewArea: '', reviewUnit: '', reviewReason: '', reviewGroupId: '', reviewGroupName: '' },
+  onLoad(options) {
+    this.initialStation = text(options.station_id)
+    // 一张图的塘一次读全（最多 1000 口），在本机搜、分批画；没认出塘号的排最后
+    this.ponds = createList(this, 'ponds', { name: '塘', unit: '口', batch: 30, id: 'item_id', search: '塘号，如0034', scope: () => f.session.snapshot().generation,
+      text: row => [row.codeDisplay, text(row.code_text), text((row.matched_unit || {}).code)],
+      filters: [{ key: 'state', label: '状态', of: row => row.stateDisplay }],
+      sorts: [{ key: 'code', label: '按塘号', by: row => hasCode(row) ? row.codeDisplay : null }],
+      // 清单只传可见字段，避免1000项的原文/疑点被重复传入视图层。
+      view: ({ item_id, codeDisplay, areaDisplay, stateDisplay }) => ({ item_id, codeDisplay, areaDisplay, stateDisplay }) })
+  },
+  // 从塘口详情、选图回来：还是那张图、那口塘，核对时填的内容也还在
+  async onShow() {
+    this.hidden = false; this.keepReview()
+    const mapId = this.data.selectedMapId, item = this.data.selectedItem, generation = this.readGeneration
+    await this.reload(false)
+    if (!item || this.hidden || this.unloaded || generation !== this.readGeneration || this.data.selectedMapId !== mapId || this.data.selectedItem || !this.chooseItem({ currentTarget: { dataset: { id: item.item_id } } })) return
+    this.scrollTo('#map-stage')
+  },
+  onReachBottom() { if (this.data.currentMap) return this.ponds.more() },
+  onHide() { this.hidden = true; this.stopPoll(); this.cancelStationPicker(); this.mutation = null; this.setData({ mutationBusy: false }) },
+  scrollTo(selector) { if (typeof wx.pageScrollTo === 'function') this.setData({}, () => { if (!this.hidden && !this.unloaded) wx.pageScrollTo({ selector, duration: 220 }) }) },
   onUnload() { this.onHide(); this.unloaded = true; this.pendingCapture = null; this.captureTicket = (this.captureTicket || 0) + 1; this.sequence = (this.sequence || 0) + 1; this.detailSequence = (this.detailSequence || 0) + 1; this.mapItems = [] },
   clearReads(error = '', unavailable = false) {
     this.stopPoll(); this.mutation = null; this.captureTicket = (this.captureTicket || 0) + 1; this.pendingCapture = null; this.uploadFile = null; this.pendingCommand = null
     this.cancelStationPicker()
     this.sequence = (this.sequence || 0) + 1; this.detailSequence = (this.detailSequence || 0) + 1
-    this.mapItems = []
-    this.setData({ failedCommands: [], available: false, unavailable, stations: [], groups: [], canUpload: false, canAnalyze: false, canResolve: false, canCorrectCode: false, canRegistry: false, canAssignGroup: false, providerConfigured: false, stationOptions: [{ name: '全部基地', station_id: '' }], stationPickerOptions: [], stationId: '', stationIndex: 0, maps: [], filteredMaps: [], hasMore: false, cursor: '', loading: false, loadingMore: false, detailLoading: false, previewLoading: false, currentMap: null, selectedMapId: '', itemCount: 0, filteredItems: [], selectedItem: null, search: '', imageUrl: '', imageFailed: false, boxStyle: '', jobDisplay: '', jobMessage: '', latestJob: null, analysisAllowed: false, uploadOpen: false, uploadTitle: '', uploadStationId: '', uploadStationName: '', uploadGroupId: '', uploadGroupName: '不指定管理组', uploadImage: '', captureBusy: false, mutationBusy: false, pendingKind: '', pendingCanRetry: false, commandMessage: '', reviewCode: '', reviewArea: '', reviewUnit: '', reviewReason: '', reviewGroupId: '', reviewGroupName: '', error })
+    this.mapItems = []; this.reviewDrafts = null; this.ponds.set([])
+    this.setData({ failedCommands: [], available: false, unavailable, stations: [], groups: [], canUpload: false, canAnalyze: false, canResolve: false, canCorrectCode: false, canRegistry: false, canAssignGroup: false, providerConfigured: false, stationOptions: [{ name: '全部基地', station_id: '' }], stationPickerOptions: [], stationId: '', stationIndex: 0, maps: [], filteredMaps: [], hasMore: false, cursor: '', loading: false, loadingMore: false, detailLoading: false, previewLoading: false, currentMap: null, selectedMapId: '', itemCount: 0, selectedItem: null, imageUrl: '', imageFailed: false, boxStyle: '', jobDisplay: '', jobMessage: '', latestJob: null, analysisAllowed: false, uploadOpen: false, uploadTitle: '', uploadStationId: '', uploadStationName: '', uploadGroupId: '', uploadGroupName: '不指定管理组', uploadImage: '', captureBusy: false, mutationBusy: false, pendingKind: '', pendingCanRetry: false, commandMessage: '', reviewCode: '', reviewArea: '', reviewUnit: '', reviewReason: '', reviewGroupId: '', reviewGroupName: '', error })
   },
   handleError(error, scope, sequence, detail) {
     if (sequence !== this.sequence || (detail !== undefined && detail !== this.detailSequence)) return false
@@ -80,9 +102,9 @@ Page({
     const sequence = this.sequence; this.cursors = new Set(); this.mapItems = []
     if (!f.requireCompany(this)) { this.clearReads(); return }
     const scope = f.session.snapshot(), sameCompany = this.readGeneration === scope.generation, keep = sameCompany ? this.data.selectedMapId : '', stationId = (sameCompany ? this.data.stationId : '') || this.initialStation || ''
-    if (!sameCompany) { this.captureTicket = (this.captureTicket || 0) + 1; this.pendingCapture = null; this.uploadFile = null; this.setData({ uploadOpen: false, uploadTitle: '', uploadStationId: '', uploadStationName: '', uploadGroupId: '', uploadGroupName: '不指定管理组', uploadImage: '', captureBusy: false, pendingKind: '', commandMessage: '' }) }
+    if (!sameCompany) { this.reviewDrafts = null; this.captureTicket = (this.captureTicket || 0) + 1; this.pendingCapture = null; this.uploadFile = null; this.setData({ uploadOpen: false, uploadTitle: '', uploadStationId: '', uploadStationName: '', uploadGroupId: '', uploadGroupName: '不指定管理组', uploadImage: '', captureBusy: false, pendingKind: '', commandMessage: '' }) }
     this.readGeneration = scope.generation
-    this.setData({ available: true, unavailable: false, loading: false, loadingMore: false, detailLoading: false, previewLoading: false, mutationBusy: false, canUpload: false, canAnalyze: false, canResolve: false, canCorrectCode: false, canRegistry: false, canAssignGroup: false, providerConfigured: false, error: '', maps: [], filteredMaps: [], stations: [], groups: [], stationOptions: [{ name: '全部基地', station_id: '' }], stationIndex: 0, stationId: '', currentMap: null, selectedMapId: '', itemCount: 0, filteredItems: [], selectedItem: null, imageUrl: '', boxStyle: '', jobDisplay: '', jobMessage: '', latestJob: null, analysisAllowed: false, hasMore: false, cursor: '' })
+    this.setData({ available: true, unavailable: false, loading: false, loadingMore: false, detailLoading: false, previewLoading: false, mutationBusy: false, canUpload: false, canAnalyze: false, canResolve: false, canCorrectCode: false, canRegistry: false, canAssignGroup: false, providerConfigured: false, error: '', maps: [], filteredMaps: [], stations: [], groups: [], stationOptions: [{ name: '全部基地', station_id: '' }], stationIndex: 0, stationId: '', currentMap: null, selectedMapId: '', itemCount: 0, selectedItem: null, imageUrl: '', boxStyle: '', jobDisplay: '', jobMessage: '', latestJob: null, analysisAllowed: false, hasMore: false, cursor: '' })
     const active = () => sequence === this.sequence && scope.generation === f.session.snapshot().generation
     this.setData({ loading: true })
     try {
@@ -152,7 +174,7 @@ Page({
     const selected = this.data.maps.find(row => row.map_id === this.data.selectedMapId)
     this.cancelStationPicker()
     this.setData({ stationId: station.station_id, stationIndex: index }); this.filterMaps()
-    if (selected && station.station_id && selected.station_id !== station.station_id) { this.stopPoll(); this.detailSequence++; this.mapItems = []; this.setData({ currentMap: null, selectedMapId: '', itemCount: 0, filteredItems: [], selectedItem: null, imageUrl: '', boxStyle: '', detailLoading: false, previewLoading: false, jobDisplay: '', jobMessage: '', latestJob: null, analysisAllowed: false }) }
+    if (selected && station.station_id && selected.station_id !== station.station_id) { this.stopPoll(); this.detailSequence++; this.mapItems = []; this.setData({ currentMap: null, selectedMapId: '', itemCount: 0, selectedItem: null, imageUrl: '', boxStyle: '', detailLoading: false, previewLoading: false, jobDisplay: '', jobMessage: '', latestJob: null, analysisAllowed: false }) }
   },
   commandAllowed(command) {
     return command.kind === 'create' ? this.data.canUpload : command.kind === 'resolve' ? (command.body.decision === 'CORRECT_CODE' ? this.data.canCorrectCode : this.data.canResolve) : this.data.canAnalyze && this.data.providerConfigured
@@ -420,13 +442,13 @@ Page({
     const id = typeof event === 'string' ? event : event.currentTarget.dataset.id
     const listed = this.data.filteredMaps.find(row => row.map_id === id)
     if (!listed || !this.data.available || this.readGeneration !== f.session.snapshot().generation) return
-    this.stopPoll()
+    this.stopPoll(); this.keepReview()
     if (resetWindow) this.pollWindow = null
     const imageUrl = keepImage && this.data.currentMap && this.data.currentMap.map_id === id ? this.data.imageUrl : ''
     const scope = f.session.snapshot(), sequence = this.sequence, detail = (this.detailSequence || 0) + 1; this.detailSequence = detail
     const active = () => !this.hidden && sequence === this.sequence && detail === this.detailSequence && scope.generation === f.session.snapshot().generation
     this.mapItems = []
-    this.setData({ selectedMapId: id, detailLoading: true, previewLoading: false, currentMap: null, itemCount: 0, filteredItems: [], selectedItem: null, imageUrl, imageFailed: false, boxStyle: '', jobDisplay: '', jobMessage: '', latestJob: null, analysisAllowed: false, error: '' })
+    this.setData({ selectedMapId: id, detailLoading: true, previewLoading: false, currentMap: null, itemCount: 0, selectedItem: null, imageUrl, imageFailed: false, boxStyle: '', jobDisplay: '', jobMessage: '', latestJob: null, analysisAllowed: false, error: '' })
     let received = false
     try {
       const value = await f.api.get('/pond-maps/' + encodeURIComponent(id))
@@ -435,7 +457,7 @@ Page({
       received = true
       const job = value.latest_job || value.map.latest_job
       this.mapItems = value.items.map(itemView)
-      this.setData({ currentMap: { ...value.map, stationName: listed.stationName }, itemCount: this.mapItems.length, maps: this.data.maps.map(row => row.map_id === id ? { ...row, latest_job: job || null } : row) }); this.showJob(job); this.filterItems(); this.filterMaps()
+      this.setData({ currentMap: { ...value.map, stationName: listed.stationName }, itemCount: this.mapItems.length, maps: this.data.maps.map(row => row.map_id === id ? { ...row, latest_job: job || null } : row) }); this.showJob(job); this.showItems(id); this.filterMaps()
       const localPath = await f.files.download(value.map.asset_id, { scope, active })
       if (active()) this.setData({ imageUrl: localPath, imageTicket: detail })
       if (active()) this.schedulePoll(job)
@@ -444,22 +466,39 @@ Page({
       else this.handleError(error, scope, sequence, detail)
     } finally { if (active()) this.setData({ detailLoading: false }) }
   },
-  // 搜索框：按键只记搜索词，停顿后再筛列表（打字期间保留旧列表，不每键重渲染）；键盘“搜索”立即筛
-  search(event) { this.setData({ search: event.detail.value }); (this.searchFilter || (this.searchFilter = inputDraft.debounce(() => this.filterItems(), inputDraft.SEARCH_FILTER_DELAY))).schedule() },
-  applySearch() { if (this.searchFilter) this.searchFilter.cancel(); this.filterItems() },
-  filterItems() {
-    const query = this.data.search.trim(), rows = (this.mapItems || []).filter(row => !query || row.codeDisplay.includes(query) || text(row.code_text).includes(query) || text((row.matched_unit || {}).code).includes(query))
-    // 清单只传可见字段，避免1000项的原文/疑点被重复传入视图层。
-    this.setData({ filteredItems: rows.map(({ item_id, codeDisplay, areaDisplay, stateDisplay }) => ({ item_id, codeDisplay, areaDisplay, stateDisplay })) })
-    if (this.data.selectedItem && !rows.some(row => row.item_id === this.data.selectedItem.item_id)) this.setData({ selectedItem: null, boxStyle: '' })
+  // 换一张图：上一张的搜索和筛选不带过来；同一张重读就留着
+  showItems(mapId) {
+    if (this.listedMap && this.listedMap !== mapId) this.ponds.change({ type: 'clear' })
+    this.listedMap = mapId; this.ponds.set(this.mapItems)
+    this.ponds.options('state', [...new Set(this.mapItems.map(row => row.stateDisplay))].map(value => ({ value, label: value })))
+  },
+  // 核对填到一半点了别的塘：先记着，点回来还在（资料有新版本就不再套用）
+  keepReview() {
+    const item = this.data.selectedItem
+    if (!item || !this.reviewStart) return
+    const draft = Object.fromEntries(reviewFields.map(key => [key, this.data[key]])), key = item.item_id + ':' + item.version
+    this.reviewDrafts = this.reviewDrafts || {}
+    if (JSON.stringify(draft) === this.reviewStart) delete this.reviewDrafts[key]
+    else this.reviewDrafts[key] = draft
+  },
+  // 点一行：先到图上看位置；“回到列表”再滑回这一行
+  chooseRow(event) { if (this.chooseItem(event)) this.scrollTo('#map-stage') },
+  toRow() {
+    const id = (this.data.selectedItem || {}).item_id, index = id === undefined ? -1 : this.ponds.reveal(id)
+    this.scrollTo(index < 0 ? '#pond-list' : '#pond-row-' + index)
   },
   chooseItem(event) {
-    if (this.readGeneration !== f.session.snapshot().generation) return
-    const id = event.currentTarget.dataset.id, item = this.data.filteredItems.some(row => row.item_id === id) && (this.mapItems || []).find(row => row.item_id === id)
-    if (!item) return
+    if (this.readGeneration !== f.session.snapshot().generation) return false
+    const id = event.currentTarget.dataset.id, item = (this.mapItems || []).find(row => row.item_id === id)
+    if (!item) return false
+    if (this.data.selectedItem && this.data.selectedItem.item_id === id) return true
+    this.keepReview()
     const box = item.bbox
     const group = this.data.currentMap && this.data.groups.find(row => row.group_id === this.data.currentMap.default_group_id && row.station_id === this.data.currentMap.station_id)
-    this.setData({ selectedItem: item, reviewCode: text((item.matched_unit || {}).code) || text(item.normalized_code) || text(item.code_text), reviewArea: text(item.area_value), reviewUnit: text(item.area_unit), reviewReason: '', reviewGroupId: group ? group.group_id : '', reviewGroupName: group ? group.name : '', boxStyle: validBox(box) ? `left:${box[0] * 100}%;top:${box[1] * 100}%;width:${(box[2] - box[0]) * 100}%;height:${(box[3] - box[1]) * 100}%;` : '' })
+    const fields = { reviewCode: text((item.matched_unit || {}).code) || text(item.normalized_code) || text(item.code_text), reviewArea: text(item.area_value), reviewUnit: text(item.area_unit), reviewReason: '', reviewGroupId: group ? group.group_id : '', reviewGroupName: group ? group.name : '' }
+    this.reviewStart = JSON.stringify(fields)
+    this.setData({ selectedItem: item, ...fields, ...(this.reviewDrafts || {})[item.item_id + ':' + item.version], boxStyle: validBox(box) ? `left:${box[0] * 100}%;top:${box[1] * 100}%;width:${(box[2] - box[0]) * 100}%;height:${(box[3] - box[1]) * 100}%;` : '' })
+    return true
   },
   openRegistry() { if (this.data.canRegistry && this.data.available && this.readGeneration === f.session.snapshot().generation) f.route('/pages/pondRegistry/index' + (this.data.stationId ? f.query({ station_id: this.data.stationId }) : '')) },
   openProduction() {

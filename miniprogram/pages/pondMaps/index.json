@@ -1,1 +1,1 @@
-{"navigationBarTitleText":"基地地图","usingComponents":{}}
+{"navigationBarTitleText":"基地地图","usingComponents":{"list-bar":"/components/list-bar/index","list-foot":"/components/list-foot/index"}}

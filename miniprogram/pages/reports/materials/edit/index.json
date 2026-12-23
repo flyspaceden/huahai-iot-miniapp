@@ -3,6 +3,7 @@
   "usingComponents": {
     "large-selector": "/components/large-selector/index",
     "date-only-picker": "/components/date-only-picker/index",
-    "record-time": "/components/record-time/index"
+    "record-time": "/components/record-time/index",
+    "list-bar": "/components/list-bar/index"
   }
 }

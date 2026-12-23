@@ -2,7 +2,7 @@
 // 后端接口（平台 src/huahai_iot_farm/api.py，均在 /organizations/{公司} 下，经 f.api 自动拼前缀）：
 //   GET  /device-board?unit_id=                        设备清单；塘成员（iot.telemetry.read + 塘范围）只看自己可见塘里装着的设备，
 //                                                      设备负责人（collection.read）看全公司；每台带 can_report，响应带 scope=PONDS|COMPANY
-//   GET  /device-work-orders?status=&device_id=&unit_id= 报修单（最多 200 条，未完成在前，带 photo_ids[] 与 status_label）
+//   GET  /device-work-orders?status=&device_id=&unit_id= 报修单（最多 200 条，未完成在前，带 photo_ids[] 与 status_label）；带 offset 就按页取，附总数 total
 //   POST /device-work-orders                           报修 { client_command_id, device_kind, device_id, title(1-100), detail(≤2000), photo_ids(≤6) }
 // 照片先按“异常”登记到设备所在塘（POST /photos 带 unit_id），拿到 photo_id 随报修提交；不在该塘的照片会被 422 PHOTO_INVALID 拒绝。
 const { clock } = require('./alerts')
@@ -53,6 +53,7 @@ function deviceView(item, order, now = Date.now()) {
     placeText: item.unit_name || (item.installed === false ? '未安装' : '塘口待核对'),
     statusText: item.data_status_label || '状态待核对',
     statusTone: STATUS_TONES[status] || 'muted',
+    lastAt: item.last_data_at || '',
     lastText: last ? '最后数据 ' + last : item.installed === false ? '' : '还没有收到数据',
     reviewText: item.needs_review ? '归属待核对' : '',
     abnormal,
@@ -74,7 +75,7 @@ function noteFor(order) {
 function orderView(order, names = {}, now = Date.now()) {
   return {
     order_id: order.order_id, title: order.title || '报修', detail: order.detail || '',
-    deviceText: names[order.device_id] || '设备',
+    deviceText: names[order.device_id] || order.device_name || '设备',
     statusText: statusLabel(order), tone: ORDER_TONES[order.status] || 'muted',
     timeText: clock(order.created_at, now) ? '报修于 ' + clock(order.created_at, now) : '',
     closedText: order.status === 'DONE' && clock(order.closed_at, now) ? '完成于 ' + clock(order.closed_at, now) : '',
@@ -85,21 +86,13 @@ function orderView(order, names = {}, now = Date.now()) {
   }
 }
 
-// 设备清单 + 报修单 → 页面数据；unitId 给出时只看这口塘的设备与报修单。
+// 设备清单 + 报修单 → 页面数据；unitId 给出时只看这口塘的设备。names 给报修记录写“哪台、哪口塘”。
 function boardView(board, orders, { unitId = '', now = Date.now() } = {}) {
-  const latest = latestOrders(orders)
-  const all = ((board && board.items) || []).filter(item => item && item.device_id && (!unitId || item.unit_id === unitId))
-  const devices = all.map(item => deviceView(item, latest[item.device_id], now))
+  const latest = latestOrders(orders), items = ((board && board.items) || []).filter(item => item && item.device_id)
+  const devices = items.filter(item => !unitId || item.unit_id === unitId).map(item => deviceView(item, latest[item.device_id], now))
   const names = {}
-  for (const item of (board && board.items) || []) if (item && item.device_id) names[item.device_id] = (item.name || '') + (item.unit_name ? '（' + item.unit_name + '）' : '')
-  const records = (orders || []).filter(o => o && (!unitId || o.unit_id === unitId)).map(o => orderView(o, names, now))
-  return {
-    problems: devices.filter(d => d.abnormal),
-    normal: devices.filter(d => !d.abnormal),
-    records,
-    count: devices.length,
-    canReport: devices.some(d => d.canReport),
-  }
+  for (const item of items) names[item.device_id] = (item.name || '') + (item.unit_name ? '（' + item.unit_name + '）' : '')
+  return { problems: devices.filter(d => d.abnormal), normal: devices.filter(d => !d.abnormal), names, count: devices.length }
 }
 
 // 我的塘卡片上的一行设备摘要：按塘统计异常台数和未完成报修。

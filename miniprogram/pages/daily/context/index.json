@@ -1,1 +1,1 @@
-{"navigationBarTitleText":"塘口/地块","usingComponents":{"unit-summary":"/components/unit-summary/index","large-selector":"/components/large-selector/index"}}
+{"navigationBarTitleText":"塘口/地块","usingComponents":{"unit-summary":"/components/unit-summary/index","list-bar":"/components/list-bar/index","list-foot":"/components/list-foot/index"}}

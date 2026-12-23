@@ -8,7 +8,7 @@ function load(failFirst = false) {
   const calls = [], toasts = [], store = {}
   const scope = { authMode: 'IAM_COOKIE', userId: 'admin1', adminUserId: 'admin1', organizationId: '', generation: 1 }
   const farm = {
-    config: {}, uuid: () => 'cmd-1', displayError: e => e.message, refreshPlatform: async () => true,
+    config: {}, uuid: () => 'cmd-1', displayError: e => e.message, requirePlatform: async () => true, refreshPlatform: async () => true,
     session: { publicSnapshot: () => ({ ...scope }) },
     adminAuth: {
       requestAdmin: async (p, o) => { calls.push([p, o]); if (failFirst && calls.filter(c => c[0] === '/organizations/open').length === 1) throw Object.assign(new Error('网络中断'), { status: 0, reason_code: 'NETWORK' }); return { organization_id: 'org1', name: '海湾水产', status: 'ACTIVE', version: 1, super_admin: { user_id: 'u9', display_name: '李四', phone_masked: '139****0001', reused: false } } },
@@ -23,9 +23,10 @@ function load(failFirst = false) {
   const shared = path.resolve(__dirname, '../miniprogram/platform/shared.js'), target = path.resolve(__dirname, '../miniprogram/platform/companies/index.js')
   try { delete require.cache[shared]; delete require.cache[target]; require(target) } finally { Module._load = original }
   const page = { ...definition, data: JSON.parse(JSON.stringify(definition.data)) }
-  page.setData = function (patch) { Object.assign(this.data, patch) }
+  page.setData = function (patch) { for (const [key, value] of Object.entries(patch)) { const parts = key.replace(/\[(\d+)\]/g, '.$1').split('.'); let at = this.data; for (const part of parts.slice(0, -1)) at = at[part]; at[parts.at(-1)] = value } }
   page.ctx = { active: () => true, set: v => page.setData(v), admin: (p, o) => p.startsWith('/organizations?') ? farm.adminAuth.requestAdminPage(p, o) : farm.adminAuth.requestAdmin(p, o), adminPage: (p, o) => farm.adminAuth.requestAdminPage(p, o) }
-  return { page, calls, toasts }
+  page.onLoad({})
+  return { page, calls, toasts, farm }
 }
 const fill = (page, name, adminName, adminPhone) => { page.create(); Object.assign(page.data, { name, adminName, adminPhone }) }
 
@@ -72,4 +73,29 @@ test('uncertain failure then 核对原操作 reuses the same idempotency key', a
   assert.equal(posts[1][1].idempotencyKey, 'cmd-1')
   assert.equal(JSON.stringify(posts[0][1].data), JSON.stringify(posts[1][1].data))
   assert.equal(page.data.notice, '海湾水产已开通')
+})
+
+test('提交后切出去再回来：表单收起、说清楚办成没有，不会再开一家', async () => {
+  const flush = () => new Promise(done => setImmediate(done))
+  for (const backFirst of [false, true]) {
+    const { page, calls, farm } = load(), send = farm.adminAuth.requestAdmin
+    let release
+    farm.adminAuth.requestAdmin = async (path, options) => { const result = await send(path, options); if (path === '/organizations/open') await new Promise(done => { release = done }); return result }
+    await page.onShow()
+    fill(page, '海湾水产', '李四', '13900000001')
+    const saving = page.save(); await flush()
+    page.onHide()
+    if (backFirst) {
+      // 人先回来，还没办完：表单不在了，说明有一项待核对
+      await page.onShow()
+      assert.deepEqual([page.data.editor, page.data.name, page.data.unknown, page.data.pendingLabel], [false, '', true, '开通公司：海湾水产'])
+      release(); await saving; await flush()
+    } else { release(); await saving; await page.onShow() }
+    assert.deepEqual([page.data.editor, page.data.name, page.data.adminPhone, page.data.unknown, page.data.busy], [false, '', '', false, false])
+    assert.equal(page.data.notice, '开通公司：海湾水产，已办好。')
+    await page.save()
+    assert.equal(calls.filter(c => c[0] === '/organizations/open').length, 1)
+    // 说过一次就不再说；之后离开再回来照旧停在原处
+    page.onHide(); await page.onShow(); assert.equal(page.data.notice, '')
+  }
 })

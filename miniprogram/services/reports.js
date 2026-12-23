@@ -35,6 +35,12 @@ function periodComparison(value){
  if(!object(value)||!['READY','PARTIAL','INSUFFICIENT'].includes(value.state)||!object(value.windows)||!identifier(value.windows.current&&value.windows.current.unit_id)||value.windows.current.unit_id!==(value.windows.reference||{}).unit_id||value.windows.current.time_zone!==value.windows.reference.time_zone||!Array.isArray(value.water)||!value.water.every(channel)||!Array.isArray(value.environment)||!value.environment.every(channel)||!Array.isArray(value.production)||value.production.some(row=>!object(row)||!text(row.field)||!text(row.label)||!['RECORDED_ONLY','NO_RECORDS','UNKNOWN_UNIT','UNKNOWN'].includes(row.state)||!['current','reference','difference','percentage'].every(key=>num(row[key]))||!notes(row.notes))||!object(value.alerts)||!alert(value.alerts.current)||!alert(value.alerts.reference)||!integer(value.alerts.shared_event_count)||!notes(value.alerts.notes)||!notes(value.limitations))invalid('时段对比资料未完整读取，请重新读取')
  comparisonWindow(value.windows.current);comparisonWindow(value.windows.reference);try{clock.advanced(value.data_cutoff_at)}catch(_){invalid('对比资料截止未完整读取，请重新读取')}return value
 }
+// 系统编的批次号是一长串，光看它分不清：写上品种、在哪口塘、哪天开始，按塘名也搜得到
+function batchLabel(row, units) {
+  const names = units.filter(unit => row.unit_ids.includes(unit.unit_id)).map(unit => unit.name), code = row.batch_code
+  return [row.species_name, names.length > 3 ? names.slice(0, 3).join('、') + '等 ' + names.length + ' 口' : names.join('、'), (row.start_date || '').slice(0, 10),
+    '批次 ' + (code.startsWith('FARM-') ? code.slice(-8) : code), row.status === 'COMPLETED' ? '已结束' : ''].filter(Boolean).join(' · ')
+}
 function options(value) {
   if (!object(value) || !Array.isArray(value.unit_options) || !Array.isArray(value.batch_options)) invalid('报告对象目录未完整读取，请重试')
   permissions(value.permissions)
@@ -42,7 +48,7 @@ function options(value) {
   // 单元类型：旧后端不带；带了必须是文字（塘口 POND / 地块 FIELD）
   if (value.unit_options.some(row => row.unit_type !== undefined && row.unit_type !== null && typeof row.unit_type !== 'string')) invalid('报告对象目录未完整读取，请重试')
   if (value.batch_options.some(row => !object(row) || !identifier(row.batch_id) || typeof row.can_generate!=='boolean' || typeof row.can_edit_lab!=='boolean' || !text(row.batch_code) || !Array.isArray(row.unit_ids) || !row.unit_ids.every(identifier) || !['ACTIVE', 'COMPLETED'].includes(row.status) || !date(row.start_date, true) || !date(row.end_date, true)) || new Set(value.batch_options.map(row => row.batch_id)).size !== value.batch_options.length) invalid('报告批次目录未完整读取，请重试')
-  return { ...value, unit_options: value.unit_options.map(row => ({ ...row, choiceLabel: row.unit_type ? category.unitOptionLabel(row) : [row.base_name, row.name].filter(Boolean).join(' · '),zoneLabel:clock.zoneLabel(row.business_timezone) })), batch_options: value.batch_options.map(row => ({ ...row, choiceLabel: [row.species_name, row.batch_code].filter(Boolean).join(' · ') })) }
+  return { ...value, unit_options: value.unit_options.map(row => ({ ...row, choiceLabel: row.unit_type ? category.unitOptionLabel(row) : [row.base_name, row.name].filter(Boolean).join(' · '),zoneLabel:clock.zoneLabel(row.business_timezone) })), batch_options: value.batch_options.map(row => ({ ...row, choiceLabel: batchLabel(row, value.unit_options) })) }
 }
 function report(value) {
   if(object(value)&&value.comparison!==undefined)comparisonSpec(value.comparison)
@@ -51,8 +57,9 @@ function report(value) {
   if(Object.prototype.hasOwnProperty.call(value,'awaiting_batch_completion')&&typeof value.awaiting_batch_completion!=='boolean'||Object.prototype.hasOwnProperty.call(value,'batch_status')&&value.batch_status!==null&&!['PLANNED','ACTIVE','COMPLETED','CANCELLED'].includes(value.batch_status))invalid('批次报告等待状态未完整读取，请重新读取')
   return { ...value, typeLabel: value.report_type === 'BATCH' ? '批次报告' : '塘口报告', periodLabel: value.date_from + ' 至 ' + value.date_to, zoneLabel: clock.zoneLabel(value.time_zone), stateLabel: value.awaiting_batch_completion===true?'仍在养，完整报告待再次结批':{PENDING:value.latest_version?'等待生成新版':'等待生成',RUNNING:value.latest_version?'正在生成新版':'正在生成',FAILED:value.latest_version?'新版生成失败':'生成失败',CURRENT:value.latest_version?'正式版':'正在准备'}[value.update_state], errorLabel:value.update_error?displayError({message:value.update_error},'新版生成暂未完成，请重新读取'):'' }
 }
+// 按页码取的带总数、没有游标；按游标取的还有下一页就必须给游标
 function page(value, parser = row => row) {
-  if (!object(value) || !Array.isArray(value.items) || typeof value.has_more !== 'boolean' || value.has_more && !text(value.next_cursor)) invalid('报告列表分页未完整读取，请重试')
+  if (!object(value) || !Array.isArray(value.items) || typeof value.has_more !== 'boolean' || value.has_more && !text(value.next_cursor) && !integer(value.total)) invalid('报告列表分页未完整读取，请重试')
   return { ...value, items: value.items.map(parser) }
 }
 function job(value, expected = {}) {

@@ -1,5 +1,5 @@
 {
   "navigationBarTitleText": "设备与报修",
   "enablePullDownRefresh": true,
-  "usingComponents": {}
+  "usingComponents": { "list-bar": "/components/list-bar/index", "list-foot": "/components/list-foot/index" }
 }

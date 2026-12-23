@@ -46,6 +46,16 @@
 - **测试**：`node --test tests/membership.test.cjs tests/membership-denial.test.cjs`；全量 `TZ=Asia/Shanghai node scripts/ci-test.js`，静态检查 `node scripts/verify.js`（路由 87 = 主包 52 + 分包 35）。
 - **上线顺序**：后端（平台分支 `claude/billing-phase2`）先上，小程序后上传。上传、体验版、提审、发布都要用户单独授权。
 
+## 长列表（2026-12-23）
+
+所有会越积越长的列表用同一套做法：先出 20 条（照片 30 张），往下滑接着加载；上面一行搜索、筛选、排序，条件从底部弹出来选；从详情返回停在原处。规则和接口参数以平台仓库 `docs/plans/LONG_LISTS_20261223.md` 为准。
+
+- **部件**：`services/list-view.js`（`createList`，页面里用 `listEvents` 接事件）、`components/list-bar`（搜索、筛选、排序）、`components/list-foot`（还有多少、没读出来、回到顶部）。新做列表照用，不要另写。
+- **一次读全的**给 `createList` 整份数据，在本机搜、筛、排；**会一直涨的**写 `load`，每次向后端要一批（`offset` + `limit`）。
+- **名字排序**用 `services/list-view.js` 的 `compare`（9号塘在 10号塘 前面），不要用 `localeCompare`。
+- **测试**：`node --test tests/list-view.test.js`；全量 `TZ=Asia/Shanghai node scripts/ci-test.js`。
+- **上线顺序**：平台先上，小程序后上传。新小程序连旧后端会读不出作业、待复核、单据等列表。
+
 ## 代码边界
 
 前端在本项目 miniprogram 目录实现，使用统一HTTP农户接口。新的数据库、接口和管理页面属于现有物联网后端及 admin-web；实施前核实最新开发基线，不直接在历史发布目录或旧 main 上开发。

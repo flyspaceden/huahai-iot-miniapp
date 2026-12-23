@@ -34,7 +34,8 @@ function scene(custom, codes = permissions, configured = true) {
   const queue = JSON.stringify(h.f.queue.list()), p = page('equipment', h.f); p.onLoad({})
   return { ...h, p, unchanged() { assert.equal(h.f.selectedUnit().unit_id, 'kept-work-unit'); assert.equal(JSON.stringify(h.f.queue.list()), queue) } }
 }
-async function open(h, kind = 'GATEWAY') { if (h.p.data.kind !== kind) await h.p.tab(click(kind, 'kind')); await h.p.open(click(kind === 'GATEWAY' ? 'box-a' : kind === 'SENSOR' ? 'sensor-a' : 'change-a')) }
+const rows = p => p.list().rows, shown = p => p.data[p.data.view === 'CHANGES' ? 'changes' : 'devices'].items
+async function open(h, kind = 'GATEWAY') { const view = kind === 'CHANGES' ? kind : 'DEVICES'; if (h.p.data.view !== view) await h.p.tab(click(view, 'view')); await h.p.open(click(kind === 'GATEWAY' ? 'box-a' : kind === 'SENSOR' ? 'sensor-a' : 'change-a')) }
 async function start(h, action) { await h.p.start(click(action, 'action')); h.p.input(input('reason', '现场核对后登记')) }
 function pick(p, kind, index = 0) { p.picker(click(kind, 'kind')); const event = { currentTarget: { dataset: { ticket: p.data.pickerTicket, index } } }; p.choosePicker(event); p.confirmPicker(event) }
 async function deploy(h) { await open(h); await start(h, 'DEPLOY'); pick(h.p, 'station'); pick(h.p, 'target') }
@@ -54,6 +55,15 @@ test('只读查看本次登记指标，无动作权限不显示登记动作', as
 test('整盒同公司跨基地用稳定塘ID、源CAS、实际时间和原因，不提交station或当前作业', async () => {
   const h = scene(); await h.p.reload(); await deploy(h); await h.p.timeChange({ detail: { value: '2026-10-19T08:00:00+08:00' } }); pick(h.p, 'station'); pick(h.p, 'target'); await h.p.submit()
   const sent = h.requests.find(r => r.method === 'POST'); assert.equal(sent.path, '/collection/gateways/box-a/deployment-moves'); assert.equal(sent.body.target_unit_id, 'pond-b'); assert.equal(sent.body.occurred_at, '2026-10-19T08:00:00+08:00'); assert.deepEqual(sent.body.expected, expected); assert(!('station_id' in sent.body)); assert.equal(h.p.data.receipt.businessLabel, '已登记'); assert.equal(h.p.data.receipt.states[0].syncLabel, '等待设备同步'); h.unchanged()
+})
+test('选目标塘：按数字排，输入名字找不把面积算进去，点“确定”的就是标出来的那口', async () => {
+  const many = [30, 2, 23, 12, ...Array.from({ length: 12 }, (_, i) => 40 + i)].map(n => ({ ...units[0], unit_id: 'pond-' + n, code: '', name: n + '号塘', area_value: n === 23 ? '12.300' : '18.000' }))
+  const h = scene(route => route.startsWith('/collection/options?') && route.includes('source_id') ? { kind: 'DEPLOY', source_id: 'box-a', expected, source: gateway, units: many, gateways } : undefined)
+  await h.p.reload(); await open(h); await start(h, 'DEPLOY'); pick(h.p, 'station'); h.p.picker(click('target', 'kind'))
+  const names = () => h.p.data.pickerShown.map(row => row.label.split(' / ')[1]), dataset = { ticket: h.p.data.pickerTicket }
+  assert.deepEqual(names().slice(0, 4), ['2号塘', '12号塘', '23号塘', '30号塘'])
+  h.p.findPicker({ currentTarget: { dataset }, detail: { value: '12' } }); assert.deepEqual(names(), ['12号塘'])
+  h.p.confirmPicker({ currentTarget: { dataset } }); assert.equal(h.p.data.form.targetId, 'pond-12'); h.unchanged()
 })
 test('实物注册只交已选配置证据，不伪造UUID或通道，不自动注册', async () => {
   const h = scene(); await h.p.reload(); await open(h); await start(h, 'REGISTER'); assert.equal(h.requests.filter(r => r.method === 'POST').length, 0); await h.p.submit(); assert.match(h.p.data.error, /探头/); pick(h.p, 'candidate'); await h.p.submit()
@@ -94,7 +104,7 @@ test('选项旧picker及源目标撤权不能落新值或发POST', async () => {
   const h = scene(); await h.p.reload(); await open(h); await start(h, 'DEPLOY'); h.p.picker(click('station', 'kind')); const old = { currentTarget: { dataset: { ticket: h.p.data.pickerTicket, index: 0 } } }; h.p.optionSequence++; h.p.confirmPicker(old); assert.equal(h.p.data.form.stationId, ''); h.respond(() => { throw failure() }); await h.p.loadOptions(); assert.equal(h.p.data.available, false); assert.equal(h.p.data.selected, null); await h.p.submit(); assert(!h.requests.some(r => r.method === 'POST'))
 })
 test('实际时间只用源基地zone，历史跨日，缺zone明确UTC，坏时间待核对', async () => {
-  const h = scene(); await h.p.reload(); await open(h); await start(h, 'DEPLOY'); assert.equal(h.p.data.timeZone, 'Asia/Shanghai'); await h.p.cancelForm(); await open(h, 'CHANGES'); assert.equal(h.p.data.selected.occurredLabel, '2026-10-19 07:30 北京时间'); const missing = scene(route => route.startsWith('/collection/changes?') ? { items: [{ ...change, business_timezone: '' }], has_more: false } : undefined); await missing.p.reload(); await missing.p.tab(click('CHANGES', 'kind')); assert.match(missing.p.data.rows[0].occurredLabel, /23:30 协调世界时/)
+  const h = scene(); await h.p.reload(); await open(h); await start(h, 'DEPLOY'); assert.equal(h.p.data.timeZone, 'Asia/Shanghai'); await h.p.cancelForm(); await open(h, 'CHANGES'); assert.equal(h.p.data.selected.occurredLabel, '2026-10-19 07:30 北京时间'); const missing = scene(route => route.startsWith('/collection/changes?') ? { items: [{ ...change, business_timezone: '' }], has_more: false } : undefined); await missing.p.reload(); await missing.p.tab(click('CHANGES', 'view')); assert.match(shown(missing.p)[0].occurredLabel, /23:30 协调世界时/)
 })
 test('网络未知的迟到成功不清新公司pending，页面不自动补发安全动作', async () => {
   const held = deferred(), h = scene((_, method) => method === 'POST' ? held.promise : undefined); await h.p.reload(); await deploy(h); const saving = h.p.submit(); await wait(() => h.requests.some(r => r.method === 'POST')); h.f.session.select({}, { organization_id: 'company-b' }); await h.p.reload(); h.p.setData({ notice: '新公司自己的信息' }); held.resolve(receipt); await saving; assert.equal(h.p.data.notice, '新公司自己的信息'); assert.equal(h.f.session.load('collection-command-v1', null), null); assert.equal(h.requests.filter(r => r.method === 'POST').length, 1)
@@ -102,7 +112,7 @@ test('网络未知的迟到成功不清新公司pending，页面不自动补发�
 test('八种action-only全部只走最小options，静态回执不偷读设备或历史', async () => {
   for (const action of ['REGISTER', 'DEPLOY', 'TRANSFER', 'CORRECT', 'VOID', 'REVIEW', 'CONTROL_PAUSE', 'CONTROL_RECONFIRM']) {
     const permission = { REGISTER: 'register', DEPLOY: 'deploy', TRANSFER: 'transfer', CORRECT: 'correct', VOID: 'void', REVIEW: 'review', CONTROL_PAUSE: 'control_pause', CONTROL_RECONFIRM: 'control_reconfirm' }[action]
-    const h = scene(null, ['collection.' + permission]); await h.p.reload(); assert.equal(h.p.data.canRead, false); assert.equal(h.p.data.sourceAction, action); await h.p.open(click(h.p.data.rows[0].rowId)); await start(h, action)
+    const h = scene(null, ['collection.' + permission]); await h.p.reload(); assert.equal(h.p.data.canRead, false); assert.equal(h.p.data.sourceAction, action); await h.p.open(click(shown(h.p)[0].rowId)); await start(h, action)
     if (action === 'REGISTER') pick(h.p, 'candidate')
     if (action === 'DEPLOY' || action === 'CORRECT') { pick(h.p, 'station'); pick(h.p, 'target') }
     if (action === 'TRANSFER') { pick(h.p, 'target'); pick(h.p, 'bus'); h.p.input(input('address', '7')) }
@@ -131,12 +141,12 @@ test('超8资源的options拒绝，保持合同上限而不删CAS凑数', async 
 test('取消正在读取的表单会结算loading，迟到options不恢复旧表单', async () => {
   const held = deferred(), h = scene(route => route.startsWith('/collection/options?') ? held.promise : undefined); await h.p.reload(); await open(h); const reading = start(h, 'DEPLOY'); await wait(() => h.requests.some(row => row.path.startsWith('/collection/options?'))); h.p.cancelForm(); assert.equal(h.p.data.loading, false); held.resolve({ kind: 'DEPLOY', source_id: 'box-a', source: gateway, expected, units, gateways }); await reading; assert.equal(h.p.data.operation, ''); assert.equal(h.p.data.optionsReady, false); assert.equal(h.p.data.loading, false)
 })
-test('用户选择详情及表单在真实setData回调后定位，迟到/隐藏/换公司不滚动', async () => {
+test('点开详情从头看、表单滚到眼前，都等真实setData回调，迟到/隐藏/换公司不滚动', async () => {
   const callbacks = [], scrolls = [], h = scene(); const set = h.p.setData; h.p.setData = (data, callback) => { set(data); if (callback) callbacks.push(callback) }
   // 原生API仅记录调用，不进行界面操作。
   const filename = path.join(__dirname, '../miniprogram/pages/equipment/index.js'), vm = require('node:vm'); let p
   vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { Page: value => { p = value }, wx: { pageScrollTo: value => scrolls.push(value) }, require: name => name.endsWith('/farm') ? h.f : require(path.resolve(path.dirname(filename), name)) })
-  p.data = structuredClone(p.data); p.setData = (data, callback) => { Object.assign(p.data, data); if (callback) callbacks.push(callback) }; p.onLoad({}); await p.reload(); await p.open(click('box-a')); assert.equal(scrolls.length, 0); callbacks.splice(0).forEach(fn => fn()); assert.equal(scrolls[0].selector, '#equipment-detail'); await p.start(click('DEPLOY', 'action')); p.onHide(); callbacks.splice(0).forEach(fn => fn()); assert.equal(scrolls.length, 1)
+  p.data = structuredClone(p.data); p.setData = (data, callback) => { Object.assign(p.data, data); if (callback) callbacks.push(callback) }; p.onLoad({}); await p.reload(); await p.open(click('box-a')); assert.equal(scrolls.length, 0); callbacks.splice(0).forEach(fn => fn()); assert.equal(scrolls[0].scrollTop, 0); assert.equal(p.data.detailOpen, true); await p.start(click('DEPLOY', 'action')); p.onHide(); callbacks.splice(0).forEach(fn => fn()); assert.equal(scrolls.length, 1)
 })
 test('写回执逐盒保留不同配置/控制状态，不用单个APPLIED覆盖另一盒待同步', async () => {
   const mixed = { ...receipt, resources: [...receipt.resources, { kind: 'GATEWAY', id: 'box-b', version: 8 }, { kind: 'SENSOR', id: 'sensor-a', version: 5 }], technical_sync: { 'box-a': { status: 'WAITING_DEVICE' }, 'box-b': { status: 'APPLIED' } }, control: { 'box-a': { state: 'PAUSED' }, 'box-b': { state: 'RECONFIRMED' } } }
@@ -192,7 +202,7 @@ test('REGISTER保留合法probe.a:1技术ref，不按UUID误滤或自动合并�
 for (const stage of ['reload', 'more', 'open', 'options', 'retry', 'write']) test(stage + '真实API 401已logout仍清当前读副本和锁，保原公司队列及原command', async () => {
   let reject = false
   const h = scene((route, method) => {
-    const target = stage === 'reload' ? route === '/bootstrap' : stage === 'more' ? route.includes('cursor=later') : stage === 'open' ? route === '/collection/equipment/gateways/box-a' : stage === 'options' ? route.startsWith('/collection/options?') : stage === 'write' ? method === 'POST' : route.startsWith('/sync/receipts/')
+    const target = stage === 'reload' ? route === '/bootstrap' : stage === 'more' ? route.startsWith('/collection/changes?') : stage === 'open' ? route === '/collection/equipment/gateways/box-a' : stage === 'options' ? route.startsWith('/collection/options?') : stage === 'write' ? method === 'POST' : route.startsWith('/sync/receipts/')
     if (reject && target) throw failure('AUTH_REQUIRED', 401)
     if (stage === 'retry' && method === 'POST') throw offline()
   })
@@ -201,12 +211,12 @@ for (const stage of ['reload', 'more', 'open', 'options', 'retry', 'write']) tes
   if (stage === 'write') { await start(h, 'DEPLOY'); pick(h.p, 'station'); pick(h.p, 'target') }
   const queueKey = 'farm:page-user:company-a:queue:v1', commandKey = 'farm:page-user:company-a:collection-command-v1', queue = JSON.stringify(h.stored.get(queueKey)), command = JSON.stringify(h.stored.get(commandKey)); reject = true
   if (stage === 'reload') await h.p.reload()
-  else if (stage === 'more') { h.p.setData({ cursor: 'later' }); await h.p.more() }
+  else if (stage === 'more') { h.p.leaveDetail(); await h.p.tab(click('CHANGES', 'view')) }
   else if (stage === 'open') await h.p.open(click('box-a'))
   else if (stage === 'options') await h.p.start(click('DEPLOY', 'action'))
   else if (stage === 'write') await h.p.submit()
   else await h.p.retry()
-  assert.equal(h.f.session.snapshot().userId, ''); assert.equal(h.p.data.available, false); assert.equal(h.p.data.canRead, false); assert.equal(h.p.data.rows.length, 0); assert.equal(h.p.data.selected, null); assert.equal(Object.keys(h.p.data.permissions).length, 0); assert.equal(h.p.data.loading, false); assert.equal(h.p.data.detailLoading, false); assert.equal(h.p.data.saving, false); assert.equal(h.p.data.canRetry, false); assert.equal(JSON.stringify(h.stored.get(queueKey)), queue); if (stage === 'write') { assert.equal(h.stored.get(commandKey).attempted, true); assert.equal(h.p.data.pending, true) } else assert.equal(JSON.stringify(h.stored.get(commandKey)), command)
+  assert.equal(h.f.session.snapshot().userId, ''); assert.equal(h.p.data.available, false); assert.equal(h.p.data.canRead, false); assert.equal(rows(h.p).length, 0); assert.equal(shown(h.p).length, 0); assert.equal(h.p.data.detailOpen, false); assert.equal(h.p.data.selected, null); assert.equal(Object.keys(h.p.data.permissions).length, 0); assert.equal(h.p.data.loading, false); assert.equal(h.p.data.detailLoading, false); assert.equal(h.p.data.saving, false); assert.equal(h.p.data.canRetry, false); assert.equal(JSON.stringify(h.stored.get(queueKey)), queue); if (stage === 'write') { assert.equal(h.stored.get(commandKey).attempted, true); assert.equal(h.p.data.pending, true) } else assert.equal(JSON.stringify(h.stored.get(commandKey)), command)
 })
 for (const next of ['company', 'login', 'sequence', 'hidden']) test('迟到options401不清新' + next + '上下文或显示旧设备', async () => {
   const late = deferred(); let pending = false; const h = scene(route => pending && route.startsWith('/collection/options?') ? late.promise : undefined); await h.p.reload(); await open(h); pending = true; const operation = h.p.start(click('DEPLOY', 'action')); await wait(() => h.p.data.loading)
@@ -215,14 +225,14 @@ for (const next of ['company', 'login', 'sequence', 'hidden']) test('迟到optio
   if (next === 'login') { h.f.session.login({ user: { user_id: 'page-user' }, access_token: 'new-token' }); h.f.session.select({}, { organization_id: 'company-a', name: '测试公司A' }) }
   if (next === 'hidden') h.p.onHide()
   else await h.p.reload()
-  const sequence = h.p.sequence, available = h.p.data.available, rows = h.p.data.rows.length; late.reject(failure('AUTH_REQUIRED', 401)); await operation
-  assert.equal(h.p.sequence, sequence); assert.equal(h.p.data.available, available); assert.equal(h.p.data.rows.length, rows); assert.equal(h.f.session.snapshot().userId, next === 'sequence' || next === 'hidden' ? '' : 'page-user')
+  const sequence = h.p.sequence, available = h.p.data.available, count = rows(h.p).length; late.reject(failure('AUTH_REQUIRED', 401)); await operation
+  assert.equal(h.p.sequence, sequence); assert.equal(h.p.data.available, available); assert.equal(rows(h.p).length, count); assert.equal(h.f.session.snapshot().userId, next === 'sequence' || next === 'hidden' ? '' : 'page-user')
 })
 
 const timelineDiscrepancy = { state: 'NEEDS_REVIEW', reason_codes: ['COLLECTION_SOURCE_TIMELINE_CONFLICT'], change_ids: ['change-a'] }
 const disputedSensor = { ...sensor, discrepancy: timelineDiscrepancy, current_deployment: null, current_installation: { gateway_id: 'box-a', resolution_state: 'UNPROVEN' }, control: { state: 'PAUSED' } }
 test('来源冲突显示待核且不猜塘，用户才读取相关记录，使用既有更正入口', async () => {
-  const h = scene(route => route === '/collection/equipment/sensors/sensor-a' ? disputedSensor : route === '/collection/changes/change-a' ? { ...change, discrepancy: timelineDiscrepancy } : undefined); await h.p.reload(); await open(h, 'SENSOR'); assert.equal(h.p.data.discrepancyReview, true); assert.equal(h.p.data.selected.placeLabel, '归属待核对'); assert.equal(h.p.data.selected.controlLabel, '控制关系已暂停'); assert(!h.requests.some(row => row.path === '/collection/changes/change-a')); await h.p.open(click('change-a', 'change')); assert.equal(h.p.data.kind, 'CHANGES'); assert.equal(h.p.data.selected.change_id, 'change-a'); assert(h.p.data.actionButtons.some(row => row.key === 'CORRECT')); assert(!h.requests.some(row => row.method === 'POST'))
+  const h = scene(route => route === '/collection/equipment/sensors/sensor-a' ? disputedSensor : route === '/collection/changes/change-a' ? { ...change, discrepancy: timelineDiscrepancy } : undefined); await h.p.reload(); await open(h, 'SENSOR'); assert.equal(h.p.data.discrepancyReview, true); assert.equal(h.p.data.selected.placeLabel, '归属待核对'); assert.equal(h.p.data.selected.controlLabel, '控制关系已暂停'); assert(!h.requests.some(row => row.path === '/collection/changes/change-a')); await h.p.open(click('change-a', 'change')); assert.equal(h.p.data.selected.change_id, 'change-a'); assert(h.p.data.actionButtons.some(row => row.key === 'CORRECT')); assert(!h.requests.some(row => row.method === 'POST'))
 })
 test('read只看关联记录，action-only只通过options见待核且不读历史', async () => {
   const h = scene(route => route === '/collection/equipment/sensors/sensor-a' ? disputedSensor : undefined, ['collection.read']); await h.p.reload(); await open(h, 'SENSOR'); assert.match(h.p.data.relatedChanges[0].label, /查看关联记录/); assert(!h.p.data.actionButtons.some(row => row.key === 'CORRECT'))
@@ -286,4 +296,22 @@ test('CONFIG_SAVE后继和新增输出保留历史，不自行取最新替换登
 test('登记引用不完整、重复或指向别盒时不展示部分猜测的指标摘要', async () => {
   const cases = [{ ...sensor, channels: sensor.channels.slice(0, 1) }, { ...sensor, channels: sensor.channels.map(row => ({ ...row, gateway_id: 'box-b' })) }, { ...sensor, channels: [...sensor.channels, sensor.channels[0]] }, { ...sensor, current_installation: { ...sensor.current_installation, channel_instance_ids: ['ci-temperature', 'ci-temperature'] } }]
   for (const value of cases) { const h = scene(route => route === '/collection/equipment/sensors/sensor-a' ? value : undefined); await h.p.reload(); await open(h, 'SENSOR'); assert.equal(h.p.data.outputs.length, 0); h.unchanged() }
+})
+
+test('设备和移动记录分两个标签：读全了再筛，返回停在原来那一行，切出去再回来表单还在', async () => {
+  const many = Array.from({ length: 230 }, (_, i) => ({ ...gateway, equipment_id: 'box-' + i, name: (i + 1) + ' 号盒', current_deployment: { ...deployment, station_id: i % 2 ? 'base-b' : 'base-a', station_name: i % 2 ? '山川基地' : '青禾基地' } }))
+  const h = scene(route => {
+    const url = new URL('https://test.invalid' + route), id = url.pathname.split('/').pop()
+    if (url.pathname === '/collection/equipment') { if (url.searchParams.get('kind') === 'SENSOR') return { items: [sensor], has_more: false }; const from = Number(url.searchParams.get('cursor') || 0); return { items: many.slice(from, from + 200), has_more: from === 0, next_cursor: from === 0 ? '200' : null } }
+    if (url.pathname.startsWith('/collection/equipment/gateways/')) return many.find(row => row.equipment_id === id)
+  })
+  const change = detail => h.p.changeList({ currentTarget: { dataset: { list: 'devices' } }, detail })
+  await h.p.reload(); assert.equal(rows(h.p).length, 231); assert.equal(shown(h.p).length, 20); assert.equal(shown(h.p)[1].name, '2 号盒')
+  h.p.onReachBottom(); assert.equal(shown(h.p).length, 40)
+  h.p.onPageScroll({ scrollTop: 900 }); await h.p.open(click('box-30')); h.p.onPageScroll({ scrollTop: 0 }); h.p.onReachBottom()
+  assert.equal(h.p.listTop, 900); await start(h, 'DEPLOY'); h.p.onHide(); await h.p.onShow(); assert.equal(h.p.data.form.reason, '现场核对后登记'); assert.equal(h.p.data.operation, 'DEPLOY')
+  h.p.leaveDetail(); assert.equal(h.p.data.detailOpen, false); assert.equal(shown(h.p).length, 40)
+  await change({ type: 'search', value: '229号' }); assert.deepEqual(Array.from(shown(h.p), row => row.rowId), ['box-228'], '没画出来的也搜得到')
+  await change({ type: 'clear' }); await change({ type: 'pick', values: { station: 'base-b' } }); assert.equal(h.p.devices.matched.length, 115)
+  await h.p.tab(click('CHANGES', 'view')); assert.equal(shown(h.p)[0].name, '整盒换塘'); await h.p.tab(click('DEVICES', 'view')); assert.equal(h.p.devices.matched.length, 115, '切回来条件还在')
 })

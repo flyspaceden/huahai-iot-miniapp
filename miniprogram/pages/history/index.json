@@ -1,4 +1,4 @@
 {
   "navigationBarTitleText": "批次与历史",
-  "usingComponents": {}
+  "usingComponents": {"list-bar": "/components/list-bar/index", "list-foot": "/components/list-foot/index"}
 }

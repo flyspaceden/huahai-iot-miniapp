@@ -33,6 +33,10 @@ function scene(handler, codes = permissions, platform = {}) {
   return { ...h, p, unchanged() { assert.equal(h.stored.get(h.f.session.key('unit')).unit_id, 'original-work-unit'); assert.equal(JSON.stringify([...h.stored.entries()].filter(([key]) => key.includes('queue:'))), queue) } }
 }
 const pickerEvent = (p, index) => ({ currentTarget: { dataset: { ticket: p.data.pickerTicket, index } } })
+const change = (p, detail) => p.changeList({ currentTarget: { dataset: { list: 'ponds' } }, detail })
+const search = (p, value) => change(p, { type: 'search', value })
+const status = (p, value) => change(p, { type: 'pick', values: { status: value } })
+const shown = p => p.data.ponds.items
 function pick(p, index) { p.choosePicker(pickerEvent(p, index)); p.confirmPicker(pickerEvent(p)) }
 async function draft(h) {
   h.p.newPond(); h.p.formStationPicker(); pick(h.p, 0); h.p.formGroupPicker(); pick(h.p, 0)
@@ -46,8 +50,8 @@ function renderScene(handler, platform = {}) {
 }
 
 test('新路由注册且档案只显示有scope的POND，查询保留前导零及真实名称', async () => {
-  const h = scene(); await h.p.reload(); assert.equal(h.p.data.filteredUnits.length, 1); assert.equal(h.p.data.filteredUnits[0].code, '0034')
-  h.p.search({ detail: { value: '0034' } }); h.p.applySearch(); assert.equal(h.p.data.totalMatched, 1); h.p.search({ detail: { value: 'Green' } }); h.p.applySearch(); assert.equal(h.p.data.totalMatched, 1)
+  const h = scene(); await h.p.reload(); assert.equal(shown(h.p).length, 1); assert.deepEqual([shown(h.p)[0].title, shown(h.p)[0].line], ['0034', 'Green Pond · 青禾基地'])
+  search(h.p, '0034'); assert.equal(shown(h.p).length, 1); search(h.p, 'Green'); assert.equal(shown(h.p).length, 1)
   await h.p.openUnit('unit-a'); assert.equal(h.p.data.selected.name, 'Green Pond'); assert.equal(h.p.data.formArea, '23.000')
   const app = JSON.parse(fs.readFileSync(path.join(__dirname, '../miniprogram/app.json')))
   assert.equal(app.pages.filter(p => p === 'pages/pondRegistry/index').length, 1); h.unchanged()
@@ -68,7 +72,7 @@ test('独立create权限可从塘图options选已有group，不强加group.read'
 
 test('只有create权限可正常新增，成功仅显示静态写回执，不读取目录详情或历史', async () => {
   const h = scene(null, ['structure.unit.create']); await h.p.reload()
-  assert.equal(h.p.data.available, true); assert.equal(h.p.data.canRead, false); assert.equal(h.p.data.canCreate, true); assert.equal(h.p.data.canUpdate, false); assert.equal(h.p.data.filteredUnits.length, 0)
+  assert.equal(h.p.data.available, true); assert.equal(h.p.data.canRead, false); assert.equal(h.p.data.canCreate, true); assert.equal(h.p.data.canUpdate, false); assert.equal(shown(h.p).length, 0)
   await draft(h); await h.p.save(); await h.p.openUnit('created-unit')
   assert.equal(h.p.data.createdReceipt.code, '0007'); assert.equal(h.p.data.createdReceipt.areaDisplay, '24.125 亩'); assert.equal(h.p.data.selected, null); assert.equal(h.p.data.formOpen, false)
   assert(h.requests.filter(r => r.method === 'GET').every(r => ['/bootstrap', '/pond-maps/options'].includes(r.path)))
@@ -113,12 +117,12 @@ test('停用只发status+CAS+reason保原ID，不删除记录或隐式关轮次'
   h.p.input(evt('formCode', '0034')); await h.p.save({ currentTarget: { dataset: { status: 'INACTIVE' } } })
   const request = h.requests.find(r => r.method === 'PATCH'); assert.deepEqual(Object.keys(request.body).sort(), ['client_command_id', 'expected_version', 'reason', 'status']); assert.equal(request.body.status, 'INACTIVE')
   assert.equal(h.p.data.selected.unit_id, 'unit-a'); assert.equal(h.p.data.selected.code, '0034'); assert.equal(h.p.data.selected.status, 'INACTIVE'); assert(!h.requests.some(r => r.method === 'DELETE' || /cycles|point-bindings/.test(r.path)))
-  h.p.statusFilter({ currentTarget: { dataset: { status: 'INACTIVE' } } }); assert(h.p.data.filteredUnits.some(r => r.unit_id === 'unit-a')); h.unchanged()
+  status(h.p, 'INACTIVE'); assert(shown(h.p).some(r => r.unit_id === 'unit-a')); h.unchanged()
 })
 
 test('旧无面积停用塘可直接恢复，不强补面积、不更换ID', async () => {
   const h = scene((route, method, body) => route === '/units/old-unit' && method === 'PATCH' ? { ...inactive, status: body.status, version: 5 } : undefined)
-  await h.p.reload(); h.p.statusFilter({ currentTarget: { dataset: { status: 'INACTIVE' } } }); await h.p.openUnit('old-unit'); h.p.input(evt('formReason', '重新启用原塘')); await h.p.save({ currentTarget: { dataset: { status: 'ACTIVE' } } })
+  await h.p.reload(); status(h.p, 'INACTIVE'); await h.p.openUnit('old-unit'); h.p.input(evt('formReason', '重新启用原塘')); await h.p.save({ currentTarget: { dataset: { status: 'ACTIVE' } } })
   const body = h.requests.find(r => r.method === 'PATCH').body; assert.equal(body.status, 'ACTIVE'); assert.equal(body.area_value, undefined); assert.equal(body.area_unit, undefined); assert.equal(body.expected_version, 4); h.unchanged()
 })
 
@@ -137,11 +141,15 @@ test('版本或编号冲突409不自动改CAS重发，保留原塘并要求重�
   assert.equal(h.requests.filter(r => r.method === 'PATCH').length, 1); assert.equal(h.p.data.selected.code, '0034'); assert.equal(h.p.data.pending, false); assert.match(h.p.data.notice, /未覆盖新版本/); h.unchanged()
 })
 
-test('跨页目录完整读取，过滤后仅给视图100条，不把更后面的塘当遗漏', async () => {
-  const rows = Array.from({ length: 151 }, (_, i) => ({ ...unit, unit_id: 'u-' + i, code: String(i).padStart(4, '0') }))
+test('跨页目录完整读取，按塘号大小排好先放20口，往下滑接着看，能搜能按基地筛', async () => {
+  const rows = Array.from({ length: 151 }, (_, i) => ({ ...unit, unit_id: 'u-' + i, code: String(150 - i), station_id: i % 3 ? 'base-a' : 'base-b' }))
   const h = scene(route => route === '/units?limit=100' ? { items: rows.slice(0, 100), has_more: true, next_cursor: 'next' } : route === '/units?limit=100&cursor=next' ? { items: rows.slice(100), has_more: false } : undefined)
-  await h.p.reload(); assert.equal(h.p.data.filteredUnits.length, 100); assert.equal(h.p.data.totalMatched, 151); assert.equal(h.p.data.moreVisible, true)
-  h.p.search({ detail: { value: '0150' } }); h.p.applySearch(); assert.equal(h.p.data.filteredUnits.length, 1); assert.equal(h.p.data.filteredUnits[0].unit_id, 'u-150'); h.unchanged()
+  await h.p.reload(); assert.deepEqual(shown(h.p).map(row => row.title), Array.from({ length: 20 }, (_, i) => String(i))); assert.match(h.p.data.ponds.foot.text, /131 口/)
+  h.p.onReachBottom(); assert.equal(shown(h.p).length, 40)
+  search(h.p, '150'); assert.equal(shown(h.p).length, 1); assert.equal(shown(h.p)[0].unit_id, 'u-0'); search(h.p, '')
+  change(h.p, { type: 'pick', values: { station: 'base-b' } }); assert.equal(h.p.ponds.matched.length, 51); h.p.newPond(); assert.equal(h.p.data.formStationId, 'base-b')
+  // 表单开着时滑到底不再往下接
+  h.p.onReachBottom(); assert.equal(shown(h.p).length, 20); h.unchanged()
 })
 
 for (const leave of ['company', 'onHide', 'onUnload']) test(leave + '隔离档案迟到回包，不显示旧单位、不触碰本机作业', async () => {
@@ -185,7 +193,7 @@ test('历史完整分页后分批显示，换塘清旧历史且迟到旧历史�
     if (route.endsWith('cursor=history-next')) return { items: history.slice(100), has_more: false }
     return undefined
   })
-  await h.p.reload(); await h.p.openUnit('unit-a'); assert.equal(h.p.data.history.length, 100); assert.equal(h.p.data.historyMore, true); h.p.moreHistory(); assert.equal(h.p.data.history.length, 151); assert.equal(h.p.data.historyMore, false)
+  await h.p.reload(); await h.p.openUnit('unit-a'); assert.equal(h.p.data.history.length, 20); assert.equal(h.p.data.historyMore, true); for (let i = 0; i < 7; i++) h.p.moreHistory(); assert.equal(h.p.data.history.length, 151); assert.equal(h.p.data.historyMore, false)
   pending = true; const first = h.p.openUnit('unit-a'); await waitFor(() => h.p.data.selected && h.p.data.selected.unit_id === 'unit-a'); await h.p.openUnit('old-unit'); late.resolve({ items: history, has_more: false }); await first
   assert.equal(h.p.data.selected.unit_id, 'old-unit'); assert.equal(h.p.data.history.length, 0); assert.equal(h.p.data.historyMore, false); h.unchanged()
 })
@@ -242,7 +250,7 @@ test('保存和未知命令重放后的内部详情重读不自动跳动', async
   assert.equal(h.p.data.selected.version, 5); assert.equal(h.scrolls.length, 0); assert.equal(h.callbacks.length, 0); h.unchanged()
 })
 
-for (const leave of ['onHide', 'onUnload', 'clear', 'company', 'cancelForm', 'unavailable', 'permission']) test('延迟渲染回调在' + leave + '后不滚动', async () => {
+for (const leave of ['onHide', 'onUnload', 'clear', 'company', 'unavailable', 'permission']) test('延迟渲染回调在' + leave + '后不滚动', async () => {
   const h = renderScene(); await h.p.reload(); h.p.newPond()
   if (leave === 'company') h.f.session.select({}, { organization_id: 'company-b', name: '公司B' })
   else if (leave === 'unavailable') h.p.setData({ available: false })
@@ -252,6 +260,20 @@ for (const leave of ['onHide', 'onUnload', 'clear', 'company', 'cancelForm', 'un
   if (leave !== 'company') h.unchanged()
 })
 
+test('点开一口塘名单收起来，返回时停在原来的位置', async () => {
+  const h = renderScene(); await h.p.reload(); h.render(); h.scrolls.length = 0
+  h.p.onPageScroll({ scrollTop: 1200 }); h.p.newPond(); h.p.onPageScroll({ scrollTop: 0 }); h.p.cancelForm(); h.render()
+  assert.deepEqual(h.scrolls.map(row => [row.scrollTop, row.duration]), [[1200, 0]])
+  const markup = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/pondRegistry/index.wxml'), 'utf8')
+  assert.match(markup, /class="\{\{formOpen \|\| detailLoading \? 'registry-away' : ''\}\}"/); h.unchanged()
+})
+
+test('填了没保存就返回名单先问一声；没改过的直接返回', async () => {
+  let confirm = false; const asked = [], h = scene(null, permissions, { showModal: options => { asked.push(options.content); options.success({ confirm }) } }); await h.p.reload()
+  await h.p.openUnit('unit-a'); h.p.cancelForm(); assert.equal(h.p.data.formOpen, false); assert.equal(asked.length, 0)
+  await h.p.openUnit('unit-a'); h.p.input(evt('formName', '新塘名')); h.p.cancelForm(); assert.equal(asked.length, 1); assert.equal(h.p.data.formOpen, true); assert.equal(h.p.data.formName, '新塘名')
+  confirm = true; h.p.cancelForm(); assert.equal(h.p.data.formOpen, false); h.unchanged()
+})
 test('旧详情迟到或失权读取不能安排滚动，新表单使旧详情回调失效', async () => {
   const late = deferred(), h = renderScene((route, method) => route === '/units/unit-a' && method === 'GET' ? late.promise : undefined)
   await h.p.reload(); const read = h.p.openUnit(click('unit-a')); h.p.onHide(); late.resolve(unit); await read; h.render(); assert.equal(h.scrolls.length, 0); assert.equal(h.callbacks.length, 0)
@@ -276,7 +298,7 @@ async function historyTimeScene(options = {}) {
   const clock = require('../miniprogram/services/record-time'), inspect = clock.inspect
   if (Object.prototype.hasOwnProperty.call(options, 'intl')) clock.inspect = (value, zone) => inspect(value, zone, { intl: options.intl })
   try {
-    await h.p.reload(); h.p.setData({ stationId: 'base-b', stationName: '另一基地' }); await h.p.openUnit('unit-a')
+    await h.p.reload(); change(h.p, { type: 'pick', values: { station: 'base-b' } }); await h.p.openUnit('unit-a')
   } finally { clock.inspect = inspect }
   assert.equal(JSON.stringify(row), before); assert.equal(h.p.data.history[0].created_at, row.created_at); assert(h.requests.every(request => request.method === 'GET')); h.unchanged()
   return h
@@ -292,7 +314,7 @@ test('档案历史按正式塘基地北京时间跨日显示，原ISO及精度�
 
 test('纽约宿主与其它基地筛选不影响正式塘基地的历史时间', async () => {
   const h = await historyTimeScene({ intl: newYorkHost })
-  assert.equal(h.p.data.stationId, 'base-b'); assert.equal(h.p.data.selected.station_id, 'base-a'); assert.equal(h.p.data.history[0].created_at_display, '2026-10-19 15:14 北京时间')
+  assert.equal(h.p.ponds.values.station, 'base-b'); assert.equal(h.p.data.selected.station_id, 'base-a'); assert.equal(h.p.data.history[0].created_at_display, '2026-10-19 15:14 北京时间')
 })
 
 test('缺基地时区或bootstrap不属当前公司时明确用UTC，不默用纽约手机时区', async () => {

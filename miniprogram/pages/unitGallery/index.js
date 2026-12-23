@@ -1,11 +1,10 @@
 const f=require('../../services/farm')
-const {photoView,groups}=require('../../services/photo-dates')
-Page({
- data:{photoGroups:[],photos:[],error:'',category:'',loading:false,loadingMore:false,cursor:null,hasMore:false},
- onShow(){this.hidden=false;this.reload()},onReachBottom(){this.loadMore()},onHide(){this.hidden=true;this.sequence=(this.sequence||0)+1},onUnload(){this.onHide()},
- photoError(e,generation,sequence){const current=f.session.snapshot();if(sequence!==this.sequence||(current.generation!==generation&&!(e.status===401&&current.generation===generation+1&&!current.userId&&!current.organizationId&&!current.token)))return;if(e.status===401||e.status===403){this.sequence=(this.sequence||0)+1;this.setData({loading:false,loadingMore:false,photos:[],photoGroups:[],unit:null,cursor:null,hasMore:false,permissions:{}})};f.error(this,e)},
- photoQuery(cursor){return '/photos'+f.query({unit_id:this.data.unit.unit_id,category_code:this.data.category,cursor:cursor||''})},
- async reload(){if(!f.requireCompany(this))return;const sequence=(this.sequence||0)+1;this.sequence=sequence;const unit=f.selectedUnit(),scope=f.session.snapshot(),generation=scope.generation;this.setData({photos:[],photoGroups:[],error:'',loading:true,loadingMore:false,cursor:null,hasMore:false,unit:unit||null});if(!unit){this.setData({loading:false});f.route('/pages/daily/context/index');return}const active=()=>sequence===this.sequence&&generation===f.session.snapshot().generation;try{const result=await f.api.get(this.photoQuery()),photos=(await f.photoItems(result,this,scope,sequence)).map(photoView);if(active())this.setData({photos,photoGroups:groups(photos),cursor:result.next_cursor,hasMore:result.has_more===true})}catch(e){this.photoError(e,generation,sequence)}finally{if(active())this.setData({loading:false})}},
- async loadMore(){if(this.data.loading||this.data.loadingMore||!this.data.hasMore)return;const sequence=this.sequence,scope=f.session.snapshot(),generation=scope.generation,active=()=>sequence===this.sequence&&generation===f.session.snapshot().generation;this.setData({loadingMore:true,error:''});try{const result=await f.api.get(this.photoQuery(this.data.cursor)),photos=(await f.photoItems(result,this,scope,sequence)).map(photoView);if(active()){const combined=this.data.photos.concat(photos.filter(row=>!this.data.photos.some(old=>old.photo_id===row.photo_id)));this.setData({photos:combined,photoGroups:groups(combined),cursor:result.next_cursor,hasMore:result.has_more===true})}}catch(e){this.photoError(e,generation,sequence)}finally{if(active())this.setData({loadingMore:false})}},
- dateAlbum(){if(this.data.unit)f.route('/pages/unitGallery/day/index'+f.query({unit_id:this.data.unit.unit_id}))},openDay(e){if(this.data.unit)f.route('/pages/unitGallery/day/index'+f.query({unit_id:this.data.unit.unit_id,date:e.currentTarget.dataset.date}))},filter(e){this.setData({category:e.currentTarget.dataset.code});this.reload()},open(e){f.route('/pages/gallery/detail/index?id='+encodeURIComponent(e.currentTarget.dataset.id))},sync(){f.route('/pages/sync/index')}
+const {photoWall,category,days,blank}=require('../gallery/photo-list')
+Page({...photoWall(f),
+ data:{photoGroups:[],list:blank(),unit:null,error:''},
+ onShow(){this.hidden=false;return this.reload()},
+ denied(){return{unit:null}},
+ reload(){if(!f.requireCompany(this))return;const unit=f.selectedUnit(),scope=f.session.snapshot();this.setData({error:'',unit:unit||null});if(!unit){this.closePhotos();f.route('/pages/daily/context/index');return}
+  this.openPhotos([scope.userId,scope.organizationId,unit.unit_id].join(':'),{search:'备注',filters:[category({kind:'tabs'}),...days()],load:query=>this.readPhotos({...query,values:{unit_id:unit.unit_id,...query.values}})});return this.list.refresh()},
+ openDay(e){if(this.data.unit)f.route('/pages/unitGallery/day/index'+f.query({unit_id:this.data.unit.unit_id,date:e.currentTarget.dataset.date}))}
 })

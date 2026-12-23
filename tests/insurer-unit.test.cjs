@@ -25,7 +25,7 @@ function load(handler) {
   }
   let page
   const record = name => options => { wxCalls.push({ name, options }); if (options && options.success) options.success({}) }
-  global.wx = { reLaunch() {}, navigateTo() {}, showToast: record('showToast'), setNavigationBarTitle: record('setNavigationBarTitle'), openDocument: record('openDocument'), previewImage: record('previewImage'),
+  global.wx = { reLaunch() {}, navigateTo: record('navigateTo'), showToast: record('showToast'), setNavigationBarTitle: record('setNavigationBarTitle'), openDocument: record('openDocument'), previewImage: record('previewImage'),
     downloadFile: options => { wxCalls.push({ name: 'downloadFile', options }); options.success({ statusCode: 200, tempFilePath: 'wxfile://tmp/' + options.url.split('/').slice(-2)[0] }) } }
   global.Page = v => { page = v }
   const original = Module._load
@@ -37,7 +37,7 @@ function load(handler) {
   const p = { ...page, data: JSON.parse(JSON.stringify(page.data)) }
   p.setData = function (patch) {
     for (const [key, value] of Object.entries(patch)) {
-      const parts = key.split('.'); let at = this.data
+      const parts = key.replace(/\[(\d+)\]/g, '.$1').split('.'); let at = this.data
       while (parts.length > 1) { const k = parts.shift(); at = at[k] = at[k] || {} }
       at[parts[0]] = value
     }
@@ -141,8 +141,8 @@ test('recordsView 的转塘文字', () => {
     { record_id: 'r1', event_type: 'TRANSFER', direction: 'OUT', other_units: ['3 号塘'], business_date: '2026-11-20', count: 100 },
     { record_id: 'r2', event_type: 'TRANSFER', direction: 'IN', other_units: ['其他塘'], business_date: '2026-11-21', count: 50 },
   ], next_cursor: null } })
-  assert.equal(v.events[0].nameText, '转出到 3 号塘')
-  assert.equal(v.events[1].nameText, '从 其他塘 转入')
+  assert.equal(v.items[0].nameText, '转出到 3 号塘')
+  assert.equal(v.items[1].nameText, '从 其他塘 转入')
 })
 
 test('aiView 没有 inputs 时不出依据', () => {
@@ -226,7 +226,7 @@ test('没开照片时不请求照片', async () => {
   assert.equal(page.data.sections.PHOTOS, undefined)
 })
 
-test('看大图回来不整页重读、缩略图不重下；平常离开再回来照常重读', async () => {
+test('看大图回来不整页重读；平常离开再回来重读内容，已下好的缩略图沿用、不闪回“读取中”', async () => {
   const photos = { items: [{ photo_id: 'p1', asset_id: 'b1', captured_at: '2026-11-29T08:00:00+08:00', capture_date: '2026-11-29' }], next_cursor: null }
   const { page, calls, wxCalls } = load(pond({ '/units/u1/photos': photos }))
   page.onLoad({ unit_id: 'u1' })
@@ -235,16 +235,19 @@ test('看大图回来不整页重读、缩略图不重下；平常离开再回�
   const downloads = () => wxCalls.filter(c => c.name === 'downloadFile').length
   const before = calls.length, got = downloads()
   assert.equal(page.data.sections.PHOTOS.items[0].url, 'wxfile://tmp/b1')
-  await page.previewPhoto({ currentTarget: { dataset: { index: 0 } } })
+  await page.previewPhoto({ currentTarget: { dataset: { id: 'p1' } } })
   page.onHide(); await page.onShow()
   for (let i = 0; i < 5; i++) await tick()
   assert.equal(calls.length, before)
   assert.equal(downloads(), got)
   assert.equal(page.data.sections.PHOTOS.items[0].url, 'wxfile://tmp/b1')
-  page.onHide(); await page.onShow()
+  page.onHide(); const back = page.onShow()
+  await tick(); assert.equal(page.data.sections.PHOTOS.state, 'ready')
+  await back
   for (let i = 0; i < 5; i++) await tick()
   assert.ok(calls.length > before && calls.filter(p => p === '/units/u1').length === 2)
-  assert.ok(downloads() > got)
+  assert.equal(downloads(), got)
+  assert.equal(page.data.sections.PHOTOS.items[0].url, 'wxfile://tmp/b1')
 })
 
 test('资料按分类分组：资质证照 / 检测报告 / 其他资料，分类名用资料分类功能的同一份映射，没分类按检测报告', () => {
@@ -264,7 +267,7 @@ test('资料按分类分组：资质证照 / 检测报告 / 其他资料，分�
   for (const g of docs.labGroups) assert.equal(g.label, CATEGORY_LABELS[g.category])
   // 每条带回在平铺 labs 里的序号，点开时按序号取到的就是这一条
   for (const g of docs.labGroups) for (const item of g.items) assert.equal(docs.labs[item.index].id, item.id)
-  assert.deepEqual(docs.labGroups[1].items.map(i => i.id), ['d1', 'd3', 'd5'])
+  assert.deepEqual(docs.labGroups[1].items.map(i => i.id), ['d1', 'd3', 'd5']); assert.equal(docs.labGroups[1].total, 3)
   // 只有某一类时只出这一组；全没有时不出组
   assert.deepEqual(view().documentsView({ reports: [], lab_documents: [res.lab_documents[1]] }).labGroups.map(g => g.category), ['QUALIFICATION'])
   assert.deepEqual(view().documentsView({ reports: [], lab_documents: [] }).labGroups, [])
@@ -434,10 +437,15 @@ test('地块开了预警和种植记录：土壤预警、基地天气预警、�
   assert.equal(records.items[0].timeText, '2026-12-03 09:30')
   assert.equal(records.items[0].note, '树盘撒施')
   assert.ok(!JSON.stringify(records).includes('photo_id'), '不出可点的照片')
-  await page.loadMoreRecords()
-  assert.deepEqual(page.data.sections.RECORDS.items.map(i => i.id), ['p1', 'p2'])
-  assert.equal(page.data.sections.RECORDS.nextCursor, '')
-  assert.ok(calls.includes('/units/u1/records?planting_cursor=c2'))
+  assert.equal(records.all, true)
+  // “查看全部”：同一个页面只看这一块，按种植的游标接着取，不读别的块
+  page.onLoad({ unit_id: 'u1', section: 'RECORDS' })
+  calls.length = 0
+  await page.onShow()
+  await page.onReachBottom()
+  assert.deepEqual(calls, ['/units/u1', '/units/u1/records', '/units/u1/records?planting_cursor=c2'])
+  assert.deepEqual(page.data.list.items.map(i => i.id), ['p1', 'p2'])
+  assert.equal(page.data.list.foot.state, 'end')
   const wxml = require('node:fs').readFileSync(path.join(root, 'unit/index.wxml'), 'utf8')
   const block = wxml.slice(wxml.indexOf('<template name="sec-RECORDS">'), wxml.indexOf('</template>', wxml.indexOf('<template name="sec-RECORDS">')))
   assert.ok(!/<image/.test(block), '种植记录块没有图片')
@@ -453,4 +461,39 @@ test('地块种植记录读取失败只影响这一块；塘口记录块标题�
   pondPage.onLoad({ unit_id: 'u1' })
   await pondPage.onShow()
   assert.equal(pondPage.data.sections.RECORDS.title, '养殖记录')
+})
+
+test('每块先露几条，“查看全部”打开同一页的那一块，回来不重读', async () => {
+  const photo = i => ({ photo_id: 'p' + i, asset_id: 'b' + i, capture_date: '2026-11-' + String(28 - i % 3).padStart(2, '0') })
+  const more = { '/units/u1/photos': { items: Array.from({ length: 30 }, (_, i) => photo(i)), next_cursor: 'c1' }, '/units/u1/photos?cursor=c1': { items: Array.from({ length: 5 }, (_, i) => photo(30 + i)), next_cursor: null },
+    '/units/u1/records': { cycles: [], events: { items: Array.from({ length: 30 }, (_, i) => ({ record_id: 'r' + i, event_type: 'FEED', feed_kg: 5, business_date: '2026-11-20' })), next_cursor: 'e1' } },
+    '/units/u1/documents': { reports: Array.from({ length: 5 }, (_, i) => ({ report_id: 'q' + i, asset_id: 'x' + i, title: '报告' + i, updated_at: '2026-11-0' + (i + 1) + 'T00:00:00Z' })), lab_documents: DOCS.lab_documents } }
+  const { page, calls, wxCalls } = load(pond(more))
+  page.onLoad({ unit_id: 'u1' })
+  await page.onShow()
+  for (let i = 0; i < 20; i++) await tick()
+  const { PHOTOS, RECORDS } = page.data.sections, downloads = () => wxCalls.filter(c => c.name === 'downloadFile').length
+  assert.deepEqual([PHOTOS.items.length, PHOTOS.all, RECORDS.items.length, RECORDS.all], [9, true, 5, true])
+  assert.equal(downloads(), 9, '只下画出来的')
+  page.openAll({ currentTarget: { dataset: { code: 'DOCUMENTS', group: 'REPORT' } } })
+  assert.equal(wxCalls.at(-1).options.url, '/insurer/unit/index?unit_id=u1&section=DOCUMENTS&group=REPORT')
+  const before = calls.length
+  page.onHide(); await page.onShow(); assert.equal(calls.length, before)
+
+  const all = load(pond(more))
+  all.page.onLoad({ unit_id: 'u1', section: 'PHOTOS' })
+  await all.page.onShow(); await all.page.onReachBottom()
+  assert.deepEqual(all.calls, ['/units/u1', '/units/u1/photos', '/units/u1/photos?cursor=c1'])
+  const sent = [], setData = all.page.setData
+  all.page.setData = function (patch) { sent.push(...Object.keys(patch)); return setData.call(this, patch) }
+  for (let i = 0; i < 80; i++) await tick()
+  assert.equal(all.page.data.list.items.filter(item => item.url).length, 35)
+  assert.ok(sent.every(key => /^list\.items\[\d+\]\.(url|failed)$/.test(key)), '下好一张只动自己那一格')
+
+  const docs = load(pond(more))
+  docs.page.onLoad({ unit_id: 'u1', section: 'DOCUMENTS', group: 'REPORT' })
+  await docs.page.onShow()
+  assert.deepEqual(docs.page.data.list.items.map(item => item.title), ['报告4', '报告3', '报告2', '报告1', '报告0'])
+  await docs.page.openDocument({ currentTarget: { dataset: { id: 'q3' } } })
+  assert.equal(docs.wxCalls.find(c => c.name === 'openDocument').options.filePath, 'wxfile://tmp/x3')
 })

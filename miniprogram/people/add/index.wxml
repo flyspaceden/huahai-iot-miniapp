@@ -1,5 +1,5 @@
 <hh-quota-bar/>
-<view class="screen people-page">
+<view class="screen people-page {{ready && !done && step===2 ? 'people-add' : ''}}">
   <view class="ui-page-head"><view class="ui-page-title">{{title}}</view></view>
   <view wx:if="{{error && !ready}}" class="error" role="alert">{{error}}
     <button wx:if="{{denied}}" class="btn btn-ghost" bindtap="leave">返回</button>
@@ -59,29 +59,39 @@
         </view>
         <block wx:if="{{scopeMode==='STATIONS'}}">
           <view class="people-section">选基地</view>
+          <list-bar bar="{{pickBar}}" bindchange="changePick"/>
           <view class="people-option {{item.checked?'on':''}}" wx:for="{{stations}}" wx:key="station_id" data-id="{{item.station_id}}" bindtap="toggleStation" role="button">
             <view class="people-option-copy">{{item.name}}</view><text class="people-option-mark">{{item.checked?'已选':''}}</text>
           </view>
-          <hh-empty wx:if="{{!stations.length}}" text="没有可选的基地"/>
+          <hh-empty wx:if="{{!stations.length}}" text="{{pickBar.q ? '没有找到这个基地' : pickBar.visible ? '还没有选基地' : '没有可选的基地'}}"/>
         </block>
         <block wx:if="{{scopeMode==='UNITS'}}">
           <view class="people-section">选塘</view>
+          <list-bar bar="{{pickBar}}" bindchange="changePick"/>
           <block wx:for="{{unitGroups}}" wx:for-item="group" wx:key="station_id">
             <view class="people-group-head">
-              <text class="people-group-name">{{group.name}}</text>
-              <view class="people-group-all {{group.allChecked?'on':''}}" data-id="{{group.station_id}}" bindtap="toggleGroup" role="button">{{group.allChecked?'取消全选':'全选本基地'}}</view>
+              <view class="people-group-title" data-id="{{group.station_id}}" bindtap="toggleOpen" role="button" aria-expanded="{{group.open}}">
+                <view wx:if="{{!group.narrow}}" class="people-group-arrow {{group.open?'is-open':''}}"/>
+                <text class="people-group-name">{{group.name}}</text>
+                <text class="people-group-count">已选 {{group.picked}}/{{group.total}}</text>
+              </view>
+              <view class="people-group-all {{group.allChecked?'on':''}}" data-id="{{group.station_id}}" bindtap="toggleGroup" role="button">{{group.action}}</view>
             </view>
             <view class="people-option {{item.checked?'on':''}}" wx:for="{{group.units}}" wx:key="unit_id" data-id="{{item.unit_id}}" bindtap="toggleUnit" role="button">
               <view class="people-option-copy">{{item.name}}</view><text class="people-option-mark">{{item.checked?'已选':''}}</text>
             </view>
+            <view wx:if="{{group.more}}" class="people-expand" data-id="{{group.station_id}}" bindtap="moreUnits" role="button">还有 {{group.more}} 口，点这里接着看</view>
           </block>
-          <hh-empty wx:if="{{!unitGroups.length}}" text="没有可选的塘"/>
+          <hh-empty wx:if="{{!unitGroups.length}}" text="{{pickBar.q ? '没有找到这口塘' : pickBar.visible ? '还没有选塘' : '没有可选的塘'}}"/>
         </block>
       </block>
       <view wx:else class="people-meta">先在上面选职责，再选范围</view>
 
-      <view wx:if="{{error}}" class="error people-inline-error" role="alert">{{error}}</view>
-      <view class="people-footer"><button class="btn btn-ghost" bindtap="back" disabled="{{saving}}">{{mode==='add'?'上一步':'返回'}}</button><button class="btn btn-primary" bindtap="next" disabled="{{saving}}" loading="{{saving}}">{{submitText}}</button></view>
+      <view class="people-bar">
+        <view wx:if="{{error}}" class="error" role="alert">{{error}}</view>
+        <view wx:if="{{pickedText}}" class="people-picked">{{pickedText}}</view>
+        <view class="people-footer"><button class="btn btn-ghost" bindtap="back" disabled="{{saving}}">{{mode==='add'?'上一步':'返回'}}</button><button class="btn btn-primary" bindtap="next" disabled="{{saving}}" loading="{{saving}}">{{submitText}}</button></view>
+      </view>
     </block>
   </block>
 </view>

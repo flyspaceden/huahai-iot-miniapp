@@ -1,0 +1,51 @@
+<view wx:for="{{bar.tabs}}" wx:key="key" wx:for-item="tab" class="lb-tabs" aria-role="tablist">
+  <view wx:if="{{tab.all}}" class="lb-tab {{tab.value ? '' : 'is-on'}}" aria-role="tab" aria-selected="{{!tab.value}}" data-key="{{tab.key}}" data-value="" bindtap="pickTab">{{tab.all}}<text wx:if="{{tab.count !== undefined}}" class="lb-count">{{tab.count}}</text></view>
+  <view wx:for="{{tab.options}}" wx:key="value" class="lb-tab {{tab.value===item.value ? 'is-on' : ''}}" aria-role="tab" aria-selected="{{tab.value===item.value}}" data-key="{{tab.key}}" data-value="{{item.value}}" bindtap="pickTab">{{item.label}}<text wx:if="{{item.count !== undefined}}" class="lb-count">{{item.count}}</text></view>
+</view>
+
+<view wx:if="{{bar.note}}" class="lb-note" aria-role="button" bindtap="retry"><text class="lb-note-text">{{bar.note}}</text><text class="lb-note-act">重试</text></view>
+<view wx:if="{{bar.visible}}" class="lb-row">
+  <view wx:if="{{bar.search}}" class="lb-search">
+    <view class="lb-lens" aria-hidden="true"/>
+    <input class="lb-input" value="{{text}}" placeholder="{{bar.search}}" placeholder-class="lb-hint" maxlength="64" confirm-type="search" aria-label="{{'搜索' + bar.name}}" bindinput="typing" bindconfirm="search" bindblur="search"/>
+    <view wx:if="{{bar.q}}" class="lb-x" aria-role="button" aria-label="清空搜索" bindtap="clearText">×</view>
+  </view>
+  <view wx:else class="lb-total">{{bar.total}}</view>
+  <view wx:if="{{bar.groups.length}}" class="lb-btn {{bar.picked ? 'is-on' : ''}}" aria-role="button" bindtap="openFilter">筛选<text wx:if="{{bar.picked}}" class="lb-badge">{{bar.picked}}</text></view>
+  <view wx:if="{{bar.sorts.length > 1}}" class="lb-btn {{bar.sorted ? 'is-on' : ''}}" aria-role="button" bindtap="openSort">排序</view>
+</view>
+<view wx:if="{{bar.visible && (bar.chips.length || (bar.search && bar.total))}}" class="lb-chips">
+  <view wx:for="{{bar.chips}}" wx:key="key" class="lb-chip" aria-role="button" aria-label="{{'去掉' + item.text}}" data-key="{{item.key}}" bindtap="dropChip"><text class="lb-chip-text">{{item.text}}</text><text class="lb-chip-x" aria-hidden="true">×</text></view>
+  <view wx:if="{{bar.chips.length > 1}}" class="lb-clear" aria-role="button" bindtap="clear">全部清空</view>
+  <text wx:if="{{bar.search}}" class="lb-sum">{{bar.total}}</text>
+</view>
+
+<block wx:if="{{panel}}">
+  <view class="lb-mask" catchtap="close" catchtouchmove="noop"/>
+  <view class="lb-sheet" aria-role="dialog" aria-modal="true" aria-label="{{panel==='sort' ? '排序' : '筛选'}}">
+    <view class="lb-grip" aria-hidden="true"/>
+    <block wx:if="{{panel==='sort'}}">
+      <view class="lb-title">排序</view>
+      <view wx:for="{{bar.sorts}}" wx:key="key" class="lb-sort {{bar.sort===item.key ? 'is-on' : ''}}" aria-role="radio" aria-checked="{{bar.sort===item.key}}" data-key="{{item.key}}" bindtap="pickSort"><text>{{item.label}}</text><view wx:if="{{bar.sort===item.key}}" class="lb-tick" aria-hidden="true"/></view>
+    </block>
+    <block wx:else>
+      <view class="lb-groups">
+        <view wx:for="{{groups}}" wx:key="key" wx:for-item="group" class="lb-group">
+          <view class="lb-label">{{group.label}}</view>
+          <input wx:if="{{group.many}}" class="lb-find" value="{{group.word}}" placeholder="{{'输入名字找' + group.label}}" placeholder-class="lb-hint" maxlength="64" data-key="{{group.key}}" bindinput="find"/>
+          <view class="lb-options">
+            <view wx:for="{{group.options}}" wx:key="value" class="lb-option {{group.value===item.value ? 'is-on' : ''}}" aria-role="checkbox" aria-checked="{{group.value===item.value}}" data-key="{{group.key}}" data-value="{{item.value}}" bindtap="pick"><text class="lb-option-text">{{item.label}}</text><text wx:if="{{item.count !== undefined}}" class="lb-count">{{item.count}}</text></view>
+          </view>
+          <view wx:if="{{group.more > 0}}" class="lb-more">还有 {{group.more}} 个，输入名字找</view>
+          <view wx:if="{{group.none}}" class="lb-more">没有这个名字</view>
+          <view wx:if="{{group.kind==='time'}}" class="lb-days">
+            <picker mode="date" value="{{group.from || today}}" data-key="{{group.key}}" data-end="from" bindchange="pickDay"><view class="lb-day {{group.from ? 'is-on' : ''}}">{{group.from || '从哪天'}}</view></picker>
+            <text class="lb-to">到</text>
+            <picker mode="date" value="{{group.to || today}}" data-key="{{group.key}}" data-end="to" bindchange="pickDay"><view class="lb-day {{group.to ? 'is-on' : ''}}">{{group.to || '到哪天'}}</view></picker>
+          </view>
+        </view>
+      </view>
+      <view class="lb-foot"><view class="lb-reset" aria-role="button" bindtap="reset">重置</view><view class="lb-ok" aria-role="button" bindtap="confirm">确定</view></view>
+    </block>
+  </view>
+</block>

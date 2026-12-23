@@ -1,0 +1,16 @@
+:host{display:block}
+.lf{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:var(--sp-2);min-height:88rpx;padding:var(--sp-2) var(--sp-3);color:var(--muted);font-size:var(--fs-13);line-height:1.5;text-align:center}
+.lf-failed{color:var(--accent-strong);font-weight:600}
+.lf-empty,.lf-error{flex-direction:column;min-height:240rpx;font-size:var(--fs-14)}
+.lf-error{color:var(--crit)}
+.lf-act{display:flex;align-items:center;justify-content:center;min-height:88rpx;padding:0 var(--sp-5);border:1rpx solid var(--accent-strong);border-radius:var(--r-md);background:var(--surface);color:var(--accent-strong);font-size:var(--fs-14);font-weight:600}
+.lf-act:active{background:var(--accent-weak)}
+.lf-dots{display:flex;gap:8rpx}
+.lf-dots view{width:10rpx;height:10rpx;border-radius:50%;background:var(--accent);animation:lf-pulse 1s ease-in-out infinite}
+.lf-dots view:nth-child(2){animation-delay:.15s}
+.lf-dots view:nth-child(3){animation-delay:.3s}
+@keyframes lf-pulse{0%,100%{opacity:.25;transform:scale(.8)}40%{opacity:1;transform:scale(1)}}
+/* 让开自定义底栏；压在内容上，用浅底加细边，不抢颜色 */
+.lf-top{position:fixed;right:var(--sp-4);bottom:calc(190rpx + env(safe-area-inset-bottom));z-index:15;display:flex;align-items:center;justify-content:center;width:88rpx;height:88rpx;border:1rpx solid var(--line);border-radius:50%;background:var(--surface);box-shadow:var(--shadow-2)}
+.lf-top:active{background:var(--accent-weak)}
+.lf-arrow{width:20rpx;height:20rpx;margin-top:8rpx;border-top:4rpx solid var(--accent-strong);border-left:4rpx solid var(--accent-strong);transform:rotate(45deg)}

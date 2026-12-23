@@ -1,6 +1,8 @@
 {
   "navigationBarTitleText": "鱼档案",
   "usingComponents": {
-    "large-selector": "/components/large-selector/index"
+    "large-selector": "/components/large-selector/index",
+    "list-bar": "/components/list-bar/index",
+    "list-foot": "/components/list-foot/index"
   }
 }

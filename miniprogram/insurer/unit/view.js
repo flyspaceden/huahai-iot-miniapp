@@ -121,7 +121,7 @@ function recordsView(res) {
   const events = res && res.events || {}
   return {
     cycle: current ? { speciesText: (Array.isArray(current.species) ? current.species : []).filter(Boolean).join('、') || DASH, openedText: day(current.opened_at) || DASH } : null,
-    events: list(events.items).map(eventView),
+    items: list(events.items).map(eventView),
     nextCursor: events.next_cursor || '',
   }
 }
@@ -149,31 +149,25 @@ function plantingView(res) {
   return { planting: true, items, nextCursor: text(planting.next_cursor) }
 }
 
-// 现场照片：每张一格，缩略图另外下载后填 url；按拍摄日期分组（接口已按拍摄时间新的在前）。
+// 现场照片：每张一格，缩略图另外下载后填 url（接口已按拍摄时间新的在前，页面在日期变了的地方写日期）。
 function photoView(p) {
-  return { id: text(p.photo_id), assetId: text(p.asset_id), date: day(p.capture_date) || day(p.captured_at), url: '', failed: false }
-}
-function photoGroups(items) {
-  const groups = []
-  items.forEach((item, index) => {
-    const date = item.date || '日期不详', last = groups[groups.length - 1]
-    if (last && last.date === date) last.items.push({ ...item, index })
-    else groups.push({ date, items: [{ ...item, index }] })
-  })
-  return groups
+  return { id: text(p.photo_id), assetId: text(p.asset_id), date: day(p.capture_date) || day(p.captured_at) || '日期不详', url: '', failed: false }
 }
 function photosView(res) {
-  const items = list(res && res.items).filter(p => p.asset_id).map(photoView)
-  return { items, groups: photoGroups(items), nextCursor: text(res && res.next_cursor), more: false, moreError: '' }
+  return { items: list(res && res.items).filter(p => p.asset_id).map(photoView), nextCursor: text(res && res.next_cursor) }
 }
+// 详情页里先露 n 条，后面还有就给“查看全部”
+const brief = (body, n) => ({ ...body, items: body.items.slice(0, n), all: body.items.length > n || !!body.nextCursor })
 
 // 报告和检测资料：每行标题和日期；报告是 PDF，资料按文件类型分 PDF / 图片 / 其他。
 // 资料按分类（资质证照 / 检测报告 / 其他资料）分组显示，分类名与资料分类功能同一份映射；没有分类或分类不认识的按检测报告。
 // labs 保持接口原顺序的平铺列表（点开时按序号取），labGroups 只是分组显示用，每条带回它在 labs 里的序号。
+// 每类先露 3 份，total 是这一类共几份。
+const DOCS_SHOWN = 3, DOCS_MAX = 100
 const fileKind = type => /^application\/pdf$/i.test(text(type)) ? 'pdf' : /^image\//i.test(text(type)) ? 'image' : 'other'
 function labGroups(labs) {
   return CATEGORIES.map(category => ({ category, label: CATEGORY_LABELS[category], items: labs.map((item, index) => ({ ...item, index })).filter(item => item.category === category) }))
-    .filter(group => group.items.length)
+    .filter(group => group.items.length).map(group => ({ ...group, items: group.items.slice(0, DOCS_SHOWN), total: group.items.length }))
 }
 // 地块的氮磷钾化验值卡片（与养殖公司地块详情同一份 nutrientView）；读失败只在卡片里写一句。
 const NUTRIENTS_FAILED = '化验值读取失败'
@@ -182,19 +176,27 @@ const nutrientsFailed = () => ({ available: false, dateText: '', institution: ''
 // nutrients 只有地块传：地块先显示化验值卡片，下面是资料分组，不出“养殖报告”小标题。
 function documentsView(res, nutrients) {
   const reports = list(res && res.reports).filter(r => r.asset_id).map(r => ({
-    id: text(r.report_id), assetId: text(r.asset_id), title: text(r.title) || '养殖报告', kind: 'pdf',
+    id: text(r.report_id), assetId: text(r.asset_id), title: text(r.title) || '养殖报告', kind: 'pdf', at: text(r.updated_at),
     dateText: r.date_from && r.date_to ? day(r.date_from) + ' 至 ' + day(r.date_to) : day(r.date_to || r.date_from || r.updated_at),
   }))
   const labs = list(res && res.lab_documents).filter(d => d.asset_id).map(d => {
     const category = categoryOf(d.category)
-    return { id: text(d.document_id), assetId: text(d.asset_id), title: text(d.title) || CATEGORY_LABELS[category], kind: fileKind(d.content_type), dateText: day(d.updated_at), category, categoryText: CATEGORY_LABELS[category] }
+    return { id: text(d.document_id), assetId: text(d.asset_id), title: text(d.title) || CATEGORY_LABELS[category], kind: fileKind(d.content_type), dateText: day(d.updated_at), at: text(d.updated_at), category, categoryText: CATEGORY_LABELS[category] }
   })
   const field = !!nutrients
   return {
-    reports, labs, labGroups: labGroups(labs), opening: '',
+    reports, labs, labGroups: labGroups(labs), shown: DOCS_SHOWN, opening: '',
     nutrients: field ? nutrients : null, showReports: !field,
     empty: !reports.length && !labs.length, emptyText: field ? '还没有检测资料' : '还没有报告和检测资料',
   }
+}
+
+// “查看全部”：报告和各类资料排成一张表，按分类分标签。接口两样各最多给 100 份，给满了就照实说。
+function documentRows(res) {
+  const { reports, labs } = documentsView(res)
+  const rows = reports.map(item => ({ ...item, group: 'REPORT' })).concat(labs.map(item => ({ ...item, group: item.category })))
+  const groups = [{ value: 'REPORT', label: '养殖报告' }].concat(CATEGORIES.map(value => ({ value, label: CATEGORY_LABELS[value] })))
+  return { rows, groups: groups.filter(group => rows.some(row => row.group === group.value)), capped: reports.length >= DOCS_MAX || labs.length >= DOCS_MAX }
 }
 
 // 预报：每个时点一行（时间、天气、气温、风）。
@@ -223,4 +225,4 @@ function weatherSectionView(res) {
   return { stationName: text(value.station_name), observed, current: weatherView(value.current), forecast: forecastView(value.forecast) }
 }
 
-module.exports = { alertStateText, ORDER, TITLES, titleOf, plantingLine, plantingView, RANGES, DISCLAIMER, sectionOrder, profileView, readingsView, seriesView, devicesView, alertsView, aiView, recordsView, eventView, photoGroups, photosView, labGroups, documentsView, nutrientsView, nutrientsFailed, NUTRIENTS_FAILED, forecastView, weatherSectionView, OBSERVED_ERROR }
+module.exports = { alertStateText, ORDER, TITLES, titleOf, plantingLine, plantingView, RANGES, DISCLAIMER, sectionOrder, profileView, readingsView, seriesView, devicesView, alertsView, aiView, recordsView, eventView, photosView, brief, labGroups, documentsView, documentRows, nutrientsView, nutrientsFailed, NUTRIENTS_FAILED, forecastView, weatherSectionView, OBSERVED_ERROR }

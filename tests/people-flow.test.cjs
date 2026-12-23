@@ -11,7 +11,7 @@ const units = [{ unit_id: 'e1', name: '东1塘', station_id: 'east', status: 'AC
 const member = (extra = {}) => ({ membership_id: 'm1', user_id: 'u1', display_name: '示例成员甲', role_code: 'FARMER', status: 'ACTIVE', version: 3, phone_masked: '+86138****0000', wechat_bound: true, scope: { mode: 'UNITS', station_ids: [], unit_ids: ['e1'], label: '东平基地 1 口塘' }, can_manage: true, is_self: false, ...extra })
 const application = { request_id: 'r1', version: 2, applicant_name: '李四', phone_masked: '+86139****1111', station_id: 'east', station_name: '东平基地', note: '我是东平的养殖员' }
 
-function fixture(route, { authority = SUPER, check = { outcome: 'NEW' }, members = [member()], applications = [application], onPost, onPut, onPatch, modal = true, sheet = 0, content = 'x' } = {}) {
+function fixture(route, { authority = SUPER, check = { outcome: 'NEW' }, members = [member()], left, stationRows = stations, unitRows = units, applications = [application], onPost, onPut, onPatch, modal = true, sheet = 0, content = 'x' } = {}) {
   const calls = [], writes = [], modals = [], navs = []
   let uuid = 0, page
   const f = {
@@ -22,11 +22,11 @@ function fixture(route, { authority = SUPER, check = { outcome: 'NEW' }, members
       async get(url) {
         calls.push(url)
         if (url === '/me/member-authority') return authority
-        if (url.startsWith('/members?')) return list(members)
+        if (url.startsWith('/members?')) return list(left && url.includes('status=LEFT') ? left : members)
         if (url.startsWith('/members/')) return members[0]
         if (url.startsWith('/join-requests')) return list(applications)
-        if (url === '/stations') return list(stations)
-        if (url === '/units') return list(units)
+        if (url === '/stations') return list(stationRows)
+        if (url === '/units') return list(unitRows)
         throw new Error('unexpected GET ' + url)
       },
       async post(url, body) { writes.push({ method: 'POST', url, body: structuredClone(body) }); if (onPost) return onPost(url, body); return url === '/members/phone-check' ? check : url === '/members' ? { outcome: 'CREATED', member: member({ display_name: body.display_name }) } : { member: member() } },
@@ -38,7 +38,7 @@ function fixture(route, { authority = SUPER, check = { outcome: 'NEW' }, members
   const wx = { showModal: o => { modals.push(o); o.success({ confirm: modal, content }) }, showActionSheet: o => { modals.push(o); o.success({ tapIndex: sheet }) }, showToast: o => toasts.push(o.title), pageScrollTo() {}, navigateTo: o => navs.push(['to', o.url]), redirectTo: o => navs.push(['redirect', o.url]), navigateBack: () => navs.push(['back']) }
   const file = path.join(root, route, 'index.js')
   vm.runInNewContext(fs.readFileSync(file, 'utf8'), { Page: v => { page = v }, wx, console, setTimeout, clearTimeout, require: n => n.endsWith('/farm') ? f : require(path.resolve(path.dirname(file), n)) })
-  page.data = structuredClone(page.data); page.setData = v => Object.assign(page.data, v)
+  page.data = structuredClone(page.data); page.setData = v => { for (const [key, value] of Object.entries(v)) { const parts = key.replace(/\[(\d+)\]/g, '.$1').split('.'); let at = page.data; for (const part of parts.slice(0, -1)) at = at[part]; at[parts.at(-1)] = value } }
   return { page, f, calls, writes, modals, navs, toasts }
 }
 const typed = (page, field, value) => page.input({ currentTarget: { dataset: { field } }, detail: { value } })
@@ -49,13 +49,15 @@ test('名单页：待批准卡片、名单、添加入口；通过与不通过',
   await fx.page.onShow()
   assert.equal(fx.page.data.allowed, true)
   assert.equal(fx.page.data.applications[0].wantText, '申请加入东平基地')
-  assert.equal(fx.page.data.members[0].roleName, '养殖员')
+  assert.equal(fx.page.data.members.items[0].roleName, '养殖员')
   fx.page.approve(tap('id', 'r1'))
   assert.deepEqual(fx.navs.at(-1), ['to', '/people/add/index?request=r1'])
   fx.page.add(); assert.deepEqual(fx.navs.at(-1), ['to', '/people/add/index'])
   fx.page.reject(tap('id', 'r1')); await new Promise(r => setImmediate(r))
   assert.equal(fx.writes.at(-1).url, '/join-requests/r1/decision')
   assert.deepEqual({ ...fx.writes.at(-1).body, client_command_id: undefined }, { client_command_id: undefined, expected_version: 2, decision: 'REJECTED', reason: '不是本基地的人' })
+  assert.equal(fx.page.data.pendingCount, 0, '只去掉处理完的那条')
+  assert.equal(fx.calls.filter(u => u.startsWith('/members?')).length, 1, '不整页重读')
 })
 
 test('名单页：没有管人权限时不读名单也不摆添加入口', async () => {
@@ -131,8 +133,8 @@ test('场长：职责里没有场长，范围没有全公司，只列本基地�
   await fx.page.onShow()
   assert.ok(!fx.page.data.roles.some(r => ['MANAGER', 'COMPANY_ADMIN'].includes(r.code)))
   assert.deepEqual(fx.page.data.stations.map(s => s.station_id), ['east'])
-  assert.deepEqual(fx.page.data.units.map(u => u.unit_id), ['e1', 'e2'])
-  fx.page.chooseRole(tap('code', 'FARMER'))
+  fx.page.chooseRole(tap('code', 'FARMER')); fx.page.chooseMode(tap('mode', 'UNITS'))
+  assert.deepEqual(fx.page.data.unitGroups.flatMap(g => g.units.map(u => u.unit_id)), ['e1', 'e2'])
   assert.deepEqual(fx.page.data.scopeOptions.map(o => o.mode), ['STATIONS', 'UNITS'])
   fx.page.chooseRole(tap('code', 'WAREHOUSE'))
   assert.deepEqual(fx.page.data.scopeOptions.map(o => o.mode), ['STATIONS'])
@@ -165,7 +167,7 @@ test('改职责和塘：从第②步开始，带版本，走 assignment 接口�
   const fx = fixture('people/add', { onPut: () => { throw Object.assign(new Error('这个人不只在你管的基地，请由公司超级管理员处理'), { reason_code: 'MEMBER_OUTSIDE_STATION', status: 403 }) } })
   fx.page.onLoad({ member: 'm1' }); await fx.page.onShow()
   assert.equal(fx.page.data.step, 2); assert.equal(fx.page.data.roleCode, 'FARMER'); assert.equal(fx.page.data.scopeMode, 'UNITS')
-  assert.deepEqual(fx.page.data.units.filter(u => u.checked).map(u => u.unit_id), ['e1'])
+  assert.deepEqual(fx.page.data.unitGroups.flatMap(g => g.units).filter(u => u.checked).map(u => u.unit_id), ['e1'])
   fx.page.chooseRole(tap('code', 'TECHNICIAN')); await fx.page.next()
   const w = fx.writes.at(-1)
   assert.deepEqual({ method: w.method, url: w.url, v: w.body.expected_version, role: w.body.role_code }, { method: 'PUT', url: '/members/m1/assignment', v: 3, role: 'TECHNICIAN' })
@@ -247,17 +249,16 @@ test('只看大屏的人：工作台显示说明卡，底栏没有我的塘和�
 
 // —— 2026-11-24 人员管理易用性改进 ——
 test('名单：新加入的在最前、在用 / 已停用筛选（已停用 = 停用 + 离开）、标出“我”和手机尾号', async () => {
-  const fx = fixture('people/list', { members: [member({ is_self: true })] })
+  const fx = fixture('people/list', { members: [member({ is_self: true })], left: [member({ membership_id: 'm9', status: 'LEFT' })] })
   await fx.page.onShow()
   assert.match(fx.calls.find(u => u.startsWith('/members?')), /status=ACTIVE&sort=-joined_at/)
-  assert.equal(fx.page.data.members[0].phoneTail, '0000')
+  assert.equal(fx.page.data.members.items[0].phoneTail, '0000')
   fx.calls.length = 0
-  await fx.page.setFilter(tap('filter', 'STOPPED'))
+  await fx.page.changeList({ currentTarget: { dataset: { list: 'members' } }, detail: { type: 'pick', values: { state: 'STOPPED' } } })
   assert.match(fx.calls.filter(u => u.startsWith('/members?'))[0], /status=SUSPENDED/)
-  assert.equal(fx.page.data.hasMore, true, '停用的读完还要接着读离开的')
-  await fx.page.more()
+  assert.deepEqual(fx.page.data.members.items.map(m => m.membership_id).at(-1), 'm9', '停用的不满一屏就接着读离开的')
   assert.match(fx.calls.filter(u => u.startsWith('/members?')).at(-1), /status=LEFT/)
-  assert.equal(fx.page.data.hasMore, false)
+  assert.equal(fx.page.data.members.foot.state, 'end')
   const wxml = fs.readFileSync(path.join(root, 'people/list/index.wxml'), 'utf8')
   assert.match(wxml, /（我）/); assert.match(wxml, /办公室大屏幕账号请在电脑后台创建和管理/)
 })
@@ -291,9 +292,9 @@ test('添加：超管加场长 / 仓管员默认整个基地；指定的塘按�
   fx.page.chooseRole(tap('code', 'FARMER')); fx.page.chooseMode(tap('mode', 'UNITS'))
   assert.deepEqual(fx.page.data.unitGroups.map(g => [g.name, g.units.length]), [['东平基地', 2], ['西平基地', 1]])
   fx.page.toggleGroup(tap('id', 'east'))
-  assert.deepEqual(fx.page.data.units.filter(u => u.checked).map(u => u.unit_id), ['e1', 'e2'])
+  assert.deepEqual(fx.page.data.unitGroups.flatMap(g => g.units).filter(u => u.checked).map(u => u.unit_id), ['e1', 'e2'])
   fx.page.toggleGroup(tap('id', 'east'))
-  assert.equal(fx.page.data.units.filter(u => u.checked).length, 0)
+  assert.equal(fx.page.data.unitGroups.flatMap(g => g.units).filter(u => u.checked).length, 0)
 })
 
 test('改职责：对方是公司超级管理员时默认选中并提醒，降职前要确认', async () => {
@@ -322,4 +323,38 @@ test('人员资料：管不了时说明原因、只给返回；恢复后说清�
   const fx = fixture('people/person', { members: [member({ status: 'SUSPENDED' })] })
   fx.page.onLoad({ id: 'm1' }); await fx.page.onShow(); await fx.page.restore()
   assert.equal(fx.page.data.notice, '已恢复为：养殖员 · 东平基地 1 口塘')
+})
+
+// —— 2026-12-23 长列表 ——
+test('名单：待批准先露 3 条可展开；按职责、基地筛；从资料返回停在原处', async () => {
+  const people = Array.from({ length: 45 }, (_, i) => member({ membership_id: 'p' + i }))
+  const fx = fixture('people/list', { applications: Array.from({ length: 5 }, (_, i) => ({ ...application, request_id: 'r' + i })) })
+  const get = fx.f.api.get
+  fx.f.api.get = async url => { if (!url.startsWith('/members?')) return get(url); fx.calls.push(url); const from = Number((/cursor=(\d+)/.exec(url) || [, 0])[1]); return { items: people.slice(from, from + 20), has_more: from + 20 < 45, next_cursor: String(from + 20) } }
+  await fx.page.onShow()
+  assert.deepEqual([fx.page.data.applications.length, fx.page.data.pendingCount], [3, 5])
+  fx.page.togglePending(); assert.equal(fx.page.data.applications.length, 5)
+  await fx.page.onReachBottom(); assert.equal(fx.page.data.members.items.length, 40)
+  fx.page.onHide(); await fx.page.onShow(); assert.equal(fx.page.data.members.items.length, 40)
+  await fx.page.changeList({ currentTarget: { dataset: { list: 'members' } }, detail: { type: 'pick', values: { role_code: 'FARMER', station_id: 'west' } } })
+  assert.match(fx.calls.at(-1), /status=ACTIVE.*role_code=FARMER&station_id=west/)
+})
+
+test('选塘：几百口先折叠；搜索、折叠不丢已选；搜索时组按钮只选符合的；超过 500 口拦住不提交', async () => {
+  const many = Array.from({ length: 620 }, (_, i) => ({ unit_id: 'u' + i, name: (i + 1) + ' 号塘', station_id: i < 600 ? 'east' : 'west', status: 'ACTIVE' }))
+  const fx = fixture('people/add', { unitRows: many }), p = fx.page
+  const look = (type, value) => p.changePick({ detail: type === 'only' ? { type: 'pick', values: { only: value } } : { type, value } })
+  p.onLoad({ request: 'r1' }); await p.onShow()
+  p.chooseRole(tap('code', 'FARMER')); p.chooseMode(tap('mode', 'UNITS'))
+  assert.deepEqual(p.data.unitGroups.map(g => [g.total, g.units.length]), [[600, 0], [20, 0]])
+  p.toggleOpen(tap('id', 'east')); assert.deepEqual([p.data.unitGroups[0].units.length, p.data.unitGroups[0].more], [30, 570])
+  p.toggleUnit(tap('id', 'u0')); p.toggleOpen(tap('id', 'east'))
+  look('search', '61'); assert.equal(p.data.unitGroups.find(g => g.station_id === 'west').action, '选上这 10 口')
+  p.toggleGroup(tap('id', 'west')); look('search', '')
+  assert.deepEqual(p.data.unitGroups.map(g => g.picked), [1, 10]); assert.equal(p.data.pickedText, '已选 11 口塘')
+  look('only', '1'); assert.equal(p.data.unitGroups.flatMap(g => g.units).length, 11); look('only', '')
+  p.toggleGroup(tap('id', 'east')); await p.next()
+  assert.match(p.data.error, /最多选 500 口塘，现在选了 610 口/); assert.ok(!fx.writes.length)
+  p.toggleGroup(tap('id', 'east')); await p.next()
+  assert.equal(fx.writes.at(-1).body.scope.unit_ids.length, 10)
 })

@@ -26,6 +26,7 @@
 .kfd-empty{padding:var(--sp-3) 0;color:var(--muted);font-size:var(--fs-14);text-align:center}
 .kfd-link{display:inline-flex;align-items:center;justify-content:center;min-height:88rpx;padding:0 var(--sp-2);color:var(--accent-strong);font-size:var(--fs-14);font-weight:600}
 
+.kfd-all{display:flex;align-items:center;justify-content:center;min-height:88rpx;color:var(--accent-strong);font-size:var(--fs-14);font-weight:600}
 .kfd-grid{display:flex;flex-wrap:wrap;gap:var(--sp-1)}
 .kfd-cell{position:relative;flex:0 0 calc((100% - 24rpx) / 4);min-width:0}
 .kfd-shot{position:relative;width:100%;height:0;padding-bottom:150%;border-radius:var(--r-sm);overflow:hidden;background:var(--accent-weak)}

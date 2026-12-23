@@ -61,6 +61,17 @@ test('开通后显示切换项，切过去按基地列出，切回塘口报告',
   assert.equal(p.data.aiTab, false); assert.equal(p.data.mode, 'POND')
 })
 
+test('一个基地的报告多了：先露最近三份，点“展开全部”看其余的，再点收起', async () => {
+  const item = ENABLED.items[0]
+  const items = Array.from({ length: 5 }, (_, i) => ({ ...item, report_id: 'r' + i, asset_id: 'a' + i, period_label: '第 ' + (5 - i) + ' 期' }))
+  const { p } = await loadReportsPage({ aiReports: { ...ENABLED, items } })
+  await p.aiMode()
+  const group = () => p.data.aiGroups[0], tap = () => p.aiMore({ currentTarget: { dataset: { key: group().key } } })
+  assert.deepEqual([group().rows.length, group().total, group().expanded], [3, 5, false])
+  tap(); assert.deepEqual([group().rows.length, group().expanded], [5, true])
+  tap(); assert.equal(group().rows.length, 3)
+})
+
 test('下载按权限带菜单', async () => {
   const { p, files, wx } = await loadReportsPage({ aiReports: ENABLED })
   await p.aiView({ currentTarget: { dataset: { asset: 'a1' } } })
@@ -117,4 +128,20 @@ test('停在 AI 分析报告时，重新读取或关掉 PDF 回来后仍停在�
   await p.mode({ currentTarget: { dataset: { mode: 'POND' } } })
   await p.reload(); await wait(0); await wait(0)
   assert.equal(p.data.aiTab, false, '切回塘口报告后不再自动跳过去')
+})
+
+test('养殖报告：触底接着读，搜索带着塘口条件；从详情回来还在原处', async () => {
+  const id = n => '00000000-0000-4000-8000-' + String(n).padStart(12, '0')
+  const report = n => ({ report_id: id(n), report_type: 'POND_PERIOD', title: '报告' + n, unit_id: id(999), batch_id: null, unit_ids: [id(999)], date_from: '2026-11-01', date_to: '2026-11-30', time_zone: 'Asia/Shanghai', latest_version: 1, pending_update: false, update_state: 'CURRENT', current_job_id: null, last_job_id: null, update_error: '' })
+  const { p, fx } = await loadReportsPage({ aiReports: { enabled: false, items: [] } })
+  fx.respond(route => {
+    if (route === '/quality-report-options') return options
+    if (route === '/ai-reports') return { enabled: false, items: [] }
+    const q = new URL('https://t.invalid' + route).searchParams, from = Number(q.get('offset')), limit = Number(q.get('limit'))
+    return { items: Array.from({ length: Math.min(limit, 45 - from) }, (_, i) => report(from + i + 1)), total: 45, has_more: from + limit < 45, next_cursor: null }
+  })
+  await p.changeList({ currentTarget: { dataset: { list: 'reports' } }, detail: { type: 'pick', values: { time: '2026-11-01~2026-11-30' } } })
+  assert.match(fx.requests.at(-1).path, /report_type=POND_PERIOD.*date_from=2026-11-01&date_to=2026-11-30/); assert.match(fx.requests.at(-1).path, /sort=-created_at/)
+  await p.onReachBottom(); assert.equal(p.data.reports.items.length, 40)
+  p.onHide(); await p.onShow(); assert.equal(p.data.reports.items.length, 40); assert.equal(p.data.reports.bar.picked, 1)
 })

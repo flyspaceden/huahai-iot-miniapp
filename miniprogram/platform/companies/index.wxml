@@ -1,17 +1,13 @@
 <page-meta page-style="{{editor ? 'overflow:hidden' : ''}}"/>
 <import src="../common.wxml"/>
 <view class="screen">
-  <view class="platform-head"><view class="platform-identity">平台管理</view><view class="title">{{forPeople ? '选择公司看人员' : '全部公司管理'}}</view></view>
+  <view class="platform-head company-head"><view><view class="platform-identity">平台管理</view><view class="title">{{forPeople ? '选择公司看人员' : '全部公司管理'}}</view></view><button wx:if="{{authorized && !forPeople}}" class="ui-inline-action" bindtap="create" disabled="{{busy || unknown}}">＋ 开通公司</button></view>
   <template wx:if="{{!editor}}" is="feedback" data="{{loading,error,notice,authorized,unknown,pendingLabel,pendingCommandId,busy}}"/>
   <block wx:if="{{authorized}}">
-    <view class="row">
-      <picker range="{{statusChoices}}" value="{{statusIndex}}" bindchange="status" disabled="{{busy || unknown}}"><view class="picker">{{statusChoices[statusIndex]}}</view></picker>
-      <button wx:if="{{!forPeople}}" class="ui-inline-action" bindtap="create" disabled="{{busy || unknown}}">＋ 开通公司</button>
-    </view>
-    <view class="company-search"><input value="{{search}}" bindinput="search" confirm-type="search" placeholder="搜索公司名称（在全部公司里找）" maxlength="200"/></view>
-    <view class="list-summary">{{forPeople ? '点公司，直接进入这家公司的人员名单' : '点「进入」直接进入公司；点公司名查看人员、设备和资料'}}</view>
-    <view class="ui-list company-list">
-      <view wx:for="{{companies}}" wx:key="organization_id" class="company-row">
+    <list-bar bar="{{companies.bar}}" data-list="companies" bindchange="changeList"/>
+    <view wx:if="{{!forPeople}}" class="list-summary">点「进入」直接进入公司；点公司名查看人员、设备和资料</view>
+    <view wx:if="{{companies.items.length}}" class="ui-list company-list {{companies.busy ? 'list-busy' : ''}}">
+      <view wx:for="{{companies.items}}" wx:key="organization_id" class="company-row">
         <view class="company-main" data-id="{{item.organization_id}}" bindtap="open" hover-class="company-main-hover">
           <view class="record-title">{{item.name}}</view>
           <text class="company-status {{item.status === 'INACTIVE' ? 'off' : ''}}">{{item.statusText}}</text>
@@ -19,8 +15,7 @@
         <button class="company-enter primary" data-id="{{item.organization_id}}" bindtap="quickEnter" disabled="{{busy || unknown || item.status === 'INACTIVE'}}">{{forPeople ? '看人员' : '进入'}}</button>
       </view>
     </view>
-    <view wx:if="{{!companies.length && !loading && !searching}}" class="empty">{{search ? '没有找到名称包含「' + search + '」的公司' : '没有公司'}}</view>
-    <button wx:if="{{more}}" bindtap="more" disabled="{{loading || searching}}">加载更多公司</button>
+    <list-foot foot="{{companies.foot}}" data-list="companies" bindact="tapListFoot"/>
   </block>
 </view>
 

@@ -3,7 +3,7 @@ const {createPhotoCapture}=require('../miniprogram/services/photos')
 const {createSession}=require('../miniprogram/services/session'),{createQueue}=require('../miniprogram/services/queue'),{createFiles}=require('../miniprogram/services/files')
 const store=new Map(),platform={getStorageSync:k=>store.get(k),setStorageSync:(k,v)=>store.set(k,structuredClone(v))},session=createSession(platform)
 function choose(company){session.login({user:{user_id:'farmer'},access_token:'identity'});session.select({access_token:'company-token'},{organization_id:company})}
-function loadPage(file,farm,wx){let page;vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../miniprogram/pages',file),'utf8'),{require:()=>farm,Page:p=>page=p,wx,console,Date});page.data=structuredClone(page.data);page.setData=values=>Object.assign(page.data,values);return page}
+function loadPage(file,farm,wx){let page;vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../miniprogram/pages',file),'utf8'),{require:name=>name.endsWith('photo-list')?require('../miniprogram/pages/gallery/photo-list'):farm,Page:p=>page=p,wx,console,Date});page.data=structuredClone(page.data);page.setData=values=>Object.assign(page.data,values);return page}
 async function run(){
  choose('A');const queue=createQueue(platform,session,{},()=>{}),frozen=session.snapshot();choose('B');assert.throws(()=>queue.add({path:'/photos',payload:{},frozen}),/切换/);assert.equal(queue.list().length,0)
  choose('A');let locationCallback;const locationWait=new Promise(resolve=>locationCallback=resolve)

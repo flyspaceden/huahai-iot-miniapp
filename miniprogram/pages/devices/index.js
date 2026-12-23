@@ -1,17 +1,40 @@
-// 设备与报修：本塘（?unit_id=）或全部可见设备，异常的排在前面；后端标了 can_report 且没有未完成报修单的设备可一键报修，
+// 设备与报修：本塘（?unit_id=）或全部可见设备，分“需要处理 / 正常 / 报修记录”三个标签；后端标了 can_report 且没有未完成报修单的设备可一键报修，
 // 可选填说明与现场照片。提交后设备行和“报修记录”显示 已报修 / 维修中 / 已完成。
 const f = require('../../services/farm')
 const devices = require('../../services/devices')
 const alerts = require('../../services/alerts')
+const { createList, listEvents, listQuery, blank } = require('../../services/list-view')
 
 const sameScope = scope => { const now = f.session.snapshot(); return now.userId === scope.userId && now.organizationId === scope.organizationId && now.generation === scope.generation }
 const EMPTY_FORM = { title: '', detail: '' }
+const KINDS = [{ value: 'GATEWAY', label: '盒子' }, { value: 'SENSOR', label: '探头' }]
+const STATES = [{ value: 'OPEN', label: '待处理' }, { value: 'IN_PROGRESS', label: '维修中' }, { value: 'DONE', label: '已完成' }]
+const tabsBar = (tab, problems, normal) => ({ visible: false, tabs: [{ key: 'tab', value: tab, options: [{ value: 'problems', label: '需要处理', count: problems }, { value: 'normal', label: '正常', count: normal }, { value: 'records', label: '报修记录' }] }] })
 
 Page({
-  data: { unitId: '', unitName: '', loading: false, error: '', denied: false, problems: [], normal: [], records: [], count: 0, sheet: null, form: EMPTY_FORM, photos: [], photoError: '', saving: false, sheetError: '', canPhoto: false, maxPhotos: devices.MAX_PHOTOS, words: { unit: '塘' } },
+  ...listEvents,
+  data: { unitId: '', unitName: '', error: '', denied: false, tab: 'problems', tabs: tabsBar('problems'), lists: { problems: blank(), normal: blank(), records: blank() }, sheet: null, form: EMPTY_FORM, photos: [], photoError: '', saving: false, sheetError: '', canPhoto: false, maxPhotos: devices.MAX_PHOTOS, words: { unit: '塘' } },
   onLoad(options = {}) {
     this.unitId = options.unit_id || ''
     this.commands = alerts.commandIds(() => f.uuid())
+    // 换公司、换账号、从“只看这口塘”改成看全部，或被收回权限（refused），旧的都不留
+    const scope = () => { const now = f.session.snapshot(); return [now.userId, now.organizationId, now.generation, this.unitId, this.refused].join(':') }
+    const place = { key: 'place', label: '按塘名', by: row => row.placeText }, words = () => f.words().unit
+    const deviceList = (key, empty, sorts) => createList(this, 'lists.' + key, {
+      name: '设备', unit: '台', id: 'device_id', search: '设备名、塘名', scope, sorts,
+      text: row => [row.name, row.placeText], filters: [{ key: 'kind', label: '类型', options: KINDS, of: row => row.device_kind }],
+      view: ({ lastAt, device_kind, unit_id, canReport, orderId, abnormal, ...shown }) => shown,
+      get empty() { return empty() }, reload: () => this.reload(),
+    })
+    const none = () => this.unitId ? '这口' + words() + '还没有装设备' : '还没有可以查看的设备'
+    this.problems = deviceList('problems', () => this.count ? '没有需要处理的设备' : none(), [{ key: 'board', label: '问题重的在前' }, place, { key: 'last', label: '最久没数据的在前', by: row => row.lastAt }])
+    this.normal = deviceList('normal', () => this.count ? '没有正常的设备' : none(), [place])
+    this.records = createList(this, 'lists.records', {
+      name: '报修记录', unit: '张', batch: 10, id: 'order_id', scope,
+      filters: [{ key: 'status', label: '进度', options: STATES }],
+      load: query => f.api.get('/device-work-orders?' + listQuery({ ...query, values: { ...query.values, unit_id: this.unitId } })),
+      view: order => devices.orderView(order, this.names), errorText: error => devices.errorText(f, error),
+    })
   },
   onShow() {
     if (!f.requireCompany(this)) return
@@ -20,31 +43,48 @@ Page({
     // 叫法按公司类型：锦鲤公司“鱼池”，水产公司“塘”。
     this.setData({ words, unitId: this.unitId, unitName: unit ? unit.name : this.unitId ? '本' + words.unit : '', canPhoto: permissions['photos.submit'] === true })
     if (this.unitId && wx.setNavigationBarTitle) wx.setNavigationBarTitle({ title: (unit ? unit.name + ' · ' : '') + '设备与报修' })
-    if (!devices.canView(permissions)) { this.setData({ denied: true, error: '当前账号没有设备查看权限，请联系公司负责人', problems: [], normal: [], records: [] }); return }
+    if (!devices.canView(permissions)) { this.setData({ denied: true, error: '当前账号没有设备查看权限，请联系公司负责人' }); return }
     this.setData({ denied: false })
     return this.reload()
   },
-  onHide() { this.sequence = (this.sequence || 0) + 1 },
+  onHide() { this.sequence = (this.sequence || 0) + 1; this.records.stop() },
+  onUnload() { this.onHide() },
+  onReachBottom() { if (!this.data.sheet && !this.data.denied) return this[this.data.tab].more() },
   onPullDownRefresh() { return Promise.resolve(this.reload()).finally(() => wx.stopPullDownRefresh()) },
   async reload() {
     if (this.data.denied) return
     const scope = f.session.snapshot(), sequence = this.sequence = (this.sequence || 0) + 1
     const active = () => sequence === this.sequence && sameScope(scope)
-    this.setData({ loading: true, error: '' })
+    this.setData({ error: '' })
+    this.problems.wait(); this.normal.wait()
     try {
       const filter = this.unitId ? { unit_id: this.unitId } : {}
       const [board, orders] = await Promise.all([devices.api.board(f, filter), devices.api.orders(f, filter)])
       if (!active()) return
-      this.devices = {}
       const view = devices.boardView(board, f.items(orders), { unitId: this.unitId })
+      this.devices = {}
       for (const d of view.problems.concat(view.normal)) this.devices[d.device_id] = d
-      this.setData(view)
+      this.names = view.names; this.count = view.count
+      this.problems.set(view.problems); this.normal.set(view.normal)
+      // 第一次打开、没有要处理的，就直接看正常的
+      const tab = !this.opened && !view.problems.length && view.normal.length ? 'normal' : this.data.tab
+      this.opened = true
+      this.setData({ tab, tabs: tabsBar(tab, view.problems.length, view.normal.length) })
+      if (tab === 'records') await this.records.refresh()
     } catch (error) {
       if (!active()) return
-      this.setData({ error: devices.errorText(f, error), ...(error && error.status === 403 ? { problems: [], normal: [], records: [], count: 0 } : {}) })
-    } finally {
-      if (active()) this.setData({ loading: false })
+      const text = devices.errorText(f, error), refused = error && error.status === 403, tab = refused ? 'problems' : this.data.tab
+      if (refused) this.refused = (this.refused || 0) + 1
+      this.problems.fail(text); this.normal.fail(text)
+      // 眼前没有设备时，列表自己会说没读出来；有旧的、或正在看报修记录，就在上面说一句
+      this.setData({ tab, error: this.problems.rows.length + this.normal.rows.length || tab === 'records' ? text : '', ...(refused ? { tabs: tabsBar(tab) } : {}) })
     }
+  },
+  switchTab(e) {
+    const tab = e.detail.values.tab
+    this.opened = true
+    this.setData({ tab, tabs: { ...this.data.tabs, tabs: this.data.tabs.tabs.map(item => ({ ...item, value: tab })) } })
+    if (tab === 'records') return this.records.refresh()
   },
   openRepair(e) {
     const device = (this.devices || {})[e.currentTarget.dataset.id]
@@ -98,7 +138,7 @@ Page({
     const scope = f.session.snapshot()
     // 提交开始就让还在路上的读取作废，避免旧清单把“已报修”翻回去。
     this.sequence = (this.sequence || 0) + 1
-    this.setData({ saving: true, sheetError: '', loading: false })
+    this.setData({ saving: true, sheetError: '' })
     try {
       await devices.api.create(f, body)
       if (!sameScope(scope)) return

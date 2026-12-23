@@ -50,7 +50,7 @@ function load(route, farm, wxStub = {}) {
   }
   try { delete require.cache[target]; require(target) } finally { Module._load = original }
   const page = { ...definition, data: JSON.parse(JSON.stringify(definition.data)) }
-  page.setData = function (patch) { Object.assign(this.data, patch) }
+  page.setData = function (v) { for (const [key, value] of Object.entries(v)) { const parts = key.replace(/\[(\d+)\]/g, '.$1').split('.'); let t = this.data; for (const k of parts.slice(0, -1)) t = t[k]; t[parts.at(-1)] = value } }
   return page
 }
 function farmStub(handler, permissions) {
@@ -107,17 +107,37 @@ test('列表：作废前二次确认，取消不发请求；确认后从默认�
   const page = load('planting/list/index', farm, { showModal: o => { shown = o.content; o.success({ confirm: answer }) } })
   page.onLoad({ unit_id: 'f1' })
   await page.onShow()
-  assert.equal(page.data.items.length, 1)
+  assert.equal(page.data.list.items.length, 1)
   assert.equal(page.data.canPhotos, false, '没有照片查看权限只显示张数')
-  assert.equal(farm.calls[0].path, '/units/f1/planting-records?limit=20')
+  assert.equal(farm.calls[0].path, '/units/f1/planting-records?limit=20&offset=0')
   await page.voidRecord({ currentTarget: { dataset: { id: 'r1' } } })
   assert.equal(shown, '作废后不能恢复，保险公司和报告里都不会再显示这条记录')
   assert(!farm.calls.some(c => c.method === 'POST'))
   answer = true
   await page.voidRecord({ currentTarget: { dataset: { id: 'r1' } } })
-  assert.equal(page.data.items.length, 0)
+  assert.equal(page.data.list.items.length, 0)
   await page.toggleVoided()
   assert.match(farm.calls[farm.calls.length - 1].path, /include_voided=true/)
+})
+
+test('列表：滑到底接着取，按类型和时间筛；作废只拿掉那一行，不整列重读', async () => {
+  const all = Array.from({ length: 65 }, (_, i) => ({ record_id: 'r' + i, record_type: 'SPRAY', type_label: '打药', occurred_at: '2026-12-07T00:30:00Z', photos: [], voided: false, can_void: true }))
+  const farm = farmStub((method, p, data) => {
+    if (method === 'POST') return { ...all[0], voided: true }
+    const q = new URLSearchParams(p.split('?')[1]), at = Number(q.get('offset')), limit = Number(q.get('limit'))
+    assert(limit <= 50, '接口一批最多 50')
+    return { items: all.slice(at, at + limit), next_cursor: null, total: all.length }
+  }, { 'production.read': true, 'production.observation': true })
+  const page = load('planting/list/index', farm, { showModal: o => o.success({ confirm: true }) })
+  page.onLoad({ unit_id: 'f1' })
+  await page.onShow(); await page.onReachBottom(); await page.onReachBottom()
+  assert.equal(page.data.list.items.length, 60)
+  await page.onShow(); assert.equal(page.data.list.items.length, 60, '返回后还是这么多条')
+  const before = farm.calls.length
+  await page.voidRecord({ currentTarget: { dataset: { id: 'r0' } } })
+  assert.equal(page.data.list.items.length, 59); assert.equal(page.data.list.bar.total, '64 条'); assert.equal(farm.calls.length, before + 1)
+  await page.changeList({ currentTarget: { dataset: { list: 'list' } }, detail: { type: 'pick', values: { record_type: 'SPRAY', time: '2026-12-01~2026-12-20' } } })
+  assert.equal(farm.calls.at(-1).path, '/units/f1/planting-records?limit=20&offset=0&record_type=SPRAY&date_from=2026-12-01&date_to=2026-12-20')
 })
 
 test('列表：“作废”只在后端给 can_void 的记录上出，别人的记录点了也不发请求', async () => {
@@ -130,7 +150,7 @@ test('列表：“作废”只在后端给 can_void 的记录上出，别人的�
   const page = load('planting/list/index', farm, { showModal: o => o.success({ confirm: true }) })
   page.onLoad({ unit_id: 'f1' })
   await page.onShow()
-  assert.deepEqual(page.data.items.map(i => i.canVoid), [true, false])
+  assert.deepEqual(page.data.list.items.map(i => i.canVoid), [true, false])
   await page.voidRecord({ currentTarget: { dataset: { id: 'r2' } } })
   assert(!farm.calls.some(c => c.method === 'POST'))
   // 旧接口没有 can_void：按没作废显示，后端把关
@@ -159,9 +179,9 @@ test('列表：作废接口回假值时，已作废行保留原标题、时间�
   page.onLoad({ unit_id: 'f1' })
   await page.onShow()
   page.data.showVoided = true  // 显示已作废时，作废后的行留在列表里
-  const before = page.data.items[0]
+  const before = page.data.list.items[0]
   await page.voidRecord({ currentTarget: { dataset: { id: 'r1' } } })
-  const after = page.data.items[0]
+  const after = page.data.list.items[0]
   assert.equal(after.voided, true)
   assert.equal(after.canVoid, false)
   assert.equal(after.title, '施肥')

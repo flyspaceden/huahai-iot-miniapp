@@ -1,2 +1,4 @@
 @import "../../../styles/reports.wxss";
-.report-row-tags{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-2)}
+.material-row{margin:var(--sp-2) 0;padding:var(--sp-3);background:var(--surface);border:1rpx solid var(--line);border-radius:var(--r-md)}.material-row:active{background:var(--accent-weak)}
+.material-top{display:flex;align-items:flex-start;gap:var(--sp-2)}.material-top>text{flex:0 0 auto}.material-top .material-title{flex:1;min-width:0;font-size:var(--fs-16);font-weight:650;line-height:1.5;overflow-wrap:anywhere}
+.material-meta{display:flex;flex-wrap:wrap;gap:0 var(--sp-3);margin-top:var(--sp-1);color:var(--muted);font-size:var(--fs-14);font-variant-numeric:tabular-nums}

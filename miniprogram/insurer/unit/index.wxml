@@ -68,43 +68,53 @@
   <view class="u-note">{{s.disclaimer}}</view>
 </template>
 
-<template name="sec-RECORDS">
-  <!-- 地块：种植记录，只写照片张数，不出照片 -->
-  <block wx:if="{{s.planting}}">
-    <hh-empty wx:if="{{!s.items.length}}" text="还没有种植记录"/>
-    <view wx:for="{{s.items}}" wx:key="id" class="u-plant">
-      <view class="u-strong">{{item.line}}</view>
-      <view class="muted">{{item.timeText}}<text wx:if="{{item.recorderText}}"> · {{item.recorderText}}</text></view>
-      <view wx:if="{{item.note}}" class="u-para">{{item.note}}</view>
-    </view>
-  </block>
-  <block wx:else>
-    <view class="ins-kv" wx:if="{{s.cycle}}"><text>当前塘期</text><text>{{s.cycle.speciesText}}</text><text>开始日期</text><text>{{s.cycle.openedText}}</text></view>
-    <view wx:else class="muted">没有进行中的塘期</view>
-    <hh-empty wx:if="{{!s.events.length}}" text="还没有养殖记录"/>
-    <view wx:for="{{s.events}}" wx:key="id" class="u-event">
-      <text class="u-event-date">{{item.dateText}}</text>
-      <view class="u-event-main"><text>{{item.nameText}}<text wx:if="{{item.amountText}}"> {{item.amountText}}</text></text><text wx:if="{{item.recorderText}}" class="muted">{{item.recorderText}}</text></view>
-    </view>
-  </block>
-  <view wx:if="{{s.moreError}}" class="error">{{s.moreError}}</view>
-  <button wx:if="{{s.nextCursor}}" class="ui-action" disabled="{{s.more}}" bindtap="loadMoreRecords">{{s.more ? '读取中…' : '加载更多'}}</button>
+<!-- 记录、照片、资料的一行：详情页和“查看全部”共用 -->
+<template name="planting">
+  <view class="u-plant">
+    <view class="u-strong">{{item.line}}</view>
+    <view class="muted">{{item.timeText}}<text wx:if="{{item.recorderText}}"> · {{item.recorderText}}</text></view>
+    <view wx:if="{{item.note}}" class="u-para">{{item.note}}</view>
+  </view>
 </template>
-
-<template name="sec-PHOTOS">
-  <hh-empty wx:if="{{!s.items.length}}" text="还没有照片"/>
-  <view wx:for="{{s.groups}}" wx:key="date" wx:for-item="group" class="u-photo-day">
-    <view class="muted">{{group.date}}</view>
-    <view class="u-photos">
-      <view wx:for="{{group.items}}" wx:key="id" class="u-photo" data-index="{{item.index}}" bindtap="previewPhoto">
+<template name="event">
+  <view class="u-event">
+    <text class="u-event-date">{{item.dateText}}</text>
+    <view class="u-event-main"><text>{{item.nameText}}<text wx:if="{{item.amountText}}"> {{item.amountText}}</text></text><text wx:if="{{item.recorderText}}" class="muted">{{item.recorderText}}</text></view>
+  </view>
+</template>
+<template name="photos">
+  <view class="u-photos">
+    <block wx:for="{{items}}" wx:key="id">
+      <view wx:if="{{index===0 || items[index-1].date!==item.date}}" class="u-photo-date muted">{{item.date}}</view>
+      <view class="u-photo" data-id="{{item.id}}" bindtap="previewPhoto">
         <image wx:if="{{item.url}}" class="u-photo-img" src="{{item.url}}" mode="aspectFill"/>
         <text wx:elif="{{item.failed}}" class="u-photo-tip">点此重试</text>
         <text wx:else class="u-photo-tip">读取中…</text>
       </view>
-    </view>
+    </block>
   </view>
-  <view wx:if="{{s.moreError}}" class="error">{{s.moreError}}</view>
-  <button wx:if="{{s.nextCursor}}" class="ui-action" disabled="{{s.more}}" bindtap="loadMorePhotos">{{s.more ? '读取中…' : '加载更多'}}</button>
+</template>
+<template name="doc"><text class="u-doc-title">{{item.title}}</text><text class="muted">{{opening===item.assetId ? '打开中…' : item.dateText}}</text></template>
+
+<template name="sec-RECORDS">
+  <!-- 地块：种植记录，只写照片张数，不出照片 -->
+  <block wx:if="{{s.planting}}">
+    <hh-empty wx:if="{{!s.items.length}}" text="还没有种植记录"/>
+    <block wx:for="{{s.items}}" wx:key="id"><template is="planting" data="{{item}}"/></block>
+  </block>
+  <block wx:else>
+    <view class="ins-kv" wx:if="{{s.cycle}}"><text>当前塘期</text><text>{{s.cycle.speciesText}}</text><text>开始日期</text><text>{{s.cycle.openedText}}</text></view>
+    <view wx:else class="muted">没有进行中的塘期</view>
+    <hh-empty wx:if="{{!s.items.length}}" text="还没有养殖记录"/>
+    <block wx:for="{{s.items}}" wx:key="id"><template is="event" data="{{item}}"/></block>
+  </block>
+  <view wx:if="{{s.all}}" class="u-all" aria-role="button" data-code="RECORDS" bindtap="openAll">查看全部</view>
+</template>
+
+<template name="sec-PHOTOS">
+  <hh-empty wx:if="{{!s.items.length}}" text="还没有照片"/>
+  <template wx:else is="photos" data="{{items:s.items}}"/>
+  <view wx:if="{{s.all}}" class="u-all" aria-role="button" data-code="PHOTOS" bindtap="openAll">查看全部</view>
 </template>
 
 <template name="sec-DOCUMENTS">
@@ -114,9 +124,8 @@
     <block wx:if="{{s.showReports}}">
       <view class="u-sub">养殖报告</view>
       <view wx:if="{{!s.reports.length}}" class="muted">暂无</view>
-      <view wx:for="{{s.reports}}" wx:key="id" class="u-doc row" data-kind="reports" data-index="{{index}}" bindtap="openDocument">
-        <text class="u-doc-title">{{item.title}}</text><text class="muted">{{s.opening===item.assetId ? '打开中…' : item.dateText}}</text>
-      </view>
+      <block wx:for="{{s.reports}}" wx:key="id"><view wx:if="{{index<s.shown}}" class="u-doc row" data-kind="reports" data-index="{{index}}" bindtap="openDocument"><template is="doc" data="{{item,opening:s.opening}}"/></view></block>
+      <view wx:if="{{s.reports.length>s.shown}}" class="u-all" aria-role="button" data-code="DOCUMENTS" data-group="REPORT" bindtap="openAll">查看全部（{{s.reports.length}} 份）</view>
     </block>
     <block wx:if="{{!s.labGroups.length}}">
       <view class="u-sub">资质与检测资料</view>
@@ -124,9 +133,8 @@
     </block>
     <block wx:for="{{s.labGroups}}" wx:for-item="group" wx:key="category">
       <view class="u-sub">{{group.label}}</view>
-      <view wx:for="{{group.items}}" wx:key="id" class="u-doc row" data-kind="labs" data-index="{{item.index}}" bindtap="openDocument">
-        <text class="u-doc-title">{{item.title}}</text><text class="muted">{{s.opening===item.assetId ? '打开中…' : item.dateText}}</text>
-      </view>
+      <view wx:for="{{group.items}}" wx:key="id" class="u-doc row" data-kind="labs" data-index="{{item.index}}" bindtap="openDocument"><template is="doc" data="{{item,opening:s.opening}}"/></view>
+      <view wx:if="{{group.total>s.shown}}" class="u-all" aria-role="button" data-code="DOCUMENTS" data-group="{{group.category}}" bindtap="openAll">查看全部（{{group.total}} 份）</view>
     </block>
   </block>
 </template>
@@ -146,7 +154,17 @@
   <template is="head" data="{{title: head ? head.name : '详情', sub: head ? head.placeText : ''}}"/>
   <view class="ins-body">
     <template wx:if="{{!head}}" is="state" data="{{loading: loading, error: error}}"/>
-    <block wx:for="{{order}}" wx:for-item="code" wx:key="*this">
+    <view wx:elif="{{focus}}">
+      <list-bar bar="{{list.bar}}" data-list="list" bindchange="changeList"/>
+      <view wx:if="{{list.items.length}}" class="ins-sec {{list.busy ? 'list-busy' : ''}}">
+        <template wx:if="{{focus==='PHOTOS'}}" is="photos" data="{{items:list.items}}"/>
+        <block wx:elif="{{focus==='RECORDS'}}"><block wx:for="{{list.items}}" wx:key="id"><template is="{{item.line ? 'planting' : 'event'}}" data="{{item}}"/></block></block>
+        <block wx:else><view wx:for="{{list.items}}" wx:key="id" class="u-doc row" data-id="{{item.id}}" bindtap="openDocument"><template is="doc" data="{{item,opening:sections.DOCUMENTS.opening}}"/></view></block>
+      </view>
+      <list-foot foot="{{list.foot}}" data-list="list" bindact="tapListFoot"/>
+      <view wx:if="{{capped}}" class="u-cap">报告和资料各只显示最近 100 份</view>
+    </view>
+    <block wx:else><block wx:for="{{order}}" wx:for-item="code" wx:key="*this">
       <view wx:if="{{sections[code]}}" class="ins-sec">
         <view class="u-title">{{sections[code].title}}</view>
         <view wx:if="{{sections[code].state==='loading'}}" class="ins-wait">读取中…</view>
@@ -154,6 +172,6 @@
         <hh-empty wx:elif="{{sections[code].state==='none'}}" text="暂无数据"/>
         <template wx:else is="{{'sec-' + code}}" data="{{s: sections[code], ranges: ranges}}"/>
       </view>
-    </block>
+    </block></block>
   </view>
 </view>

@@ -1,5 +1,5 @@
 {
   "navigationBarTitleText": "预警",
   "enablePullDownRefresh": true,
-  "usingComponents": {}
+  "usingComponents": { "list-bar": "/components/list-bar/index", "list-foot": "/components/list-foot/index" }
 }

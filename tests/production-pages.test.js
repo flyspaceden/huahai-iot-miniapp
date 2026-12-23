@@ -15,16 +15,16 @@ test('来源完整编号默认折叠，纯显示开关不改作业与队列，�
 
 test('生产范围翻完目录，最后一页单元仍可实际选择；离线可使用已确认目录',async()=>{
  const h=farm(url=>url==='/stations'?{items:[{station_id:'station-a',name:'基地A'}]}:url==='/groups'?{items:[{group_id:'group-a',station_id:'station-a',name:'甲组'}]}:url==='/units'?{items:[unitA],has_more:true,next_cursor:'second'}:url==='/units?cursor=second'?{items:[unitB]}:workspace(unitB)),p=page('daily/context',h.f)
- await p.reload();assert.equal(p.data.units.length,2);await p.choose({currentTarget:{dataset:{id:'pond-b'}}});assert.equal(h.f.selectedUnit().unit_id,'pond-b');assert.match(h.f.selectedUnit().path,/基地A.*甲组.*二号塘/);assert.equal(h.routes.at(-1),'/pages/unit/index')
- h.respond(()=>{throw offline()});await p.reload();assert.equal(p.data.units.length,2);assert.match(p.data.error,/离线/)
+ await p.reload();assert.equal(p.data.list.items.length,2);await p.choose({currentTarget:{dataset:{id:'pond-b'}}});assert.equal(h.f.selectedUnit().unit_id,'pond-b');assert.match(h.f.selectedUnit().path,/基地A.*甲组.*二号塘/);assert.equal(h.routes.at(-1),'/pages/unit/index')
+ h.respond(()=>{throw offline()});await p.reload();assert.equal(p.data.list.items.length,2);assert.match(p.data.error,/离线/)
 })
 
 test('范围目录权限失败不继续显示旧列表，无效或快速重复单元点击不产生异常导航',async()=>{
- const h=farm(url=>url==='/stations'?{items:[]}:url==='/groups'?{items:[]}:url==='/units'?{items:[unitA]}:workspace(unitA)),p=page('daily/context',h.f);await p.reload();h.respond(()=>{throw failure()});await p.reload();assert.equal(p.data.units.length,0);await p.choose({currentTarget:{dataset:{id:'removed'}}});assert.equal(h.routes.length,0);assert(p.data.error)
+ const h=farm(url=>url==='/stations'?{items:[]}:url==='/groups'?{items:[]}:url==='/units'?{items:[unitA]}:workspace(unitA)),p=page('daily/context',h.f);await p.reload();h.respond(()=>{throw failure()});await p.reload();assert.equal(p.data.list.items.length,0);await p.choose({currentTarget:{dataset:{id:'removed'}}});assert.equal(h.routes.length,0);assert(p.data.error)
 })
 
 test('空目录保持空态，双击同一单元只预检和导航一次',async()=>{
- const h=farm(),p=page('daily/context',h.f);await p.reload();assert.equal(p.data.unitTypeNames.POND,'养殖塘');assert.equal(p.data.unitTypeNames.COOP,'畜禽舍');assert.equal(p.data.unitTypeNames.FIELD,'种植地块');assert.equal(p.data.units.length,0);assert.equal(p.data.error,'');const held=deferred();h.respond(url=>url==='/units'?{items:[unitA]}:url.endsWith('/workspace')?held.promise:{items:[]});await p.reload();const first=p.choose({currentTarget:{dataset:{id:'pond-a'}}}),second=p.choose({currentTarget:{dataset:{id:'pond-a'}}});await Promise.resolve();assert.equal(h.requests.filter(r=>r.path.endsWith('/workspace')).length,1);held.resolve(workspace(unitA));await Promise.all([first,second]);assert.equal(h.routes.filter(url=>url==='/pages/unit/index').length,1);assert.equal(p.data.choosing,false)
+ const h=farm(),p=page('daily/context',h.f);await p.reload();assert.equal(p.data.unitTypeNames.POND,'养殖塘');assert.equal(p.data.unitTypeNames.COOP,'畜禽舍');assert.equal(p.data.unitTypeNames.FIELD,'种植地块');assert.equal(p.data.list.items.length,0);assert.equal(p.data.error,'');const held=deferred();h.respond(url=>url==='/units'?{items:[unitA]}:url.endsWith('/workspace')?held.promise:{items:[]});await p.reload();const first=p.choose({currentTarget:{dataset:{id:'pond-a'}}}),second=p.choose({currentTarget:{dataset:{id:'pond-a'}}});await Promise.resolve();assert.equal(h.requests.filter(r=>r.path.endsWith('/workspace')).length,1);held.resolve(workspace(unitA));await Promise.all([first,second]);assert.equal(h.routes.filter(url=>url==='/pages/unit/index').length,1);assert.equal(p.data.choosing,false)
 })
 
 test('同公司换塘时迟到A结果不覆盖B；加载失败不显示上一个塘的数据',async()=>{
@@ -37,9 +37,15 @@ test('单元页离线使用本账号公司已缓存工作台，缺缓存不伪�
  h.f.setUnit(unitB);await p.reload();assert(!p.data.workspace.quantity);assert.equal(p.data.events.length,0)
 })
 
-test('历史完整分页，筛选迟到响应不覆盖新筛选，错误不伪装空态',async()=>{
- let slow=null;const h=farm(url=>url==='/batches?'||url==='/batches'?{items:[{batch_id:'b1'}],has_more:true,next_cursor:'b2'}:url.includes('/batches?cursor=b2')?{items:[{batch_id:'b2'}]}:url==='/production/events'?{items:[{record_id:'r1'}],has_more:true,next_cursor:'r2'}:url==='/production/events?cursor=r2'?{items:[{record_id:'r2'}]}:url==='/batches?status=ACTIVE'?slow.promise:url==='/batches?status=COMPLETED'?{items:[{batch_id:'completed',status:'COMPLETED'}]}:{items:[]}),p=page('history',h.f);await p.reload();assert.equal(p.data.batches.length,2);assert.equal(p.data.events.length,2)
- slow=deferred();p.setData({status:'ACTIVE'});const first=p.reload();p.setData({status:'COMPLETED'});await p.reload();slow.resolve({items:[{batch_id:'active',status:'ACTIVE'}]});await first;assert.equal(p.data.batches[0].batch_id,'completed');h.respond(()=>{throw failure()});await p.reload();assert.equal(p.data.batches.length,0);assert(p.data.error)
+test('历史：作业和批次各一页签分批取，筛选交给后端，迟到的旧条件不覆盖，权限没了不留旧内容',async()=>{
+ const all=Array.from({length:45},(_,i)=>({record_id:'r'+i,event_type:'FEED',feed_kg:'25.000',unit_name:'2 号塘',effect_status:'POSTED',review_status:'EXEMPT'}));let slow=null
+ const h=farm(url=>{const q=new URL('http://x'+url).searchParams,from=+q.get('offset'),size=+q.get('limit');if(url.startsWith('/batches'))return q.get('status')==='ACTIVE'?slow.promise:{items:[{batch_id:q.get('status')||'b',status:q.get('status')||'ACTIVE'}],total:1};return{items:all.slice(from,from+size),total:45,has_more:from+size<45}})
+ const p=page('history',h.f),pick=(list,values)=>p.changeList({currentTarget:{dataset:{list}},detail:{type:'pick',values}});p.onLoad({unit_id:'pond-a'});await p.onShow()
+ assert(h.requests[0].path.includes('unit_id=pond-a')&&h.requests[0].path.includes('sort=-occurred_at'),'从塘详情进来就筛好这口塘');assert.equal(p.data.events.items.length,20);assert.equal(p.data.events.items[0].amount_text,'25 公斤');assert.equal(p.data.events.items[0].review_text,'');assert(!h.requests.some(x=>x.path.startsWith('/batches')),'没点批次就不取')
+ await p.onReachBottom();assert.equal(p.data.events.items.length,40);await p.onShow();assert.equal(p.data.events.items.length,40,'从详情返回还在原处')
+ await p.pickTab({currentTarget:{dataset:{tab:'batches'}}});assert.equal(p.data.batches.items.length,1)
+ slow=deferred();const first=pick('batches',{status:'ACTIVE'});await pick('batches',{status:'COMPLETED'});slow.resolve({items:[{batch_id:'active',status:'ACTIVE'}],total:1});await first;assert.equal(p.data.batches.items[0].batch_id,'COMPLETED')
+ h.respond(()=>{throw failure()});await p.reload();assert.equal(p.data.batches.items.length,0);assert.equal(p.data.batches.foot.state,'error');assert.equal(p.data.events.items.length,0)
 })
 
 test('批次生命周期按实际发生时间展示，触发作业可打开，混养精度说明保留',async()=>{
@@ -66,8 +72,13 @@ test('仅放养写权不读取历史和领料也可保存真实放养，零写�
  h.permissions([]);await p.reload();assert.equal(p.data.types.length,0);await p.submit();assert.equal(h.f.queue.list().length,1)
 })
 
-test('单元周期及逐次记录完整分页；空数量保留未知而不是零',async()=>{
- const h=farm(url=>url.endsWith('/workspace')?{...workspace(unitA),quantity:{count:null,weight_kg:null}}:url.includes('cursor=second')?{items:[{cycle_id:'second-cycle',record_id:'second-record'}]}:url.includes('/cycles')||url.startsWith('/production/events')?{items:[{cycle_id:'first-cycle',record_id:'first-record'}],has_more:true,next_cursor:'second'}:{items:[]}),p=page('unit',h.f);h.f.setUnit(unitA);await p.reload();assert.equal(p.data.cycles.length,2);assert.equal(p.data.events.length,2);assert.equal(p.data.workspace.quantity.count,null)
+test('单元详情：轮次读全，作业只露最近几条再去历史页看全部；空数量保留未知；本机存不下不影响显示',async()=>{
+ const today=new Date(Date.now()+8*3600000).toISOString().slice(0,10),totals=[{business_date:today,event_type:'FEED',feed_kg:'10'},...Array.from({length:90},(_,i)=>({business_date:'2020-01-01',event_type:'FEED',direction:'d'+i,feed_kg:'1'}))]
+ const h=farm(url=>url.endsWith('/workspace')?{...workspace(unitA),quantity:{count:null,weight_kg:null}}:url.includes('cursor=second')?{items:[{cycle_id:'second-cycle'}]}:url.includes('/cycles')?{items:[{cycle_id:'first-cycle'}],has_more:true,next_cursor:'second'}:url.endsWith('/daily-totals')?{items:totals}:url.startsWith('/production/events')?{items:[{record_id:'r1'}],total:900,has_more:true}:{items:[]}),p=page('unit',h.f);h.f.setUnit(unitA)
+ await p.reload();assert.equal(p.data.cycles.length,2);assert.equal(p.data.events.length,1);assert.equal(p.data.eventsTotal,900);assert.equal(p.data.workspace.quantity.count,null);assert.equal(h.requests.filter(x=>x.path.startsWith('/production/events')).length,1)
+ assert.equal(p.data.totals.items.length,1,'默认只看最近 7 天');p.pickSpan({currentTarget:{dataset:{span:'all'}}});assert.equal(p.data.totals.items.length,20);p.onReachBottom();assert.equal(p.data.totals.items.length,40)
+ assert.equal(h.f.session.load('unit-view:pond-a').totals.length,60);p.allEvents();assert.equal(h.routes.at(-1),'/pages/history/index?unit_id=pond-a')
+ const save=h.f.session.save;h.f.session.save=(key,value)=>{if(/^(unit-view|workspace):/.test(key))throw new Error('exceed max size');return save.call(h.f.session,key,value)};await p.reload();assert.equal(p.data.error,'');assert.equal(p.data.events.length,1);h.f.session.save=save
 })
 
 test('旧公司的离线失败不能盖掉新公司饲料页或进入旧单元',async()=>{

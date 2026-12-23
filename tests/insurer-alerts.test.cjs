@@ -30,7 +30,7 @@ function load(route, get) {
     Page: v => { page = v }, wx, console,
     require: n => { const full = path.resolve(path.dirname(file), n); return full === sharedFile || full + '.js' === sharedFile ? shared : require(full) },
   })
-  page.data = structuredClone(page.data); page.setData = function (v) { Object.assign(this.data, v) }
+  page.data = structuredClone(page.data); page.setData = function (v) { for (const [key, value] of Object.entries(v)) { const parts = key.replace(/\[(\d+)\]/g, '.$1').split('.'); let t = this.data; for (const k of parts.slice(0, -1)) t = t[k]; t[parts.at(-1)] = value } }
   return { page, calls, navs }
 }
 
@@ -54,26 +54,40 @@ test('底部预警页读跨公司接口并提示只显示 50 条', async () => {
   page.onLoad({})
   await page.onShow()
   assert.deepEqual(calls, ['/alerts?state=open'])
-  assert.equal(page.data.items.length, 1)
+  assert.equal(page.data.openList.items.length, 1)
   assert.ok(page.data.moreHint)
   assert.equal(page.data.withTabs, true)
   page.open({ currentTarget: { dataset: { unit: 'u1', id: 'a1' } } })
   assert.deepEqual(navs, ['/insurer/alerts/detail/index?unit_id=u1&alert_id=a1'])
 })
 
-test('某口塘的已结束预警可以加载更多', async () => {
-  const { page, calls } = load('insurer/alerts', p => p.includes('cursor=') ? { available: true, items: [alert({ alert_id: 'a2', condition: 'RECOVERED' })], next_cursor: null } : { available: true, items: [alert({ condition: 'RECOVERED' })], next_cursor: 'c1' })
+test('某口塘的已结束预警滑到底接着加载', async () => {
+  const { page, calls } = load('insurer/alerts', p => p.includes('cursor=') ? { available: true, items: [alert({ alert_id: 'a2', condition: 'RECOVERED' })], next_cursor: null } : { available: true, items: Array.from({ length: 50 }, (_, i) => alert({ alert_id: 'e' + i, condition: 'RECOVERED' })), next_cursor: 'c1' })
   page.onLoad({ unit_id: 'u1' })
   await page.onShow()
   assert.equal(page.data.withTabs, false)
   assert.deepEqual(calls, ['/units/u1/alerts?state=open'])
   await page.switchState({ currentTarget: { dataset: { state: 'ended' } } })
   assert.equal(calls[1], '/units/u1/alerts?state=ended')
-  assert.equal(page.data.cursor, 'c1')
-  await page.loadMore()
+  assert.equal(page.data.endedList.foot.state, 'more')
+  await page.onReachBottom()
   assert.equal(calls[2], '/units/u1/alerts?state=ended&cursor=c1')
-  assert.deepEqual(page.data.items.map(r => r.alertId), ['a1', 'a2'])
-  assert.equal(page.data.cursor, '')
+  assert.equal(page.data.endedList.items.length, 51); assert.equal(page.data.endedList.items[50].alertId, 'a2')
+  assert.equal(page.data.endedList.foot.state, 'end')
+})
+
+test('跨公司预警在本机筛：严重的在前，按基地、严重程度、类型筛；切到已结束再回来条件还在', async () => {
+  const rows = Array.from({ length: 50 }, (_, i) => alert({ alert_id: 'a' + i, unit_id: 'u' + i % 10, station_name: i % 2 ? '西基地' : '东基地', severity: i === 40 ? 'CRITICAL' : 'WARNING', opened_at: new Date(Date.parse('2026-12-20T00:00:00Z') - i * 3600000).toISOString() }))
+  const { page, calls } = load('insurer/alerts', p => p.includes('open') ? { items: rows, more: true } : { items: [], more: false })
+  page.onLoad({})
+  await page.onShow()
+  assert.equal(page.data.openList.items.length, 20); assert.equal(page.data.openList.items[0].alertId, 'a40')
+  const change = detail => page.changeList({ currentTarget: { dataset: { list: 'openList' } }, detail })
+  change({ type: 'pick', values: { station: '华海公司 › 西基地' } }); assert.equal(page.data.openList.bar.total, '25 条')
+  assert.deepEqual(Array.from(page.data.openList.bar.groups, g => g.key), ['station', 'unit', 'severity'], '只有一种类型时不摆类型')
+  await page.switchState({ currentTarget: { dataset: { state: 'ended' } } }); assert.equal(page.data.endedList.foot.text, '还没有预警')
+  await page.switchState({ currentTarget: { dataset: { state: 'open' } } })
+  assert.equal(page.data.openList.bar.total, '25 条'); assert.equal(calls.length, 3); assert.ok(page.data.moreHint)
 })
 
 test('详情没有曲线时不画', async () => {

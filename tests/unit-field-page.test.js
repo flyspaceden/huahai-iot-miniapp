@@ -73,6 +73,40 @@ test('读数卡片：点读数带上单元类型；地块不显示预警角标',
   const shows=unit=>new Function('unit','return Boolean('+cond+')')(unit)
   assert.equal(shows({unit_type:'FIELD',alerts:{state:'AVAILABLE',total:1}}), false)
   assert.equal(shows({unit_type:'POND',alerts:{state:'AVAILABLE',total:1}}), true)
+  // 列表里的塘卡：地块和没有预警的塘都不写，读不到的写出来
+  const chip=source.match(/<button wx:if="\{\{([^}]*)\}\}" class="summary-button card-alert/)[1],{unitView}=require('../miniprogram/services/overview')
+  const says=(unit_type,alerts)=>new Function('unit','return Boolean('+chip+')')(unitView({unit_type,alerts}))
+  assert.equal(says('FIELD',{state:'AVAILABLE',total:1}), false); assert.equal(says('POND',{state:'AVAILABLE',total:0}), false); assert.equal(says('POND',{state:'FORBIDDEN'}), false)
+  assert.equal(says('POND',{state:'AVAILABLE',total:2}), true); assert.equal(says('POND',{state:'ERROR'}), true); assert.equal(unitView({alerts:{state:'ERROR'}}).alertsHint, '预警读取失败')
+})
+
+test('列表里的塘卡：读数写成一排，都没接探头只写一句，时间和提示一样时只写一次', t => {
+  const {unitView}=require('../miniprogram/services/overview'),today='2026-12-23';t.mock.method(Date,'now',()=>Date.parse(today+'T10:00:00+08:00'))
+  const item=(metric_label,value_text,extra={})=>({metric_label,unit:'—',state:value_text===null?'NOT_CONFIGURED':'AVAILABLE',value_text,observed_at:value_text===null?null:today+'T09:30:00+08:00',...extra})
+  const card=(items,row={})=>unitView({unit_type:'POND',area_value:'8550.000',area_unit:'平方米',telemetry:{state:'AVAILABLE',items},...row}).card
+  const none=card(['溶解氧','水温','pH','氨氮'].map(name=>item(name,null)))
+  assert.deepEqual([none.meta,none.cells,none.line], ['8550 平方米 · 未接探头',[],''])
+  assert.equal(card(['溶解氧','水温'].map(name=>item(name,null,{state:'ERROR'}))).meta, '8550 平方米 · 水质读取失败')
+  assert.equal(unitView({telemetry:{state:'FORBIDDEN'}}).card.meta, '')
+  // 同一批读数：时间、提示各写一次；没接的那一项还留着位置
+  const one=card([item('溶解氧','5.71',{unit:'mg/L',calibration_state:'UNVERIFIED'}),item('pH','7.76',{observed_at:today+'T09:20:00+08:00',calibration_state:'UNVERIFIED'}),item('氨氮',null)])
+  assert.deepEqual(one.cells.map(cell=>[cell.label,cell.unit,cell.valueText,cell.off,cell.note]), [['溶解氧','mg/L','5.71',false,''],['pH','','7.76',false,''],['氨氮','','未接入',true,'']])
+  assert.deepEqual([one.line,one.old], ['09:30 更新 · 标定待核验',false])
+  // 时间差得多、提示不一样：各写各的
+  const apart=card([item('溶解氧','5.71'),item('水温','18.1',{state:'STALE',observed_at:'2020-01-02T03:04:00+08:00'})])
+  assert.deepEqual([apart.cells.map(cell=>[cell.note,cell.old]),apart.line], [[['09:30',false],['2020-01-02 未更新',true]],''])
+  // 有一支没报采样时间：另一支停了几天照样标出来
+  const lost=card([item('溶解氧','5.71',{observed_at:'2026-12-20T09:30:00+08:00'}),item('水温','18.1',{observed_at:null})])
+  assert.deepEqual(lost.cells.map(cell=>[cell.note,cell.old]), [['12-20 09:30',true],['采样时间未知',false]])
+  const at=observed_at=>{const value=card([item('水温','18.1',{observed_at})]);return [value.line,value.old]}
+  assert.deepEqual([at('2020-01-02T03:04:00+08:00'),at('2026-12-06T22:01:00+08:00'),at(today+'T07:30:00+08:00'),at(today+'T08:30:00+08:00')], [['2020-01-02 更新',true],['12-06 22:01 更新',true],['07:30 更新',true],['08:30 更新',false]])
+  // 地块几支探头测同一项：写上是哪一支
+  const field=card([item('土壤湿度','21.3',{unit:'%VWC',point_name:'20cm'}),item('土壤湿度','24.1',{unit:'%VWC',point_name:'40cm'})],{unit_type:'FIELD'})
+  assert.deepEqual(field.cells.map(cell=>cell.label+cell.note), ['湿度20cm','湿度40cm'])
+  // 喂料只写在塘上，公斤数不带多余的 0
+  const feeding=(production,unit_type='POND')=>unitView({unit_type,production:{state:'AVAILABLE',...production}}).card.feeding
+  assert.deepEqual([feeding({active_cycle_count:1,today_feed_kg:'1063.500'}),feeding({active_cycle_count:1,today_feed_kg:null}),feeding({active_cycle_count:0,today_feed_kg:null}),feeding({active_cycle_count:0,today_feed_kg:null},'FIELD')],
+    ['今日已记投喂 1,063.5 公斤','今日暂无投喂登记','暂无进行中的轮次',''])
 })
 
 test('地块详情有检测资料权限才读化验值，塘口详情不读', async () => {
