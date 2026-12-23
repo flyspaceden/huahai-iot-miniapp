@@ -50,7 +50,7 @@ Page({
     this.setData({ counts: EMPTY_COUNTS })
     const field = units.some(row => row.unit_type === 'FIELD'), unit = f.words().unit + (field ? '或地块' : ''), ponds = units.map(row => ({ value: row.unit_id, label: row.name || row.code || '未命名' })).sort((a, b) => compare(a.label, b.label))
     const list = (tab, sorts, empty, load) => createList(this, 'lists.' + tab, {
-      name: '预警', unit: '条', id: 'alert_id', scope, sorts, empty, view: rowView, errorText: f.displayError,
+      name: '预警', unit: '条', id: 'alert_id', scope, sorts, empty, view: rowView, errorText: f.displayError, onError: error => this.refused(error),
       filters: [
         { key: 'severity', label: '级别', options: [{ value: 'CRITICAL', label: '严重' }, { value: 'WARNING', label: '预警' }] },
         { key: 'kind', label: '类型', options: [{ value: 'WATER', label: field ? '水质或土壤' : '水质' }, { value: 'DEVICE', label: '设备' }, { value: 'WEATHER', label: '天气' }] },
@@ -62,6 +62,12 @@ Page({
     this.current = list('current', [{ key: '', label: '严重的在前' }, { key: '-opened_at', label: '刚开始的在前' }, { key: 'opened_at', label: '拖得最久的在前' }],
       this.data.unitField ? '这块地和所在基地都没有进行中的预警' : '没有进行中的预警', query => this.readCurrent(query))
     this.history = list('history', [{ key: '-ended_at', label: '最近结束的在前' }, { key: 'ended_at', label: '最早结束的在前' }], '还没有已结束的预警', query => this.read('ended', query))
+  },
+  // 登录过期、没有权限了：两个标签和上面三个数都收掉，下拉或再进来时重新读
+  refused(error) {
+    if (![401, 403].includes(Number(error && error.status)) || !this.current) return
+    this.current.stop(); this.history.stop(); this.current = this.history = null
+    this.setData({ counts: EMPTY_COUNTS, lists: { current: blank(), history: blank() }, error: f.displayError(error) })
   },
   // 一段里从第几条取几条。上面三个数只跟着“看哪口塘”走，不跟着筛选变，所以筛了类型或塘口时另读一次。
   async read(status, { values, sort, limit, offset }) {
@@ -92,7 +98,8 @@ Page({
     return { items, total: Number.isInteger(total) ? total : undefined }
   },
   async reload() {
-    if (this.data.otherCompany || !this.data.canRead || !this.current) return
+    if (this.data.otherCompany || !this.data.canRead) return
+    if (!this.current) return this.onShow()
     await Promise.all([this[this.data.tab].refresh(), this.locate()])
   },
   // 旧通知只带塘和旧编号：把这口塘进行中的读全再对，和列表已经读到第几批无关。只对一次，没读出来下次再对。

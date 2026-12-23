@@ -5,6 +5,9 @@
 .lb-tab.is-on{background:var(--accent-weak);color:var(--accent-strong)}
 .lb-count{color:var(--muted);font-size:var(--fs-12);font-weight:600;font-variant-numeric:tabular-nums}
 .is-on .lb-count{color:var(--accent-strong)}
+.lb-note{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);box-sizing:border-box;min-height:88rpx;margin:var(--sp-2) 0;padding:0 var(--sp-3);border-radius:var(--r-md);background:var(--warn-weak);color:var(--warn);font-size:var(--fs-13)}
+.lb-note-text{min-width:0}
+.lb-note-act{flex:0 0 auto;font-weight:650}
 .lb-row{display:flex;align-items:center;gap:var(--sp-2);margin:var(--sp-2) 0}
 .lb-search{flex:1;min-width:0;display:flex;align-items:center;gap:var(--sp-2);box-sizing:border-box;height:88rpx;padding:0 0 0 var(--sp-3);background:var(--surface);border:1rpx solid var(--line);border-radius:var(--r-md)}
 .lb-lens{position:relative;flex:0 0 auto;box-sizing:border-box;width:24rpx;height:24rpx;border:3rpx solid var(--muted);border-radius:50%}

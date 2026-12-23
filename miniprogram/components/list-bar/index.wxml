@@ -3,6 +3,7 @@
   <view wx:for="{{tab.options}}" wx:key="value" class="lb-tab {{tab.value===item.value ? 'is-on' : ''}}" aria-role="tab" aria-selected="{{tab.value===item.value}}" data-key="{{tab.key}}" data-value="{{item.value}}" bindtap="pickTab">{{item.label}}<text wx:if="{{item.count !== undefined}}" class="lb-count">{{item.count}}</text></view>
 </view>
 
+<view wx:if="{{bar.note}}" class="lb-note" aria-role="button" bindtap="retry"><text class="lb-note-text">{{bar.note}}</text><text class="lb-note-act">重试</text></view>
 <view wx:if="{{bar.visible}}" class="lb-row">
   <view wx:if="{{bar.search}}" class="lb-search">
     <view class="lb-lens" aria-hidden="true"/>

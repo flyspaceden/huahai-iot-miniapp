@@ -94,6 +94,80 @@ test('接口取：没读出来、接着加载失败都能重试；只给游标�
   broken = false; await page.list.tap(); assert.equal(page.data.list.items.length, 25); assert.equal(page.data.list.foot.text, '已经到底了')
 })
 
+// 一份会变的服务器数据：offset 取，按 total 说有没有下一批；hold 之后的请求要手动放行
+function server(count) {
+  const box = { data: range(count, i => ({ id: 'n' + i })), calls: [], waiting: null, fail: null }
+  box.load = async ({ limit, offset }) => {
+    box.calls.push([offset, limit])
+    if (box.waiting) await new Promise(done => box.waiting.push(done))
+    if (box.fail) { const error = box.fail; box.fail = null; throw error }
+    return { items: box.data.slice(offset, offset + limit), total: box.data.length }
+  }
+  return box
+}
+const remote = (page, box, more) => { page.list = createList(page, 'list', { name: '记录', id: 'id', load: box.load, sorts: [{ key: '-at', label: '最近的在前' }], ...more }); return page.list }
+
+test('正在接下一批时离开：回来不会一直“正在加载”，还能接着往下滑', async () => {
+  const page = host(), box = server(70), list = remote(page, box)
+  await list.load()
+  box.waiting = []; const lost = list.more(); await flush()
+  assert.equal(page.data.list.foot.state, 'reading')
+  list.stop()
+  assert.equal(page.data.list.foot.state, 'more')
+  const old = box.waiting; box.waiting = null; old.forEach(done => done()); await lost
+  assert.equal(page.data.list.items.length, 20)
+  await list.more()
+  assert.equal(page.data.list.items.length, 40)
+})
+
+test('重读和往下接碰到一起：不漏、不重，也不会早早说到底了', async () => {
+  const page = host(), box = server(90), list = remote(page, box)
+  await list.load(); await list.more()
+  // 正在后台重读，这时滑到底：等重读完再接
+  box.waiting = []; const again = list.refresh(), next = list.more(); await flush()
+  assert.equal(page.data.list.foot.text, '正在加载…'); assert.equal(box.waiting.length, 1)
+  box.data = range(25, i => ({ id: 'new' + i })).concat(box.data)
+  const held = box.waiting; box.waiting = null; held.forEach(done => done()); await again; await next
+  assert.deepEqual(ids(page), box.data.slice(0, 60).map(row => row.id))
+  // 正在接下一批，这时要重读：连那一批一起读回来
+  box.waiting = []; const more = list.more(); await flush(); const reread = list.refresh(); await flush()
+  const both = box.waiting; box.waiting = null; both.forEach(done => done()); await more; await reread
+  assert.deepEqual(ids(page), box.data.slice(0, 80).map(row => row.id)); assert.equal(page.data.list.foot.state, 'more')
+  // 前面又插进来一整批多：这一批全是看过的，接着往后取，不说“到底了”
+  box.data = range(30, i => ({ id: 'late' + i })).concat(box.data)
+  await list.more()
+  assert.equal(page.data.list.items.length, 90); assert.equal(page.data.list.foot.state, 'more')
+})
+
+test('重读没读成：旧内容留着、上面写明能重试，往下滑先重试；没有权限了就一条不留', async () => {
+  const page = host(), box = server(90), failures = [], list = remote(page, box, { onError: error => failures.push(error.message) })
+  await list.load(); await list.more()
+  const before = ids(page); box.data = box.data.slice(5)
+  // 分两批重读时第二批才失败：第一批也不算数，不把新旧拼在一起
+  let count = 0; const load = box.load; box.load = null
+  const split = createList(page, 'list', { name: '记录', id: 'id', batch: 20, load: async ({ offset, limit }) => { if (++count === 4) throw new Error('断网'); return load({ offset, limit: Math.min(limit, 20) }) } })
+  await split.load(); await split.more(); const rows = ids(page)
+  box.data = box.data.slice(3)
+  await split.refresh()
+  assert.deepEqual(ids(page), rows)
+  assert.equal(page.data.list.bar.note, '没刷新成功，显示的是之前的内容')
+  await split.more()
+  assert.equal(page.data.list.bar.note, ''); assert.deepEqual(ids(page), box.data.slice(0, 40).map(row => row.id))
+  assert.equal(before.length, 40)
+  box.fail = Object.assign(new Error('没有权限'), { status: 403 })
+  await split.refresh()
+  assert.equal(page.data.list.items.length, 0); assert.equal(page.data.list.foot.text, '没有权限')
+})
+
+test('勾选以后只更新“已选”后面的数字，眼前的行不动', () => {
+  const page = host(), picked = new Set(['u0', 'u1'])
+  const list = createList(page, 'list', { name: '塘', unit: '口', filters: [{ key: 'only', label: '已选', kind: 'tabs', options: [{ value: '1', label: '只看已选' }], of: row => picked.has(row.id) ? '1' : '' }] })
+  list.set(range(12, i => ({ id: 'u' + i }))); list.change({ type: 'pick', values: { only: '1' } })
+  picked.delete('u0'); list.recount()
+  assert.equal(page.data.list.bar.tabs[0].options[0].count, 1)
+  assert.deepEqual(ids(page), ['u0', 'u1'])
+})
+
 test('时间条件按中国日期算，两头都算在内', () => {
   const now = Date.parse('2026-12-23T01:00:00+08:00')
   assert.deepEqual(dayRange('today', now), { from: '2026-12-23', to: '' })

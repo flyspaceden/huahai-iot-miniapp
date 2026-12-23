@@ -202,9 +202,8 @@ Page({
     const checked = !this.picked.delete(id)
     if (checked) this.picked.add(id)
     // 只改这一行和“只看已选”的个数；正在只看已选时，刚去掉的先留在原处，点错了能点回来
-    const change = { ['list.items[' + index + '].checked']: checked }
-    if (this.data.list.bar.tabs.length) change['list.bar.tabs[0].options[0].count'] = this.chosen().length
-    this.setData(change)
+    this.setData({ ['list.items[' + index + '].checked']: checked })
+    this.list.recount()
     this.refresh()
   },
   pickCycle(e) {

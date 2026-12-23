@@ -58,9 +58,9 @@ Page({
  },
  createWhere(){
   // 牵涉看不到的塘的领料后端不给，只报有几条：页码按“后端数到哪”记，总数把它们减掉
-  let next=0,withheld=0,ticket=0
+  let next=0,withheld=0,ticket=0,kept=[]
   const load=async query=>{
-   const scope=f.session.snapshot(),mine=++ticket,current=()=>mine===ticket&&sameScope(scope),plain=!query.offset&&!Object.keys(query.values).length&&query.sort==='-occurred_at'
+   const scope=f.session.snapshot(),mine=++ticket,current=()=>mine===ticket&&sameScope(scope),usual=!Object.keys(query.values).length&&query.sort==='-occurred_at',plain=usual&&!query.offset
    let at=query.offset?next:0,hidden=query.offset?withheld:0,rows=[],total=0
    try{do{const page=await f.api.get('/material-destination-summary?'+listQuery({...query,offset:at}));rows=page.items;hidden+=page.withheld||0;total=page.total;at+=rows.length+(page.withheld||0);if(!rows.length&&!page.withheld)break}while(!rows.length&&at<total)}
    catch(error){
@@ -70,7 +70,8 @@ Page({
    }
    if(!current())return {items:[]}
    next=at;withheld=hidden;if(this.data.withheld!==hidden)this.setData({withheld:hidden})
-   if(plain)try{f.feedSources.save({summary:rows.slice(0,WHERE_CACHE)})}catch(_){/* 存不下只影响没网时看 */}
+   // 没网时能看的就是已经翻过的这些
+   if(usual&&(plain||kept.length<WHERE_CACHE))try{kept=(plain?[]:kept).concat(rows).slice(0,WHERE_CACHE);f.feedSources.save({summary:kept})}catch(_){/* 存不下只影响没网时看 */}
    return {items:this.whereRows(rows),total:Number.isInteger(total)?total-hidden:undefined}
   }
   return createList(this,'where',{

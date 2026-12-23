@@ -17,7 +17,7 @@ Component({
       if (q !== (this.typed || '').trim()) this.write(q)
     },
   },
-  lifetimes: { attached() { this.typed = '' }, detached() { this.drop(); this.close() } },
+  lifetimes: { attached() { this.typed = this.typed || '' }, detached() { this.drop(); this.close() } },
   pageLifetimes: { hide() { this.close() } },
   methods: {
     // 输入框里是用户打的字、data 里还是旧值时，直接写成同一个旧值不会重画，先对齐再改
@@ -37,6 +37,7 @@ Component({
     },
     dropChip(e) { this.send({ type: 'pick', values: { [e.currentTarget.dataset.key]: '' } }) },
     clear() { this.write(''); this.send({ type: 'clear' }) },
+    retry() { this.send({ type: 'retry' }) },
 
     // ———— 底部面板 ————
     cover(open) {

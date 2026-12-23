@@ -7,6 +7,8 @@ const BATCH = 20
 const FEW = 8
 // 接口一次最多给多少条：从详情返回时按已显示的条数重读
 const READ_MAX = 200
+// 连着这么多批一条新的都没有就先停，等人再往下滑
+const IDLE = 5
 const DAY = 86400000, CHINA = 8 * 3600000
 
 const chinaDay = ms => new Date(ms + CHINA).toISOString().slice(0, 10)
@@ -64,11 +66,17 @@ function createList(page, field, spec) {
   const firstSort = sorts.length ? sorts[0].key : ''
   const state = { q: '', values: {}, sort: firstSort }
   filters.forEach(item => { state.values[item.key] = item.initial || '' })
-  // rows：接口取的是已取到的，本机筛的是全部；matched：符合条件的；shown：已经画出来几条
-  let rows = [], matched = [], shown = 0, total, everything, hasMore = false, cursor
+  // rows：接口取的是已取到的，本机筛的是全部；matched：符合条件的；shown：已经画出来几条；at：接口里读到第几条（重复跳过的也算）
+  let rows = [], matched = [], shown = 0, at = 0, total, everything, hasMore = false, cursor
   let phase = 'loading', failure = '', retry = null, sequence = 0, readScope, painted = { bar: '', foot: '', busy: 'false' }
+  // task：正在整列读取；queued：等它读完就接下一批；stops：离开过几次
+  let task = null, queued = false, stops = 0
+  // coming：本机筛的列表，数据还在一批批补进来
+  let coming = false
 
   const local = () => !spec.load
+  // 重读眼前这些没读成：内容还是旧的
+  const outdated = () => phase === 'failed' && retry !== more
   // 分段是“看哪一类”，不算筛选：清空时留着
   const active = () => Boolean(state.q || filters.some(item => item.kind !== 'tabs' && state.values[item.key]))
   const chosen = () => { const out = {}; filters.forEach(item => { if (state.values[item.key]) out[item.key] = state.values[item.key] }); return out }
@@ -114,15 +122,17 @@ function createList(page, field, spec) {
       visible, name, search: spec.search || '', q: state.q,
       tabs: filters.filter(item => item.kind === 'tabs' && (visible || item.always || state.values[item.key])).map(pick), groups, chips, picked: chips.length,
       sorts: sorts.map(({ key, label }) => ({ key, label })), sort: state.sort, sorted: state.sort !== firstSort,
+      note: outdated() ? '没刷新成功，显示的是之前的内容' : '',
       active: active(), total: phase === 'loading' ? '正在读取…' : total === undefined || phase === 'error' ? '' : total + ' ' + unit,
     }
   }
   function foot() {
     if (phase === 'loading') return { state: 'loading', text: shown ? '' : '正在读取' + name + '…' }
     if (phase === 'error') return { state: 'error', text: failure, action: '重试' }
+    if (!shown && coming) return { state: 'loading', text: '正在读取' + name + '…' }
     if (!shown) return active() ? { state: 'empty', text: '没有符合条件的' + name, action: '清空筛选' } : { state: 'empty', text: spec.empty || '还没有' + name }
     const top = shown > batch * 2
-    if (phase === 'reading') return { state: 'reading', text: '正在加载…', top }
+    if (phase === 'reading' || queued || coming && !hasMore) return { state: 'reading', text: '正在加载…', top }
     if (phase === 'failed') return { state: 'failed', text: '没有加载出来，点这里重试', top }
     if (hasMore) return { state: 'more', text: total === undefined ? '往下滑，接着看' : '还有 ' + (total - shown) + ' ' + unit + '，往下滑接着看', top }
     return { state: 'end', text: shown > FEW ? '已经到底了' + (total === undefined ? '' : '（共 ' + total + ' ' + unit + '）') : '', top }
@@ -141,77 +151,101 @@ function createList(page, field, spec) {
   }
 
   // ———— 从接口取 ————
-  const query = (limit, offset) => ({ q: state.q, values: chosen(), sort: state.sort, limit, offset, ...(spec.cursorOnly ? { cursor: offset ? cursor : '' } : {}) })
-  function take(result, before) {
+  const query = (limit, got) => ({ q: state.q, values: chosen(), sort: state.sort, limit, offset: got.at, ...(spec.cursorOnly ? { cursor: got.cursor || '' } : {}) })
+  // 把取到的一批接在 got 后面；都取完整了才 commit，中途没读成不碰眼前的内容
+  function take(result, got) {
     const items = Array.isArray(result) ? result : result && result.items
     if (!Array.isArray(items)) throw new Error('列表没有读完整，请重试')
-    // 两批之间有人新增或删除时会错位，重复的跳过
-    const have = new Set(before.map(idOf))
+    // 两批之间有人新增会错位，重复的跳过
+    const have = new Set(got.rows.map(idOf))
     const fresh = items.filter(row => { const id = idOf(row); if (id !== undefined && have.has(id)) return false; have.add(id); return true })
-    cursor = result.next_cursor || undefined
-    total = Number.isInteger(result.total) ? result.total : undefined
-    // 一条新的都没有就停，不原地反复取
-    hasMore = fresh.length > 0 && (spec.cursorOnly ? Boolean(cursor) : total === undefined ? Boolean(result.has_more) : before.length + fresh.length < total)
+    const next = result.next_cursor || undefined, sum = Number.isInteger(result.total) ? result.total : undefined, to = got.at + items.length
+    return {
+      rows: got.rows.concat(fresh), at: to, cursor: next, total: sum, idle: fresh.length ? 0 : got.idle + 1,
+      hasMore: spec.cursorOnly ? Boolean(next) && next !== got.cursor : items.length > 0 && (sum === undefined ? Boolean(result.has_more) : to < sum),
+    }
+  }
+  function commit(got) {
+    ({ rows, at, cursor, total, hasMore } = got)
+    shown = rows.length
     if (total !== undefined && !active()) everything = total
-    return before.concat(fresh)
+  }
+  function broke(error, again, from) {
+    // 登录失效、没有权限、已经不在了：眼前的内容也不留
+    const refused = [401, 403, 404].includes(Number(error && error.status))
+    if (again && rows.length && !refused) { phase = 'failed'; retry = again }
+    else { phase = 'error'; rows = []; shown = at = 0; hasMore = false; failure = spec.errorText ? spec.errorText(error) : (error && error.message) || '没有读出来，请重试' }
+    paint(phase === 'error' ? 0 : from)
+    if (spec.onError) spec.onError(error)
   }
   // 换了账号或公司：旧的一眼都不留
   function enter() {
     const where = scope()
     if (readScope === where) return false
-    readScope = where; rows = []; matched = []; shown = 0; total = everything = undefined; hasMore = false
+    readScope = where; rows = []; matched = []; shown = at = 0; total = everything = undefined; hasMore = false
     return true
   }
   // keep：已经显示了几条就重读几条（从详情返回、下拉刷新），不把人拉回开头
-  async function read(keep) {
+  function read(keep) {
     if (local()) {
       if (phase === 'loading' || phase === 'error') keep = false
       sift(); shown = Math.min(matched.length, Math.max(batch, keep ? shown : 0)); hasMore = shown < matched.length; phase = 'ready'; paint(0)
-      return
+      return Promise.resolve()
     }
+    const job = pull(keep), done = () => { if (task === job) task = null }
+    task = job
+    job.then(done, done)
+    return job
+  }
+  async function pull(keep) {
     if (enter()) keep = false
     const mine = ++sequence, where = readScope, current = () => mine === sequence && where === scope()
-    const wanted = keep ? Math.max(batch, shown) : batch
+    // 正在接下一批时要重读：连那一批一起读回来
+    const wanted = keep ? Math.max(batch, shown + (phase === 'reading' ? batch : 0)) : batch
     // 换条件：旧的先变淡留着，新的到了一次换掉，不闪一下空白
     if (!keep) { phase = 'loading'; paint(shown ? undefined : 0) }
     try {
-      let found = []
+      let got = { rows: [], at: 0, idle: 0 }
       do {
-        const result = await spec.load(query(spec.cursorOnly ? batch : Math.min(READ_MAX, wanted - found.length), found.length))
+        const result = await spec.load(query(spec.cursorOnly ? batch : Math.min(READ_MAX, wanted - got.rows.length), got))
         if (!current()) return
-        found = take(result, found)
-      } while (hasMore && found.length < wanted)
-      rows = found; shown = found.length; phase = 'ready'; paint(0)
+        got = take(result, got)
+      } while (got.hasMore && got.rows.length < wanted && got.idle < IDLE)
+      commit(got); phase = 'ready'; paint(0)
     } catch (error) {
-      if (!current()) return
-      // 重读失败：眼前的内容还在就留着，不换成一整页报错
-      if (keep && rows.length) { phase = 'failed'; retry = () => read(true) }
-      else { phase = 'error'; rows = []; shown = 0; hasMore = false; failure = spec.errorText ? spec.errorText(error) : (error && error.message) || '没有读出来，请重试' }
-      paint(phase === 'error' ? 0 : undefined)
-      if (spec.onError) spec.onError(error)
+      if (current()) broke(error, keep && (() => { phase = 'ready'; paint(); return read(true) }))
     }
   }
   async function more() {
-    if (!hasMore || phase === 'loading' || phase === 'reading') return
+    if (!hasMore && !outdated() || phase === 'loading' || phase === 'reading' || queued) return
     if (local()) { const from = shown; shown = Math.min(matched.length, shown + batch); hasMore = shown < matched.length; paint(from); return }
+    if (task) {
+      // 正在后台重读眼前这些：等它读完再接，不然新旧接在一起会漏、会重
+      const born = stops
+      queued = true; paint()
+      while (task) await task.catch(() => {})
+      queued = false
+      if (born !== stops || !hasMore || phase !== 'ready') { paint(); return }
+    } else if (outdated()) return retry()
     const mine = ++sequence, where = readScope, from = rows.length, current = () => mine === sequence && where === scope()
+    let got = { rows, at, cursor, total, hasMore, idle: 0 }
     phase = 'reading'; paint()
     try {
-      // 按权限筛过的接口一批可能只回几条：不够看就接着取，免得页面滑不动、触不了底
+      // 按权限筛过、或和前面重了的，一批可能只多出几条：不够看就接着取，免得页面滑不动、触不了底
       do {
-        const result = await spec.load(query(batch, rows.length))
+        const result = await spec.load(query(batch, got))
         if (!current()) return
-        rows = take(result, rows)
-      } while (hasMore && rows.length - from < batch / 2)
-      shown = rows.length; phase = 'ready'; paint(from)
+        got = take(result, got)
+      } while (got.hasMore && got.rows.length - from < batch / 2 && got.idle < IDLE)
+      commit(got); phase = 'ready'; paint(from)
     } catch (error) {
       if (!current()) return
-      shown = rows.length; phase = 'failed'; retry = more; paint(shown > from ? from : undefined)
-      if (spec.onError) spec.onError(error)
+      commit(got); broke(error, more, shown > from ? from : undefined)
     }
   }
 
   function change(detail = {}) {
+    if (detail.type === 'retry') return outdated() ? retry() : undefined
     if (detail.type === 'search') state.q = String(detail.value || '').trim()
     else if (detail.type === 'pick') state.values = { ...state.values, ...detail.values }
     else if (detail.type === 'sort') state.sort = detail.value
@@ -220,8 +254,8 @@ function createList(page, field, spec) {
     return read(false)
   }
   return {
-    /** 本机筛的列表：换上全部数据；已经往下看了几条、选了什么条件都留着。 */
-    set(next) { enter(); rows = next || []; return read(true) },
+    /** 本机筛的列表：换上全部数据；已经往下看了几条、选了什么条件都留着。more：还没读全，后面接着补。 */
+    set(next, more) { enter(); rows = next || []; coming = Boolean(more); return read(true) },
     /** 本机筛的列表：开始读 / 没读出来。眼前有内容时不换成一整页“读取中”或报错。 */
     wait() { if (enter() || !rows.length) { phase = 'loading'; paint(0) } },
     fail(text) { if (enter() || !rows.length) { phase = 'error'; failure = text; paint(0) } },
@@ -259,6 +293,7 @@ function createList(page, field, spec) {
       if (rows.length === before) return
       if (local()) { read(true); return }
       shown = rows.length
+      at = Math.max(0, at - 1)
       if (total !== undefined) total -= 1
       if (everything !== undefined) everything -= 1
       if (!rows.length && hasMore) { read(false); return }
@@ -275,8 +310,12 @@ function createList(page, field, spec) {
     get matched() { return local() ? matched : rows },
     get values() { return chosen() },
     get q() { return state.q },
-    /** 离开页面：还在路上的读取作废。 */
-    stop() { sequence++ },
+    /** 一行里要显示的名字后来才读到：照原样重画一遍，不重读。 */
+    repaint() { if (shown) paint(0) },
+    /** 本机筛的列表：勾选变了，只更新选项后面的条数，眼前的行不动。 */
+    recount() { if (local()) { const rest = [matched, total]; sift(); [matched, total] = rest; paint() } },
+    /** 离开页面：还在路上的读取作废；正在接的那一批不要了，回来能接着往下滑。 */
+    stop() { sequence++; stops++; if (phase === 'reading') { phase = 'ready'; paint() } },
   }
 }
 
