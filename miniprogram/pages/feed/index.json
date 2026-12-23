@@ -2,6 +2,8 @@
   "navigationBarTitleText": "饲料与领用去向",
   "usingComponents": {
     "record-time": "/components/record-time/index",
-    "large-selector": "/components/large-selector/index"
+    "large-selector": "/components/large-selector/index",
+    "list-bar": "/components/list-bar/index",
+    "list-foot": "/components/list-foot/index"
   }
 }

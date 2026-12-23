@@ -10,22 +10,9 @@
   </view>
 
   <view wx:if="{{error}}" class="error">{{error}}<button wx:if="{{canRead}}" class="ui-action" bindtap="reload">重试</button></view>
-  <view wx:if="{{loading && !items.length && !units.length}}" class="muted">读取中…</view>
+  <view wx:if="{{unitId && loading && !items.length}}" class="muted">读取中…</view>
 
-  <block wx:if="{{!unitId}}">
-    <view class="section-title">{{hasField ? '选一口' + words.unit + '或一块地设置提醒' : '选一口' + words.unit + '设置提醒'}}</view>
-    <hh-empty wx:if="{{!loading && !error && !units.length}}" text="{{hasField ? '没有可以设置提醒的' + words.unit + '或地块' : '没有可以设置提醒的' + words.unit}}"/>
-    <view wx:for="{{units}}" wx:key="unit_id" class="card unit-row" data-id="{{item.unit_id}}" bindtap="openUnit" aria-role="link">
-      <view class="unit-main">
-        <view class="unit-name">{{item.name || item.code || (item.isField ? '未命名地块' : '未命名' + words.unit)}}<text wx:if="{{item.station_name}}" class="unit-station"> · {{item.station_name}}</text></view>
-        <view class="unit-summary">{{item.summary}}</view>
-        <view wx:if="{{item.problemText}}" class="unit-problem">{{item.problemText}}</view>
-      </view>
-      <text class="unit-arrow" aria-hidden="true">›</text>
-    </view>
-  </block>
-
-  <block wx:else>
+  <block wx:if="{{unitId}}">
     <block wx:if="{{canTelemetry}}">
       <view class="section-title">近 24 小时读数</view>
       <view wx:if="{{readingsLoading && !readings.length}}" class="muted-line">正在读取读数…</view>
@@ -79,10 +66,9 @@
         </view>
         <view wx:if="{{canConfigure && item.manual}}" class="person-remove" data-id="{{item.user_id}}" bindtap="removeRecipient" aria-role="button">移除</view>
       </view>
-      <view wx:if="{{recipientsError}}" class="error">{{recipientsError}}</view>
+      <view wx:if="{{recipientsError && !picking}}" class="error">{{recipientsError}}</view>
       <block wx:if="{{canConfigure && canPickMembers}}">
-        <picker wx:if="{{members.length}}" range="{{members}}" range-key="name" value="{{memberIndex}}" bindchange="memberChange" disabled="{{!!saving}}"><view class="btn btn-ghost add-btn {{saving?'is-disabled':''}}" aria-disabled="{{!!saving}}">选择要添加的人</view></picker>
-        <button wx:else class="btn btn-ghost add-btn" bindtap="loadMembers" disabled="{{!!saving}}">添加接收人</button>
+        <button class="btn btn-ghost add-btn" bindtap="loadMembers" disabled="{{!!saving}}">添加接收人</button>
       </block>
     </view>
     </block>
@@ -97,5 +83,32 @@
     </view>
     <view wx:if="{{testError}}" class="error">{{testError}}</view>
     <button class="btn btn-ghost" bindtap="sendTest" loading="{{saving==='test'}}" disabled="{{!!saving}}">发送测试提醒</button>
+  </view>
+
+  <block wx:if="{{!unitId && canRead}}">
+    <view class="section-title">{{hasField ? '选一口' + words.unit + '或一块地设置提醒' : '选一口' + words.unit + '设置提醒'}}</view>
+    <list-bar bar="{{units.bar}}" data-list="units" bindchange="changeList"/>
+    <view wx:for="{{units.items}}" wx:key="unit_id" class="card unit-row" data-id="{{item.unit_id}}" bindtap="openUnit" aria-role="link">
+      <view class="unit-main">
+        <view class="unit-name">{{item.title}}<text wx:if="{{item.station_name}}" class="unit-station"> · {{item.station_name}}</text></view>
+        <view class="unit-summary">{{item.summary}}</view>
+        <view wx:if="{{item.problemText}}" class="unit-problem">{{item.problemText}}</view>
+      </view>
+      <text class="unit-arrow" aria-hidden="true">›</text>
+    </view>
+    <list-foot foot="{{units.foot}}" data-list="units" bindact="tapListFoot"/>
+  </block>
+
+  <view wx:if="{{picking}}" class="mask" catchtap="closePeople">
+    <view class="sheet" catchtap="noop">
+      <view class="sheet-title">添加接收人</view>
+      <list-bar bar="{{people.bar}}" data-list="people" bindchange="changeList"/>
+      <view wx:if="{{recipientsError}}" class="error">{{recipientsError}}</view>
+      <scroll-view class="people" scroll-y bindscrolltolower="morePeople">
+        <view wx:for="{{people.items}}" wx:key="user_id" class="pick {{saving?'is-saving':''}}" data-id="{{item.user_id}}" bindtap="addMember" aria-role="button">{{item.name}}</view>
+        <view wx:if="{{people.foot.text}}" class="people-foot" data-list="people" bindtap="tapListFoot">{{people.foot.text}}{{people.foot.action ? '，点这里' + people.foot.action : ''}}</view>
+      </scroll-view>
+      <button class="btn btn-ghost" bindtap="closePeople" disabled="{{!!saving}}">取消</button>
+    </view>
   </view>
 </view>

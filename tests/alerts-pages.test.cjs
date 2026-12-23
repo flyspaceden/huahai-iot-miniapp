@@ -70,37 +70,52 @@ const row = (id, extra) => ({
 })
 const counts = { active: 1, handling: 1, recovered_today: 2 }
 
+// 预警列表接口的替身：按状态给全部，带 offset 就切一页、附总数
+const alertsApi = rows => (method, p) => {
+  const params = new URLSearchParams(p.split('?')[1]), all = rows[params.get('status')] || [], from = Number(params.get('offset'))
+  return { items: all.slice(from, from + Number(params.get('limit'))), counts, total: all.length, next_cursor: null }
+}
+const shownIds = (page, tab) => page.data.lists[tab].items.map(x => x.alert_id)
+const pickTab = (page, tab) => page.switchTab({ detail: { type: 'pick', values: { tab } } })
+const many = (n, prefix, extra) => Array.from({ length: n }, (_, i) => row(prefix + i, extra))
+
 test('list splits active and history', async () => {
-  const farm = farmStub((method, p) => {
-    if (p.startsWith('/alerts?status=active')) return { items: [row('a1')], counts, next_cursor: null }
-    if (p.startsWith('/alerts?status=handling')) return { items: [row('a2', { severity: 'WARNING', handling: 'CLAIMED', display_state: 'CLAIMED', claimed_by_name: '李工' })], counts, next_cursor: null }
-    if (p.includes('status=ended') && p.includes('cursor=c2')) return { items: [row('a4', { condition: 'RECOVERED', display_state: 'AUTO_RECOVERED', recovered_at: '2026-11-18T19:10:00+00:00' })], counts, next_cursor: null }
-    if (p.startsWith('/alerts?status=ended')) return { items: [row('a3', { condition: 'RECOVERED', handling: 'HANDLED', display_state: 'RECOVERED', recovered_at: '2026-11-18T19:10:00+00:00' })], counts, next_cursor: 'c2' }
-    throw new Error('unexpected ' + p)
-  })
+  const farm = farmStub(alertsApi({
+    active: [row('a1')],
+    handling: [row('a2', { severity: 'WARNING', handling: 'CLAIMED', display_state: 'CLAIMED', claimed_by_name: '李工' })],
+    ended: [row('a3', { condition: 'RECOVERED', handling: 'HANDLED', display_state: 'RECOVERED', recovered_at: '2026-11-18T19:10:00+00:00' }), row('a4', { condition: 'RECOVERED', display_state: 'AUTO_RECOVERED', recovered_at: '2026-11-18T19:10:00+00:00' })],
+  }))
   const page = load('pages/alerts/index', farm)
   page.onLoad({})
   await page.onShow()
   assert.equal(page.data.tab, 'current')
-  assert.deepEqual(page.data.items.map(x => x.alert_id), ['a1', 'a2'])
-  assert.equal(page.data.items[0].primaryText, '我来处理')
-  assert.equal(page.data.items[0].pillText, '严重 · 进行中')
-  assert.equal(page.data.items[1].stateText, '李工处理中')
+  assert.deepEqual(shownIds(page, 'current'), ['a1', 'a2'])
+  assert.equal(page.data.lists.current.items[0].primaryText, '我来处理')
+  assert.equal(page.data.lists.current.items[0].pillText, '严重 · 进行中')
+  assert.equal(page.data.lists.current.items[1].pillText, '预警 · 李工处理中')
   assert.deepEqual(page.data.counts, counts)
   assert(!farm.calls.some(c => c.path.includes('status=ended')), '进行中页不读历史')
+  assert(!farm.calls.some(c => c.path.includes('sort=')), '进行中默认不传排序：严重的在前')
 
-  await page.switchTab({ currentTarget: { dataset: { tab: 'history' } } })
-  assert.deepEqual(page.data.items.map(x => x.alert_id), ['a3'])
-  assert.equal(page.data.items[0].stateText, '已恢复')
-  assert.equal(page.data.hasMore, true)
-  await page.more()
-  assert.deepEqual(page.data.items.map(x => x.alert_id), ['a3', 'a4'])
-  assert.equal(page.data.items[1].stateText, '自动恢复·无人处理')
-  assert(farm.calls.some(c => c.path.includes('status=ended') && c.path.includes('cursor=c2')))
+  await pickTab(page, 'history')
+  assert.deepEqual(shownIds(page, 'history'), ['a3', 'a4'])
+  assert.deepEqual(page.data.lists.history.items.map(x => x.pillText), ['已恢复', '自动恢复·无人处理'])
+  assert(farm.calls.some(c => c.path.includes('status=ended') && c.path.includes('sort=-ended_at')), '已结束的最近结束在前')
 
   page.open({ currentTarget: { dataset: { id: 'a3' } } })
   assert.equal(farm.routes.pop(), '/pages/alerts/detail/index?alert_id=a3&organization_id=org1')
   assert.equal(farm.grants.length, 0, '纯跳转（打开预警）不弹订阅授权')
+})
+
+test('filters go to the server; the three numbers stay for all kinds', async () => {
+  const base = alertsApi({ active: [row('a1')], handling: [] })
+  const farm = farmStub((method, p) => p.includes('kind=DEVICE') ? { items: [], counts: { active: 0, handling: 0, recovered_today: 0 }, total: 0 } : base(method, p))
+  const page = load('pages/alerts/index', farm)
+  page.onLoad({}); await page.onShow()
+  await page.changeList({ currentTarget: { dataset: { list: 'current' } }, detail: { type: 'pick', values: { kind: 'DEVICE', severity: 'CRITICAL', time: '2026-11-01~2026-11-18' } } })
+  assert(farm.calls.some(c => c.path.startsWith('/alerts?status=active&severity=CRITICAL&kind=DEVICE&date_from=2026-11-01&date_to=2026-11-18')), JSON.stringify(farm.calls.at(-2)))
+  assert.equal(page.data.lists.current.foot.text, '没有符合条件的预警')
+  assert.deepEqual(page.data.counts, counts)
 })
 
 test('claim then handle posts measures', async () => {
@@ -191,7 +206,7 @@ test('collectGrant never blocks primary action', async () => {
   let attempts = 0
   const farm = {
     tab() {}, requireCompany: () => true, permissions: () => ({}), displayError: e => e.message,
-    session: { load: (k, d) => d, save() {} },
+    session: { snapshot: () => ({ userId: 'me', organizationId: 'org1', generation: 1 }), load: (k, d) => d, save() {} },
     queue: { add() {}, synchronize: async () => {}, list: () => [], subscribe: () => () => {} },
     api: { get: async () => ({ items: [{ unit_id: 'u1', name: '1号塘', responsible: true, today: {}, cycle: { cycle_id: 'c1', species: '草鱼', days: 3, stock: null } }] }) },
     capturePhotos: async options => { photos.push(options) },
@@ -221,6 +236,7 @@ test('pond settings saves items with version', async () => {
   }
   const farm = farmStub((method, p, data) => {
     if (method === 'GET' && p === '/units/p3/alert-items') return settings
+    if (p.startsWith('/members?')) { const from = p.includes('cursor=') ? 50 : 0, all = [{ user_id: 'u-li', display_name: '李工' }].concat(Array.from({ length: 60 }, (_, i) => ({ user_id: 'm' + i, display_name: '成员' + i }))); return { items: all.slice(from, from + 50 || undefined), has_more: !from, next_cursor: from ? null : 'c2' } }
     if (method === 'GET' && p === '/me/alert-channels') return { miniapp: { configured: true, available: true, remaining: 4 }, oa: { configured: false, bound: false }, sms: { configured: true, phone_verified: true } }
     if (method === 'PUT' && p === '/units/p3/alert-items') return { ...settings, version: 8 }
     if (method === 'PUT' && p === '/units/p3/alert-recipients') return { ...settings, recipients: settings.recipients.slice(0, 1), recipients_version: 99 }
@@ -249,6 +265,18 @@ test('pond settings saves items with version', async () => {
   await page.saveItems()
   assert.equal(page.data.itemsError, '请至少开启一项提醒')
   assert.equal(farm.calls.length, before)
+
+  // 加人：读完全部成员（不止第一页），能按姓名搜，已经在收的人不再列。
+  page.setData({ canPickMembers: true })
+  await page.loadMembers()
+  assert.equal(page.data.people.bar.total, '60 人')
+  page.changeList({ currentTarget: { dataset: { list: 'people' } }, detail: { type: 'search', value: '成员59' } })
+  assert.deepEqual(page.data.people.items.map(x => x.user_id), ['m59'])
+  await page.addMember({ currentTarget: { dataset: { id: 'm59' } } })
+  assert.deepEqual(farm.calls.filter(c => c.path === '/units/p3/alert-recipients').at(-1).data.user_ids, ['u-li', 'm59'])
+  assert.equal(page.data.picking, false)
+  await page.reload()
+  farm.calls.length = 0
 
   // 删掉手动接收人：带上 recipients_version，只提交手动名单。
   await page.removeRecipient({ currentTarget: { dataset: { id: 'u-li' } } })
@@ -370,7 +398,7 @@ test('claim result is not overwritten by an older in-flight reload', async () =>
 
 test('claim from list opens the handle form', async () => {
   const farm = farmStub((method, p) => {
-    if (p.startsWith('/alerts?')) return { items: p.includes('status=active') ? [row('a1')] : [], counts, next_cursor: null }
+    if (p.startsWith('/alerts?')) return alertsApi({ active: [row('a1')] })(method, p)
     if (p === '/alerts/a1/claim') return detailOf({ handling: 'CLAIMED', display_state: 'CLAIMED', revision: 4 })
     if (p === '/alerts/a1') return detailOf({ handling: 'CLAIMED', display_state: 'CLAIMED', claimed_by_me: true, revision: 4 })
     return {}
@@ -385,17 +413,37 @@ test('claim from list opens the handle form', async () => {
   assert.equal(detail.data.formOpen, true)
 })
 
-test('current tab follows next_cursor for active and handling', async () => {
-  const farm = farmStub((method, p) => {
-    if (p.startsWith('/alerts?status=active') && !p.includes('cursor')) return { items: [row('a1')], counts, next_cursor: 'n1' }
-    if (p.startsWith('/alerts?status=active') && p.includes('cursor=n1')) return { items: [row('a2')], counts, next_cursor: null }
-    if (p.startsWith('/alerts?status=handling') && !p.includes('cursor')) return { items: [row('h1', { handling: 'CLAIMED', display_state: 'CLAIMED' })], counts, next_cursor: 'm1' }
-    if (p.startsWith('/alerts?status=handling') && p.includes('cursor=m1')) return { items: [row('h2', { handling: 'CLAIMED', display_state: 'CLAIMED' })], counts, next_cursor: null }
-    return {}
-  })
+test('current tab joins unhandled and in-progress alerts batch by batch, and keeps its place on return', async () => {
+  const rows = { active: many(25, 'a'), handling: many(30, 'h', { handling: 'CLAIMED', display_state: 'CLAIMED' }) }
+  const farm = farmStub(alertsApi(rows))
   const page = load('pages/alerts/index', farm)
   page.onLoad({}); await page.onShow()
-  assert.deepEqual(page.data.items.map(x => x.alert_id), ['a1', 'a2', 'h1', 'h2'])
+  assert.equal(page.data.lists.current.items.length, 20)
+  assert.equal(page.data.lists.current.bar.total, '55 条')
+  await page.onReachBottom(); await page.onReachBottom()
+  assert.deepEqual(shownIds(page, 'current'), rows.active.concat(rows.handling).map(x => x.alert_id))
+  page.onHide(); await page.onShow()
+  assert.equal(page.data.lists.current.items.length, 55, '从详情返回停在原来的条数')
+})
+
+test('claiming from the list only touches that row; taken or gone alerts are updated in place', async () => {
+  const rows = { active: many(30, 'a'), handling: [] }, base = alertsApi(rows)
+  let outcome = {}
+  const farm = farmStub((method, p) => {
+    if (method === 'POST') { if (outcome.status) throw Object.assign(new Error('已被别人认领'), outcome); return detailOf({ handling: 'CLAIMED', display_state: 'CLAIMED', claimed_by_name: '王师傅', revision: 4 }) }
+    if (p === '/alerts/a2') return detailOf({ alert_id: 'a2', handling: 'CLAIMED', display_state: 'CLAIMED', claimed_by_name: '李工' })
+    return base(method, p)
+  })
+  const page = load('pages/alerts/index', farm), claim = id => page.claim({ currentTarget: { dataset: { id } } })
+  page.onLoad({}); await page.onShow(); await page.onReachBottom()
+  const reads = () => farm.calls.filter(c => c.path.startsWith('/alerts?')).length, before = reads()
+  await claim('a1')
+  assert.equal(page.data.lists.current.items[1].pillText, '严重 · 王师傅处理中')
+  outcome = { status: 409 }; await claim('a2')
+  assert.equal(page.data.lists.current.items[2].pillText, '严重 · 李工处理中')
+  outcome = { status: 404 }; await claim('a3')
+  assert.equal(page.data.lists.current.items.length, 29)
+  assert.equal(reads(), before, '不整列重读')
 })
 
 const telemetrySource = { gateway_id: 'g1', channel_id: 'c1', point_id: null, metric_code: 41206, physical_asset_id: null, asset_id: null, unit: 'mg/L' }
@@ -428,6 +476,17 @@ test('pond page shows 24h readings for telemetry-only users with threshold lines
   const { monitorUrl } = require('../miniprogram/services/alerts')
   assert.equal(monitorUrl(only, { unit_id: 'p3', gateway_id: 'g1', channel_id: 'c1' }), '/pages/alerts/pond/index?unit_id=p3&gateway_id=g1&channel_id=c1')
   assert.equal(monitorUrl(only, { unit_id: 'p3' }), '', '预警角标仍需预警查看权限')
+})
+
+test('pond list: search, what is missing, and batches', async () => {
+  const units = Array.from({ length: 45 }, (_, i) => ({ unit_id: 'u' + i, name: (45 - i) + '号塘', station_name: '示例基地', enabled_count: i % 5 ? 2 : 0, recipient_count: 1, problems: i % 5 ? (i === 1 ? ['本塘溶氧探头未绑定'] : []) : ['还没有开启任何提醒'] }))
+  const page = load('pages/alerts/pond/index', farmStub((method, p) => p === '/alert-settings' ? { units } : {}))
+  page.onLoad({}); await page.onShow()
+  assert.deepEqual(page.data.units.items.map(u => u.title).slice(0, 2), ['1号塘', '2号塘'])
+  assert.equal(page.data.units.items.length, 20)
+  page.onReachBottom(); page.onReachBottom()
+  assert.equal(page.data.units.items.length, 45)
+  assert.deepEqual(page.data.units.bar.groups[0].options.map(o => o.count), [9, 0, 1])
 })
 
 test('pond save retries keep the same command id until success or 4xx', async () => {
@@ -705,11 +764,7 @@ test('legacy notification lands on the matching new alert, else stays on the pon
 
   const open = (rows, options) => {
     const redirects = []
-    const farm = farmStub((method, p) => {
-      if (p.startsWith('/alerts?status=active')) return { items: rows, counts, next_cursor: null }
-      if (p.startsWith('/alerts?status=handling')) return { items: [], counts, next_cursor: null }
-      return {}
-    })
+    const farm = farmStub(alertsApi({ active: rows }))
     const page = load('pages/alerts/index', farm, { redirectTo: o => redirects.push(o.url) })
     page.onLoad(options)
     return page.onShow().then(() => ({ page, redirects }))
@@ -720,43 +775,33 @@ test('legacy notification lands on the matching new alert, else stays on the pon
   assert.equal(r.redirects.length, 1, '只定位一次，之后刷新不再跳走')
   r = await open([a, b], { unit_id: 'p3', organization_id: 'org1', legacy: '1' })
   assert.deepEqual(r.redirects, [])
-  assert.equal(r.page.data.items.length, 2, '匹配不到退回塘列表')
+  assert.equal(r.page.data.lists.current.items.length, 2, '匹配不到退回塘列表')
+  const late = row('late', { metric_code: 41206, opened_at: '2026-11-01T00:00:00Z' })
+  r = await open(many(60, 'n', { metric_code: 41201 }).concat(late), { unit_id: 'p3', organization_id: 'org1', legacy: '1', metric_code: '41206' })
+  assert.deepEqual(r.redirects, ['/pages/alerts/detail/index?alert_id=late&organization_id=org1'], '还没显示到的那一条也能找到')
   r = await open([a], { unit_id: 'p3', organization_id: 'org1' })
   assert.deepEqual(r.redirects, [], '新通知 / 普通打开不自动跳转')
 })
 
 test('stale responses: list tab switch, history paging and detail after hide never overwrite newer state', async () => {
-  // 列表：进行中还在读时切到历史，进行中的结果晚到不能出现在历史里
-  const gates = {}
-  const farm = farmStub((method, p) => {
-    const key = p.startsWith('/alerts?status=ended') ? (p.includes('cursor=') ? 'more' : 'ended') : p.startsWith('/alerts?status=active') ? 'active' : p.startsWith('/alerts?status=handling') ? 'handling' : 'other'
-    if (key === 'other') return {}
-    return new Promise(resolve => { gates[key] = resolve })
-  })
+  // 列表：进行中还在读时切到已结束，进行中的结果晚到不能出现在已结束里
+  let gates = []
+  const farm = farmStub((method, p) => p.startsWith('/alerts?') ? new Promise(resolve => gates.push({ p, resolve })) : {})
+  const ended = many(20, 'h').map(x => x.alert_id), answer = (part, ids, total = ids.length) => { const [gate] = gates.splice(gates.findIndex(g => g.p.includes(part)), 1); gate.resolve({ items: ids.map(id => row(id)), counts, total }) }
+  const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve() }
   const page = load('pages/alerts/index', farm)
   page.onLoad({})
-  const current = page.onShow()
-  for (let i = 0; i < 5; i++) await Promise.resolve()
-  const history = page.switchTab({ currentTarget: { dataset: { tab: 'history' } } })
-  for (let i = 0; i < 5; i++) await Promise.resolve()
-  gates.ended({ items: [row('h1', { condition: 'RECOVERED', display_state: 'RECOVERED' })], counts, next_cursor: 'c2' })
-  await history
-  gates.active({ items: [row('a1')], counts, next_cursor: null })
-  gates.handling({ items: [], counts, next_cursor: null })
-  await current
-  assert.deepEqual(page.data.items.map(r => r.alert_id), ['h1'])
-  assert.equal(page.data.loading, false)
-  // 历史“加载更多”途中切回进行中：迟到的更早记录不拼进进行中列表
-  const more = page.more()
-  for (let i = 0; i < 5; i++) await Promise.resolve()
-  const back = page.switchTab({ currentTarget: { dataset: { tab: 'current' } } })
-  for (let i = 0; i < 5; i++) await Promise.resolve()
-  gates.active({ items: [row('a1')], counts, next_cursor: null })
-  gates.handling({ items: [], counts, next_cursor: null })
-  await back
-  gates.more({ items: [row('h2', { condition: 'RECOVERED', display_state: 'RECOVERED' })], counts, next_cursor: null })
-  await more
-  assert.deepEqual(page.data.items.map(r => r.alert_id), ['a1'])
+  page.onShow(); await settle()
+  pickTab(page, 'history'); await settle()
+  answer('status=ended', ended, 21); await settle()
+  answer('status=active', ['a1']); answer('status=handling', []); await settle()
+  assert.deepEqual(shownIds(page, 'history'), ended)
+  assert.deepEqual(shownIds(page, 'current'), ['a1'])
+  // “接着加载”途中离开页面：迟到的不拼进去
+  page.onReachBottom(); await settle()
+  page.onHide()
+  answer('offset=20', ['late'], 21); await settle()
+  assert.deepEqual(shownIds(page, 'history'), ended)
 
   // 详情：离开页面（onHide）后迟到的读取不再写页面
   let release

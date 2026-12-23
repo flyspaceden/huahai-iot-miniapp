@@ -1,9 +1,8 @@
 /* 我的塘：清透数据令牌；按钮统一用 app.wxss 的 .btn（主）/ .btn-ghost（次），间距只用 --sp-*。 */
 .page{padding:var(--sp-3) var(--sp-3) calc(var(--sp-10) * 2 + var(--sp-5) + env(safe-area-inset-bottom));background:var(--bg);min-height:100vh;box-sizing:border-box}
-.topbar{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-bottom:var(--sp-3)}
-.switch{padding:var(--sp-1) var(--sp-3);border-radius:999rpx;background:var(--surface);border:2rpx solid var(--line);color:var(--ink);font-size:var(--fs-14)}
-.switch.on{background:var(--accent-strong);border-color:var(--accent-strong);color:var(--surface)}
-.pending{padding:var(--sp-1) var(--sp-3);border-radius:999rpx;background:rgba(184,110,0,.12);color:var(--warn-strong);font-size:var(--fs-14)}
+.topbar{display:flex;gap:var(--sp-2)}
+.link{flex:1 1 auto;display:flex;align-items:center;justify-content:center;box-sizing:border-box;min-height:88rpx;padding:0 var(--sp-2);border:1rpx solid var(--line);border-radius:var(--r-md);background:var(--surface);color:var(--accent-strong);font-size:var(--fs-14);text-align:center}
+.pending{display:flex;align-items:center;min-height:88rpx;box-sizing:border-box;margin-top:var(--sp-2);padding:0 var(--sp-3);border-radius:var(--r-md);background:rgba(184,110,0,.12);color:var(--warn-strong);font-size:var(--fs-14)}
 .error{color:var(--crit);font-size:var(--fs-14);margin:var(--sp-2) 0;overflow-wrap:anywhere}
 .card{border:none;box-shadow:none;margin:0 0 var(--sp-3);background:var(--surface);border-radius:var(--r-md);padding:var(--sp-3);border-top:8rpx solid var(--line)}
 .card.stocked{border-top-color:var(--accent-strong)}
@@ -15,7 +14,6 @@
 .sheet-actions{margin-top:var(--sp-4)}
 /* 按钮文字是固定短词，但“已在养，期初建账”在 375 宽下放不下时换行而不是省略。 */
 .page .actions .btn,.page .sheet-actions .btn{flex:1;min-width:0;width:auto;margin:0;padding:var(--sp-1);font-size:var(--fs-16);border-radius:var(--r-sm);white-space:normal;overflow-wrap:anywhere;text-overflow:clip;line-height:1.35}
-.more{text-align:center;color:var(--accent-strong);font-size:var(--fs-14);padding:var(--sp-3)}
 .mask{position:fixed;left:0;right:0;top:0;bottom:0;background:rgba(15,35,30,.4);z-index:100;display:flex;align-items:flex-end}
 .sheet{width:100%;background:var(--surface);border-radius:var(--r-lg) var(--r-lg) 0 0;padding:var(--sp-4) var(--sp-4) calc(var(--sp-4) + env(safe-area-inset-bottom));box-sizing:border-box}
 .sheet-title{font-size:var(--fs-16);font-weight:700;color:var(--ink);margin-bottom:var(--sp-2);overflow-wrap:anywhere}

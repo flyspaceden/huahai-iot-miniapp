@@ -14,3 +14,4 @@
 .feed-page .quantity-value,.feed-page .summary-grid .quantity-value{font-variant-numeric:tabular-nums}
 .feed-page .unused-quantity .quantity-value{color:var(--accent-strong)}
 .feed-page .feed-navigation .navigation-title{overflow-wrap:anywhere}
+.withheld{color:var(--muted)}

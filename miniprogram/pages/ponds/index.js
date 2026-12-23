@@ -2,6 +2,7 @@
 const f = require('../../services/farm')
 const { collectGrant } = require('../../services/alerts')
 const devices = require('../../services/devices')
+const { createList, listEvents, blank, compare } = require('../../services/list-view')
 
 const KIND_TITLES = { FEED: '喂料', MORTALITY: '记死鱼', STOCK: '放苗', OPENING: '期初建账' }
 const pad = n => String(n).padStart(2, '0')
@@ -22,7 +23,8 @@ function stockText(stock) {
 function cardView(item) {
   const c = item.cycle
   return {
-    unit_id: item.unit_id, name: item.name, responsible: item.responsible, stocked: !!c,
+    unit_id: item.unit_id, station_id: item.station_id, name: item.name, responsible: item.responsible, stocked: !!c,
+    unfed: !!c && !Number(item.today.feed_kg),
     line: c ? `${c.species || '品种未填'} · 第 ${c.days} 天${c.opening_balance ? ' · 期初建账' : ''}` : '空塘，未在养',
     stock: c ? stockText(c.stock) : '',
     today: `今天：喂料 ${item.today.feed_kg ? Number(item.today.feed_kg) + ' 公斤' : '—'} · 死鱼 ${item.today.mortality_count ? Number(item.today.mortality_count) + ' 尾' : '—'}`,
@@ -30,8 +32,11 @@ function cardView(item) {
   }
 }
 
+const owner = () => { const now = f.session.snapshot(); return now.userId + ':' + now.organizationId }
+
 Page({
-  data: { cards: [], mine: true, hasMine: false, loading: false, error: '', pending: 0, sheet: null, form: {}, species: [], speciesIndex: 0, saving: false, sheetError: '', permissions: {}, devices: {}, devicesReady: false },
+  ...listEvents,
+  data: { cards: blank(), error: '', pending: 0, sheet: null, form: {}, species: [], speciesIndex: 0, saving: false, sheetError: '', permissions: {}, devices: {}, devicesReady: false },
   onShow() {
     f.tab(this, 1)
     if (!f.requireCompany(this)) return
@@ -43,26 +48,55 @@ Page({
     return this.reload()
   },
   onUnload() { if (this.unsubscribe) this.unsubscribe() },
+  onReachBottom() { if (this.cards) this.cards.more() },
   onPullDownRefresh() { this.reload().finally(() => wx.stopPullDownRefresh()) },
   countPending() {
     try { this.setData({ pending: f.queue.list().filter(item => item.state !== 'SYNCED').length }) } catch (_) { this.setData({ pending: 0 }) }
   },
+  // 有的塘归我、有的不归我时才分“我负责的”，一打开先看自己的；这一点变了或换了公司就重建，条件从头来。
+  openList(mixed) {
+    const key = owner()
+    if (this.cards && this.listOwner === key && (mixed === undefined || this.mixed === mixed)) return
+    this.listOwner = key
+    this.mixed = !!mixed
+    const canDevices = devices.canView(f.permissions())
+    this.cards = createList(this, 'cards', {
+      name: '塘', unit: '口', id: 'unit_id', search: '塘名', scope: owner, text: row => row.name,
+      filters: [
+        { key: 'show', label: '看哪些', kind: 'tabs', always: this.mixed, initial: this.mixed ? 'mine' : '',
+          options: [...(this.mixed ? [{ value: 'mine', label: '我负责的' }] : []), { value: 'unfed', label: '今天没喂' }, { value: 'empty', label: '空塘' }],
+          of: row => [row.responsible ? 'mine' : '', row.unfed ? 'unfed' : '', row.stocked ? '' : 'empty'] },
+        { key: 'station_id', label: '基地', of: row => row.station_id },
+      ],
+      sorts: [{ key: 'mine', label: '我负责的在前' }, ...(canDevices ? [{ key: '-abnormal', label: '设备异常在前', by: row => (this.data.devices[row.unit_id] || {}).abnormal || 0 }] : [])],
+      view: ({ station_id, unfed, cycle_id, ...shown }) => shown,
+      empty: '还没有可以查看的塘。请让场长或公司超级管理员给你分配塘。',
+      reload: () => this.reload(),
+    })
+  },
   async reload() {
     // 只认最后一次读取：下拉刷新、保存后刷新、切回本页同时在路上时，先发的慢请求不能盖掉后发的结果。
-    const sequence = this.sequence = (this.sequence || 0) + 1
-    const active = () => sequence === this.sequence
-    this.setData({ loading: true, error: '' })
+    const sequence = this.sequence = (this.sequence || 0) + 1, key = owner()
+    const active = () => sequence === this.sequence && key === owner()
+    if (this.listOwner !== key) this.all = []
+    this.openList()
+    this.cards.wait()
+    this.setData({ error: '' })
     try {
       const result = await f.api.get('/pond-board')
       if (!active()) return
-      const items = (result.items || []).map(cardView)
-      const hasMine = items.some(c => c.responsible)
-      this.all = items
-      this.setData({ hasMine, mine: hasMine && this.data.mine, cards: hasMine && this.data.mine ? items.filter(c => c.responsible) : items })
+      // 喂料、死鱼、拍照按塘找卡片，这里必须是全部塘，和正在看哪一类无关。
+      this.all = (result.items || []).map(cardView).sort((a, b) => !!b.responsible - !!a.responsible || compare(a.name, b.name))
+      const mine = this.all.filter(row => row.responsible).length
+      this.openList(mine > 0 && mine < this.all.length)
+      this.cards.set(this.all)
+      const stations = (f.session.load('bootstrap', {}).stations || []).filter(row => this.all.some(card => card.station_id === row.station_id))
+      this.cards.options('station_id', stations.length > 1 ? stations.map(row => ({ value: row.station_id, label: row.name })) : [])
     } catch (error) {
-      if (active()) this.setData({ error: f.displayError(error) })
-    } finally {
-      if (active()) this.setData({ loading: false })
+      if (!active()) return
+      const text = f.displayError(error)
+      this.cards.fail(text)
+      if ((this.all || []).length) this.setData({ error: text })
     }
   },
   // 设备摘要（每口塘几台异常、几台已报修）：能看塘读数或设备的人才读；读不到就不显示，不影响记录。
@@ -75,6 +109,7 @@ Page({
       // 入口按 can_report 显示：没有一台能报修的设备就不显示“全部设备与报修”。
       const summaries = devices.pondSummaries(board, f.items ? f.items(orders) : (orders && orders.items) || [])
       this.setData({ devices: summaries, devicesReady: Object.keys(summaries).length > 0 })
+      if (this.all && this.all.length && this.data.cards.bar.sort === '-abnormal') this.cards.set(this.all)
     } catch (_) {
       if (sequence === this.deviceSequence) this.setData({ devices: {}, devicesReady: false })
     }
@@ -82,10 +117,6 @@ Page({
   openDevices(e) {
     const unit = e.currentTarget.dataset.unit
     wx.navigateTo({ url: '/pages/devices/index' + (unit ? '?unit_id=' + encodeURIComponent(unit) : '') })
-  },
-  toggleMine() {
-    const mine = !this.data.mine
-    this.setData({ mine, cards: mine ? (this.all || []).filter(c => c.responsible) : this.all || [] })
   },
   openSheet(e) {
     const { kind, unit } = e.currentTarget.dataset
