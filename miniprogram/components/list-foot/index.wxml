@@ -1,0 +1,6 @@
+<view wx:if="{{foot.text}}" class="lf lf-{{foot.state}}" aria-role="{{foot.state==='more'||foot.state==='failed'?'button':'text'}}" bindtap="tap">
+  <view wx:if="{{foot.state==='loading'||foot.state==='reading'}}" class="lf-dots" aria-hidden="true"><view/><view/><view/></view>
+  <text>{{foot.text}}</text>
+  <view wx:if="{{foot.action}}" class="lf-act" aria-role="button" catchtap="act">{{foot.action}}</view>
+</view>
+<view wx:if="{{foot.top}}" class="lf-top" aria-role="button" aria-label="回到顶部" bindtap="toTop"><view class="lf-arrow" aria-hidden="true"/></view>

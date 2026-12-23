@@ -1,0 +1,54 @@
+/* 长列表工具条；颜色全部取 app.wxss 令牌，能点的都不小于 88rpx（44px）高。 */
+:host{display:block}
+.lb-tabs{display:flex;margin:var(--sp-2) 0;padding:6rpx;overflow-x:auto;background:var(--surface);border:1rpx solid var(--line);border-radius:var(--r-md)}
+.lb-tab{flex:1 0 auto;display:flex;align-items:center;justify-content:center;gap:8rpx;box-sizing:border-box;min-height:88rpx;padding:0 var(--sp-2);border-radius:var(--r-sm);color:var(--muted);font-size:var(--fs-14);font-weight:600;white-space:nowrap}
+.lb-tab.is-on{background:var(--accent-weak);color:var(--accent-strong)}
+.lb-count{color:var(--muted);font-size:var(--fs-12);font-weight:600;font-variant-numeric:tabular-nums}
+.is-on .lb-count{color:var(--accent-strong)}
+.lb-row{display:flex;align-items:center;gap:var(--sp-2);margin:var(--sp-2) 0}
+.lb-search{flex:1;min-width:0;display:flex;align-items:center;gap:var(--sp-2);box-sizing:border-box;height:88rpx;padding:0 0 0 var(--sp-3);background:var(--surface);border:1rpx solid var(--line);border-radius:var(--r-md)}
+.lb-lens{position:relative;flex:0 0 auto;box-sizing:border-box;width:24rpx;height:24rpx;border:3rpx solid var(--muted);border-radius:50%}
+.lb-lens::after{content:"";position:absolute;right:-9rpx;bottom:-6rpx;width:11rpx;height:3rpx;border-radius:3rpx;background:var(--muted);transform:rotate(45deg)}
+/* app.wxss 按标签名给 input 写了灰底、边框和高度，组件里也会生效，这里逐项盖掉 */
+.lb-input{flex:1;min-width:0;width:auto;height:84rpx;min-height:0;padding:0;border:0;border-radius:0;background:transparent;color:var(--ink);font-size:var(--fs-14);line-height:normal}
+.lb-hint{color:var(--muted)}
+.lb-x{flex:0 0 auto;display:flex;align-items:center;justify-content:center;width:80rpx;height:84rpx;color:var(--muted);font-size:var(--fs-20)}
+.lb-total{flex:1;min-width:0;color:var(--muted);font-size:var(--fs-13);font-variant-numeric:tabular-nums}
+.lb-btn{flex:0 0 auto;display:flex;align-items:center;justify-content:center;gap:8rpx;box-sizing:border-box;height:88rpx;padding:0 var(--sp-3);background:var(--surface);border:1rpx solid var(--line);border-radius:var(--r-md);color:var(--ink);font-size:var(--fs-14);font-weight:600;white-space:nowrap}
+.lb-btn:active{background:var(--accent-weak)}
+.lb-btn.is-on{border-color:var(--accent-strong);background:var(--accent-weak);color:var(--accent-strong)}
+.lb-badge{display:inline-flex;align-items:center;justify-content:center;min-width:32rpx;height:32rpx;padding:0 6rpx;box-sizing:border-box;border-radius:16rpx;background:var(--accent-strong);color:var(--on-accent);font-size:20rpx;font-variant-numeric:tabular-nums}
+.lb-chips{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);min-height:40rpx;margin-bottom:var(--sp-2)}
+.lb-chip{display:flex;align-items:center;gap:var(--sp-1);box-sizing:border-box;max-width:100%;min-height:64rpx;padding:0 var(--sp-2);border-radius:32rpx;background:var(--accent-weak);color:var(--accent-strong);font-size:var(--fs-13)}
+.lb-chip-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lb-chip-x{flex:0 0 auto;font-size:var(--fs-16);line-height:1}
+.lb-clear{display:flex;align-items:center;min-height:64rpx;padding:0 var(--sp-1);color:var(--muted);font-size:var(--fs-13)}
+.lb-sum{margin-left:auto;color:var(--muted);font-size:var(--fs-13);font-variant-numeric:tabular-nums}
+
+.lb-mask{position:fixed;inset:0;z-index:250;background:rgba(15,27,35,.48);animation:lb-fade .16s ease-out}
+.lb-sheet{position:fixed;left:0;right:0;bottom:0;z-index:251;display:flex;flex-direction:column;box-sizing:border-box;max-height:82vh;padding:var(--sp-2) var(--sp-4) calc(var(--sp-3) + env(safe-area-inset-bottom));border-radius:var(--r-lg) var(--r-lg) 0 0;background:var(--surface);color:var(--ink);box-shadow:var(--shadow-2);animation:lb-rise .2s ease-out}
+@keyframes lb-fade{from{opacity:0}}
+@keyframes lb-rise{from{transform:translateY(48rpx);opacity:.4}}
+.lb-grip{flex:0 0 auto;align-self:center;width:64rpx;height:8rpx;margin-bottom:var(--sp-2);border-radius:4rpx;background:var(--line)}
+.lb-title{padding:var(--sp-1) 0 var(--sp-2);font-size:var(--fs-16);font-weight:700}
+.lb-sort{display:flex;align-items:center;justify-content:space-between;min-height:104rpx;border-top:1rpx solid var(--line);font-size:var(--fs-16)}
+.lb-sort.is-on{color:var(--accent-strong);font-weight:650}
+.lb-tick{width:28rpx;height:14rpx;margin:0 var(--sp-1) 8rpx 0;border-left:5rpx solid var(--accent-strong);border-bottom:5rpx solid var(--accent-strong);transform:rotate(-45deg)}
+.lb-groups{min-height:0;max-height:62vh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.lb-group{padding-bottom:var(--sp-4)}
+.lb-label{padding:var(--sp-1) 0 var(--sp-2);font-size:var(--fs-14);font-weight:650}
+.lb-find{box-sizing:border-box;width:100%;height:80rpx;min-height:0;margin-bottom:var(--sp-2);padding:0 var(--sp-3);border:1rpx solid var(--line);border-radius:var(--r-sm);background:var(--bg);color:var(--ink);font-size:var(--fs-14)}
+.lb-options{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+.lb-option{display:flex;align-items:center;justify-content:center;gap:8rpx;box-sizing:border-box;max-width:100%;min-height:80rpx;padding:0 var(--sp-3);border:1rpx solid var(--line);border-radius:var(--r-sm);background:var(--surface);color:var(--ink);font-size:var(--fs-14)}
+.lb-option.is-on,.lb-day.is-on{border-color:var(--accent-strong);background:var(--accent-weak);color:var(--accent-strong);font-weight:650}
+.lb-option-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lb-more{margin-top:var(--sp-2);color:var(--muted);font-size:var(--fs-13)}
+.lb-days{display:flex;align-items:center;gap:var(--sp-2);margin-top:var(--sp-2)}
+.lb-days picker{flex:1;min-width:0}
+.lb-day{display:flex;align-items:center;justify-content:center;box-sizing:border-box;min-height:80rpx;border:1rpx solid var(--line);border-radius:var(--r-sm);color:var(--muted);font-size:var(--fs-14);font-variant-numeric:tabular-nums}
+.lb-to{color:var(--muted);font-size:var(--fs-13)}
+.lb-foot{flex:0 0 auto;display:flex;gap:var(--sp-2);padding-top:var(--sp-2)}
+.lb-reset,.lb-ok{flex:1;display:flex;align-items:center;justify-content:center;min-height:96rpx;border-radius:var(--r-md);font-size:var(--fs-16);font-weight:600}
+.lb-reset{border:1rpx solid var(--line);color:var(--ink)}
+.lb-ok{flex:2;background:var(--accent-strong);color:var(--on-accent)}
+.lb-ok:active{background:var(--accent-deep)}
