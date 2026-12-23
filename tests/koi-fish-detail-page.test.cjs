@@ -17,7 +17,7 @@ const fishRow = (extra = {}) => ({
 })
 const detailOf = (extra = {}, fish = {}) => ({
   fish: fishRow(fish),
-  // 故意乱序给，页面要按拍摄时间从早到晚排
+  // 故意乱序给，页面要按拍摄时间新的在前排
   photos: [
     { photo_id: 'ph2', asset_id: 'a2', thumb_asset_id: 't2', taken_at: '2026-11-01T00:00:00Z', length_cm: 48, unit_name: '1号锦鲤池', can_void: true },
     { photo_id: 'ph1', asset_id: 'a1', thumb_asset_id: null, taken_at: '2026-05-01T00:00:00Z', length_cm: null, unit_name: '1号锦鲤池', can_void: false },
@@ -72,7 +72,7 @@ async function open(h, options = { fish_id: 'f1' }) { h.p.onLoad(options); h.p.o
 const ok = (detail = detailOf()) => (url, method) => url === '/koi/fish-options' ? optionsOf() : method === 'GET' ? detail : {}
 const ev = dataset => ({ currentTarget: { dataset } })
 
-test('读取成功：标题、资料行、成长记录按时间从早到晚、参赛和变动记录文字', async () => {
+test('读取成功：标题、资料行、成长记录新的在前、参赛和变动记录文字', async () => {
   const h = load(ok())
   await open(h)
   const d = h.p.data
@@ -81,8 +81,8 @@ test('读取成功：标题、资料行、成长记录按时间从早到晚、�
   assert.equal(d.fish.line, '2025 年生 · 雌 · 1号锦鲤池 · 体长 48 cm')
   assert.equal(d.fish.statusLabel, '在养')
   assert.deepEqual(Array.from(d.fish.infos, x => x.label + ':' + x.value), ['来源:购入', '生产者:大日养鱼场'])
-  assert.deepEqual(d.photos.map(x => x.id), ['ph1', 'ph2'])
-  assert.deepEqual(d.photos.map(x => x.date + '|' + x.note), ['2026/05|', '2026/11|48 cm'])
+  assert.deepEqual(d.photos.items.map(x => x.id), ['ph2', 'ph1'])
+  assert.deepEqual(d.photos.items.map(x => x.date + '|' + x.note), ['2026/11|48 cm', '2026/05|'])
   assert.deepEqual(d.shows.map(x => x.text), ['2026 全日本总合锦鲤品评会 · 55 部 · 部门优胜'])
   assert.deepEqual(d.events.map(x => x.text), ['2026-11-20 从 1号锦鲤池 换到 2号锦鲤池', '2026-11-26 状态改为 已出售'])
   assert.equal(d.canManage && d.keeping, true)
@@ -166,7 +166,7 @@ test('换池确认框点取消不发请求', async () => {
   assert.equal(posts(h, '/moves').length, 0)
 })
 
-test('待上传照片排在成长记录末尾，别的鱼的不出现；变成 SYNCED 时重新读取', async () => {
+test('待上传照片单独列出（页面上排在最前），别的鱼的不出现；变成 SYNCED 时重新读取', async () => {
   const queue = fakeQueue([
     { id: 'q1', path: '/koi/fish/f1/photos', state: 'LOCAL_ONLY', files: [{ local_path: '/local/1.jpg' }] },
     { id: 'q2', path: '/koi/fish/f1/photos', state: 'NEEDS_ATTENTION', files: [{ local_path: '/local/2.jpg' }] },
@@ -276,7 +276,7 @@ const withVideo = (extra = {}) => { const d = detailOf({ video_count: 1, ...extr
 test('视频格子：封面小图、时长 0:18，点了进播放页且参数正确', async () => {
   const h = load(ok(withVideo()))
   await open(h)
-  const v = h.p.data.photos.find(x => x.id === 'v1')
+  const v = h.p.data.photos.items.find(x => x.id === 'v1')
   assert.equal(v.isVideo, true)
   assert.equal(v.duration, '0:18')
   assert.ok(h.downloads.includes('tv1'))
@@ -347,9 +347,9 @@ const scorePosts = (h, id) => h.requests.filter(r => r.method === 'POST' && r.pa
 test('照片带评分：格子显示“82 分”；菜单“品相评分”直接打开结果页、不发 POST；点角标也进结果页', async () => {
   const h = load(ok(scored({ ph2: scoreOf() })), { sheet: pick('品相评分') })
   await open(h)
-  const ph2 = h.p.data.photos.find(p => p.id === 'ph2')
+  const ph2 = h.p.data.photos.items.find(p => p.id === 'ph2')
   assert.equal(ph2.scoreBadge, '82 分')
-  assert.equal(h.p.data.photos.find(p => p.id === 'ph1').scoreBadge, '')
+  assert.equal(h.p.data.photos.items.find(p => p.id === 'ph1').scoreBadge, '')
   await h.p.photoMenu(ev({ id: 'ph2' })); await flush()
   assert.deepEqual(Array.from(h.sheets[0].itemList), ['改体长', '品相评分', '作废这张'])
   assert.deepEqual(h.routes, [SCORE_URL('ph2')])
@@ -476,7 +476,7 @@ test('分数变化卡片：同日多张显示“（3 张平均）”，旧版本
   await open(none)
   assert.equal(none.p.data.scoreTrend.length, 0)
   const wxml = fs.readFileSync(path.join(ROOT, 'koi/fish/detail/index.wxml'), 'utf8')
-  assert.match(wxml, /wx:if="\{\{scoreTrend\.length\}\}"/)
+  assert.match(wxml, /wx:if="\{\{!all && scoreTrend\.length\}\}"/)
   assert.ok(wxml.indexOf('品相评分</view>') > wxml.indexOf('成长记录</view>'))
   assert.ok(wxml.includes('仅作挑选参考') && wxml.includes('旧版本'))
   assert.ok(!/概率/.test(wxml + fs.readFileSync(path.join(ROOT, 'koi/fish/detail/index.js'), 'utf8')))
@@ -487,7 +487,25 @@ test('视频格子没有评分角标，菜单仍只有“作废这段”', async
   d.photos.find(p => p.photo_id === 'v1').score = scoreOf()
   const h = load(ok(d))
   await open(h)
-  assert.equal(h.p.data.photos.find(p => p.id === 'v1').scoreBadge, '')
+  assert.equal(h.p.data.photos.items.find(p => p.id === 'v1').scoreBadge, '')
   await h.p.photoMenu(ev({ id: 'v1' }))
   assert.deepEqual(Array.from(h.sheets[0].itemList), ['作废这段'])
+})
+
+test('照片多时先露最近 12 张、只下这 12 张的小图；“查看全部”滑到底接着画，可按年份看', async () => {
+  const photos = Array.from({ length: 60 }, (_, i) => ({ photo_id: 'x' + i, asset_id: 'o' + i, thumb_asset_id: 's' + i, taken_at: new Date(Date.UTC(2026, 10, 1) - i * 10 * 86400000).toISOString(), length_cm: null, can_void: true }))
+  const h = load(ok(detailOf({ photos: photos.slice().reverse() }, { cover: null })))
+  await open(h); await flush(); await flush()
+  assert.equal(h.p.data.photos.items.length, 12); assert.equal(h.p.data.photos.items[0].id, 'x0')
+  assert.deepEqual(h.downloads.slice().sort(), photos.slice(0, 12).map(x => x.thumb_asset_id).sort())
+  h.p.onReachBottom(); assert.equal(h.p.data.photos.items.length, 12, '档案页不接着往下铺')
+  h.p.openAll(); assert.deepEqual(h.routes, ['/koi/fish/detail/index?fish_id=f1&all=1'])
+  const all = load(ok(detailOf({ photos }, { cover: null })))
+  await open(all, { fish_id: 'f1', all: '1' })
+  assert.equal(all.p.data.photos.items.length, 24)
+  all.p.onReachBottom(); await flush(); assert.equal(all.p.data.photos.items.length, 48)
+  assert.deepEqual(Array.from(all.p.data.photos.bar.tabs[0].options, x => x.label), ['2026 年', '2025 年'])
+  all.p.changeList({ currentTarget: { dataset: { list: 'photos' } }, detail: { type: 'pick', values: { year: '2025' } } }); for (let i = 0; i < 20; i++) await flush()
+  assert(all.p.data.photos.items.every(x => x.date.startsWith('2025')))
+  assert(all.p.data.photos.items.every(x => x.thumb), '小图都下到了')
 })

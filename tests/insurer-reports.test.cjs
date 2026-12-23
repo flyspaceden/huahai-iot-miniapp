@@ -5,7 +5,8 @@ const Module = require('node:module')
 const path = require('node:path')
 const fs = require('node:fs')
 const root = path.resolve(__dirname, '../miniprogram/insurer')
-const { reportsView } = require(path.join(root, 'reports/view.js'))
+const { reportGroups, groupView } = require(path.join(root, 'reports/view.js'))
+const groups = raw => reportGroups(raw).map(group => groupView(group, {}, false))
 
 const report = (extra = {}) => ({ report_id: 'r1', title: '承保基地月度AI分析报告', period_label: '2026-11-17 至 2026-12-16（保险期第 1 个月）', report_no: 'AIR-M01-0001', version: 1, generated_at: '2026-12-17T06:00:05+08:00', ...extra })
 const station = (extra = {}) => ({ station_id: 's1', station_name: '示例基地', organization_name: '示例养殖公司', MONTH: [report()], QUARTER: [], YEAR: [], upcoming: null, ...extra })
@@ -33,41 +34,50 @@ function loadPage({ download = async () => '/tmp/a.pdf', list = () => ({ items: 
     require(path.join(root, 'reports/index.js'))
   } finally { Module._load = original }
   const p = { ...page, data: JSON.parse(JSON.stringify(page.data)) }
-  p.setData = function (patch) { Object.assign(this.data, patch) }
+  p.setData = function (v) { for (const [key, value] of Object.entries(v)) { const parts = key.replace(/\[(\d+)\]/g, '.$1').split('.'); let t = this.data; for (const k of parts.slice(0, -1)) t = t[k]; t[parts.at(-1)] = value } }
+  p.onLoad({})
   p.ctx = null
   return Object.assign(p, { gets })
 }
 const tap = id => ({ currentTarget: { dataset: { id } } })
 
-test('按基地和月度季度年度分组，没到时间的一期单独一行', () => {
-  const v = reportsView({ items: [station({ upcoming: { kind: 'MONTH', index: 2, period_start: '2026-12-17', period_end: '2027-01-16', available_on: '2027-01-17' } })] })
-  const g = v.groups[0]
+test('按基地分组，新的在前，没到时间的一期单独一行', () => {
+  const upcoming = { kind: 'MONTH', index: 2, period_start: '2026-12-17', period_end: '2027-01-16', available_on: '2027-01-17' }
+  const [g] = groups({ items: [station({ upcoming })] })
   assert.equal(g.title, '示例基地')
   assert.equal(g.sub, '示例养殖公司')
-  assert.equal(g.sections.map(s => s.name).join(), '月度,季度,年度')
-  assert.equal(g.sections[0].empty, '')
-  assert.equal(g.sections[1].empty, '还没有报告')
-  assert.equal(g.sections[2].empty, '还没有报告')
-  assert.match(g.upcoming, /第 2 个月.*还没到时间.*1 月 17 日早上 6 点后可以看/)
+  assert.equal(g.empty, ''); assert.equal(g.total, 0)
   assert.equal(g.upcoming, '第 2 个月（12-17 至 1-16）还没到时间，1 月 17 日早上 6 点后可以看')
-  const row = g.sections[0].rows[0]
-  assert.equal(row.reportId, 'r1')
+  const row = g.rows[0]
+  assert.equal(row.reportId, 'r1'); assert.equal(row.kindText, '月度')
   assert.equal(row.periodLabel, '2026-11-17 至 2026-12-16（保险期第 1 个月）')
   assert.match(row.meta, /AIR-M01-0001/)
   assert.match(row.meta, /2026-12-17 06:00/)
   assert.doesNotMatch(row.meta, /第 1 版/)
-  assert.match(reportsView({ items: [station({ MONTH: [report({ version: 2 })] })] }).groups[0].sections[0].rows[0].meta, /第 2 版/)
-  assert.equal(v.empty, '')
+  assert.match(groups({ items: [station({ MONTH: [report({ version: 2 })] })] })[0].rows[0].meta, /第 2 版/)
+  const [empty] = groups({ items: [station({ MONTH: [], upcoming })] })
+  assert.equal(empty.empty, '还没有报告'); assert.ok(empty.upcoming)
+  assert.deepEqual(reportGroups(null), [])
+  assert.deepEqual(reportGroups({ items: [station(), station()] }).map(x => x.key), ['s1', 's1#2'], '同一基地给了两组就是两组，不并')
 })
 
-test('空列表给出说明', () => {
-  assert.match(reportsView({ items: [] }).empty, /还没有 AI 分析报告/)
-  assert.equal(reportsView(null).empty, '还没有 AI 分析报告。每期结束后的第二天早上 6 点自动生成。')
-  assert.equal(reportsView({ items: [station({ upcoming: null })] }).groups[0].upcoming, '')
+test('每个基地先露最近 3 份，展开看全部；按类型、年份筛落在同一份上；打开中的行不受重画影响', async () => {
+  const month = i => report({ report_id: 'm' + i, period_label: '2026-' + String(i).padStart(2, '0') + '-01 至 2026-' + String(i).padStart(2, '0') + '-28（保险期第 1 个月）' })
+  const old = report({ report_id: 'y1', period_label: '2025-01-01 至 2025-12-31（保险期第 1 年）' })
+  const page = loadPage({ list: () => ({ items: [station({ MONTH: [1, 2, 3, 4, 5, 6, 7, 8, 9].map(month), YEAR: [old] }), station({ station_id: 's2', station_name: '西基地' })] }) })
+  await page.onShow()
+  const first = () => page.data.list.items[0], rows = () => first().rows.map(row => row.reportId)
+  assert.deepEqual(rows(), ['m9', 'm8', 'm7']); assert.equal(first().total, 10)
+  page.setData({ opening: 'm9' })
+  page.toggle({ currentTarget: { dataset: { key: 's1' } } }); assert.equal(rows().length, 10); assert.equal(page.data.opening, 'm9')
+  const change = values => page.changeList({ currentTarget: { dataset: { list: 'list' } }, detail: { type: 'pick', values } })
+  change({ kind: 'YEAR' }); assert.deepEqual(rows(), ['y1']); assert.equal(page.data.list.items.length, 1)
+  change({ year: '2026' }); assert.equal(page.data.list.foot.text, '没有符合条件的报告', '2026 年没有年度报告')
+  await page.reload(); assert.equal(page.data.list.items.length, 0, '重读后条件还在')
 })
 
 test('生成时间按北京时间显示，不管后端给的是哪个时区', () => {
-  const meta = at => reportsView({ items: [station({ MONTH: [report({ generated_at: at })] })] }).groups[0].sections[0].rows[0].meta
+  const meta = at => groups({ items: [station({ MONTH: [report({ generated_at: at })] })] })[0].rows[0].meta
   assert.equal(meta('2026-12-16T22:00:05Z'), '编号 AIR-M01-0001 · 2026-12-17 06:00 生成')
   assert.equal(meta('2026-12-16T22:00:05+00:00'), '编号 AIR-M01-0001 · 2026-12-17 06:00 生成')
   assert.equal(meta('2026-12-16T22:00:05.123456+00:00'), '编号 AIR-M01-0001 · 2026-12-17 06:00 生成')
@@ -81,8 +91,7 @@ test('读身份级报告列表', async () => {
   const page = loadPage()
   await page.onShow()
   assert.deepEqual(page.gets, ['/insurer/ai-reports'])
-  assert.equal(page.data.groups.length, 1)
-  assert.equal(page.data.empty, '')
+  assert.equal(page.data.list.items.length, 1)
 })
 
 test('查看不带菜单，下载带菜单', async () => {
@@ -115,8 +124,8 @@ test('报告被撤下（404）：提示看不到并刷新列表', async () => {
   await page.view(tap('r1'))
   assert.match(wx.showToast.lastCall.title, /看不到了/)
   assert.equal(page.gets.length, 2)
-  assert.equal(page.data.groups.length, 0)
-  assert.match(page.data.empty, /还没有 AI 分析报告/)
+  assert.equal(page.data.list.items.length, 0)
+  assert.equal(page.data.list.foot.text, '还没有 AI 分析报告。每期结束后的第二天早上 6 点自动生成。')
   assert.equal(page.data.opening, '')
 })
 

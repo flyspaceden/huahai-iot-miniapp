@@ -24,16 +24,17 @@
   </view>
 
   <view class="card">
-    <view class="kmn-title">最近记录</view>
-    <view wx:if="{{listError}}" class="ui-feedback is-error"><view>记录暂不可用<view class="ui-feedback-detail">{{listError}}</view></view><button bindtap="retryList" class="ui-action">重试</button></view>
-    <view wx:if="{{listLoading && !listLoaded}}" class="ui-loading">正在读取记录…</view>
-    <view wx:elif="{{listLoaded && !records.length && !listError}}" class="ui-loading">还没有记录</view>
-    <view wx:for="{{records}}" wx:key="id" class="kmn-row {{item.voided ? 'is-voided' : ''}}">
+    <view class="kmn-title">记录</view>
+    <list-bar bar="{{records.bar}}" data-list="records" bindchange="changeList"/>
+    <view class="{{records.busy ? 'list-busy' : ''}}">
+    <view wx:for="{{records.items}}" wx:key="id" class="kmn-row {{item.voided ? 'is-voided' : ''}}">
       <view class="kmn-row-main">
         <view class="kmn-row-value"><text class="num">{{item.valueText}}</text><text class="kmn-unit">{{unit}}</text><text wx:if="{{item.voided}}" class="pill-muted">已作废</text><text wx:elif="{{item.levelText}}" class="pill-{{item.tone}}">{{item.levelText}}</text></view>
         <view class="kmn-row-meta">{{item.timeText}}<text wx:if="{{item.who}}"> · {{item.who}}</text></view>
       </view>
       <button wx:if="{{item.canVoid}}" class="kmn-void" data-id="{{item.id}}" bindtap="voidReading" disabled="{{voidingId !== ''}}" loading="{{voidingId === item.id}}">作废</button>
     </view>
+    </view>
+    <list-foot foot="{{records.foot}}" data-list="records" bindact="tapListFoot"/>
   </view>
 </view>

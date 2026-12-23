@@ -54,4 +54,25 @@ function detailView(alert, now = Date.now()) {
   }
 }
 
-module.exports = { rowView, detailView, stateText, isWeather }
+// ———— 本机筛选：每条属于哪个基地、多严重、哪一类 ————
+const KINDS = { POND: '塘口水质', FIELD: '地块土壤', WEATHER: '天气' }
+const SEVERITY = { CRITICAL: '严重', WARNING: '一般' }
+const stationOf = alert => [alert.organization_name, alert.station_name].filter(Boolean).join(' › ')
+const severityOf = alert => alert.severity === 'CRITICAL' ? 'CRITICAL' : 'WARNING'
+const kindOf = sideOf
+// 只列眼前这些预警里有的；只有一种、又没在用时不摆这组
+function optionsOf(rows, chosen = {}) {
+  const group = (key, of, label) => {
+    const found = new Map()
+    rows.forEach(row => { const value = of(row); if (value && !found.has(value)) found.set(value, label(value, row)) })
+    return found.size > 1 || chosen[key] ? Array.from(found, ([value, text]) => ({ value, label: text })) : []
+  }
+  return {
+    station: group('station', stationOf, value => value),
+    unit: group('unit', row => isWeather(row) ? '' : row.unit_id, (_, row) => [row.unit_name || '塘', row.station_name].filter(Boolean).join(' · ')),
+    severity: group('severity', severityOf, value => SEVERITY[value]),
+    kind: group('kind', kindOf, value => KINDS[value]),
+  }
+}
+
+module.exports = { rowView, detailView, stateText, isWeather, stationOf, severityOf, kindOf, optionsOf }

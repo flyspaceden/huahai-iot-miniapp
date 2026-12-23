@@ -41,6 +41,8 @@ function supports(unit, code) {
   return !!open && open.includes(code)
 }
 function has(unit, code) { return !!unit && Array.isArray(unit.categories) && unit.categories.includes(code) }
+// 列表用：账号、保险身份一变就不认旧结果。
+function scopeKey() { const now = f.session.snapshot(); return [now.userId, now.generation, now.insurer && now.insurer.insurer_id].join('|') }
 function untilText(unit) { return unit && unit.valid_until ? '可查看到 ' + String(unit.valid_until).slice(0, 10) : '' }
 
 // 当前页面的路径和参数（如 /insurer/alerts/detail/index?unit_id=…&alert_id=…）。
@@ -91,4 +93,4 @@ function define(initial, loader) {
   }
 }
 
-module.exports = { f, HOME, UNIT_CATEGORIES, supports, api, define, leave, has, untilText, alertState }
+module.exports = { f, HOME, UNIT_CATEGORIES, supports, api, define, leave, has, untilText, alertState, scopeKey }

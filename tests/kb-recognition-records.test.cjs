@@ -6,6 +6,7 @@ const { job, config, notFound, flush, mount, ROOT } = require('./kb-recognition-
 
 const CREATE = { 'iot.knowledge.read': true, 'kb_recognition.create': true }
 const REVIEW = { 'iot.knowledge.read': true, 'kb_recognition.review': true }
+const pick = values => ({ detail: { type: 'pick', values } })
 const tap = (key, value) => ({ currentTarget: { dataset: { [key]: value } } })
 const deferred = () => { let resolve; const promise = new Promise(yes => { resolve = yes }); return { promise, resolve } }
 const knowledge = () => ({ items: [{ id: 'protein', title: '蛋白质', facts: ['事实甲'] }], pathogens: { categories: [{ id: 'parasite', name: '寄生虫' }], entries: [{ id: 'trichodina', name: '车轮虫', category: 'parasite' }] } })
@@ -17,7 +18,7 @@ let h
 function harness({ permissions, routes = {}, stored } = {}) {
   const calls = [], routesTaken = [], toasts = [], storage = new Map(stored ? [['knowledge_species', stored]] : [])
   const f = {
-    session: { snapshot: () => ({ userId: 'u1', organizationId: 'A', generation: 1 }) },
+    session: { snapshot: () => ({ userId: 'u1', organizationId: 'A', generation: 1 }), load: (key, fallback) => key === 'bootstrap' ? { units: [{ unit_id: 'u7', name: '7 号塘' }] } : fallback },
     permissions: () => permissions, requireCompany: () => true, route: url => routesTaken.push(url),
     error: (p, error) => p.setData({ error: error.message }),
     api: { get: async url => { calls.push(url); const handler = routes[url.split('?')[0]]; if (!handler) throw notFound(); return structuredClone(await handler(url)) } },
@@ -40,6 +41,7 @@ async function knowledgePage({ permissions, config: cfg = config(), stored } = {
 async function recordsPage({ permissions, config: cfg = config(), jobs } = {}) {
   harness({ permissions, routes: { '/kb-recognition/config': configRoute(cfg), '/kb-recognition-jobs': jobs || (url => url.includes('cursor=') ? { items: [job({ job_id: 'j2' })], next_cursor: null } : { items: [job()], next_cursor: 'n1' }) } })
   const p = mount('recognition/records/index.js', h.f, h.wx)
+  p.onLoad()
   // 不等 onShow：迟到测试里第一页会一直挂起
   p.onShow(); await flush()
   return p
@@ -84,19 +86,21 @@ test('拍照识别带上当前品种', async () => {
 
 test('caps.review=false：记录页没有全部/待判断，不发 scope=all', async () => {
   const p = await recordsPage({ permissions: { ...CREATE, 'kb_recognition.review': true }, config: config({ caps: { create: true, review: false } }) }); assert.equal(p.data.canReview, false)
-  p.selectFilter(tap('filter', 'all')); await flush()
-  assert(h.calls.every(u => !u.includes('scope=all'))); assert.equal(p.data.filter, 'mine')
+  assert.deepEqual(Array.from(p.data.list.bar.tabs[0].options, item => item.label), ['我的'])
+  assert(h.calls.every(u => !u.includes('scope=all')))
   // 列表行：品种 · 状态、第一候选名、时间（自己发起的不显示姓名）、已判断
-  assert.deepEqual({ ...p.data.items[0] }, { jobId: 'job-1', title: '鱼类 · 已完成', summary: '小瓜虫', meta: '12-05 16:00', tag: '已判断', tagAction: false })
+  assert.deepEqual({ ...p.data.list.items[0] }, { jobId: 'job-1', title: '鱼类 · 已完成', summary: '小瓜虫', meta: '12-05 16:00', tag: '已判断', tagAction: false })
   p.openJob(tap('id', 'job-1')); assert.deepEqual(h.routes, ['/recognition/result/index?id=job-1'])
 })
 
+// 第一批给满 20 条，滑到底才取下一批
+const paged = url => url.includes('cursor=') ? { items: [job({ job_id: 'j2' })], next_cursor: null } : { items: Array.from({ length: 20 }, (_, i) => job({ job_id: 'job-' + (i + 1) })), next_cursor: 'n1' }
 test('待判断筛选与翻页', async () => {
-  const p = await recordsPage({ permissions: REVIEW, config: config({ caps: { create: false, review: true } }) }); p.selectFilter(tap('filter', 'pending')); await flush()
+  const p = await recordsPage({ permissions: REVIEW, config: config({ caps: { create: false, review: true } }), jobs: paged }); p.changeList(pick({ filter: 'pending' })); await flush()
   assert.equal(h.calls.at(-1), '/kb-recognition-jobs?scope=all&state=SUCCEEDED&reviewed=no&limit=20')
-  assert.equal(p.data.hasMore, true)
-  await p.loadMore(); assert.match(h.calls.at(-1), /cursor=n1$/); assert.equal(p.data.hasMore, false)
-  assert.deepEqual(p.data.items.map(item => item.jobId), ['job-1', 'j2'])
+  assert.equal(p.data.list.foot.state, 'more')
+  await p.onReachBottom(); assert.match(h.calls.at(-1), /cursor=n1$/); assert.equal(p.data.list.foot.state, 'end')
+  assert.deepEqual(p.data.list.items.slice(-2).map(item => item.jobId), ['job-20', 'j2'])
 })
 
 test('切换筛选后上一筛选的迟到结果不写入', async () => {
@@ -104,9 +108,22 @@ test('切换筛选后上一筛选的迟到结果不写入', async () => {
   const p = await recordsPage({ permissions: REVIEW, config: config({ caps: { create: false, review: true } }),
     jobs: url => url.includes('scope=mine') ? mine.promise : { items: [job({ job_id: 'all-1', created_by: { name: '王五', is_me: false }, review: null })], next_cursor: null } })
   // mine 挂起 → 切 all → 放行 mine
-  await p.selectFilter(tap('filter', 'all')); await flush()
+  await p.changeList(pick({ filter: 'all' })); await flush()
   mine.resolve({ items: [job({ job_id: 'mine-1' })], next_cursor: 'late' }); await flush()
-  assert.equal(p.data.filter, 'all'); assert.deepEqual(p.data.items.map(item => item.jobId), ['all-1']); assert.equal(p.data.hasMore, false)
+  assert.equal(p.data.list.bar.tabs[0].value, 'all'); assert.deepEqual(p.data.list.items.map(item => item.jobId), ['all-1']); assert.equal(p.data.list.foot.state, 'end')
   // 别人发起的显示姓名；能判断的人看到的待判断是可操作样式
-  assert.equal(p.data.items[0].meta, '12-05 16:00 · 王五'); assert.equal(p.data.items[0].tag, '待判断'); assert.equal(p.data.items[0].tagAction, true)
+  assert.equal(p.data.list.items[0].meta, '12-05 16:00 · 王五'); assert.equal(p.data.list.items[0].tag, '待判断'); assert.equal(p.data.list.items[0].tagAction, true)
+})
+
+test('按品种、状态、塘、时间筛；切到待判断时收起状态条件；返回后条件和条数都在', async () => {
+  const p = await recordsPage({ permissions: REVIEW, config: config({ caps: { create: false, review: true } }), jobs: paged })
+  await p.changeList(pick({ filter: 'all' }))
+  await p.changeList(pick({ species_key: 'fish', state: 'QUEUED', unit_id: 'u7', time: '2026-12-01~2026-12-20' }))
+  assert.equal(h.calls.at(-1), '/kb-recognition-jobs?scope=all&limit=20&species_key=fish&state=QUEUED&unit_id=u7&from=2026-12-01&to=2026-12-20')
+  await p.onReachBottom(); assert.equal(p.data.list.items.length, 21)
+  p.onHide(); p.onShow(); await flush()
+  assert.equal(p.data.list.items.length, 21); assert.equal(p.data.list.bar.picked, 4)
+  await p.changeList(pick({ filter: 'pending' }))
+  assert.match(h.calls.at(-1), /scope=all&state=SUCCEEDED&reviewed=no&limit=20&species_key=fish/)
+  assert(!p.data.list.bar.groups.some(group => group.key === 'state'))
 })

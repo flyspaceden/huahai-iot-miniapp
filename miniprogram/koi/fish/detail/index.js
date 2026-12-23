@@ -1,5 +1,5 @@
 // 锦鲤“我的鱼”鱼档案页：资料卡、操作（拍照/拍视频/参赛/换池/改状态/编辑）、成长记录（照片和视频，含离线待上传）、参赛记录、变动记录、删除。
-// 参数：fish_id。
+// 参数：fish_id；all=1 只看全部照片（档案页先露最近 12 张，“查看全部”用同一个页面带 all 打开，滑到底接着画，可按年份看）。
 // 每次读取记下账号/公司快照和序号，页面切走或又发起新读取时丢弃旧结果；AUTH_REQUIRED 交给 f.error。
 // 写操作失败后重试同一件事沿用同一个 command_id（后端据此去重），成功后清掉。
 const f = require('../../../services/farm')
@@ -8,9 +8,12 @@ const clock = require('../../../services/record-time')
 const { displayError } = require('../../../services/labels')
 const aiDenial = require('../../../services/ai-denial')
 const quota = require('../../../services/quota-bar')
+const { createList, listEvents, blank } = require('../../../services/list-view')
 
 const ORIGIN_LABELS = { SELF_BRED: '自繁', PURCHASED: '购入' }
 const MAX_DOWNLOADS = 4
+// 档案页先露几张、“查看全部”一批画几张（一行 4 张）
+const FIRST = 12, BATCH = 24
 const LENGTH_ERROR = '体长要在 1–150 cm 之间，最多一位小数'
 const VIDEO_FULL = '这条鱼已经有 10 段视频了，请先作废旧的再拍'
 const PLAY_PAGE = '/koi/fish/play/index'
@@ -52,9 +55,9 @@ function photoView(row = {}) {
   const caption = fish.photoCaption(row), isVideo = row.media_kind === 'VIDEO'
   const durationS = isVideo && Number.isFinite(Number(row.duration_s)) && row.duration_s !== null ? Number(row.duration_s) : null
   return {
-    id: row.photo_id || '', asset: row.asset_id || '', thumb: '', thumbFailed: false,
+    id: row.photo_id || '', asset: row.asset_id || '',
     small: isVideo ? (row.thumb_asset_id || row.cover_asset_id || '') : fish.thumbOf(row),
-    takenAt: row.taken_at || '', date: caption.date, note: isVideo ? '' : caption.note,
+    takenAt: row.taken_at || '', date: caption.date, year: caption.date.slice(0, 4), note: isVideo ? '' : caption.note,
     lengthCm: !isVideo && present(row.length_cm) ? Number(row.length_cm) : null, canVoid: row.can_void === true,
     isVideo, thumbAsset: isVideo ? (row.thumb_asset_id || row.cover_asset_id || '') : '',
     durationS, duration: durationS === null ? '' : fish.durationText(durationS),
@@ -97,14 +100,22 @@ function eventView(row = {}, index) {
 }
 
 Page({
+  ...listEvents,
   data: {
-    fishId: '', loading: false, loaded: false, error: '',
+    fishId: '', all: false, loading: false, loaded: false, error: '',
     fish: null, cover: '', canManage: false, canDelete: false, keeping: false, videoCount: 0,
-    photos: [], pending: [], shows: [], events: [], poolChoices: [], pendingError: '', busy: false, opening: false,
+    photos: blank(), pending: [], shows: [], events: [], poolChoices: [], pendingError: '', busy: false, opening: false,
     scoringAvailable: false, scoreLatest: '', scoreTrend: [],
   },
   onLoad(options = {}) {
     this.fishId = options.fish_id || ''
+    this.setData({ all: options.all === '1' })
+    // 已下好的小图（照片编号|小图编号 → 本机文件）：重画、返回时沿用，不闪白也不重下
+    this.thumbs = new Map(); this.queued = new Set()
+    this.photos = createList(this, 'photos', {
+      name: '照片', unit: '张', batch: this.data.all ? BATCH : FIRST, scope: () => f.session.snapshot().generation,
+      filters: [{ key: 'year', label: '年份', kind: 'tabs', of: photo => photo.year }], view: photo => this.photoCell(photo), reload: () => this.load(),
+    })
     this.moveCommand = null
     this.lengthCommand = null
     this.voidCommands = {}
@@ -157,21 +168,20 @@ Page({
     if (!this.fishId) return
     const scope = f.session.snapshot(), sequence = this.sequence = (this.sequence || 0) + 1
     const active = () => !this.unloaded && sequence === this.sequence && f.session.matches(scope)
-    this.downloads = []
+    this.downloads = []; this.queued.clear(); this.job = { scope, active }
+    this.photos.wait()
     this.setData({ loading: true, error: '' })
     try {
       const res = (await fish.api.detail(f, this.fishId)) || {}
       if (!active()) return
       const view = fishView(res.fish || {}), keeping = view.status === 'KEEPING', canManage = res.can_manage === true
-      // 已下好的同一张小图沿用旧临时文件，返回页面不闪白
-      const old = new Map(this.data.photos.filter(p => p.thumb).map(p => [p.id + '|' + p.small, p.thumb]))
+      // 新的在前
       const photos = (Array.isArray(res.photos) ? res.photos : []).map(photoView)
-        .sort((a, b) => (Date.parse(a.takenAt) || 0) - (Date.parse(b.takenAt) || 0))
-        .map(p => old.has(p.id + '|' + p.small) ? { ...p, thumb: old.get(p.id + '|' + p.small) } : p)
+        .sort((a, b) => (Date.parse(b.takenAt) || 0) - (Date.parse(a.takenAt) || 0))
       const trend = scoreTrendView(res.score_trend)
       const cover = view.coverAsset && this.data.fish && this.data.fish.coverAsset === view.coverAsset ? this.data.cover : ''
       this.setData({
-        loaded: true, fish: view, cover, canManage, canDelete: res.can_delete === true, keeping, photos,
+        loaded: true, fish: view, cover, canManage, canDelete: res.can_delete === true, keeping,
         videoCount: Number(res.video_count) || 0,
         // 旧后端没有 scoring 字段时按不可用处理，入口不出现。
         scoringAvailable: !!(res.scoring && res.scoring.available), scoreLatest: trend.latest, scoreTrend: trend.trend,
@@ -180,13 +190,16 @@ Page({
       })
       wx.setNavigationBarTitle({ title: view.code ? view.code + ' · 鱼档案' : '鱼档案' })
       if (view.coverAsset && !cover) this.downloads.push({ kind: 'cover', asset: view.coverAsset, scope, active })
-      photos.forEach(p => { if (p.small && !p.thumb) this.downloads.push({ kind: 'photo', id: p.id, asset: p.small, scope, active }) })
+      const years = Array.from(new Set(photos.map(photo => photo.year).filter(Boolean)))
+      this.photos.options('year', years.length > 1 ? years.map(value => ({ value, label: value + ' 年' })) : [])
+      this.photos.set(photos)
       this.pump()
       if (canManage && keeping) await this.loadPools(view, active)
       else this.setData({ poolChoices: [] })
     } catch (error) {
       if (!active()) return
       this.setData({ error: displayError(error) })
+      this.photos.fail(displayError(error))
       if (error && error.reason_code === 'AUTH_REQUIRED') f.error(this, error)
     } finally {
       if (active()) this.setData({ loading: false })
@@ -205,6 +218,18 @@ Page({
       if (error && error.reason_code === 'AUTH_REQUIRED') f.error(this, error)
     }
   },
+  photo(id) { return this.photos.rows.find(photo => photo.id === id) },
+  // 画到哪张才下哪张的小图
+  photoCell(photo) {
+    const thumb = this.thumbs.get(photo.id + '|' + photo.small) || ''
+    if (photo.small && !thumb && !this.queued.has(photo.id)) { this.queued.add(photo.id); this.downloads.push({ kind: 'photo', id: photo.id, asset: photo.small, ...this.job }) }
+    const { id, date, note, canVoid, isVideo, duration, scoreBadge } = photo
+    return { id, date, note, canVoid, isVideo, duration, scoreBadge, thumb }
+  },
+  onReachBottom() { if (this.data.all) { this.photos.more(); this.pump() } },
+  changeList(e) { listEvents.changeList.call(this, e); this.pump() },
+  tapListFoot(e) { listEvents.tapListFoot.call(this, e); this.pump() },
+  openAll() { f.route('/koi/fish/detail/index?fish_id=' + encodeURIComponent(this.fishId) + '&all=1') },
   // 小图：同时最多下 4 张；失败显示占位底色。
   pump() {
     while ((this.downloading || 0) < MAX_DOWNLOADS && this.downloads && this.downloads.length) {
@@ -224,9 +249,9 @@ Page({
   patchThumb(job, file) {
     if (!job.active()) return
     if (job.kind === 'cover') { this.setData({ cover: file }); return }
-    const i = this.data.photos.findIndex(p => p.id === job.id && p.small === job.asset)
-    if (i < 0) return
-    this.setData({ ['photos[' + i + '].thumb']: file, ['photos[' + i + '].thumbFailed']: !file })
+    if (file) this.thumbs.set(job.id + '|' + job.asset, file)
+    const i = this.data.photos.items.findIndex(p => p.id === job.id)
+    if (i >= 0 && file) this.setData({ ['photos.items[' + i + '].thumb']: file })
   },
   retry() { return this.load() },
 
@@ -292,7 +317,7 @@ Page({
   // —— 成长记录 ——
   // 点小图：照片下载原图后预览；视频进播放页（由播放页下载）。
   async preview(e) {
-    const photo = this.data.photos.find(p => p.id === e.currentTarget.dataset.id)
+    const photo = this.photo(e.currentTarget.dataset.id)
     if (!photo || !photo.asset || this.data.opening) return
     if (photo.isVideo) { this.openPlay(playUrl({ asset_id: photo.asset, thumb: photo.thumbAsset, duration: photo.durationS })); return }
     const scope = f.session.snapshot(), sequence = this.sequence
@@ -322,7 +347,7 @@ Page({
   },
   // 长按或点右上角“…”：照片补填/改体长；can_void 时作废。视频没有体长，只有“作废这段”。
   photoMenu(e) {
-    const photo = this.data.photos.find(p => p.id === e.currentTarget.dataset.id)
+    const photo = this.photo(e.currentTarget.dataset.id)
     if (!photo || !this.data.canManage) return
     const items = photo.isVideo ? [] : [{ name: photo.lengthCm === null ? '补填体长' : '改体长', run: () => this.editLength(e) }]
     // 品相评分：没评过且服务可用→发起；体长已改且服务可用→按新体长重评；其余已有评分的→打开结果页。
@@ -342,7 +367,7 @@ Page({
   },
   // 返回 true 表示体长已保存（发起评分前补体长用）。
   async editLength(e) {
-    const photo = this.data.photos.find(p => p.id === e.currentTarget.dataset.id)
+    const photo = this.photo(e.currentTarget.dataset.id)
     if (!photo || photo.isVideo || !this.data.canManage || this.data.busy) return false
     const r = await this.confirm({ title: photo.lengthCm === null ? '补填体长（cm）' : '改体长（cm）', editable: true, placeholderText: '1–150，最多一位小数；清空后保存＝删掉体长', content: photo.lengthCm === null ? '' : String(photo.lengthCm), confirmText: '保存' })
     if (!r.confirm) return false
@@ -370,7 +395,7 @@ Page({
   // 被 AI 会员拒绝（402 AI_*）：弹窗显示后台的中文提示，两个按钮“入口文字 / 取消”，不再弹通用提示。
   async startScore(e) {
     const id = e.currentTarget.dataset.id
-    let photo = this.data.photos.find(p => p.id === id)
+    let photo = this.photo(id)
     if (!photo || photo.isVideo || !this.data.canManage || this.data.busy) return
     let needLength = false
     const send = p => {
@@ -391,7 +416,7 @@ Page({
     await send(photo)
     if (!needLength) return
     if (!(await this.editLength(e))) return
-    photo = this.data.photos.find(p => p.id === id)
+    photo = this.photo(id)
     if (!photo || photo.lengthCm === null) return
     return send(photo)
   },
@@ -407,12 +432,12 @@ Page({
   },
   // 打开评分结果页（点角标或菜单）；能看详情的人都能看。
   openScore(e) {
-    const photo = this.data.photos.find(p => p.id === e.currentTarget.dataset.id)
+    const photo = this.photo(e.currentTarget.dataset.id)
     if (!photo || photo.isVideo || !photo.score) return
     f.route(fish.SCORE_PAGE + '?photo_id=' + encodeURIComponent(photo.id))
   },
   async voidPhoto(e) {
-    const photo = this.data.photos.find(p => p.id === e.currentTarget.dataset.id)
+    const photo = this.photo(e.currentTarget.dataset.id)
     if (!photo || !photo.canVoid || this.data.busy) return
     const r = photo.isVideo
       ? await this.confirm({ title: '作废这段视频？', content: (photo.date ? photo.date + ' 拍的这段' : '这段视频') + '作废后不再出现在成长记录里，视频文件会被删除。', confirmText: '作废', cancelText: '不作废' })

@@ -1,7 +1,7 @@
 @import "../common.wxss";
 .head{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);margin-bottom:var(--sp-2)}
 .head-name{font-size:var(--fs-20);font-weight:700;min-width:0;overflow-wrap:anywhere}
-.head-tool{flex-shrink:0;font-size:var(--fs-14);color:var(--accent-strong);padding:var(--sp-1) 0}
+.head-tool{display:flex;align-items:center;min-height:88rpx;flex-shrink:0;font-size:var(--fs-14);color:var(--accent-strong);padding:0 0 0 var(--sp-3)}
 .page button.new-btn{width:100%;margin-bottom:var(--sp-2)}
 .rec.is-void{opacity:.6}
 .rec-top{display:flex;align-items:center;gap:var(--sp-2)}
@@ -14,4 +14,3 @@
 .rec-foot{display:flex;align-items:center;justify-content:space-between;margin-top:var(--sp-1)}
 .rec-who{font-size:var(--fs-13);color:var(--muted)}
 .rec-void{font-size:var(--fs-14);color:var(--crit);padding:var(--sp-1) 0 var(--sp-1) var(--sp-3)}
-.more{text-align:center;color:var(--accent-strong);font-size:var(--fs-14);padding:var(--sp-3)}

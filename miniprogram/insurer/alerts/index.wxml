@@ -1,4 +1,19 @@
 <import src="../common.wxml"/>
+<template name="rows">
+  <view>
+    <list-bar bar="{{list.bar}}" data-list="{{name}}" bindchange="changeList"/>
+    <view class="al-list {{list.busy ? 'list-busy' : ''}}">
+      <view wx:for="{{list.items}}" wx:key="alertId" class="ins-sec al-row al-{{item.tone}}" data-unit="{{item.unitId}}" data-id="{{item.alertId}}" bindtap="open" aria-role="link" aria-label="{{item.title}}，{{item.where}}，{{item.stateText}}">
+        <view class="al-hd"><text class="al-title">{{item.title}}</text><hh-pill tone="{{item.tone}}" text="{{item.stateText}}"/></view>
+        <view class="al-where">{{item.where}}</view>
+        <view wx:if="{{item.valueText}}" class="al-value num">{{item.valueText}}</view>
+        <view wx:if="{{item.whenText}}" class="al-when">{{item.whenText}}</view>
+      </view>
+    </view>
+    <list-foot wx:if="{{!error}}" foot="{{list.foot}}" data-list="{{name}}" bindact="tapListFoot"/>
+    <view wx:if="{{hint && (list.foot.state==='end' || list.foot.state==='empty')}}" class="al-hint">{{hint}}</view>
+  </view>
+</template>
 <view class="ins-screen {{withTabs?'':'no-tabs'}}">
   <template is="head" data="{{title:title,sub:'只包含开放了“预警”的塘和地块'}}"/>
   <view class="ins-body">
@@ -6,17 +21,9 @@
       <view class="seg-item {{state==='open'?'on':''}}" data-state="open" bindtap="switchState" aria-role="tab" aria-selected="{{state==='open'}}">进行中</view>
       <view class="seg-item {{state==='ended'?'on':''}}" data-state="ended" bindtap="switchState" aria-role="tab" aria-selected="{{state==='ended'}}">已结束</view>
     </view>
-    <template is="state" data="{{loading,error}}"/>
-    <hh-empty wx:if="{{!loading && !error && !items.length}}" text="没有预警。"/>
-    <view wx:for="{{items}}" wx:key="alertId" class="ins-sec al-row al-{{item.tone}}" data-unit="{{item.unitId}}" data-id="{{item.alertId}}" bindtap="open" aria-role="link" aria-label="{{item.title}}，{{item.where}}，{{item.stateText}}">
-      <view class="al-hd"><text class="al-title">{{item.title}}</text><hh-pill tone="{{item.tone}}" text="{{item.stateText}}"/></view>
-      <view class="al-where">{{item.where}}</view>
-      <view wx:if="{{item.valueText}}" class="al-value num">{{item.valueText}}</view>
-      <view wx:if="{{item.whenText}}" class="al-when">{{item.whenText}}</view>
-    </view>
-    <view wx:if="{{!loading && !error && moreHint}}" class="al-hint">{{moreHint}}</view>
-    <view wx:if="{{moreError}}" class="error">{{moreError}}</view>
-    <button wx:if="{{!loading && !error && cursor}}" class="ui-action" bindtap="loadMore" loading="{{loadingMore}}" disabled="{{loadingMore}}">{{loadingMore?'读取中…':'加载更多'}}</button>
+    <template is="state" data="{{loading:false,error}}"/>
+    <template wx:if="{{state==='open'}}" is="rows" data="{{list:openList,name:'openList',hint:moreHint,error}}"/>
+    <template wx:else is="rows" data="{{list:endedList,name:'endedList',hint:moreHint,error}}"/>
   </view>
   <ins-tabs wx:if="{{withTabs}}" active="alerts"/>
 </view>

@@ -1,1 +1,1 @@
-{"navigationBarTitleText":"报告","usingComponents":{"ins-tabs":"/insurer/components/tabs/index"}}
+{"navigationBarTitleText":"报告","usingComponents":{"ins-tabs":"/insurer/components/tabs/index","list-bar":"/components/list-bar/index","list-foot":"/components/list-foot/index"}}
