@@ -268,6 +268,12 @@ test('点开一口塘名单收起来，返回时停在原来的位置', async ()
   assert.match(markup, /class="\{\{formOpen \|\| detailLoading \? 'registry-away' : ''\}\}"/); h.unchanged()
 })
 
+test('填了没保存就返回名单先问一声；没改过的直接返回', async () => {
+  let confirm = false; const asked = [], h = scene(null, permissions, { showModal: options => { asked.push(options.content); options.success({ confirm }) } }); await h.p.reload()
+  await h.p.openUnit('unit-a'); h.p.cancelForm(); assert.equal(h.p.data.formOpen, false); assert.equal(asked.length, 0)
+  await h.p.openUnit('unit-a'); h.p.input(evt('formName', '新塘名')); h.p.cancelForm(); assert.equal(asked.length, 1); assert.equal(h.p.data.formOpen, true); assert.equal(h.p.data.formName, '新塘名')
+  confirm = true; h.p.cancelForm(); assert.equal(h.p.data.formOpen, false); h.unchanged()
+})
 test('旧详情迟到或失权读取不能安排滚动，新表单使旧详情回调失效', async () => {
   const late = deferred(), h = renderScene((route, method) => route === '/units/unit-a' && method === 'GET' ? late.promise : undefined)
   await h.p.reload(); const read = h.p.openUnit(click('unit-a')); h.p.onHide(); late.resolve(unit); await read; h.render(); assert.equal(h.scrolls.length, 0); assert.equal(h.callbacks.length, 0)

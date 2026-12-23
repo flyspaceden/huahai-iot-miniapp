@@ -154,7 +154,18 @@ Page({
   },
   moreHistory() { if (this.data.selected && !this.data.detailLoading && !this.hidden && !this.unloaded && this.generation === f.session.snapshot().generation) { this.historyLimit += HISTORY; this.setData({ history: (this.profileHistory || []).slice(0, this.historyLimit), historyMore: (this.profileHistory || []).length > this.historyLimit }) } },
   input(event) { if (this.data.available && !this.command && this.generation === f.session.snapshot().generation && (this.data.creating ? this.data.canCreate : this.data.canUpdate)) { const field = event.currentTarget.dataset.field; if (['formCode', 'formName', 'formArea', 'formReason'].includes(field)) this.setData({ [field]: text(event.detail.value) }) } },
-  cancelForm() { if (!this.data.saving) { this.detailSequence = (this.detailSequence || 0) + 1; this.cancelPicker(); this.setData({ formOpen: false, selected: null, history: [], detailLoading: false }); this.toList() } },
+  // 填了还没保存的，返回名单前问一声
+  unsaved() {
+    const row = this.data.selected, { formCode: code, formName: name, formArea: area, formUnit: unit, formReason: reason } = this.data
+    if (!this.data.formOpen || this.command) return false
+    return Boolean(reason) || (row ? code !== text(row.code) || name !== text(row.name) || area !== (row.area_value == null ? '' : String(row.area_value)) || unit !== text(row.area_unit) : Boolean(code || name || area))
+  },
+  cancelForm() {
+    if (this.data.saving) return
+    const detail = this.detailSequence, back = () => { this.detailSequence = (this.detailSequence || 0) + 1; this.cancelPicker(); this.setData({ formOpen: false, selected: null, history: [], detailLoading: false }); this.toList() }
+    if (!this.unsaved()) return back()
+    wx.showModal({ title: '还没保存', content: '现在返回，刚才填的就没了。', confirmText: '返回名单', cancelText: '接着填', success: choice => { if (choice.confirm && detail === this.detailSequence) back() } })
+  },
   async save(event) {
     if (!this.data.available || this.data.loading || this.data.detailLoading || this.data.saving || this.command || this.hidden || this.unloaded || this.generation !== f.session.snapshot().generation) return
     const status = event && event.currentTarget && event.currentTarget.dataset.status, row = this.data.selected, creating = this.data.creating
