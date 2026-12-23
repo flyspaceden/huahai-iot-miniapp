@@ -1,0 +1,177 @@
+// 记一笔的草稿：填一半离开再回来内容还在；提交过的不会当草稿再交一次。真实页面、会话和队列，只替换网络。
+const assert = require('node:assert/strict')
+const test = require('node:test')
+const { farm, page, input, pick, offline, ALL } = require('./production-page-harness')
+
+const pondA = { unit_id: 'pond-a', station_id: 'base', name: '甲塘' }, pondB = { ...pondA, unit_id: 'pond-b', name: '乙塘' }
+const photo = name => ({ local_path: 'wxfile://' + name })
+const answer = (url, method) => method === 'POST' ? { record_id: 'record', revision: 1, review_status: 'PENDING', source_intakes: [], calculation_snapshots: [] }
+  : url.endsWith('/workspace') ? { current_cycle: { cycle_id: url.split('/')[2] + '-cycle', state: 'OPEN' }, source_batches: [] } : { items: [] }
+
+function setup() {
+  const h = farm(answer), wx = { toasts: [], confirm: true, showToast: x => wx.toasts.push(x.title), showModal: x => { wx.result = x.success({ confirm: wx.confirm }) } }
+  h.f.setUnit(pondA)
+  const open = async (options = {}) => { const p = page('daily', h.f, wx); p.onLoad(options); await p.onShow(); return p }
+  const kept = () => [...h.stored].filter(([key, value]) => key.includes('draft:event') && value).map(([, value]) => value)
+  const company = id => { h.f.session.select({}, { organization_id: id, name: id }); h.permissions(ALL); h.f.setUnit(pondA) }
+  return { ...h, wx, open, kept, company }
+}
+const type = (p, code) => p.type(pick(p.data.types.findIndex(x => x.code === code)))
+const view = p => ({ type: p.data.form.event_type, note: p.data.form.note, count: p.data.form.count, at: p.data.form.occurred_at, files: Array.from(p.data.files, x => x.local_path) })
+const events = h => h.f.queue.list().filter(x => x.path === '/production/events')
+
+test('填一半后点返回或切到后台，再打开内容、照片、时间和编号都在；只看一眼的空表不存', async () => {
+  for (const leave of ['onUnload', 'onHide']) {
+    const h = setup(), blank = await h.open({ type: 'MORTALITY' })
+    blank[leave]()
+    assert.equal(h.kept().length, 0, '空表不当草稿，否则下次打开会带着旧时间')
+    const p = await h.open({ type: 'MORTALITY' })
+    p.input(input('note', '填了一半')); p.input(input('count', '3')); p.setData({ files: [photo('one')] })
+    const before = view(p), id = p.commandId
+    p[leave]()
+    const back = await h.open({ type: 'MORTALITY' })
+    assert.deepEqual(view(back), before); assert.equal(back.commandId, id); assert.equal(back.data.draftRestored, true)
+    await back.submit()
+    assert.deepEqual(events(h).map(x => [x.id, x.payload.count, x.files.length]), [[id, '3', 1]])
+  }
+})
+
+test('换塘再回来，两口塘各填各的；投喂没填完时点记死亡是新表，投喂的还在', async () => {
+  const h = setup(), p = await h.open()
+  p.input(input('note', '甲塘投喂')); p.onHide()
+  h.f.setUnit(pondB); await p.onShow()
+  assert.equal(p.data.form.note, ''); assert.equal(p.data.draftRestored, false)
+  p.input(input('note', '乙塘投喂')); p.onHide()
+  h.f.setUnit(pondA); await p.onShow()
+  assert.equal(p.data.form.note, '甲塘投喂'); assert.equal(p.cycleId, 'pond-a-cycle'); p.onUnload()
+
+  const death = await h.open({ type: 'MORTALITY' })
+  assert.deepEqual([death.data.form.event_type, death.data.form.note], ['MORTALITY', ''])
+  death.input(input('count', '2')); await type(death, 'FEED')
+  assert.equal(death.data.form.note, '甲塘投喂', '换到另有草稿的作业时接着填那一张')
+  await type(death, 'MORTALITY')
+  assert.equal(death.data.form.count, '2', '手上这张也留着')
+  death.onUnload()
+  assert.equal((await h.open({ type: 'FEED' })).data.form.note, '甲塘投喂')
+  assert.equal((await h.open({ type: 'MORTALITY', cycle_id: 'old-cycle' })).data.form.count, '', '补记旧轮次不带入当前这一轮的草稿')
+})
+
+test('换作业类型会带着已填内容走，不在原类型下留重复草稿；选错了再选回来，还是刚填的', async () => {
+  const h = setup(), p = await h.open()
+  p.input(input('note', '选错了类型')); p.onHide(); await p.onShow()
+  await type(p, 'OBSERVATION'); p.onUnload()
+  assert.deepEqual(h.kept().map(x => [x.form.event_type, x.form.note]), [['OBSERVATION', '选错了类型']])
+  const back = await h.open({ type: 'OBSERVATION' })
+  back.input(input('note', '回来后又改过')); await type(back, 'MORTALITY'); await type(back, 'OBSERVATION')
+  assert.equal(back.data.form.note, '回来后又改过', '不能退回这张表自己的旧存档')
+})
+
+test('不分类型进来接着填最近的一份；投喂权限没了，投喂的留在原处，不盖掉别的作业', async () => {
+  const h = setup(), clock = Date.now; let now = clock()
+  Date.now = () => ++now
+  try {
+    for (const [code, note] of [['FEED', '先填的投喂'], ['MORTALITY', '后填的死亡']]) { const p = await h.open({ type: code }); p.input(input('note', note)); p.onUnload() }
+    const latest = await h.open()
+    assert.deepEqual([latest.data.form.event_type, latest.data.form.note], ['MORTALITY', '后填的死亡']); latest.onUnload()
+    const p = await h.open({ type: 'FEED' })
+    h.permissions(ALL.filter(x => x !== 'production.feed')); await p.onShow(); p.onUnload()
+    assert.deepEqual(h.kept().map(x => [x.form.event_type, x.form.note]).sort(), [['FEED', '先填的投喂'], ['MORTALITY', '后填的死亡']])
+  } finally { Date.now = clock }
+})
+
+test('停下手就存：填着填着登录失效，重新登录后还在', async t => {
+  const h = setup(), p = await h.open({ type: 'OBSERVATION' })
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  p.input(input('note', '填了十分钟')); assert.equal(h.kept().length, 0)
+  t.mock.timers.tick(400); assert.equal(h.kept().length, 1)
+  h.f.session.logout(); p.onUnload()
+  h.f.session.login({ user: { user_id: 'page-user' }, access_token: 'page-token' }); h.company('company-a')
+  assert.equal((await h.open({ type: 'OBSERVATION' })).data.form.note, '填了十分钟')
+})
+
+test('权限被拒或本机队列读不出来时，看不到的草稿和编号都不会被盖掉', async () => {
+  const h = setup(), first = await h.open({ type: 'OBSERVATION' })
+  first.input(input('note', '原来的观察')); first.onUnload()
+  const p = await h.open({ type: 'MORTALITY' })
+  p.input(input('note', '记死亡')); h.f.session.blockAuthorization()
+  await type(p, 'OBSERVATION'); p.onUnload()
+  assert.deepEqual(h.kept().map(x => [x.form.event_type, x.form.note]).sort(), [['MORTALITY', '记死亡'], ['OBSERVATION', '原来的观察']])
+
+  const q = setup(), sent = await q.open({ type: 'OBSERVATION' })
+  q.respond(() => { throw offline() }); sent.input(input('note', '离线观察')); await sent.submit(); sent.onUnload()
+  const list = q.f.queue.list, [item] = events(q)
+  q.f.queue.list = () => { throw Error('本机队列读不出来') }
+  const broken = await q.open({ type: 'OBSERVATION' })
+  assert.match(broken.data.error, /读不出来/); assert.equal(broken.data.loading, true, '保持读取中，不能提交')
+  broken.input(input('note', '又填一遍')); broken.onUnload(); q.f.queue.list = list
+  assert.equal((await q.open({ type: 'OBSERVATION' })).data.pendingCommandId, item.id)
+})
+
+test('拍照：照片在页面重新显示前后回来都不丢，加上后马上存；表已经换掉就不乱加', async () => {
+  const h = setup(), p = await h.open({ type: 'OBSERVATION' })
+  p.input(input('note', '先写说明'))
+  h.f.files = { capture: async () => { p.onHide(); return [photo('early')] } }
+  await p.attach(); await p.onShow()
+  h.f.files.capture = async () => { p.onHide(); await p.onShow(); return [photo('late')] }
+  await p.attach()
+  assert.deepEqual(view(p).files, ['wxfile://early', 'wxfile://late'])
+  assert.deepEqual(view(await h.open({ type: 'OBSERVATION' })), view(p), '加完照片就算微信被系统关掉也还在')
+  h.f.files.capture = async () => { h.f.setUnit(pondB); await p.onShow(); return [photo('wrong-pond')] }
+  await p.attach()
+  assert.equal(p.data.files.length, 0); assert.match(p.data.error, /照片没有加上/)
+})
+
+test('换公司、换账号看不到别人的草稿，页面留在后台也不会写过去；换回来还在', async () => {
+  const h = setup(), p = await h.open({ type: 'OBSERVATION' })
+  p.input(input('note', 'A公司现场')); p.onHide()
+  h.company('company-b'); p.onUnload()
+  const other = await h.open({ type: 'OBSERVATION' })
+  assert.equal(other.data.form.note, ''); assert.equal(h.kept().length, 1)
+  h.f.session.login({ user: { user_id: 'another-user' }, access_token: 'another' }); h.company('company-a')
+  assert.equal((await h.open({ type: 'OBSERVATION' })).data.form.note, '')
+  h.f.session.login({ user: { user_id: 'page-user' }, access_token: 'page-token' }); h.company('company-a')
+  assert.equal((await h.open({ type: 'OBSERVATION' })).data.form.note, 'A公司现场')
+})
+
+test('还没同步成功的那笔：再打开先显示原来那笔，不会多出一条；点再记一笔才是新表', async () => {
+  const h = setup(), p = await h.open({ type: 'OBSERVATION' })
+  h.respond(() => { throw offline() })
+  p.input(input('note', '离线观察')); await p.submit(); p.onUnload()
+  const [item] = h.f.queue.list(), back = await h.open({ type: 'OBSERVATION' })
+  assert.equal(back.data.pendingCommandId, item.id); assert.notEqual(back.data.pendingQueueState, 'SYNCED')
+  await back.submit(); assert.equal(h.f.queue.list().length, 1)
+  assert.equal((await h.open()).data.pendingCommandId, item.id, '不分类型进来也先看到它')
+  assert.equal((await h.open({ type: 'MORTALITY' })).data.pendingCommandId, null, '记别的作业不受影响')
+  await back.nextRecord()
+  assert.deepEqual([back.data.pendingCommandId, back.data.form.note], [null, '']); assert.notEqual(back.commandId, item.id)
+})
+
+test('已同步成功的不再当草稿：再打开是空表；刚入队就被系统关掉、旧草稿还在时也一样', async () => {
+  const h = setup(), p = await h.open({ type: 'OBSERVATION' })
+  p.input(input('note', '已经提交')); p.onHide()
+  const key = [...h.stored.keys()].find(x => x.includes('draft:event')), stale = structuredClone(h.stored.get(key))
+  await p.submit(); assert.equal(p.data.pendingQueueState, 'SYNCED', '刚提交完当场仍显示结果'); p.onUnload()
+  for (const saved of [h.stored.get(key), stale]) {
+    h.stored.set(key, saved)
+    const back = await h.open({ type: 'OBSERVATION' })
+    assert.deepEqual([back.data.pendingCommandId, back.data.form.note, back.data.draftRestored], [null, '', false])
+    assert.notEqual(back.commandId, h.f.queue.list()[0].id); back.onUnload(); assert.equal(h.kept().length, 0)
+  }
+  assert.equal(h.f.queue.list().length, 1)
+})
+
+test('清空重填要先确认，清完是当前轮次的空表；存不进手机时有提示，作业照常入队', async () => {
+  const h = setup(), p = await h.open({ type: 'OBSERVATION' })
+  p.input(input('note', '不要了')); p.setData({ files: [photo('wrong')] }); p.onUnload()
+  h.stored.get([...h.stored.keys()].find(x => x.includes('draft:event'))).cycleId = 'closed-cycle'
+  const back = await h.open({ type: 'OBSERVATION' })
+  h.wx.confirm = false; back.discardDraft(); assert.equal(back.data.form.note, '不要了')
+  h.wx.confirm = true; back.discardDraft(); await h.wx.result
+  assert.deepEqual([back.data.form.note, back.data.files.length, back.data.draftRestored, back.cycleId], ['', 0, false, 'pond-a-cycle']); assert.equal(h.kept().length, 0)
+
+  const save = h.f.session.save
+  h.f.session.save = (name, ...rest) => { if (name.startsWith('draft:event')) throw Error('存储已满'); return save.call(h.f.session, name, ...rest) }
+  back.input(input('note', '手机满了')); back.onHide()
+  assert.match(h.wx.toasts[0], /草稿没存上/); await back.onShow(); assert.equal(back.data.form.note, '手机满了')
+  await back.submit(); assert.equal(events(h)[0].state, 'SYNCED')
+})

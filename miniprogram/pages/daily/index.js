@@ -1,5 +1,6 @@
 const {displayError}=require('../../services/labels')
 const f = require('../../services/farm')
+const drafts=require('../../services/event-drafts')
 const {zoneForStation,cycleView}=require('../history/display')
 const { TYPES, buildEvent, transferQuantitySummary } = require('../../services/production')
 const supplementBatches=require('../../services/supplement-batches')
@@ -10,27 +11,86 @@ const recordTime=require('../../services/record-time')
 const { visibleFields, groupedFields, validateFields } = require('../../services/templates')
 const inputDraft=require('../../services/input-draft')
 Page({
-  data: { typeIndex:-1,speciesIndex:-1,batchIndex:-1,templateIndex:-1,alertStageIndex:0,alertStageOptions:[],alertStagesRetired:true,alertStageError:'',alertStageLoading:false,alertStageOffline:false,showReferenceDetails:false, form: { event_type: 'FEED', occurred_at: new Date().toISOString(), measurement_basis: 'REPORTED', count: '', weight_kg: '', note: '', destinations: [], feeds: [], extra_values: {},calculation_corrections:[] }, types: TYPES, bases: [{ code:'REPORTED',name:'现场报数' },{ code:'ESTIMATED',name:'估算' },{ code:'MEASURED',name:'实测' }], unit:null, recordTimeZone:'',recordTimeStationName:'',species:[], units:[], cycles:[],cycleIndex:-1,cycleName:'',batches:[],batchLoading:false,batchError:'',batchRestricted:false, issues:[], feedSourceError:'',feedSourcesRestricted:false,templates:[],selectedTemplate:null,dynamicFields:[],requiredAttachments:0,computedFields:[],calculationSnapshots:[],sourceIntakes:[],sourceContext:{},referenceError:'',referenceLoading:false,referenceVerified:false,templateUnavailable:false, files:[], loading:false,saving:false,nextRecordText:'再记一笔',pendingCommandId:null,pendingState:'',pendingQueueState:'',pendingOperationName:'',pendingQuantityText:'',error:'',success:'' },
-  onLoad(options) { this.setData({'form.occurred_at':new Date().toISOString()}); this.requestedCycleId = options.cycle_id; this.requestedEventType=TYPES.some(t=>t.code===options.type)?options.type:''; this.initialForm=JSON.parse(JSON.stringify(this.data.form)); if (options.type) this.setData({'form.event_type':options.type}); this.commandId = f.uuid(); this.recordId = f.uuid(); this.batchId = f.uuid(); this.newCycleId=f.uuid();this.syncSelectionIndexes() },
+  data: { typeIndex:-1,speciesIndex:-1,batchIndex:-1,templateIndex:-1,alertStageIndex:0,alertStageOptions:[],alertStagesRetired:true,alertStageError:'',alertStageLoading:false,alertStageOffline:false,showReferenceDetails:false, form: { event_type: 'FEED', occurred_at: new Date().toISOString(), measurement_basis: 'REPORTED', count: '', weight_kg: '', note: '', destinations: [], feeds: [], extra_values: {},calculation_corrections:[] }, types: TYPES, bases: [{ code:'REPORTED',name:'现场报数' },{ code:'ESTIMATED',name:'估算' },{ code:'MEASURED',name:'实测' }], unit:null, recordTimeZone:'',recordTimeStationName:'',species:[], units:[], cycles:[],cycleIndex:-1,cycleName:'',batches:[],batchLoading:false,batchError:'',batchRestricted:false, issues:[], feedSourceError:'',feedSourcesRestricted:false,templates:[],selectedTemplate:null,dynamicFields:[],requiredAttachments:0,computedFields:[],calculationSnapshots:[],sourceIntakes:[],sourceContext:{},referenceError:'',referenceLoading:false,referenceVerified:false,templateUnavailable:false, files:[], loading:false,saving:false,nextRecordText:'再记一笔',draftRestored:false,pendingCommandId:null,pendingState:'',pendingQueueState:'',pendingOperationName:'',pendingQuantityText:'',error:'',success:'' },
+  onLoad(options) { this.openedAt=new Date().toISOString();this.setData({'form.occurred_at':this.openedAt}); this.requestedCycleId = options.cycle_id; this.requestedEventType=TYPES.some(t=>t.code===options.type)?options.type:''; this.initialForm=JSON.parse(JSON.stringify(this.data.form)); if (options.type) this.setData({'form.event_type':options.type}); this.commandId = f.uuid(); this.recordId = f.uuid(); this.batchId = f.uuid(); this.newCycleId=f.uuid();this.syncSelectionIndexes() },
   async onShow() { this.visible=true; await this.reload() },
   expired(error,scope,current){if(!current||error.status!==401||!f.sessionExpired(error,scope))return false;if(this.data.selectedTemplate&&!this.draftTemplateRef)this.draftTemplateRef={template_id:this.data.selectedTemplate.template_id,version:this.data.selectedTemplate.version};this.referenceSequence=(this.referenceSequence||0)+1;this.templateSequence=(this.templateSequence||0)+1;this.workspace={};this.setData({session:{},permissions:{},unit:null,workspace:{},cycles:[],cycleIndex:-1,cycleName:'',batches:[],batchLoading:false,batchError:'',batchRestricted:false,issues:[],templates:[],selectedTemplate:null,dynamicFields:[],computedFields:[],calculationSnapshots:[],sourceIntakes:[],sourceContext:{state:'RESTRICTED'},units:[],species:[],alertStageOptions:[],alertStageError:'',alertStageLoading:false,types:[],requiredAttachments:0,templateUnavailable:!!this.draftTemplateRef,referenceVerified:false,referenceLoading:false,recordTimeStationName:'',loading:false,saving:false,error:displayError(error)});return true},
-  onHide() { this.visible=false;this.saveDraft() },
-  onUnload() { this.visible=false },
-  saveDraft() { const s=f.session.snapshot(); if(this._farmContext===s.userId+':'+s.organizationId && s.organizationId && this.data.unit) f.session.save('draft:event:'+this.data.unit.unit_id, { form: this.data.form, files:this.data.files, cycleId:this.cycleId||null, commandId:this.commandId, recordId:this.recordId, batchId:this.batchId,newCycleId:this.newCycleId,pendingCommandId:this.data.pendingCommandId,templateRef:this.draftTemplateRef||(this.data.selectedTemplate?{template_id:this.data.selectedTemplate.template_id,version:this.data.selectedTemplate.version}:null) }) },
+  onHide() { this.visible=false;if(this.draftSaver)this.draftSaver.cancel();this.saveDraft() },
+  // 点左上角返回只会触发 onUnload，不会先触发 onHide
+  onUnload() { this.onHide() },
+  // 停下手就存：登录失效时账号先被清掉，等离开页面那一刻已经存不了
+  scheduleDraft() { (this.draftSaver||(this.draftSaver=inputDraft.debounce(()=>this.saveDraft(true)))).schedule() },
+  draftName(type=this.data.form.event_type) { return drafts.slot(this.data.unit.unit_id,this.entryCycleId,type) },
+  // 返回 false 表示没存上（手机存储满等），调用方不能丢掉手上的内容
+  saveDraft(quiet=false) {
+    const scope=f.session.snapshot(),d=this.data
+    // 没读过原草稿前不写，免得空表盖掉它；已提交的那笔在队列里，不再当草稿存
+    if(!this.restored||d.pendingCommandId||!d.unit||!scope.organizationId||this.resourceContext!==drafts.contextKey(scope,d.unit))return true
+    const templateRef=this.draftTemplateRef||(d.selectedTemplate?{template_id:d.selectedTemplate.template_id,version:d.selectedTemplate.version}:null)
+    const row=drafts.filled(d.form,d.files,this.initialForm,this.openedAt)?{form:d.form,files:d.files,openedAt:this.openedAt,cycleId:this.cycleId||null,commandId:this.commandId,recordId:this.recordId,batchId:this.batchId,newCycleId:this.newCycleId,templateRef}:null
+    try{this.writeDraft(row);return true}catch(_){if(!quiet)wx.showToast({title:'草稿没存上，请检查手机存储空间',icon:'none'});return false}
+  },
+  // 先写新位置，再清旧位置（改过作业类型时两处不同）
+  writeDraft(row) {
+    const name=row?this.draftName():null,old=this.draftSlot
+    if(name)f.session.save(name,{...row,savedAt:Date.now()})
+    this.draftSlot=name
+    if(old&&old!==name)f.session.save(old,null)
+  },
+  // 清不掉也不要紧：下次按编号对照队列，已提交的不会再当草稿
+  dropDraft(name) { if(name)try{f.session.save(name,null)}catch(_){} },
+  // 队列读不出来时会抛错，不能当成“没提交过”，否则同一件事会记两笔
+  queued(id) { return f.queue.list().find(x=>x.id===id)||null },
+  // 读某种作业存着的草稿；sent 是同一编号已经提交、还没同步成功的那笔。已同步成功的清掉，不再拿出来。
+  storedDraft(type) {
+    if(!this.data.unit)return null
+    const name=this.draftName(type),row=f.session.load(name,null)
+    if(!row||!row.commandId)return null
+    const sent=this.queued(row.commandId)
+    if(sent?sent.state==='SYNCED':!row.form){this.dropDraft(name);return null}
+    return {...row,type,name,sent}
+  },
+  // 每口塘只在第一次打开时找一次草稿，之后以页面上正在填的为准（拍照回来也会重新读取页面）
+  restoreDraft() {
+    if(this.restored||!this.data.types.length)return
+    const types=this.requestedEventType?[this.data.form.event_type]:this.data.types.map(x=>x.code)
+    const draft=types.map(type=>this.storedDraft(type)).filter(Boolean).sort((a,b)=>b.savedAt-a.savedAt)[0]
+    this.restored=true
+    if(!draft)return
+    if(!draft.sent){this.openForm(draft.type,draft);return}
+    this.draftSlot=draft.name;this.setData({'form.event_type':draft.type});this.showPending(draft.sent)
+  },
+  // 换成另一张表：有草稿就接着填，没有就是空表
+  openForm(type,draft=null) {
+    const row=draft||{commandId:f.uuid(),recordId:f.uuid(),batchId:f.uuid(),newCycleId:f.uuid(),openedAt:new Date().toISOString()}
+    for(const key of ['commandId','recordId','batchId','newCycleId','openedAt'])this[key]=row[key]
+    this.draftSlot=draft?draft.name:null;this.draftTemplateRef=row.templateRef||null
+    // 草稿记着自己那一轮；空表不沿用上一张旧草稿的轮次
+    this.cycleId=row.cycleId||(this.data.draftRestored?this.entryCycleId:this.cycleId)
+    this.setData({showReferenceDetails:false,form:{...JSON.parse(JSON.stringify(this.initialForm)),event_type:type,occurred_at:row.openedAt,...row.form},files:row.files||[],draftRestored:!!draft,pendingCommandId:null,pendingState:'',pendingQueueState:'',pendingOperationName:'',pendingQuantityText:'',selectedTemplate:null,templateUnavailable:false,error:'',success:'',...this.referenceInvalidation()})
+  },
   async reload() {
     if(!f.requireCompany(this))return
     const sequence=(this.reloadSequence||0)+1;this.reloadSequence=sequence
-    const allowed=TYPES.filter(t=>f.permissions()[EVENT_PERMISSIONS[t.code]]);this.setData({types:allowed});if(!allowed.some(t=>t.code===this.data.form.event_type)&&allowed.length)this.setData({'form.event_type':allowed[0].code})
-    const unit=f.selectedUnit();if(!unit){f.route('/pages/daily/context/index');return}
-    const scope=f.session.snapshot();if(this.submitGeneration!==undefined&&this.submitGeneration!==scope.generation)this.setData({saving:false});const key=scope.userId+':'+scope.organizationId+':'+unit.unit_id
+    const allowed=TYPES.filter(t=>f.permissions()[EVENT_PERMISSIONS[t.code]]);this.setData({types:allowed});
+    if(!allowed.some(t=>t.code===this.data.form.event_type)&&allowed.length){
+      // 填到一半这种作业的权限没了：内容留在原类型的草稿里，不带进别的作业
+      if(this.restored&&!this.data.pendingCommandId&&this.saveDraft()){this.openForm(allowed[0].code);this.restored=false}
+      else this.setData({'form.event_type':allowed[0].code})
+    }
+    // 去选塘再回来，要重新找一次草稿：可能已经在新打开的那页接着填过
+    const unit=f.selectedUnit();if(!unit){if(this.saveDraft())this.restored=false;f.route('/pages/daily/context/index');return}
+    const scope=f.session.snapshot();if(this.submitGeneration!==undefined&&this.submitGeneration!==scope.generation)this.setData({saving:false});const key=drafts.contextKey(scope,unit)
     const active=()=>this.reloadSequence===sequence&&this.resourceContext===key&&f.session.snapshot().generation===scope.generation
-    if(this.resourceContext!==key){const first=!this.resourceContext;this.resourceContext=key;this.referenceSequence=(this.referenceSequence||0)+1;this.draftTemplateRef=null;this.restored=false;this.workspace=null;this.cycleId=first?this.requestedCycleId:null;this.templateSequence=(this.templateSequence||0)+1;this.commandId=f.uuid();this.recordId=f.uuid();this.batchId=f.uuid();this.newCycleId=f.uuid();const type=this.data.form.event_type;this.setData({showReferenceDetails:false,form:{...JSON.parse(JSON.stringify(this.initialForm)),event_type:type,occurred_at:new Date().toISOString()},files:[],workspace:{},cycles:[],cycleIndex:-1,cycleName:'',batches:[],batchLoading:false,batchError:'',batchRestricted:false,issues:[],templates:[],computedFields:[],calculationSnapshots:[],sourceIntakes:[],sourceContext:{},referenceError:'',referenceLoading:false,referenceVerified:false,templateUnavailable:false,selectedTemplate:null,dynamicFields:[],requiredAttachments:0,pendingCommandId:null,pendingState:'',pendingQueueState:'',pendingOperationName:'',pendingQuantityText:''})}
+    if(this.resourceContext!==key){const first=!this.resourceContext;this.resourceContext=key;this.referenceSequence=(this.referenceSequence||0)+1;this.draftTemplateRef=null;this.restored=false;this.draftSlot=null;this.openedAt=new Date().toISOString();this.workspace=null;this.cycleId=first?this.requestedCycleId:null;this.entryCycleId=this.cycleId;this.templateSequence=(this.templateSequence||0)+1;this.commandId=f.uuid();this.recordId=f.uuid();this.batchId=f.uuid();this.newCycleId=f.uuid();const type=this.data.form.event_type;this.setData({showReferenceDetails:false,draftRestored:false,form:{...JSON.parse(JSON.stringify(this.initialForm)),event_type:type,occurred_at:this.openedAt},files:[],workspace:{},cycles:[],cycleIndex:-1,cycleName:'',batches:[],batchLoading:false,batchError:'',batchRestricted:false,issues:[],templates:[],computedFields:[],calculationSnapshots:[],sourceIntakes:[],sourceContext:{},referenceError:'',referenceLoading:false,referenceVerified:false,templateUnavailable:false,selectedTemplate:null,dynamicFields:[],requiredAttachments:0,pendingCommandId:null,pendingState:'',pendingQueueState:'',pendingOperationName:'',pendingQuantityText:''})}
     const directory=f.session.load('directory',{units:[]}),boot=f.session.load('bootstrap',{}),permissions=f.permissions()
     this.alertStandards=[];this.alertSpecies=[];this.setData({alertStageOptions:[],alertStageError:'',alertStageLoading:false});const stageTask=unit.unit_type==='POND'&&(permissions['production.stock']||permissions['production.supplement'])?this.loadAlertStandards(active):Promise.resolve()
     this.setData({recordTimeZone:unit.business_timezone||zoneForStation(unit.station_id,boot),recordTimeStationName:unit.station_name||([...(boot.stations||[]),...(directory.stations||[])].find(x=>x.station_id===unit.station_id)||{}).name||'',unit,units:(Array.isArray(boot.units)?boot.units:directory.units||[]).filter(x=>x.station_id===unit.station_id&&x.unit_id!==unit.unit_id),species:permissions['species.read']?boot.species||[]:[],loading:true,error:''})
-    const draft=f.session.load('draft:event:'+unit.unit_id,null)
-    if(draft&&!this.restored){this.restored=true;this.cycleId=this.cycleId||draft.cycleId;this.commandId=draft.commandId;this.recordId=draft.recordId;this.batchId=draft.batchId;this.newCycleId=draft.newCycleId||f.uuid();this.draftTemplateRef=draft.templateRef||null;const pending=draft.pendingCommandId&&f.queue.list().find(x=>x.id===draft.pendingCommandId);this.setData({form:draft.form,files:draft.files||[],pendingCommandId:pending?pending.id:null,pendingState:pending?f.queue.states[pending.state]:''});if(pending)this.showPending(pending)}
-    if(this.data.pendingCommandId){const pending=f.queue.list().find(x=>x.id===this.data.pendingCommandId);if(pending)this.showPending(pending)}
+    try{
+      this.restoreDraft()
+      // 同一笔在别处已提交，或回来时同步状态变了，都按队列里的显示
+      const sent=this.queued(this.data.pendingCommandId||this.commandId);if(sent)this.showPending(sent)
+    }catch(e){f.error(this,e);this.setData({loading:true});return} // 本机队列读不出来：停在读取中不让提交，原草稿和编号都不动
     this.syncSelectionIndexes()
     const feedTask=permissions['production.feed']?this.loadFeedSources(unit,boot,scope,sequence,key,active):Promise.resolve();if(!permissions['production.feed'])this.setData({issues:[],feedSourceError:'',feedSourcesRestricted:false})
     try {
@@ -117,29 +177,35 @@ Page({
   syncSelectionIndexes(){const d=this.data;this.setData({typeIndex:d.types.findIndex(row=>row.code===d.form.event_type),speciesIndex:d.form.species_id?d.species.findIndex(row=>row.species_id===d.form.species_id):-1,batchIndex:d.form.batch_id?d.batches.findIndex(row=>row.batch_id===d.form.batch_id):-1,templateIndex:d.selectedTemplate?d.templates.findIndex(row=>row.template_id===d.selectedTemplate.template_id):-1})},
   recordTimeChange(e){if(this.data.saving||this.data.pendingCommandId||this.data.loading||e.detail.value===this.data.form.occurred_at)return;this.input({currentTarget:{dataset:{field:'occurred_at'}},detail:{value:e.detail.value}})},
   // 每键只发一次 setData：值 + 尚未失效的参考字段 + 尚未清掉的成功提示；已是目标状态的字段不再重复渲染
-  input(e){const field=e.currentTarget.dataset.field,clear=field==='occurred_at';inputDraft.setChanged(this,{['form.'+field]:e.detail.value,...this.referenceInvalidation(clear,clear),success:''})},
-  async type(e){if(this.data.saving||this.data.pendingCommandId||this.data.loading)return;const item=this.data.types[Number(e.detail.value)];if(!item)return;const eventType=item.code;this.batchSequence=(this.batchSequence||0)+1;this.setData({'form.event_type':eventType,'form.alert_standard_id':null,'form.alert_stage_name':'',success:'',error:'',dynamicFields:groupedFields(this.data.selectedTemplate,calculations.manualFields(visibleFields(this.data.selectedTemplate,eventType))),computedFields:calculations.computedFields(visibleFields(this.data.selectedTemplate,eventType))});this.filterAlertStages();this.invalidateReference(true,true);if(eventType==='SUPPLEMENT')await this.loadSupplementBatches()},
+  input(e){const field=e.currentTarget.dataset.field,clear=field==='occurred_at';inputDraft.setChanged(this,{['form.'+field]:e.detail.value,...this.referenceInvalidation(clear,clear),success:''});this.scheduleDraft()},
+  async type(e){if(this.data.saving||this.data.pendingCommandId||this.data.loading)return;const item=this.data.types[Number(e.detail.value)];if(!item)return
+    // 刚收到 403 时本机草稿也读不到，先重新读取，免得盖掉那种作业原来的草稿
+    if(!f.permissions()[EVENT_PERMISSIONS[item.code]])return this.reload()
+    const eventType=item.code,other=eventType!==this.data.form.event_type&&this.storedDraft(eventType)
+    // 编号相同的是这张表自己换类型前的旧存档，不是另一张
+    if(other&&!other.sent&&other.commandId!==this.commandId){if(!this.saveDraft())return;this.openForm(eventType,other);return this.reload()}
+    this.batchSequence=(this.batchSequence||0)+1;this.setData({'form.event_type':eventType,'form.alert_standard_id':null,'form.alert_stage_name':'',success:'',error:'',dynamicFields:groupedFields(this.data.selectedTemplate,calculations.manualFields(visibleFields(this.data.selectedTemplate,eventType))),computedFields:calculations.computedFields(visibleFields(this.data.selectedTemplate,eventType))});this.filterAlertStages();this.invalidateReference(true,true);if(eventType==='SUPPLEMENT')await this.loadSupplementBatches()},
   basis(e){this.setData({'form.measurement_basis':this.data.bases[Number(e.detail.value)].code})},
   species(e){const item=this.data.species[Number(e.detail.value)];if(!item)return;this.setData({'form.species_id':item.species_id,'form.species_name':item.name,'form.alert_standard_id':null,'form.alert_stage_name':''});this.filterAlertStages()},
   batch(e){if(this.data.loading||this.data.batchLoading||this.data.saving||this.data.pendingCommandId||this.data.batchRestricted)return;const index=Number(e.detail.value),item=Number.isInteger(index)&&index>=0?this.data.batches[index]:null;if(!item)return;this.setData({'form.batch_id':item.batch_id,'form.batch_name':item.label});this.setData({'form.alert_standard_id':null,'form.alert_stage_name':''});this.filterAlertStages();this.invalidateReference(true,true)},
   target(e){const unit=this.data.units[Number(e.detail.value)];if(!unit||this.data.saving||this.data.pendingCommandId)return;const targets=this.data.form.destinations;if(targets.some(row=>row.unit_id===unit.unit_id)){this.setData({error:'这口塘已添加，请直接填写该塘的尾数或重量'});return}this.setData({'form.destinations':targets.concat({unit_id:unit.unit_id,name:unit.name,count:'',weight_kg:''}),error:''})},
   // 保存中照常记下所填数量（不吞字），submit 自己拦重复提交；已保存待同步（pendingCommandId）仍只读
-  targetQuantity(e){const {index,field}=e.currentTarget.dataset;if(!this.data.form.destinations[index]||this.data.pendingCommandId)return;this.setData({['form.destinations['+index+'].'+(field==='weight_kg'?'weight_kg':'count')]:e.detail.value})},
+  targetQuantity(e){const {index,field}=e.currentTarget.dataset;if(!this.data.form.destinations[index]||this.data.pendingCommandId)return;this.setData({['form.destinations['+index+'].'+(field==='weight_kg'?'weight_kg':'count')]:e.detail.value});this.scheduleDraft()},
   removeTarget(e){this.setData({'form.destinations':this.data.form.destinations.filter((_,i)=>i!==Number(e.currentTarget.dataset.index))})},
-  feed(e){if(this.data.loading||this.data.saving||this.data.pendingCommandId||this.data.feedSourcesRestricted||!f.permissions()['production.feed'])return;const scope=f.session.snapshot();if(this.resourceContext&&this.resourceContext!==scope.userId+':'+scope.organizationId+':'+(this.data.unit||{}).unit_id)return;const item=this.data.issues[Number(e.detail.value)];if(!item)return;this.setData({'form.feeds':this.data.form.feeds.concat({issue_line_id:item.issue_line_id,source_binding_revision_id:item.source_binding_revision_id,lot_id:item.lot_id,allocation_id:item.allocation_id||null,allocation_revision_id:item.allocation_revision_id||null,source_ref:item.source_ref,allocation_ref:item.allocation_ref,name:item.label||item.lot_number||item.issue_line_id,quantity_kg:''})})},
-  feedQuantity(e){this.setData({['form.feeds['+e.currentTarget.dataset.index+'].quantity_kg']:e.detail.value})},
+  feed(e){if(this.data.loading||this.data.saving||this.data.pendingCommandId||this.data.feedSourcesRestricted||!f.permissions()['production.feed'])return;const scope=f.session.snapshot();if(this.resourceContext&&this.resourceContext!==drafts.contextKey(scope,this.data.unit))return;const item=this.data.issues[Number(e.detail.value)];if(!item)return;this.setData({'form.feeds':this.data.form.feeds.concat({issue_line_id:item.issue_line_id,source_binding_revision_id:item.source_binding_revision_id,lot_id:item.lot_id,allocation_id:item.allocation_id||null,allocation_revision_id:item.allocation_revision_id||null,source_ref:item.source_ref,allocation_ref:item.allocation_ref,name:item.label||item.lot_number||item.issue_line_id,quantity_kg:''})})},
+  feedQuantity(e){this.setData({['form.feeds['+e.currentTarget.dataset.index+'].quantity_kg']:e.detail.value});this.scheduleDraft()},
   removeFeed(e){this.setData({'form.feeds':this.data.form.feeds.filter((_,i)=>i!==Number(e.currentTarget.dataset.index))})},
-  extra(e){inputDraft.setChanged(this,{['form.extra_values.'+e.currentTarget.dataset.key]:e.detail.value,...this.referenceInvalidation()})},
+  extra(e){inputDraft.setChanged(this,{['form.extra_values.'+e.currentTarget.dataset.key]:e.detail.value,...this.referenceInvalidation()});this.scheduleDraft()},
   invalidateReference(clearCorrections=false,clearSources=false){this.setData(this.referenceInvalidation(clearCorrections,clearSources))},
   referenceInvalidation(clearCorrections=false,clearSources=false){this.referenceSequence=(this.referenceSequence||0)+1;const change={calculationSnapshots:[],referenceError:'',referenceLoading:false,referenceVerified:false};if(clearCorrections)change['form.calculation_corrections']=[];if(clearSources){change.sourceIntakes=[];change.sourceContext={state:'PENDING'}}return change},
   toggleReferenceDetails(){this.setData({showReferenceDetails:!this.data.showReferenceDetails})},
   referenceKey(){return calculations.contextKey(f.session.snapshot(),this.resourceContext,this.data.selectedTemplate,this.data.form,this.cycleId)},
   async refreshReference(guard=()=>true){if(!f.permissions()['production.read']){this.setData({sourceIntakes:[],sourceContext:{state:'RESTRICTED'},calculationSnapshots:[],referenceLoading:false,referenceVerified:false,referenceError:'当前账号无生产历史读取权限；来源与参考预览不展示，本次实际作业仍按授权保存。'});return}if(typeof guard!=='function')guard=()=>true;const sequence=(this.referenceSequence||0)+1;this.referenceSequence=sequence;const scope=f.session.snapshot(),context=this.resourceContext,key=this.referenceKey(),current=()=>sequence===this.referenceSequence&&key===this.referenceKey()&&guard();this.setData({referenceLoading:true,referenceError:'',referenceVerified:false});try{const template=this.data.selectedTemplate,form=this.data.form;let result;if(template){const body=calculations.previewBody(template,form,this.data.unit,this.cycleId);result=await f.api.post('/templates/'+template.template_id+'/calculate',body)}else{const occurredAt=recordTime.advanced(form.occurred_at);result=await f.api.get('/units/'+this.data.unit.unit_id+'/source-intakes'+f.query({occurred_at:occurredAt,cycle_id:this.cycleId||''}))}if(!current())return;this.setData({sourceIntakes:result.source_intakes||[],sourceContext:result.source_context||{},calculationSnapshots:calculations.rows(result,form.calculation_corrections),referenceVerified:true})}catch(e){if(this.expired(e,scope,sequence===this.referenceSequence&&context===this.resourceContext))return;if(current())this.setData({referenceError:e.reason_code==='NETWORK_ERROR'?'离线：输入及校正草稿已保留，联网后按原模板版本计算。':displayError(e),calculationSnapshots:[]})}finally{if(current())this.setData({referenceLoading:false})}},
-  referenceCorrection(e){const index=Number(e.currentTarget.dataset.index),row=this.data.calculationSnapshots[index],field=e.currentTarget.dataset.field;if(!row||!row.canCorrect)return;this.referenceSequence=(this.referenceSequence||0)+1;this.setData({'form.calculation_corrections':calculations.changeCorrection(this.data.form.calculation_corrections,row,field,e.detail.value),['calculationSnapshots['+index+'].'+(field==='reason'?'correctionReasonDraft':'correctedDraft')]:e.detail.value,referenceVerified:false,referenceLoading:false})},
+  referenceCorrection(e){const index=Number(e.currentTarget.dataset.index),row=this.data.calculationSnapshots[index],field=e.currentTarget.dataset.field;if(!row||!row.canCorrect)return;this.referenceSequence=(this.referenceSequence||0)+1;this.setData({'form.calculation_corrections':calculations.changeCorrection(this.data.form.calculation_corrections,row,field,e.detail.value),['calculationSnapshots['+index+'].'+(field==='reason'?'correctionReasonDraft':'correctedDraft')]:e.detail.value,referenceVerified:false,referenceLoading:false});this.scheduleDraft()},
   clearReferenceCorrection(e){const index=Number(e.currentTarget.dataset.index),row=this.data.calculationSnapshots[index];if(!row)return;this.referenceSequence=(this.referenceSequence||0)+1;this.setData({'form.calculation_corrections':calculations.removeCorrection(this.data.form.calculation_corrections,row),['calculationSnapshots['+index+'].correctedDraft']:'',['calculationSnapshots['+index+'].correctionReasonDraft']:'',referenceVerified:false,referenceLoading:false})},
-  draftReferenceCorrection(e){const index=Number(e.currentTarget.dataset.index),drafts=(this.data.form.calculation_corrections||[]).map(value=>({...value}));if(!drafts[index])return;drafts[index][e.currentTarget.dataset.field]=e.detail.value;this.referenceSequence=(this.referenceSequence||0)+1;this.setData({'form.calculation_corrections':drafts,referenceVerified:false,referenceLoading:false})},
+  draftReferenceCorrection(e){const index=Number(e.currentTarget.dataset.index),drafts=(this.data.form.calculation_corrections||[]).map(value=>({...value}));if(!drafts[index])return;drafts[index][e.currentTarget.dataset.field]=e.detail.value;this.referenceSequence=(this.referenceSequence||0)+1;this.setData({'form.calculation_corrections':drafts,referenceVerified:false,referenceLoading:false});this.scheduleDraft()},
   clearDraftReference(e){const index=Number(e.currentTarget.dataset.index);this.referenceSequence=(this.referenceSequence||0)+1;this.setData({'form.calculation_corrections':(this.data.form.calculation_corrections||[]).filter((_,i)=>i!==index),referenceVerified:false,referenceLoading:false})},
-  async attach(){try{const files=await f.files.capture();this.setData({files:this.data.files.concat(files)})}catch(e){if(!String(e.errMsg||'').includes('cancel'))f.error(this,e)}},
+  async attach(){const commandId=this.commandId;try{const files=await f.files.capture();if(this.commandId!==commandId||this.data.pendingCommandId)throw Error('照片没有加上：原来那张表已经提交或换成了别的作业，请核对。');this.setData({files:this.data.files.concat(files)});this.saveDraft()}catch(e){if(!String(e.errMsg||'').includes('cancel'))f.error(this,e)}},
   nextEventType(){return this.requestedEventType&&this.data.types.some(t=>t.code===this.requestedEventType)&&f.permissions()[EVENT_PERMISSIONS[this.requestedEventType]]?this.requestedEventType:this.data.form.event_type},
   showPending(item){const p=item.payload||{},parts=[];if(p.count!==null&&p.count!==undefined)parts.push('本次数量 '+p.count);if(p.weight_kg!==null&&p.weight_kg!==undefined)parts.push('人工重量 '+p.weight_kg+' 公斤');if(p.event_type==='TRANSFER')parts.push(transferQuantitySummary(p));if(p.feeds&&p.feeds.length)parts.push('实际投喂 '+p.feeds.map(x=>x.quantity_kg+' 公斤').join('、'));const result=item.result||{},success=item.state==='SYNCED'?((result.discrepancies||[]).length?'已记录，有账实差异':result.review_status==='EXEMPT'?'已记录，免复核':result.review_status==='VERIFIED'?'已记录，已复核':'已记录，待事后复核'):'';this.setData({pendingCommandId:item.id,pendingState:f.queue.states[item.state],pendingQueueState:item.state,nextRecordText:this.nextEventType()!==p.event_type?'另记'+((TYPES.find(x=>x.code===this.nextEventType())||{}).name||'作业'):'再记一笔',pendingOperationName:(TYPES.find(x=>x.code===p.event_type)||{}).name||'本次作业',pendingQuantityText:parts.join('；'),success})},
   async submit(){
@@ -161,7 +227,7 @@ Page({
       if(this.data.selectedTemplate)payload.template_ref={template_id:this.data.selectedTemplate.template_id,version:this.data.selectedTemplate.version}
       const item=f.queue.add({path:'/production/events',payload,sourceBindings:this.data.form.event_type==='FEED'?feedBindings(this.data.form.feeds):[],requiredAttachments:this.data.requiredAttachments>0,files:this.data.files,commandId:this.commandId,dependencies:existing&&existing.command_id&&f.queue.list().some(x=>x.id===existing.command_id&&x.state!=='SYNCED')?[existing.command_id]:[]})
       if(this.data.form.event_type==='STOCK')f.session.save('local-cycle:'+this.data.unit.unit_id,{cycle_id:cycleId,batch_id:payload.batch_id,command_id:item.id})
-      this.showPending(item);this.saveDraft()
+      this.showPending(item);try{this.writeDraft({commandId:item.id})}catch(_){/* 作业已在队列里，留不下编号也不影响同步 */}
       this.revealSubmitResult('#work-receipt',submittingScope,submittingContext)
       this.setData({files:[],success:'已保存在本机；正在尝试同步。每次真实作业分别记录。'})
       await f.queue.synchronize();if(f.session.snapshot().generation!==submittingScope.generation||this.resourceContext!==submittingContext)return;const saved=f.queue.list().find(x=>x.id===item.id)
@@ -179,7 +245,16 @@ Page({
       if(this.visible&&f.session.snapshot().generation===scope.generation&&this.resourceContext===context)wx.pageScrollTo({selector,duration:180})
     })
   },
-  async nextRecord(){if(this.data.saving)return;f.session.save('draft:event:'+this.data.unit.unit_id,null);const type=this.nextEventType();this.commandId=f.uuid();this.recordId=f.uuid();this.batchId=f.uuid();this.newCycleId=f.uuid();this.draftTemplateRef=null;this.restored=true;this.setData({showReferenceDetails:false,form:{...JSON.parse(JSON.stringify(this.initialForm)),event_type:type,occurred_at:new Date().toISOString()},files:[],pendingCommandId:null,pendingState:'',pendingQueueState:'',pendingOperationName:'',pendingQuantityText:'',selectedTemplate:null,templateUnavailable:false,error:'',success:''});this.invalidateReference(true);await this.reload()},sync(){
+  async nextRecord(){if(this.data.saving)return;const type=this.nextEventType();if(!f.permissions()[EVENT_PERMISSIONS[type]])return this.reload();const row=this.storedDraft(type);if(row&&row.sent)this.dropDraft(row.name);this.openForm(type,row&&!row.sent?row:null);await this.reload()},
+  discardDraft(){
+    if(this.data.saving||this.data.loading||this.data.pendingCommandId)return
+    const commandId=this.commandId
+    wx.showModal({title:'清空重填',content:'这张表里已填的内容和照片会清掉，不能恢复。',confirmText:'清空',cancelText:'不清空',success:result=>{
+      if(!result.confirm||this.commandId!==commandId||this.data.saving||this.data.pendingCommandId)return
+      this.dropDraft(this.draftSlot);this.openForm(this.data.form.event_type);return this.reload()
+    }})
+  },
+  sync(){
     const id=this.data.pendingCommandId
     f.route('/pages/sync/index'+(id?'?command_id='+encodeURIComponent(id):''))
   }
