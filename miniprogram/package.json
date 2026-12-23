@@ -1,10 +1,6 @@
 {
   "scripts": {
-    "build:ui": "rm -rf miniprogram_npm/@vant/weapp && mkdir -p miniprogram_npm/@vant && cp -R node_modules/@vant/weapp/dist miniprogram_npm/@vant/weapp",
     "test": "node --test --test-concurrency=1 ../tests/*.test.js",
     "check": "node ../scripts/verify.js"
-  },
-  "dependencies": {
-    "@vant/weapp": "^1.11.7"
   }
 }
