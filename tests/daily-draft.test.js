@@ -1,7 +1,7 @@
 // 记一笔的草稿：填一半离开再回来内容还在；提交过的不会当草稿再交一次。真实页面、会话和队列，只替换网络。
 const assert = require('node:assert/strict')
 const test = require('node:test')
-const { farm, page, input, pick, offline, ALL } = require('./production-page-harness')
+const { farm, page, input, pick, offline, failure, ALL } = require('./production-page-harness')
 
 const pondA = { unit_id: 'pond-a', station_id: 'base', name: '甲塘' }, pondB = { ...pondA, unit_id: 'pond-b', name: '乙塘' }
 const photo = name => ({ local_path: 'wxfile://' + name })
@@ -144,6 +144,49 @@ test('还没同步成功的那笔：再打开先显示原来那笔，不会多�
   assert.equal((await h.open({ type: 'MORTALITY' })).data.pendingCommandId, null, '记别的作业不受影响')
   await back.nextRecord()
   assert.deepEqual([back.data.pendingCommandId, back.data.form.note], [null, '']); assert.notEqual(back.commandId, item.id)
+  // 点了再记一笔却没真的记（没填就走，或填了又清空），下次还是先看到没同步的那笔
+  back.onUnload()
+  const again = await h.open({ type: 'OBSERVATION' })
+  assert.equal(again.data.pendingCommandId, item.id)
+  await again.nextRecord(); again.input(input('note', '第二笔')); again.onHide()
+  assert.deepEqual(view(await h.open({ type: 'OBSERVATION' })).note, '第二笔', '新填的更近，先接着填')
+  again.discardDraft(); await h.wx.result; again.onUnload()
+  assert.equal((await h.open()).data.pendingCommandId, item.id)
+  h.f.setUnit(pondB); assert.equal((await h.open({ type: 'OBSERVATION' })).data.pendingCommandId, null, '别的塘看不到'); h.f.setUnit(pondA)
+  h.f.session.login({ user: { user_id: 'another-user' }, access_token: 'another' }); h.company('company-a')
+  assert.equal((await h.open({ type: 'OBSERVATION' })).data.pendingCommandId, null, '同公司换一个账号也看不到')
+  h.f.session.login({ user: { user_id: 'page-user' }, access_token: 'page-token' }); h.company('company-a')
+  h.respond(answer); await h.f.queue.retry(item.id)
+  assert.equal((await h.open({ type: 'OBSERVATION' })).data.pendingCommandId, null, '同步成功后就是空表')
+})
+
+test('没填完的草稿和没同步的那笔，哪个更近先显示哪个；点再记一笔能接回较早的草稿', async () => {
+  const h = setup(), later = () => new Promise(done => setTimeout(done, 5))
+  const first = await h.open({ type: 'MORTALITY' }); first.input(input('count', '9')); await first.submit(); first.onUnload()
+  const draft = await h.open({ type: 'MORTALITY' }); draft.input(input('note', '较早的草稿')); draft.onUnload(); await later()
+  h.respond(() => { throw offline() })
+  const extra = await h.open({ type: 'MORTALITY', cycle_id: 'old-cycle' }); extra.input(input('count', '2')); await extra.submit(); extra.onUnload()
+  const back = await h.open({ type: 'MORTALITY' })
+  assert.equal(back.data.pendingCommandId, events(h)[1].id, '补记某一轮时提交的也先显示；前面已同步的那笔不算')
+  await back.nextRecord()
+  assert.deepEqual([back.data.pendingCommandId, back.data.form.note], [null, '较早的草稿'])
+})
+
+test('被服务端拒收的那笔：看过并点了再记一笔就不再挡在前面；没看过的仍会先显示', async () => {
+  const h = setup(), reject = (url, method) => {
+    if (method === 'POST') throw failure('QUANTITY_INVALID', 422)
+    if (url.startsWith('/sync/receipts/')) throw failure('RECEIPT_NOT_FOUND', 404)
+    return answer(url, method)
+  }
+  const p = await h.open({ type: 'MORTALITY' }); h.respond(() => { throw offline() })
+  p.input(input('count', '2')); await p.submit(); await p.nextRecord(); p.onUnload()
+  h.respond(reject); await h.f.queue.retry(events(h)[0].id)
+  assert.equal(events(h)[0].state, 'NEEDS_ATTENTION')
+  const seen = await h.open(); assert.equal(seen.data.pendingQueueState, 'NEEDS_ATTENTION', '离线时点过再记一笔不算看过拒收')
+  await seen.nextRecord(); seen.onUnload()
+  for (const options of [{}, { type: 'MORTALITY' }]) assert.equal((await h.open(options)).data.pendingCommandId, null)
+  const again = await h.open({ type: 'MORTALITY' }); again.input(input('count', '3')); await again.submit(); again.onUnload()
+  assert.equal((await h.open({ type: 'MORTALITY' })).data.pendingCommandId, events(h)[1].id, '后来又被拒收的是另一笔，要显示')
 })
 
 test('已同步成功的不再当草稿：再打开是空表；刚入队就被系统关掉、旧草稿还在时也一样', async () => {

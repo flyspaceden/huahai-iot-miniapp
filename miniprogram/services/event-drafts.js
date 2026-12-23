@@ -9,6 +9,9 @@ function contextKey(scope, unit) { return [modeOf(scope), scope.userId, scope.or
 // 用 v2 新名字：旧版本读到新草稿会恢复出来却清不掉，回退时不能互相影响。
 function slot(unitId, cycleId, type) { return 'draft:event:v2:' + [unitId, cycleId || '', type].join(':') }
 
+// 被服务端拒收、用户已经看过的那笔的编号；每口塘每种作业只记最后一笔。
+function seen(unitId) { return 'event-rejected-seen:v1:' + unitId }
+
 function empty(value) {
   if (value === undefined || value === null || value === '') return true
   if (typeof value !== 'object') return false
@@ -21,4 +24,4 @@ function filled(form, files, blank, openedAt) {
   return Object.keys(form).some(key => !['event_type', 'occurred_at'].includes(key) && !empty(form[key]) && form[key] !== blank[key])
 }
 
-module.exports = { contextKey, slot, filled }
+module.exports = { contextKey, slot, seen, filled }

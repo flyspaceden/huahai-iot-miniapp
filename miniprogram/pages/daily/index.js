@@ -41,24 +41,39 @@ Page({
   dropDraft(name) { if(name)try{f.session.save(name,null)}catch(_){} },
   // 队列读不出来时会抛错，不能当成“没提交过”，否则同一件事会记两笔
   queued(id) { return f.queue.list().find(x=>x.id===id)||null },
-  // 读某种作业存着的草稿；sent 是同一编号已经提交、还没同步成功的那笔。已同步成功的清掉，不再拿出来。
+  // 读某种作业存着的草稿。编号已在队列里的是提交过的，清掉，不再当草稿。
   storedDraft(type) {
     if(!this.data.unit)return null
     const name=this.draftName(type),row=f.session.load(name,null)
-    if(!row||!row.commandId)return null
-    const sent=this.queued(row.commandId)
-    if(sent?sent.state==='SYNCED':!row.form){this.dropDraft(name);return null}
-    return {...row,type,name,sent}
+    if(!row||!row.form)return null
+    if(this.queued(row.commandId)){this.dropDraft(name);return null}
+    return {...row,type,name}
   },
-  // 每口塘只在第一次打开时找一次草稿，之后以页面上正在填的为准（拍照回来也会重新读取页面）
+  // 每口塘只在第一次打开时找一次，之后以页面上正在填的为准（拍照回来也会重新读取页面）。
+  // 没填完的草稿，和这种作业最后提交、还没同步成功的那笔，哪个更近先显示哪个。后者直接看队列，点过再记一笔也不会漏，免得重复记。
+  // “我的塘”页记的投喂、死亡不带塘口编号，这里认不出来。
   restoreDraft() {
     if(this.restored||!this.data.types.length)return
     const types=this.requestedEventType?[this.data.form.event_type]:this.data.types.map(x=>x.code)
-    const draft=types.map(type=>this.storedDraft(type)).filter(Boolean).sort((a,b)=>b.savedAt-a.savedAt)[0]
+    const unitId=this.data.unit.unit_id,seen=f.session.load(drafts.seen(unitId),{})
+    const events=f.queue.list().filter(x=>x.path==='/production/events'&&x.payload.unit_id===unitId)
+    const last=types.flatMap(type=>{
+      const sent=events.filter(x=>x.payload.event_type===type).pop()
+      const waiting=sent&&(sent.state==='NEEDS_ATTENTION'?seen[type]!==sent.id:sent.state!=='SYNCED')
+      return [this.storedDraft(type),waiting&&{type,sent,savedAt:Date.parse(sent.created_at)}]
+    }).filter(Boolean).sort((a,b)=>b.savedAt-a.savedAt)[0]
     this.restored=true
-    if(!draft)return
-    if(!draft.sent){this.openForm(draft.type,draft);return}
-    this.draftSlot=draft.name;this.setData({'form.event_type':draft.type});this.showPending(draft.sent)
+    if(!last)return
+    if(!last.sent){this.openForm(last.type,last);return}
+    this.setData({'form.event_type':last.type});this.showPending(last.sent)
+  },
+  // 被服务端拒收的（需要核对）不会自己变好，同步页也重试不了、删不掉：看过并点了再记一笔，就不再每次挡在前面
+  passRejected() {
+    if(this.data.pendingQueueState!=='NEEDS_ATTENTION')return
+    try{
+      const sent=this.queued(this.data.pendingCommandId),name=drafts.seen(this.data.unit.unit_id)
+      f.session.save(name,{...f.session.load(name,{}),[sent.payload.event_type]:sent.id})
+    }catch(_){/* 没记下来，下次打开会再显示一次 */}
   },
   // 换成另一张表：有草稿就接着填，没有就是空表
   openForm(type,draft=null) {
@@ -183,7 +198,7 @@ Page({
     if(!f.permissions()[EVENT_PERMISSIONS[item.code]])return this.reload()
     const eventType=item.code,other=eventType!==this.data.form.event_type&&this.storedDraft(eventType)
     // 编号相同的是这张表自己换类型前的旧存档，不是另一张
-    if(other&&!other.sent&&other.commandId!==this.commandId){if(!this.saveDraft())return;this.openForm(eventType,other);return this.reload()}
+    if(other&&other.commandId!==this.commandId){if(!this.saveDraft())return;this.openForm(eventType,other);return this.reload()}
     this.batchSequence=(this.batchSequence||0)+1;this.setData({'form.event_type':eventType,'form.alert_standard_id':null,'form.alert_stage_name':'',success:'',error:'',dynamicFields:groupedFields(this.data.selectedTemplate,calculations.manualFields(visibleFields(this.data.selectedTemplate,eventType))),computedFields:calculations.computedFields(visibleFields(this.data.selectedTemplate,eventType))});this.filterAlertStages();this.invalidateReference(true,true);if(eventType==='SUPPLEMENT')await this.loadSupplementBatches()},
   basis(e){this.setData({'form.measurement_basis':this.data.bases[Number(e.detail.value)].code})},
   species(e){const item=this.data.species[Number(e.detail.value)];if(!item)return;this.setData({'form.species_id':item.species_id,'form.species_name':item.name,'form.alert_standard_id':null,'form.alert_stage_name':''});this.filterAlertStages()},
@@ -227,7 +242,7 @@ Page({
       if(this.data.selectedTemplate)payload.template_ref={template_id:this.data.selectedTemplate.template_id,version:this.data.selectedTemplate.version}
       const item=f.queue.add({path:'/production/events',payload,sourceBindings:this.data.form.event_type==='FEED'?feedBindings(this.data.form.feeds):[],requiredAttachments:this.data.requiredAttachments>0,files:this.data.files,commandId:this.commandId,dependencies:existing&&existing.command_id&&f.queue.list().some(x=>x.id===existing.command_id&&x.state!=='SYNCED')?[existing.command_id]:[]})
       if(this.data.form.event_type==='STOCK')f.session.save('local-cycle:'+this.data.unit.unit_id,{cycle_id:cycleId,batch_id:payload.batch_id,command_id:item.id})
-      this.showPending(item);try{this.writeDraft({commandId:item.id})}catch(_){/* 作业已在队列里，留不下编号也不影响同步 */}
+      this.showPending(item);this.dropDraft(this.draftSlot)
       this.revealSubmitResult('#work-receipt',submittingScope,submittingContext)
       this.setData({files:[],success:'已保存在本机；正在尝试同步。每次真实作业分别记录。'})
       await f.queue.synchronize();if(f.session.snapshot().generation!==submittingScope.generation||this.resourceContext!==submittingContext)return;const saved=f.queue.list().find(x=>x.id===item.id)
@@ -245,7 +260,7 @@ Page({
       if(this.visible&&f.session.snapshot().generation===scope.generation&&this.resourceContext===context)wx.pageScrollTo({selector,duration:180})
     })
   },
-  async nextRecord(){if(this.data.saving)return;const type=this.nextEventType();if(!f.permissions()[EVENT_PERMISSIONS[type]])return this.reload();const row=this.storedDraft(type);if(row&&row.sent)this.dropDraft(row.name);this.openForm(type,row&&!row.sent?row:null);await this.reload()},
+  async nextRecord(){if(this.data.saving)return;const type=this.nextEventType();if(!f.permissions()[EVENT_PERMISSIONS[type]])return this.reload();this.passRejected();this.openForm(type,this.storedDraft(type));await this.reload()},
   discardDraft(){
     if(this.data.saving||this.data.loading||this.data.pendingCommandId)return
     const commandId=this.commandId
