@@ -42,9 +42,12 @@ Page({
  showDirectory(directory){this.stations=directory.stations||[];this.groups=directory.groups||[];this.units=directory.units||[];this.render()},
  async loadOverview(sequence=this.sequence,scope=f.session.snapshot()){
   const active=()=>sequence===this.sequence&&scope.generation===f.session.snapshot().generation
-  this.setData({overviewLoading:true,overviewError:'',overviewOffline:false});this.settle();try{const rows=await overviewUnits(f);if(!active())return;this.showOverview(rows.map(unitView))}catch(error){if(this.expired(error,scope,sequence))return;if(active()){if(isForbidden(error)){this.deny(error);return}this.showOverview([]);this.setData({overviewError:displayError(error),overviewOffline:error.reason_code==='NETWORK_ERROR'})}}finally{if(active()){this.setData({overviewLoading:false});this.settle()}}
+  // 读到一批换一批，没轮到的旧卡先留着；读完只剩这一轮的。没读成时有目录还看得到全部塘名，没有目录就不拿一部分当全部
+  const old=this.overviewUnits||[];let fresh=[]
+  const show=rows=>{if(!active())return false;fresh=rows.map(unitView);const ids=new Set(rows.map(row=>row.unit_id));this.showOverview(fresh.concat(old.filter(row=>!ids.has(row.unit_id))),true)}
+  this.setData({overviewLoading:true,overviewError:'',overviewOffline:false});this.settle();try{const rows=await overviewUnits(f,show);if(!active())return;this.showOverview(rows.map(unitView))}catch(error){if(this.expired(error,scope,sequence))return;if(active()){if(isForbidden(error)){this.deny(error);return}this.showOverview((this.units||[]).length?fresh:[]);this.setData({overviewError:displayError(error),overviewOffline:error.reason_code==='NETWORK_ERROR'})}}finally{if(active()){this.setData({overviewLoading:false});this.settle()}}
  },
- showOverview(rows){this.overviewUnits=rows;this.setData({live:rows.length>0});this.render()},
+ showOverview(rows,more){this.overviewUnits=rows;this.overviewMore=more===true;this.setData({live:rows.length>0});this.render()},
  retryOverview(){return this.loadOverview()},
  pondMaps(){const current=f.session.snapshot(),known=this.pondMapsScope;if(this.data.pondMapsAvailable&&current.userId&&current.organizationId&&known&&known.generation===current.generation&&known.userId===current.userId&&known.organizationId===current.organizationId)f.route('/pages/pondMaps/index'+(this.list&&this.list.values.station_id?f.query({station_id:this.list.values.station_id}):''))},
  openUnit(e){f.route('/pages/unit/index'+f.query({unit_id:e.detail.unit_id}))},
@@ -62,7 +65,8 @@ Page({
   const list=this.ready(),stations=new Map((this.stations||[]).map(row=>[row.station_id,row.name])),groups=new Map((this.groups||[]).map(row=>[row.group_id,row.name])),own=new Set((this.units||[]).map(row=>row.unit_id)),rows=new Map()
   for(const [source,live] of [[this.overviewUnits||[],true],[this.units||[],false]])for(const row of source)if(!rows.has(row.unit_id))rows.set(row.unit_id,{...row,live,canChoose:own.has(row.unit_id),locationLabel:[row.station_name||stations.get(row.station_id),row.group_name||groups.get(row.group_id)].filter(Boolean).join(' / ')})
   if(!rows.size&&(this.data.loading||this.data.overviewLoading)){list.wait();return}
-  list.set([...rows.values()].sort((a,b)=>compare(a.name,b.name)));this.choices()
+  // 有目录就知道一共有哪些塘；没有目录只能等概况一批批补齐
+  list.set([...rows.values()].sort((a,b)=>compare(a.name,b.name)),this.overviewMore&&!own.size);this.choices()
  },
  // 还没有内容时才跟着“读取中 / 读完了”换提示；有内容就不重画
  settle(){if(!(this.overviewUnits||[]).length&&!(this.units||[]).length)this.render()},

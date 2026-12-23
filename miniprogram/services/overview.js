@@ -1,5 +1,4 @@
 const clock = require('./record-time')
-const {allItems}=require('./pagination')
 const states = { FORBIDDEN:'暂无查看权限', NOT_CONFIGURED:'未接入', NO_DATA:'暂无数据', STALE:'未更新', ERROR:'读取失败' }
 // 指标名兜底：塘口水质四项 + 地块土壤四项（后端没给 metric_label 时用）
 const metrics = {41206:'溶氧',41201:'水温',41202:'pH',41207:'氨氮',41301:'土壤温度',41302:'土壤湿度',41303:'土壤电导率',41304:'土壤pH'}
@@ -13,7 +12,9 @@ function unitView(row) {
 }
 function overviewView(value) {
  const modules=value.modules||{},alerts=modules.alerts||{}
- const issues=Object.entries(modules).filter(([,module])=>module&&['ERROR','STALE','NOT_CONFIGURED','NO_DATA'].includes(module.state)).map(([name,module])=>({name:({alerts:'预警',telemetry:'监测',production:'生产',photos:'照片',review:'复核',inventory:'饲料库存'})[name]||'功能模块',text:stateText(module.state)}))
+ // 分批取时监测只说这一批的塘：没取全就不下“暂无数据”的结论
+ const partial=(modules.telemetry||{}).aggregation_basis==='PAGE_UNITS'&&((value.units||{}).items||[]).length<(value.coverage||{}).selected_unit_count
+ const issues=Object.entries(modules).filter(([name,module])=>module&&['ERROR','STALE','NOT_CONFIGURED','NO_DATA'].includes(module.state)&&!(partial&&name==='telemetry'&&module.state==='NO_DATA')).map(([name,module])=>({name:({alerts:'预警',telemetry:'监测',production:'生产',photos:'照片',review:'复核',inventory:'饲料库存'})[name]||'功能模块',text:stateText(module.state)}))
  return {...value,scope_label:value.scope==='COMPANY'&&(value.coverage||{}).company_wide!==true?'授权范围总览':value.scope_label,issues,units:{...(value.units||{}),items:((value.units||{}).items||[]).map(unitView)},modules:{...modules,alerts:{...alerts,label:alerts.state==='AVAILABLE' ? alerts.total>0 ? alerts.total+'条进行中预警' : '本范围暂无进行中预警' : stateText(alerts.state),items:(alerts.items||[]).map(item=>({...item,timeText:time(item.triggered_at),severityText:({CRITICAL:'紧急',HIGH:'高',MEDIUM:'中',LOW:'低',WARNING:'预警'})[item.severity]||'预警',sourceText:item.source_type==='TEST_GENERATOR'?'演练数据':''}))}},generatedText:time(value.generated_at)}
 }
 function readUnit(f,id) {
@@ -23,6 +24,19 @@ function readUnit(f,id) {
  const station=[...(boot.stations||[]),...(directory.stations||[])].find(row=>row.station_id===unit.station_id),group=[...(boot.groups||[]),...(directory.groups||[])].find(row=>row.group_id===unit.group_id)
  return {...unit,path:[station&&station.name,group&&group.name,unit.name].filter(Boolean).join(' / ')}
 }
-function overviewUnits(f){return allItems({get:async path=>{const result=await f.api.get(path);return result&&result.units}},'/overview'+f.query({scope:'COMPANY',limit:100}))}
+// 全部塘口的概况，按塘名一批批读：先要眼前这一屏，后面的接着补。onRows 每读到一批就交一次已有的，返回 false 就不往下读了
+async function overviewUnits(f,onRows){
+ const rows=new Map()
+ for(let offset=0;;){
+  const result=await f.api.get('/overview'+f.query({scope:'COMPANY',sort:'name',limit:offset?50:20,offset})),page=result&&result.units
+  if(!page||!Array.isArray(page.items))throw new Error('列表返回格式异常，请重试')
+  const before=rows.size
+  page.items.forEach(row=>rows.set(row.unit_id,row));offset+=page.items.length
+  // 说后面还有，却一口新塘都没给：不一直问下去
+  if(page.has_more&&rows.size===before)throw new Error('列表分页异常，请重试')
+  const all=[...rows.values()]
+  if(!page.has_more||!page.items.length||onRows&&onRows(all)===false)return all
+ }
+}
 function isForbidden(error){return error&&error.status===403}
 module.exports={stateText,time,unitView,overviewView,readUnit,overviewUnits,isForbidden}

@@ -170,36 +170,21 @@ Page({
       onError:()=>{if(!this.data.units.items.length){if(!this.data.units.bar.active)this.setData({overview:null})}else if(this.failedAt===0)this.doubtAlerts()}})
     return this.units
   },
-  // 第一次从头读，之后按已经看到的数量重读；正在接着加载时等它接完再读，不把那一批丢掉
-  loadUnits() {
-    const list=this.unitList()
-    if(this.data.units.foot.state==='reading'){this.unitsStale=true;return}
-    this.unitsStale=false;return list.refresh()
-  },
-  async settle(task){await task;if(this.unitsStale&&!this.hidden)return this.loadUnits()},
-  onReachBottom(){if(this.units&&this.overviewReady)return this.settle(this.units.more())},
-  tapListFoot(e){return this.settle(listEvents.tapListFoot.call(this,e))},
+  // 第一次从头读，之后按已经看到的数量重读
+  loadUnits(){return this.unitList().refresh()},
+  onReachBottom(){if(this.units&&this.overviewReady)return this.units.more()},
   async readUnits({q,values,offset,limit}) {
     const mode=this.data.scopeMode,scope=f.session.snapshot(),task=this.unitsTask=(this.unitsTask||0)+1
     const live=()=>!this.hidden&&task===this.unitsTask&&same(scope)&&mode===this.data.scopeMode
-    const page=(where,size,from)=>f.api.get('/overview'+f.query({scope:mode,...where,limit:size,offset:from})).then(overviewView)
-    // 接口不认塘名：搜索时把这个范围读全再找
-    if(q&&offset&&this.found)return {items:this.found.slice(offset,offset+limit),total:this.found.length}
+    const read=where=>f.api.get('/overview'+f.query({scope:mode,...where})).then(overviewView)
     try{
-      const first=await page(values,q?200:limit,q?0:offset);let result=first.units
-      if(q){
-        const rows=[...first.units.items]
-        for(let next=first.units;next.has_more&&next.items.length&&live();){next=(await page(values,200,rows.length)).units;rows.push(...next.items)}
-        const words=q.toLowerCase().split(/\s+/),found=rows.filter(row=>{const text=(row.name+'|'+(row.code||'')).toLowerCase();return words.every(word=>text.includes(word))})
-        if(live())this.found=found
-        result={items:found.slice(0,limit),total:found.length}
+      // 上面的合计说的是整个范围，不跟着基地筛选变：选了基地就另读一次
+      const [page,whole]=await Promise.all([read({q,...values,limit,offset}),!offset&&values.station_id?read({limit:1,offset:0}):undefined])
+      if(!offset&&live()){
+        const {units,...value}=whole||page
+        this.setData({overview:this.overviewAlertFailure?{...value,modules:{...value.modules,alerts:this.doubt(value.modules.alerts)}}:value})
       }
-      // 上面的合计说的是整个范围，不跟着基地筛选变
-      if(!offset){
-        const {units,...whole}=values.station_id?await page({},1,0):first
-        if(live())this.setData({overview:this.overviewAlertFailure?{...whole,modules:{...whole.modules,alerts:this.doubt(whole.modules.alerts)}}:whole})
-      }
-      return result
+      return page.units
     }catch(error){this.failedAt=offset;if(live()&&isForbidden(error))this.deny(error);throw error}
   },
   // 有两个以上基地才需要选基地
@@ -219,10 +204,17 @@ Page({
       const result=this.followSubmitted?{version:this.followSubmitted.expected_version,unit_ids:this.followSubmitted.unit_ids}:await f.api.get('/me/follows')
       if(!same(scope)||this.hidden)return
       if(!validFollows(result)||(result.organization_id&&result.organization_id!==scope.organizationId)||(result.user_id&&result.user_id!==scope.userId))throw Error('关注列表读取失败，请重新读取。')
-      const units=await overviewUnits(f)
+      const units=await this.followable()
       if(!same(scope)||this.hidden)return
       const ids=result.unit_ids;this.setData({followVersion:result.version,followDraft:ids});this.showPicks(units,ids)
     }catch(error){if(same(scope)&&!this.hidden){if(isForbidden(error)){this.deny(error);return}this.setData({followError:displayError(error)});this.showPicks([],[])}}finally{if(same(scope)&&!this.hidden)this.setData({followLoading:false})}
+  },
+  // 能关注的塘口只要名字：目录里有就直接用，不等读数；看不了目录的按概况读全
+  async followable(){
+    const {bootstrap,permissions}=this.data
+    if(!bootstrap||!permissions['structure.unit.read']||!permissions['structure.station.read'])return overviewUnits(f)
+    const open=new Set((bootstrap.stations||[]).filter(row=>row.status==='ACTIVE').map(row=>row.station_id))
+    return (bootstrap.units||[]).filter(row=>row.status==='ACTIVE'&&open.has(row.station_id))
   },
   // 打开时已勾选的排在前；之后边勾边选，位置不再动
   showPicks(units,ids){
@@ -232,12 +224,12 @@ Page({
     this.picks.set([...units].sort((a,b)=>ids.includes(b.unit_id)-ids.includes(a.unit_id)||compare(a.name,b.name)))
   },
   morePicks(){if(this.picks)this.picks.more()},
-  // 勾选框只报眼前这些；没画出来、被搜索藏起来的已选照旧留着
+  // 勾选框只报眼前这些；没画出来、被搜索藏起来的已选照旧留着。刚去掉的先留在原处，点错了能点回来
   follows(e){
     if(this.data.followPending||this.data.followLoading)return
     const seen=this.data.picks.items.map(row=>row.unit_id)
     this.setData({followDraft:this.data.followDraft.filter(id=>!seen.includes(id)).concat(e.detail.value)})
-    if(this.picks)this.picks.set(this.picks.rows)
+    if(this.picks)this.picks.recount()
   },
   cancelFollows(){if(!this.data.followLoading&&!this.data.followPending)this.setData({followOpen:false,followError:''})},
   async saveFollows(){

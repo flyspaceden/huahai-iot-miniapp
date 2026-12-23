@@ -4,7 +4,7 @@ const {unitView,overviewView}=require('../miniprogram/services/overview')
 const unit={unit_id:'pond-a',name:'一号塘',station_id:'station-a',group_id:'group-a'},other={...unit,unit_id:'pond-b',name:'二号塘'}
 const alert={state:'AVAILABLE',total:0,items:[]},forbidden={state:'FORBIDDEN'},row={...unit,alerts:alert,telemetry:{state:'AVAILABLE',items:[]},production:{state:'AVAILABLE',active_cycle_count:1,today_feed_kg:null},photos:{state:'AVAILABLE',today_count:0}}
 const overview=(scope='COMPANY',units=[row])=>({scope,scope_label:'授权范围',business_date:'2026-10-16',generated_at:'2026-10-16T00:00:00Z',coverage:{selected_unit_count:units.length},modules:{alerts:alert,telemetry:{state:'NO_DATA'},production:{state:'AVAILABLE',today_feed_kg:null},photos:forbidden,review:forbidden,inventory:forbidden},units:{items:units,has_more:false}})
-function setup(handler){const boot={member:{permissions:['production.read','iot.telemetry.read','iot.alerts.read']},units:[unit,other],stations:[{station_id:'station-a',name:'甲基地'}]},h=farm((url,method,body)=>url==='/bootstrap'?boot:url.startsWith('/overview?')?url.includes('limit=100')?overview('COMPANY',[row,{...row,...other}]):overview():handler?handler(url,method,body):{items:[]});h.f.session.save('bootstrap',boot);return h}
+function setup(handler){const boot={member:{permissions:['production.read','iot.telemetry.read','iot.alerts.read']},units:[unit,other],stations:[{station_id:'station-a',name:'甲基地'}]},h=farm((url,method,body)=>url==='/bootstrap'?boot:url.startsWith('/overview?')?url.includes('sort=name')?overview('COMPANY',[row,{...row,...other}]):overview():handler?handler(url,method,body):{items:[]});h.f.session.save('bootstrap',boot);return h}
 const flush=async()=>{for(let i=0;i<16;i++)await Promise.resolve()}
 const scope=value=>({currentTarget:{dataset:{scope:value}}})
 
@@ -41,7 +41,7 @@ test('概览钻塘/传感器/照片不悄悄改作业对象；只监测身份不
 })
 
 test('生产列表完整分页且重复cursor有限失败，不把未完成第一页当全量',async()=>{
- let calls=0;const h=setup(),p=page('daily/context',h.f);h.respond(()=>{calls++;return {...overview(),units:{items:[row],has_more:true,next_cursor:'same'}}});await p.loadOverview();assert.equal(calls,2);assert.match(p.data.overviewError,/分页/);assert.equal(p.data.list.items.length,0)
+ let calls=0;const h=setup(),p=page('daily/context',h.f);h.respond(()=>{calls++;return {...overview(),units:{items:[row],has_more:true}}});await p.loadOverview();assert.equal(calls,2);assert.match(p.data.overviewError,/分页/);assert.equal(p.data.list.items.length,0)
  const wxml=fs.readFileSync(require.resolve('../miniprogram/pages/home/index.wxml'),'utf8');assert.match(wxml,/农事拍拍/);assert.match(wxml,/记一笔/);assert.match(wxml,/我负责的塘/);assert.match(wxml,/我关注的塘/)
 })
 
@@ -57,7 +57,7 @@ test('关注null/错内容回执保留原命令锁定；坏GET不当空清单，
  let brokenGet=false
  const h=setup((url,method)=>url==='/me/follows'?method==='GET'?brokenGet?null:{version:0,unit_ids:[]}:null:{items:[]}),p=page('home',h.f);await p.reload();await p.editFollows();p.follows({detail:{value:['pond-a']}});await p.saveFollows();assert.equal(p.data.followPending,true);assert.equal(p.data.followOpen,true);assert.match(p.data.followError,/尚未确认/);const command=h.requests.find(x=>x.method==='PUT').body;await p.saveFollows();assert.deepEqual(h.requests.filter(x=>x.method==='PUT')[1].body,command)
  h.f.session.save('follows-pending:v1',null);p.followSubmitted=null;p.setData({followPending:false});brokenGet=true;await p.editFollows();assert.match(p.data.followError,/读取失败/);assert.equal(p.data.picks.items.length,0)
- const directory=setup(),d=page('home',directory.f);directory.respond(url=>url==='/bootstrap'?{member:{permissions:['iot.telemetry.read']},units:[]}:url==='/me/follows'?{version:0,unit_ids:[]}:url.includes('cursor=next')?overview('COMPANY',[{...row,...other}]):{...overview(),units:{items:[row],has_more:true,next_cursor:'next'}});await d.reload();await d.editFollows();assert.equal(d.data.picks.items.length,2);assert.equal(d.data.picks.items.map(x=>x.unit_id).sort().join(),'pond-a,pond-b');assert(!directory.requests.some(x=>x.path==='/units'))
+ const directory=setup(),d=page('home',directory.f);directory.respond(url=>url==='/bootstrap'?{member:{permissions:['iot.telemetry.read']},units:[]}:url==='/me/follows'?{version:0,unit_ids:[]}:url.includes('offset=1')?overview('COMPANY',[{...row,...other}]):{...overview(),units:{items:[row],has_more:true}});await d.reload();await d.editFollows();assert.equal(d.data.picks.items.length,2);assert.equal(d.data.picks.items.map(x=>x.unit_id).sort().join(),'pond-a,pond-b');assert(!directory.requests.some(x=>x.path==='/units'))
 })
 
 test('403立即失效单塘和生产列表整轮，迟到兄弟200不能复活敏感数据',async()=>{
@@ -72,7 +72,7 @@ test('首页生产403及监测allSettled单路403，不被同轮概览/读数成
 })
 
 test('生产概况固定公司范围完整分页，保留筛选后切全部也能看到其他基地',async()=>{
- const h=setup(),p=page('daily/context',h.f),pick=values=>p.changeList({currentTarget:{dataset:{list:'list'}},detail:{type:'pick',values}});p.stations=[{station_id:'station-a',name:'甲'},{station_id:'station-b',name:'乙'}];h.respond(url=>url.includes('cursor=next')?{...overview(),units:{items:[{...row,...other,station_id:'station-b'}],has_more:false}}:{...overview(),units:{items:[row],has_more:true,next_cursor:'next'}});await p.loadOverview();pick({station_id:'station-a'});assert.equal(p.data.list.items.length,1);await p.loadOverview();assert.equal(p.data.list.items.length,1,'重读后筛选还在');pick({station_id:''});assert.equal(p.data.list.items.length,2);assert(h.requests.every(x=>!x.path.includes('station_id=')&&!x.path.includes('group_id=')))
+ const h=setup(),p=page('daily/context',h.f),pick=values=>p.changeList({currentTarget:{dataset:{list:'list'}},detail:{type:'pick',values}});p.stations=[{station_id:'station-a',name:'甲'},{station_id:'station-b',name:'乙'}];h.respond(url=>url.includes('offset=1')?{...overview(),units:{items:[{...row,...other,station_id:'station-b'}],has_more:false}}:{...overview(),units:{items:[row],has_more:true}});await p.loadOverview();pick({station_id:'station-a'});assert.equal(p.data.list.items.length,1);await p.loadOverview();assert.equal(p.data.list.items.length,1,'重读后筛选还在');pick({station_id:''});assert.equal(p.data.list.items.length,2);assert(h.requests.every(x=>!x.path.includes('station_id=')&&!x.path.includes('group_id=')))
 })
 
 
@@ -141,9 +141,34 @@ test('手机没有可用 Intl 时读数时间按北京时间显示，不露原�
  }finally{global.Intl=saved;delete require.cache[require.resolve('../miniprogram/services/overview')];delete require.cache[require.resolve('../miniprogram/services/record-time')]}
 })
 
-test('工作台塘口：触底接着加载，预警变化按已看到的数量重读；搜索读全再找；勾选关注时搜索不丢已勾选的',async()=>{
+test('工作台塘口：正在接下一批时离开或换范围，回来不会一直“正在加载”，也不留旧范围的塘；选了基地合计仍是整个范围的',async()=>{
+ const ponds=Array.from({length:45},(_,i)=>({...row,unit_id:'u'+i,name:(i+1)+' 号塘'})),h=setup(),p=page('home',h.f);let held=null
+ h.respond(url=>{const q=new URL('http://x'+url).searchParams,from=+q.get('offset'),size=+q.get('limit');if(!url.startsWith('/overview'))return url==='/bootstrap'?{member:{permissions:['iot.alerts.read']},units:[],stations:[{station_id:'station-a',name:'甲'},{station_id:'station-b',name:'乙'}]}:{items:[]}
+  const mine=q.get('scope')==='RESPONSIBLE'?ponds.slice(40):q.get('station_id')?ponds.slice(0,3):ponds,value={...overview(q.get('scope')),coverage:{selected_unit_count:q.get('station_id')?3:45},units:{items:mine.slice(from,from+size),total:mine.length,has_more:from+size<mine.length}};return held&&from?held.promise.then(()=>value):value})
+ await p.reload();held=deferred();const lost=p.onReachBottom();await flush();assert.equal(p.data.units.foot.state,'reading')
+ p.onHide();held.resolve();await lost;held=null;assert.equal(p.data.units.foot.state,'more');p.hidden=false;await p.reload();await p.onReachBottom();assert.equal(p.data.units.items.length,40)
+ await p.changeList({currentTarget:{dataset:{list:'units'}},detail:{type:'pick',values:{station_id:'station-a'}}});assert.equal(p.data.units.items.length,3);assert.equal(p.data.overview.coverage.selected_unit_count,45)
+ await p.changeList({currentTarget:{dataset:{list:'units'}},detail:{type:'clear'}});held=deferred();const late=p.onReachBottom();await flush();await p.scope(scope('RESPONSIBLE'));held.resolve();await late;assert.equal(p.data.units.items.map(x=>x.unit_id).join(),'u40,u41,u42,u43,u44');assert.equal(p.data.units.foot.state,'end')
+})
+
+test('选塘页：先出眼前一屏的读数，后面的一批批补；中途没读成，目录里的塘名都还在',async()=>{
+ const ponds=Array.from({length:60},(_,i)=>({...row,unit_id:'u'+i,name:(i+1)+' 号塘'})),h=setup(),p=page('daily/context',h.f);let second=deferred()
+ h.permissions(['structure.unit.read','production.read']);h.respond(url=>{const from=+new URL('http://x'+url).searchParams.get('offset');return url.startsWith('/overview')?from?second.promise:{...overview(),units:{items:ponds.slice(0,20),total:60,has_more:true}}:url==='/units'?{items:ponds.map(({unit_id,name})=>({unit_id,name,station_id:'station-a'})),has_more:false}:{items:[]}})
+ const loading=p.reload();await flush();assert.equal(p.data.list.items.filter(x=>x.live).length,20);assert.equal(p.data.list.bar.total,'60 个')
+ second.reject(new Error('服务暂不可用'));await loading;await flush();p.onReachBottom();p.onReachBottom();assert.equal(p.data.list.items.length,60);assert.equal(p.data.list.items.filter(x=>x.live).length,20);assert.match(p.data.overviewError,/不可用/)
+ // 看不了目录的：没读完前不说到底
+ h.permissions(['production.read']);second=deferred();const only=p.reload();await flush();assert.equal(p.data.list.items.length,20);assert.equal(p.data.list.foot.state,'reading');second.resolve({...overview(),units:{items:ponds.slice(20),total:60,has_more:false}});await only;await flush();assert.equal(p.data.list.bar.total,'60 个')
+})
+
+test('关注选塘：有目录权限的直接用目录里在用的塘，不等读数',async()=>{
+ const h=setup(),p=page('home',h.f),pond=(id,status,station='station-a')=>({unit_id:id,name:id,status,station_id:station})
+ h.respond(url=>url==='/bootstrap'?{member:{permissions:['structure.unit.read','structure.station.read','production.read']},stations:[{station_id:'station-a',status:'ACTIVE'},{station_id:'station-b',status:'INACTIVE'}],units:[pond('p1','ACTIVE'),pond('p2','INACTIVE'),pond('p3','ACTIVE','station-b')]}:url==='/me/follows'?{version:1,unit_ids:[]}:url.startsWith('/overview')?overview():{items:[]})
+ await p.reload();const before=h.requests.length;await p.editFollows();assert.equal(p.data.picks.items.map(x=>x.unit_id).join(),'p1');assert.deepEqual(h.requests.slice(before).map(x=>x.path),['/me/follows'])
+})
+
+test('工作台塘口：触底接着加载，预警变化按已看到的数量重读；搜索交给接口、合计不变；勾选关注时搜索不丢已勾选的',async()=>{
  const ponds=Array.from({length:45},(_,i)=>({...row,unit_id:'u'+i,name:(i+1)+' 号塘'})),h=setup(),p=page('home',h.f)
- h.respond(url=>{const q=new URL('http://x'+url).searchParams,from=+q.get('offset'),size=+q.get('limit');return url==='/bootstrap'?{member:{permissions:['iot.alerts.read']},units:[]}:url==='/me/follows'?{version:1,unit_ids:['u40']}:url.startsWith('/overview')?{...overview(),coverage:{selected_unit_count:45},units:{items:ponds.slice(from,from+size),total:45,has_more:from+size<45}}:{items:[]}})
+ h.respond(url=>{const q=new URL('http://x'+url).searchParams,from=+q.get('offset'),size=+q.get('limit'),found=ponds.filter(row=>row.name.includes(q.get('q')||''));return url==='/bootstrap'?{member:{permissions:['iot.alerts.read']},units:[]}:url==='/me/follows'?{version:1,unit_ids:['u40']}:url.startsWith('/overview')?{...overview(),coverage:{selected_unit_count:45},units:{items:found.slice(from,from+size),total:found.length,has_more:from+size<found.length}}:{items:[]}})
  await p.reload();assert.equal(p.data.units.items.length,20);await p.onReachBottom();assert.equal(p.data.units.items.length,40)
  await p.syncOverviewAlerts({state:'AVAILABLE',signature:'new'});assert.equal(p.data.units.items.length,40);assert(h.requests.at(-1).path.includes('limit=40&offset=0'))
  await p.changeList({currentTarget:{dataset:{list:'units'}},detail:{type:'search',value:'45 号'}});assert.equal(p.data.units.items.map(x=>x.unit_id).join(),'u44');assert.equal(p.data.overview.coverage.selected_unit_count,45)
