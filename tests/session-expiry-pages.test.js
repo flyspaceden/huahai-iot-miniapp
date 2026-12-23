@@ -76,7 +76,7 @@ function fixture() {
     if (page.onLoad) page.onLoad(route === 'unit' ? { unit_id: unit().unit_id } : route === 'edit' ? { id: 'record-A' } : { type: 'OBSERVATION' })
     return page
   }
-  return { f, state, pending, routes, page, company, protect(name) { const key = f.session.key(name); keys.push(key); original.push(JSON.stringify(store.get(key))) }, unchanged() { keys.forEach((key, i) => assert.equal(JSON.stringify(store.get(key)), original[i], '不能改原命令、原件或持久草稿')) } }
+  return { f, state, pending, routes, page, company, protect(name) { const key = f.session.key(name); assert(store.has(key), name + ' 应已存在本机'); keys.push(key); original.push(JSON.stringify(store.get(key))) }, unchanged() { keys.forEach((key, i) => assert.equal(JSON.stringify(store.get(key)), original[i], '不能改原命令、原件或持久草稿')) } }
 }
 
 const cases = [
@@ -100,7 +100,7 @@ async function ready(h, scenario) {
   if (['aiPoints', 'pdfMerge/history'].includes(scenario.route)) assert.equal(p.data.jobs.length, 1)
   if (scenario.route === 'user') assert.equal(p.data.me.display_name, '远端姓名A')
   p.setData({ note: '未提交现场说明', reason: '未提交更正原因', files: [{ local_path: '/persistent/unsubmitted.jpg' }] })
-  if (scenario.route === 'daily') { p.setData({ 'form.note': '未提交现场说明' }); p.onHide(); h.protect('draft:event:pond-A') }
+  if (scenario.route === 'daily') { p.setData({ 'form.note': '未提交现场说明' }); p.onHide(); h.protect('draft:event:v2:pond-A::OBSERVATION') }
   if (scenario.route === 'user') p.setData({ nickname: '未提交昵称' })
   return p
 }

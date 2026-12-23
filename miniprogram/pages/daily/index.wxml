@@ -19,6 +19,7 @@
 <view wx:if="{{pendingQueueState!=='SYNCED'}}" class="safe-note">请在同步页核对这笔作业。记录新作业请点「{{nextRecordText}}」。</view>
 <view class="receipt-actions"><button class="ui-action ui-action-left secondary-action" bindtap="sync">查看同步结果</button><button class="ui-action primary" bindtap="nextRecord" disabled="{{saving}}">{{nextRecordText}}</button></view></view>
 <block wx:if="{{!pendingCommandId}}">
+<view wx:if="{{draftRestored}}" class="warning">上次没填完的内容还在，请核对发生时间。<button bindtap="discardDraft" disabled="{{saving || loading}}" class="ui-action">清空重填</button></view>
 <view class="form-group work-card">
 <block wx:if="{{types.length>1 || (types.length===1 && typeIndex<0)}}"><label class="label">本次做了什么</label><large-selector range="{{types}}" range-key="name" bindchange="type" value="{{typeIndex}}" title="选择作业类型">
 <view class="picker">{{eventNames[form.event_type]}}</view></large-selector></block><view wx:elif="{{types.length===1}}" class="label">{{eventNames[form.event_type]}}</view><record-time value="{{form.occurred_at}}" time-zone="{{recordTimeZone}}" station-name="{{recordTimeStationName}}" disabled="{{saving || loading || pendingCommandId!==null}}" bindchange="recordTimeChange"/><label class="label">数量依据</label><large-selector range="{{bases}}" range-key="name" bindchange="basis" value="{{form.measurement_basis==='REPORTED'?0:form.measurement_basis==='ESTIMATED'?1:form.measurement_basis==='MEASURED'?2:-1}}" title="选择数量依据">

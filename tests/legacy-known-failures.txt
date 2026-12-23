@@ -49,7 +49,6 @@ production-pages.test.js::空目录保持空态，双击同一单元只预检和
 production-pages.test.js::正常说明更正保留完整原业务额外字段和数量，版本以原回执为准
 production-pages.test.js::daily读取403/404立即隐藏旧来源/模板/参考/可写选项，保留本机草稿附件与原待同步命令
 production-pages.test.js::daily网络错误保留本账号公司授权缓存和原模板版本，不把离线误作权限失效
-production-pages.test.js::作业未知回执时保留原命令与草稿，下一件真实作业必须明确开始
 production-pages.test.js::更正未知结果重按保留原ID；确定版本冲突只能显式核对后另起命令
 production-time-binding.test.js::批次列表短编号保留原值；不同基地逐行显示自己的时区，真实冲突字段可筛选
 production-time-binding.test.js::单元与批次详情短时间只用于显示，原ISO和完整编号可保留展开
@@ -59,7 +58,6 @@ production-time-binding.test.js::库存详情只从当前明细和授权仓库/�
 production-time-binding.test.js::生产明细缺基地不借当前所选塘；未知时区保原值，历史自带的基地优先于当前版本依据
 production-time.test.js::(整个文件)
 record-time.test.js::(整个文件)
-remaining-local-acceptance.test.js::daily重开未提交分组草稿保原版本，后台新版不覆盖旧字段或false
 remaining-local-acceptance.test.js::edit实际Page使用原分组版本，更正参考/输入只产生一笔完整更正
 session-expiry-pages.test.js::个人资料保存当前401清远端页面，保留本机内容
 session-expiry-pages.test.js::批次详情当前401结束加载并清旧页面身份
