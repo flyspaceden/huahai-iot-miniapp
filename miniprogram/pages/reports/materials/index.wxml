@@ -1,2 +1,15 @@
 <hh-quota-bar/>
-<view class="screen report-screen"><view class="report-head"><view class="ui-page-title">资质与检测资料</view><button wx:if="{{canAdd && access.can_edit_lab}}" class="report-link" bindtap="add" disabled="{{loading}}">上传资料</button></view><view class="report-range">{{targetLabel}}</view><view class="report-tabs"><button wx:for="{{categoryTabs}}" wx:key="code" class="{{category===item.code?'selected':''}}" data-code="{{item.code}}" bindtap="category" disabled="{{loading}}">{{item.name}}</button></view><view wx:if="{{showScopeTabs}}" class="report-tabs"><button wx:for="{{scopeTabs}}" wx:key="code" class="{{scopeLevel===item.code?'selected':''}}" data-code="{{item.code}}" bindtap="scopeLevel" disabled="{{loading}}">{{item.name}}</button></view><view wx:if="{{error}}" class="error">{{error}}<button class="ui-action" bindtap="reload">重新读取</button></view><view wx:if="{{loading}}" class="empty">正在读取资质与检测资料…</view><button wx:for="{{rows}}" wx:key="document_id" class="report-list-row" data-id="{{item.document_id}}" bindtap="open"><view class="report-row-top"><view>{{item.title}}</view><text class="report-state">{{item.stateLabel}}</text></view><view class="report-row-tags"><text class="report-state">{{item.categoryLabel}}</text><text class="report-state">{{item.scopeLabel}}</text><text wx:if="{{item.expired}}" class="report-state attention">已过期</text></view><view class="report-row-bottom"><view>第{{item.current_version}}版</view><image src="/assets/ui/arrow.png"/></view></button><view wx:if="{{!rows.length && !loading && !error}}" class="empty">暂无资质或检测资料</view><button wx:if="{{hasMore}}" class="ui-action" bindtap="more" disabled="{{loading}}">更多资料</button></view>
+<view class="screen report-screen">
+ <view class="report-head"><view class="ui-page-title">资质与检测资料</view><button wx:if="{{canAdd && access.can_edit_lab}}" class="report-link" bindtap="add" disabled="{{loading}}">上传资料</button></view>
+ <view class="report-range">{{targetLabel}}</view>
+ <view wx:if="{{error}}" class="error">{{error}}<button class="ui-action" bindtap="reload">重新读取</button></view>
+ <view wx:if="{{loading && !listOn}}" class="ui-loading">正在读取资料…</view>
+ <block wx:if="{{listOn}}">
+  <list-bar bar="{{labs.bar}}" data-list="labs" bindchange="changeList"/>
+  <view class="{{labs.busy?'list-busy':''}}"><view wx:for="{{labs.items}}" wx:key="document_id" class="material-row" aria-role="button" data-id="{{item.document_id}}" bindtap="open">
+   <view class="material-top"><text class="material-title">{{item.title}}</text><text wx:if="{{item.dueLabel}}" class="{{item.expired?'pill-crit':'pill-warn'}}">{{item.dueLabel}}</text><text wx:if="{{item.stopped}}" class="pill-muted">已停用</text></view>
+   <view class="material-meta"><text>{{item.categoryLabel}} · {{item.scopeLabel}}</text><text wx:if="{{item.versionLabel}}">{{item.versionLabel}}</text><text wx:if="{{item.validLabel}}">{{item.validLabel}}</text></view>
+  </view></view>
+  <list-foot foot="{{labs.foot}}" data-list="labs" bindact="tapListFoot"/>
+ </block>
+</view>

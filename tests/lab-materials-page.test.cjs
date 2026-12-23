@@ -76,10 +76,12 @@ test('列表：页签切换后请求带分类，行带分类与归属标签', as
   })
   fx.permissions(['lab.read', 'lab.edit'])
   const p = await open('reports/materials', fx, {})
-  assert.deepEqual(p.data.rows.map(r => [r.categoryLabel, r.scopeLabel, r.expired]), [['资质证照', '公司', true], ['检测报告', '本塘', false]])
-  await p.category({ currentTarget: { dataset: { code: 'QUALIFICATION' } } })
+  assert.deepEqual(Array.from(p.data.labs.items, r => [r.categoryLabel, r.scopeLabel, r.dueLabel]), [['资质证照', '公司', '已过期'], ['检测报告', '本塘', '']])
+  const pickOne = values => p.changeList({ currentTarget: { dataset: { list: 'labs' } }, detail: { type: 'pick', values } })
+  await pickOne({ category: 'QUALIFICATION' })
   assert.match(fx.requests.at(-1).path, /[?&]category=QUALIFICATION/)
-  await p.scopeLevel({ currentTarget: { dataset: { code: 'STATION' } } })
+  await pickOne({ scope_level: 'STATION', expiry: 'soon' })
+  assert.match(fx.requests.at(-1).path, /category=QUALIFICATION/); assert.match(fx.requests.at(-1).path, /expiry=soon/)
   assert.match(fx.requests.at(-1).path, /scope_level=STATION/)
 })
 
@@ -151,7 +153,7 @@ test('列表：单元级资料全挂地块时归属写“地块”', async () =>
   })
   fx.permissions(['lab.read', 'lab.edit'])
   const p = await open('reports/materials', fx, {})
-  assert.deepEqual(p.data.rows.map(r => r.scopeLabel), ['地块', '本塘'])
+  assert.deepEqual(Array.from(p.data.labs.items, r => r.scopeLabel), ['地块', '本塘'])
 })
 
 test('生成养殖报告选塘只列塘口；没有单元类型的旧数据按塘口算', async () => {
@@ -177,4 +179,24 @@ test('地块化验缺日期被拒（422）：显示后端提示，保留填写',
   await p.save(); await wait(0)
   assert.ok(fx.requests.some(r => r.method === 'POST'), '已提交')
   assert.equal(p.data.error, message); assert.equal(p.data.title, '土壤化验单')
+})
+
+test('列表：触底接着读；从详情回来条件和条数都在；没有权限时清掉', async () => {
+  let denied = false
+  const doc = n => ({ document_id: id(100 + n), title: '证照' + n, unit_id: null, batch_id: null, current_version: 1, status: 'ACTIVE', category: 'QUALIFICATION', scope_level: 'COMPANY', station_ids: [], valid_until: null })
+  const fx = farm(path => {
+    if (path === '/quality-report-options') return options(true)
+    if (denied) throw Object.assign(Error('没有权限'), { status: 403, reason_code: 'PERMISSION_DENIED' })
+    const q = new URL('https://t.invalid' + path).searchParams, from = Number(q.get('offset')), limit = Number(q.get('limit'))
+    return { items: Array.from({ length: Math.min(limit, 53 - from) }, (_, i) => doc(from + i)), total: 53, has_more: from + limit < 53, next_cursor: null, permissions: permissions(true) }
+  })
+  fx.permissions(['lab.read', 'lab.edit'])
+  const p = await open('reports/materials', fx, {})
+  assert.match(fx.requests.at(-1).path, /sort=-created_at/); assert.equal(p.data.labs.items.length, 20)
+  await p.onReachBottom(); assert.equal(p.data.labs.items.length, 40)
+  await p.changeList({ currentTarget: { dataset: { list: 'labs' } }, detail: { type: 'search', value: '证照' } }); await p.onReachBottom()
+  p.onHide(); const back = p.onShow(); assert.equal(p.data.labs.items.length, 40, '重读时旧的还在'); await back
+  assert.equal(p.data.labs.items.length, 40); assert.match(fx.requests.at(-1).path, /limit=40&?/); assert.match(decodeURIComponent(fx.requests.at(-1).path), /q=证照/)
+  assert.equal(p.data.labs.foot.text, '还有 13 份，往下滑接着看')
+  denied = true; await p.labs.refresh(); assert.equal(p.data.listOn, false); assert.equal(p.data.labs.items.length, 0); assert.ok(p.data.error)
 })

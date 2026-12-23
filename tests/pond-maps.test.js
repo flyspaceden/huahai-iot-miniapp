@@ -31,6 +31,7 @@ function scene(handler = response, capability = true) {
   p.onLoad({})
   return { ...h, p, downloads, previews, unchanged: () => assert.equal(JSON.stringify([...h.stored.entries()].filter(([key]) => key.includes('queue:'))), queue) }
 }
+const find = (p, value) => p.changeList({ currentTarget: { dataset: { list: 'ponds' } }, detail: { type: 'search', value } })
 const select = (p, id) => p.chooseItem({ currentTarget: { dataset: { id } } })
 const stationEvent = (p, index) => ({ currentTarget: { dataset: { ticket: p.data.stationPickerTicket, index } } })
 
@@ -43,8 +44,8 @@ test('服务端规范塘号去掉号标记展示，保留前导零及原文搜�
   assert.equal(h.p.data.selectedItem.originalCode, '0034#')
   assert.equal(h.p.data.selectedItem.source_text, '0034# 24亩')
   assert.equal(h.p.data.selectedItem.issueDisplay, '识别信息不完整，需核对')
-  h.p.search({ detail: { value: '0034#' } }); h.p.applySearch(); assert.equal(h.p.data.filteredItems.length, 1)
-  h.p.search({ detail: { value: '0034' } }); h.p.applySearch(); assert.equal(h.p.data.filteredItems.length, 1)
+  find(h.p, '0034#'); assert.equal(h.p.data.ponds.items.length, 1)
+  find(h.p, '0034'); assert.equal(h.p.data.ponds.items.length, 1)
   assert.equal(JSON.stringify(row), before); h.unchanged()
 })
 function selectStation(p, index) { p.openStationPicker(); p.chooseStationDraft(stationEvent(p, index)); p.confirmStationPicker(stationEvent(p)) }
@@ -52,7 +53,7 @@ async function waitFor(check) { for (let i = 0; i < 60 && !check(); i++) await P
 
 test('公司塘图只读，精确bool才进入生产详情，保留塘号、原图面积和档案面积', async () => {
   const h = scene(); await h.p.reload(); await h.p.openMap('map-a')
-  assert.equal(h.p.data.filteredItems[0].codeDisplay, '0034')
+  assert.equal(h.p.data.ponds.items[0].codeDisplay, '0034')
   select(h.p, 'two'); assert.equal(h.p.data.selectedItem.registeredArea, '22 亩'); assert.equal(h.p.data.selectedItem.canOpen, false)
   assert.match(h.p.data.selectedItem.issueDisplay, /图中面积与档案不同/)
   assert(!h.p.data.selectedItem.issueDisplay.includes('DEFAULT_')); assert(!h.p.data.selectedItem.issueDisplay.includes('UNKNOWN_'))
@@ -68,8 +69,8 @@ test('按基地筛图、按塘号搜索，未识别值和非图内坐标不造�
   const h = scene(); await h.p.reload()
   selectStation(h.p, 2); assert.deepEqual(Array.from(h.p.data.filteredMaps, row => row.map_id), ['map-b'])
   selectStation(h.p, 0); await h.p.openMap('map-a')
-  h.p.search({ detail: { value: '0035' } }); h.p.applySearch(); assert.deepEqual(Array.from(h.p.data.filteredItems, row => row.item_id), ['two'])
-  select(h.p, 'two'); h.p.search({ detail: { value: '' } }); h.p.applySearch(); select(h.p, 'unclear')
+  find(h.p, '0035'); assert.deepEqual(Array.from(h.p.data.ponds.items, row => row.item_id), ['two'])
+  select(h.p, 'two'); find(h.p, ''); select(h.p, 'unclear')
   assert.equal(h.p.data.boxStyle, ''); assert.equal(h.p.data.selectedItem.codeDisplay, '塘号待核对'); assert.equal(h.p.data.selectedItem.areaDisplay, '面积待核对')
   assert.equal(h.p.data.selectedItem.canOpen, false); h.unchanged()
 })
@@ -226,7 +227,7 @@ test('静态塘图读取独立于生产缓存，旧API404显示未接入，不�
 test('生产目录只在严格true能力下显示新入口，导航不改作业单元；注册与只读界面合同', async () => {
   const h = scene((route, method) => route.startsWith('/overview?') ? { units: { items: [], has_more: false, next_cursor: null } } : response(route, method)), context = page('daily/context', h.f)
   bootstrap(h, 'true'); await context.reload(); assert.equal(context.data.pondMapsAvailable, false); context.pondMaps(); assert.equal(h.routes.length, 0)
-  bootstrap(h); await context.reload(); assert.equal(context.data.pondMapsAvailable, true); context.setData({ station: { station_id: 'base-a' } }); context.pondMaps(); assert.deepEqual(h.routes, ['/pages/pondMaps/index?station_id=base-a'])
+  bootstrap(h); await context.reload(); assert.equal(context.data.pondMapsAvailable, true); context.stations = [{ station_id: 'base-a', name: '甲' }, { station_id: 'base-b', name: '乙' }]; context.choices(); context.changeList({ currentTarget: { dataset: { list: 'list' } }, detail: { type: 'pick', values: { station_id: 'base-a' } } }); context.pondMaps(); assert.deepEqual(h.routes, ['/pages/pondMaps/index?station_id=base-a'])
   const root = path.join(__dirname, '../miniprogram'), app = JSON.parse(fs.readFileSync(path.join(root, 'app.json')))
   assert.equal(app.pages.filter(route => route === 'pages/pondMaps/index').length, 1); assert.equal(app.pages.length, 38)
   const contextMarkup = fs.readFileSync(path.join(root, 'pages/daily/context/index.wxml'), 'utf8'), markup = fs.readFileSync(path.join(root, 'pages/pondMaps/index.wxml'), 'utf8')
@@ -241,7 +242,7 @@ for (const count of [501, 1000, 1001]) test(count + '项塘图与服务端1000�
   const rows = Array.from({ length: count }, (_, index) => ({ ...items[0], item_id: 'row-' + index, code_text: String(index).padStart(4, '0'), source_text: 'x'.repeat(512), can_open_unit: false, matched_unit: null }))
   const h = scene((route, method) => route === '/pond-maps/map-a' ? { map: mapA, items: rows, latest_job: { state: 'SUCCEEDED' } } : response(route, method))
   await h.p.reload(); await h.p.openMap('map-a')
-  if (count <= 1000) { assert.equal(h.p.data.itemCount, count); assert.equal(h.p.data.filteredItems.length, count); assert.equal(h.p.data.filteredItems[0].source_text, undefined); assert(JSON.stringify(h.p.data).length < 1_000_000) }
+  if (count <= 1000) { assert.equal(h.p.data.itemCount, count); assert.equal(h.p.ponds.matched.length, count); assert.equal(h.p.data.ponds.items.length, 30, '分批画'); assert.equal(h.p.data.ponds.items[0].source_text, undefined); assert(JSON.stringify(h.p.data).length < 1_000_000) }
   else { assert.equal(h.p.data.currentMap, null); assert.match(h.p.data.error, /未完整读取/); assert(!h.requests.some(row => row.path.endsWith('/access-url'))) }
   h.unchanged()
 })
@@ -249,7 +250,7 @@ for (const count of [501, 1000, 1001]) test(count + '项塘图与服务端1000�
 test('生产403清生产副本但保同会话地图入口，地图独立鉴权；切公司旧能力不能导航', async () => {
   const h = scene((route, method) => { if (route.startsWith('/overview?')) throw failure('SCOPE_FORBIDDEN', 403); return response(route, method) }), context = page('daily/context', h.f)
   await context.reload(); await waitFor(() => Boolean(context.data.error))
-  assert.equal(context.data.units.length, 0); assert.equal(context.data.summaryUnits.length, 0); assert.equal(context.data.pondMapsAvailable, true); assert.equal(h.f.session.load('bootstrap', null), null)
+  assert.equal(context.data.list.items.length, 0); assert.equal(context.data.pondMapsAvailable, true); assert.equal(h.f.session.load('bootstrap', null), null)
   context.pondMaps(); assert.deepEqual(h.routes, ['/pages/pondMaps/index'])
   const maps = page('pondMaps', h.f); maps.onLoad({}); await maps.reload(); assert.equal(maps.data.available, true); assert.equal(maps.data.maps.length, 2)
   h.f.session.select({ access_token: 'new-company-token' }, { organization_id: 'company-b', name: '公司B' }); context.pondMaps(); assert.equal(h.routes.length, 1)
@@ -266,8 +267,8 @@ test('生产当前401与无公司清地图入口和旧能力，但不删除原�
 test('更正后优先最新档案编号，原识别号仅作差异显示，两种编号可搜索且不改原文或unitID', async () => {
   const corrected = { ...items[0], matched_unit: { ...items[0].matched_unit, code: '0043' } }, before = JSON.stringify(corrected)
   const h = scene((route, method) => route === '/pond-maps/map-a' ? { map: mapA, items: [corrected], latest_job: { state: 'SUCCEEDED' } } : response(route, method))
-  await h.p.reload(); await h.p.openMap('map-a'); assert.equal(h.p.data.filteredItems[0].codeDisplay, '0043')
-  for (const query of ['0034', '0043']) { h.p.search({ detail: { value: query } }); h.p.applySearch(); assert.equal(h.p.data.filteredItems.length, 1); select(h.p, 'one'); assert.equal(h.p.data.selectedItem.codeDisplay, '0043'); assert.equal(h.p.data.selectedItem.originalCode, '0034') }
+  await h.p.reload(); await h.p.openMap('map-a'); assert.equal(h.p.data.ponds.items[0].codeDisplay, '0043')
+  for (const query of ['0034', '0043']) { find(h.p, query); assert.equal(h.p.data.ponds.items.length, 1); select(h.p, 'one'); assert.equal(h.p.data.selectedItem.codeDisplay, '0043'); assert.equal(h.p.data.selectedItem.originalCode, '0034') }
   assert.match(h.p.data.boxStyle, /left:10%/); h.p.openProduction(); assert.equal(h.routes[0], '/pages/unit/index?unit_id=unit-a')
   assert.equal(JSON.stringify(corrected), before); assert.equal(h.p.mapItems[0].code_text, '0034'); h.unchanged()
   const unchanged = scene(); await unchanged.p.reload(); await unchanged.p.openMap('map-a'); select(unchanged.p, 'one'); assert.equal(unchanged.p.data.selectedItem.originalCode, '')
@@ -315,7 +316,7 @@ test('清单优先最新档案面积且保零，原OCR面积不变；缺当前�
     const row = { ...items[0], area_text: '22亩', area_value: '22', matched_unit: { ...items[0].matched_unit, area_value: current, area_unit: currentUnit } }, before = JSON.stringify(row)
     const h = scene((route, method) => route === '/pond-maps/map-a' ? { map: mapA, items: [row], latest_job: { state: 'SUCCEEDED' } } : response(route, method))
     await h.p.reload(); await h.p.openMap('map-a'); select(h.p, 'one')
-    assert.equal(h.p.data.filteredItems[0].areaDisplay, currentUnit === null ? '原识别面积 22亩' : current + ' 亩')
+    assert.equal(h.p.data.ponds.items[0].areaDisplay, currentUnit === null ? '原识别面积 22亩' : current + ' 亩')
     assert.equal(h.p.data.selectedItem.registeredArea, currentUnit === null ? '' : current + ' 亩'); assert.equal(h.p.data.selectedItem.originalArea, '22亩'); assert.equal(h.p.data.selectedItem.showOriginalArea, true)
     assert.equal(JSON.stringify(row), before); assert.equal(h.p.mapItems[0].area_text, '22亩'); h.unchanged()
   }
@@ -329,7 +330,7 @@ test('原面积文本或单位存疑时，即使解析值相同也保留原文�
     const row = { ...items[0], area_text: original, area_value: '24', state: 'NEEDS_REVIEW', uncertainties: [issue], matched_unit: { ...items[0].matched_unit, area_value: '24.000' } }, before = JSON.stringify(row)
     const h = scene((route, method) => route === '/pond-maps/map-a' ? { map: mapA, items: [row], latest_job: null } : response(route, method))
     await h.p.reload(); await h.p.openMap('map-a'); select(h.p, 'one')
-    assert.equal(h.p.data.filteredItems[0].areaDisplay, '24.000 亩'); assert.equal(h.p.data.selectedItem.showOriginalArea, true); assert.equal(h.p.data.selectedItem.originalArea, original)
+    assert.equal(h.p.data.ponds.items[0].areaDisplay, '24.000 亩'); assert.equal(h.p.data.selectedItem.showOriginalArea, true); assert.equal(h.p.data.selectedItem.originalArea, original)
     assert.equal(h.p.data.selectedItem.state, 'NEEDS_REVIEW'); assert.equal(JSON.stringify(row), before); h.unchanged()
   }
 })
@@ -648,4 +649,16 @@ for (const stage of ['company', 'permission']) test('人工核对' + stage + '�
   if (stage === 'company') { h.f.session.select({}, { organization_id: 'company-b', name: '公司B' }); bootstrap(h); await h.p.reload(); const before = JSON.stringify(h.p.data); late.resolve({ item: { ...h.row, version: 4 } }); await first; assert.equal(JSON.stringify(h.p.data), before) }
   else { late.reject(failure('SCOPE_FORBIDDEN', 403)); await first; assert.equal(h.p.data.canResolve, false); assert.equal(h.p.data.selectedItem, null); assert.equal(h.p.data.imageUrl, '') }
   h.unchanged()
+})
+
+test('塘号按数字顺序、分批画；没画出来的塘也能回到那一行；填到一半换塘、搜索、从详情回来都还在', async () => {
+  const rows = Array.from({ length: 70 }, (_, i) => ({ ...items[0], item_id: 'p' + (70 - i), version: 1, code_text: String(70 - i), matched_unit: null })), scrolls = []
+  const h = scene((route, method) => route === '/pond-maps/map-a' ? { map: mapA, items: rows, latest_job: null } : response(route, method)), codes = () => Array.from(h.p.data.ponds.items, row => row.codeDisplay)
+  h.p.scrollTo = target => scrolls.push(target)
+  await h.p.reload(); await h.p.openMap('map-a'); assert.deepEqual(codes().slice(0, 3), ['1', '2', '3']); assert.equal(codes().length, 30)
+  h.p.onReachBottom(); assert.equal(codes().length, 60)
+  h.p.chooseRow({ currentTarget: { dataset: { id: 'p2' } } }); h.p.setData({ reviewReason: '现场量过' })
+  select(h.p, 'p65'); assert.equal(h.p.data.reviewReason, ''); h.p.toRow(); assert.equal(codes().length, 70); assert.deepEqual(scrolls, ['#map-stage', '#pond-row-64'])
+  select(h.p, 'p2'); assert.equal(h.p.data.reviewReason, '现场量过'); find(h.p, '65'); assert.equal(h.p.data.selectedItem.item_id, 'p2'); assert.equal(h.p.data.reviewReason, '现场量过')
+  h.p.onHide(); await h.p.onShow(); assert.equal(h.p.data.selectedItem.item_id, 'p2'); assert.equal(h.p.data.reviewReason, '现场量过'); assert.deepEqual(codes(), ['65'])
 })

@@ -51,8 +51,9 @@ function report(value) {
   if(Object.prototype.hasOwnProperty.call(value,'awaiting_batch_completion')&&typeof value.awaiting_batch_completion!=='boolean'||Object.prototype.hasOwnProperty.call(value,'batch_status')&&value.batch_status!==null&&!['PLANNED','ACTIVE','COMPLETED','CANCELLED'].includes(value.batch_status))invalid('批次报告等待状态未完整读取，请重新读取')
   return { ...value, typeLabel: value.report_type === 'BATCH' ? '批次报告' : '塘口报告', periodLabel: value.date_from + ' 至 ' + value.date_to, zoneLabel: clock.zoneLabel(value.time_zone), stateLabel: value.awaiting_batch_completion===true?'仍在养，完整报告待再次结批':{PENDING:value.latest_version?'等待生成新版':'等待生成',RUNNING:value.latest_version?'正在生成新版':'正在生成',FAILED:value.latest_version?'新版生成失败':'生成失败',CURRENT:value.latest_version?'正式版':'正在准备'}[value.update_state], errorLabel:value.update_error?displayError({message:value.update_error},'新版生成暂未完成，请重新读取'):'' }
 }
+// 按页码取的带总数、没有游标；按游标取的还有下一页就必须给游标
 function page(value, parser = row => row) {
-  if (!object(value) || !Array.isArray(value.items) || typeof value.has_more !== 'boolean' || value.has_more && !text(value.next_cursor)) invalid('报告列表分页未完整读取，请重试')
+  if (!object(value) || !Array.isArray(value.items) || typeof value.has_more !== 'boolean' || value.has_more && !text(value.next_cursor) && !integer(value.total)) invalid('报告列表分页未完整读取，请重试')
   return { ...value, items: value.items.map(parser) }
 }
 function job(value, expected = {}) {

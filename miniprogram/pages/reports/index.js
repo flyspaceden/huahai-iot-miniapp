@@ -1,16 +1,18 @@
 const f=require('../../services/farm'),s=require('../../services/reports'),ai=require('../../services/ai-report-view'),c=require('../../services/lab-category')
 const {createRulePage}=require('../../services/rule-page')
+const {createList,listEvents,blank,dayRange}=require('../../services/list-view')
 // 养殖报告的综合解读（AI 解读）会用 AI 额度：生成请求提交成功后让额度细线重新读取
 const quota=require('../../services/quota-bar')
 const reports=s.createReports(f.api),commandKey='quality-report-create-command:v1'
 // 养殖报告只适用于塘口：选塘只列塘口，地块不出现（旧后端不带单元类型的按塘口算）；只有塘口，名称不加类型前缀，沿用“基地 · 名称”
 const api={...reports,options:async()=>{const catalog=await reports.options();return{...catalog,unit_options:catalog.unit_options.filter(c.isPond).map(row=>({...row,choiceLabel:[row.base_name,row.name].filter(Boolean).join(' · ')}))}}}
-Page(createRulePage(f,{
+// 列表不放进页面初值：重新读取时整页回到初值，列表留在原处，从详情回来不跳回开头
+const page=createRulePage(f,{
  ordinaryDraft:{pendingKey(){return commandKey},key(){return'ordinary-form:quality-report'},base(fields){const id=fields&&fields.unitId||this.data.unitId,unit=this.catalog&&this.catalog.unit_options.find(row=>row.unit_id===id);return{version:unit&&Number.isSafeInteger(unit.timezone_version)?unit.timezone_version:0,unitId:id||''}},versionText:base=>base.version?'基地设置第'+base.version+'版':'基地设置版本未提供',identity:fields=>fields&&fields.unitId||'',
   capture(){if(this.data.mode!=='POND'||!this.data.access.can_generate||!this.data.unit||!this.data.unit.can_generate||!this.data.dateFrom&&!this.data.dateTo)return null;this.setData({draftTargetLabel:this.data.unit.choiceLabel});return{unitId:this.data.unitId,dateFrom:this.data.dateFrom,dateTo:this.data.dateTo,...(this.data.comparisonEnabled?{comparison:{mode:this.data.comparisonMode,...(this.data.comparisonMode==='CUSTOM'?{date_from:this.data.referenceFrom,date_to:this.data.referenceTo}:{})}}:{})}},
   allowed(fields){return this.data.access.can_generate===true&&!!fields&&this.catalog.unit_options.some(row=>row.unit_id===fields.unitId&&row.can_generate)&&!!(fields.dateFrom||fields.dateTo)&&(!this.options.unit_id||fields.unitId===this.options.unit_id)},
   restore(fields){this.selectUnit(fields.unitId);this.setData({dateFrom:fields.dateFrom,dateTo:fields.dateTo,...this.comparisonFields(fields.comparison)});this.readReports();this.readPreview()},watch:['unit','date','compareToggle','compareMode','referenceDate'],commits:['generate']},
- data:{comparisonEnabled:false,comparisonMode:'PREVIOUS_EQUAL_DAYS',referenceFrom:'',referenceTo:'',mode:'POND',unitId:'',unitIndex:-1,unit:null,units:[],batchId:'',batchIndex:-1,batches:[],dateFrom:'',dateTo:'',access:{},reports:[],listLoading:false,listError:'',hasMore:false,cursor:null,preview:null,previewLoading:false,previewError:'',pending:false,commandBlocked:false,checkingNetwork:false,continuing:false,draftTargetLabel:'',aiEnabled:false,aiTab:false,aiCanDownload:false,aiGroups:[],aiEmpty:false,aiLoading:false,aiError:'',aiOpening:''},
+ data:{comparisonEnabled:false,comparisonMode:'PREVIOUS_EQUAL_DAYS',referenceFrom:'',referenceTo:'',mode:'POND',unitId:'',unitIndex:-1,unit:null,units:[],batchId:'',batchIndex:-1,batches:[],dateFrom:'',dateTo:'',access:{},preview:null,previewLoading:false,previewError:'',pending:false,commandBlocked:false,checkingNetwork:false,continuing:false,draftTargetLabel:'',aiEnabled:false,aiTab:false,aiCanDownload:false,aiGroups:[],aiEmpty:false,aiLoading:false,aiError:'',aiOpening:''},
  load:async function(scope,sequence){
   const catalog=await api.options();if(!this.current(scope,sequence))return;this.catalog=catalog
   if(this.ordinaryRecord){const original=catalog.unit_options.find(row=>row.unit_id===this.ordinaryRecord.fields.unitId);this.setData({draftTargetLabel:original?original.choiceLabel:'塘标识 '+this.ordinaryRecord.fields.unitId})}
@@ -33,8 +35,16 @@ Page(createRulePage(f,{
   this.selectUnit(unitId);this.selectBatch(batchId)
   if(unitId&&!this.data.unit)this.setData({error:'原塘口已不在当前授权目录，请重新选择'})
   if(batchId&&!this.data.batchId){this.setData({error:'原批次已不在当前授权目录，请重新选择'});return}
-  await this.readReports(scope,sequence)
- },methods:{
+  if(this.data.access.can_read){this.setData({listOn:true});await this.readReports(true)}else this.setData({listOn:false})
+ },onLoad(){this.makeList()},methods:{...listEvents,
+  makeList(){this.listKey='';if(this.reports)this.reports.stop();this.reports=createList(this,'reports',{name:'报告',unit:'份',id:'report_id',search:'报告名称',scope:()=>f.session.snapshot().generation,
+    filters:[{key:'time',label:'报告时段',kind:'time'}],sorts:[{key:'-created_at',label:'最近生成的在前'},{key:'-date_to',label:'最近时段的在前'},{key:'title',label:'按名称'}],
+    load:async({values,...rest})=>{const scope=f.session.snapshot(),sequence=this.sequence;const{time,...other}=values,{from,to}=dayRange(time);try{return await api.reports({...this.filter(),...other,date_from:from,date_to:to,...rest})}catch(error){if([401,403].includes(error.status))this.fail(error,scope,sequence);throw error}},
+    view:row=>({report_id:row.report_id,title:row.title,stateLabel:row.stateLabel,attention:row.pending_update,periodLabel:row.periodLabel,comparisonLabel:row.comparison?row.comparison.date_from+' 至 '+row.comparison.date_to:'',versionLabel:row.latest_version?'第'+row.latest_version+'版':row.awaiting_batch_completion?'首版待再次结批':'首次生成中'}),
+    errorText:f.displayError});this.setData({listOn:false,reports:blank()})},
+  onReachBottom(){if(this.data.listOn&&!this.data.aiTab&&!this.hidden)return this.reports.more()},
+  // 换了塘口、批次或报告类型才从头读；没换就停在原处
+  readReports(again){if(!this.data.access.can_read)return;const key=JSON.stringify(this.filter()),same=key===this.listKey;this.listKey=key;return !same?this.reports.load():again?this.reports.refresh():undefined},
   browsable(){return !!(this.data.access.can_read||this.data.access.can_generate)&&!this.hidden&&this.loadedGeneration===f.session.snapshot().generation&&!this.data.loading&&!this.data.saving&&!this.data.checkingNetwork},
   editable(){return this.browsable()&&!this.data.pending&&!this.data.ordinaryDraftConflict&&!this.data.ordinaryDraftBlocked&&!this.data.ordinaryDraftLocalConflict},
   comparisonFields(value){return{comparisonEnabled:!!value,comparisonMode:value&&value.mode==='CUSTOM'?'CUSTOM':'PREVIOUS_EQUAL_DAYS',referenceFrom:value&&value.date_from||'',referenceTo:value&&value.date_to||''}},
@@ -50,18 +60,6 @@ Page(createRulePage(f,{
   mode(e){if(!this.browsable()||!this.data.pending&&!this.editable())return;const mode=e.currentTarget.dataset.mode;if(this.data.aiTab&&['POND','BATCH'].includes(mode)){this.aiTabWanted=false;this.setData({aiTab:false});this.rememberSelection()}if(!['POND','BATCH'].includes(mode)||mode===this.data.mode)return;this.previewRequest=(this.previewRequest||0)+1;this.setData({mode,preview:null,previewError:'',previewLoading:false});this.rememberSelection();this.readReports();if(mode==='POND'&&!this.data.pending)return this.readPreview()},
   date(e){if(!this.editable()||!this.data.access.can_generate||!this.data.unit||!this.data.unit.can_generate)return;const field=e.currentTarget.dataset.field;if(!['dateFrom','dateTo'].includes(field))return;this.setData({[field]:e.detail.value,preview:null});this.rememberSelection();return this.readPreview()},
   filter(){return this.data.mode==='BATCH'?{report_type:'BATCH',batch_id:this.data.batchId}:{report_type:'POND_PERIOD',unit_id:this.data.unitId}},
-  async readReports(scope=f.session.snapshot(),sequence=this.sequence,cursor=''){
-   const request=this.listRequest=(this.listRequest||0)+1,key=JSON.stringify(this.filter()),active=()=>this.current(scope,sequence)&&request===this.listRequest&&JSON.stringify(this.filter())===key
-   if(!this.data.access.can_read){this.setData({reports:[],hasMore:false});return}
-   if(!cursor){this.seenCursors=new Set();this.setData({reports:[],cursor:null,hasMore:false})}
-   this.setData({listLoading:true,listError:''})
-   try{if(cursor&&this.seenCursors.has(cursor))throw Error('报告分页没有继续，请重新读取');const result=await api.reports({...this.filter(),cursor,limit:20});if(!active())return
-    if(cursor)this.seenCursors.add(cursor)
-    const reports=cursor?this.data.reports.concat(result.items.filter(row=>!this.data.reports.some(old=>old.report_id===row.report_id))):result.items
-    this.setData({reports,hasMore:result.has_more,cursor:result.next_cursor})
-   }catch(error){if(active()){if([401,403].includes(error.status)){this.fail(error,scope,sequence);return}this.setData({listError:f.displayError(error)})}}finally{if(active())this.setData({listLoading:false})}
-  },
-  more(){if(!this.data.listLoading&&this.data.hasMore&&this.data.cursor)return this.readReports(f.session.snapshot(),this.sequence,this.data.cursor)},retryReports(){return this.readReports()},
   async readPreview(){
    const scope=f.session.snapshot(),sequence=this.sequence,request=this.previewRequest=(this.previewRequest||0)+1,unit=this.data.unit,from=this.data.dateFrom,to=this.data.dateTo
    this.setData({preview:null,previewError:'',previewLoading:false});if(!unit||!unit.can_generate||!this.data.access.can_generate||!s.date(from)||!s.date(to)||from>to)return
@@ -83,7 +81,7 @@ Page(createRulePage(f,{
     if(this.data.access.can_read)f.route('/pages/reports/detail/index'+f.query({id:result.report_id,job_id:result.job_id}));else this.setData({notice:'生成请求已提交，任务将在后台完成'})
    }catch(error){if(!active()&&!f.sessionExpired(error,scope))return;if([401,403].includes(error.status)){this.fail(error,scope,sequence);return}if(explicit&&submitted&&(error.status===422&&error.reason_code==='VALIDATION_FAILED'||error.status===409&&error.reason_code==='VERSION_CONFLICT')){try{held();const key='quality-report-rejected-command:'+command.body.client_command_id,previous=f.session.load(key,null);if(previous&&JSON.stringify(previous.command.body)!==JSON.stringify(command.body))throw Error('原失败记录不一致');if(!previous)f.session.save(key,{command:JSON.parse(JSON.stringify(command)),status:error.status,reason_code:error.reason_code,message:f.displayError(error),owner_user_id:scope.userId,owner_organization_id:scope.organizationId});f.session.save(commandKey,null);this.command=null;this.setData({pending:false,...(error.status===409?{ordinaryDraftConflict:true}:{}),error:f.displayError(error),notice:error.status===409?'当前资料或设置已有新版本，原失败记录与填写内容已保留；请重新读取并人工核对':'本次保存已明确拒绝，原失败记录与填写内容已保留；修改后可重新保存'})}catch(_){this.setData({error:'原拒绝结果暂未完整保存在本机，原请求仍保留，请稍后重试'})}return}if(!checking&&!explicit&&s.known(error)){try{f.session.save(commandKey,null);this.command=null;this.setData({pending:false})}catch(_){this.setData({error:'原请求状态尚未保存在本机，请继续核对原结果'});return}}this.setData({...(explicit&&error.status===404?{commandBlocked:true}:{}),error:explicit?'本次保存尚未完成：'+f.displayError(error)+'；原编号与内容仍保留':checking?'原结果尚未核对：'+f.displayError(error)+'；原请求仍保留':f.displayError(error)})}finally{if(active())this.setData({saving:false,continuing:false})}
   },
-  open(e){if(this.hidden||this.loadedGeneration!==f.session.snapshot().generation||!this.data.access.can_read)return;const row=this.data.reports.find(item=>item.report_id===e.currentTarget.dataset.id);if(row)f.route('/pages/reports/detail/index'+f.query({id:row.report_id}))},
+  open(e){if(this.hidden||this.loadedGeneration!==f.session.snapshot().generation||!this.data.access.can_read)return;const row=this.reports.rows.find(item=>item.report_id===e.currentTarget.dataset.id);if(row)f.route('/pages/reports/detail/index'+f.query({id:row.report_id}))},
   // AI 分析报告：公司开通后才出现第三个切换项；没开通或读不到时页面保持原样
   async readAi(scope=f.session.snapshot(),sequence=this.sequence){
    const request=this.aiRequest=(this.aiRequest||0)+1,active=()=>this.current(scope,sequence)&&request===this.aiRequest
@@ -108,4 +106,7 @@ Page(createRulePage(f,{
   },
   materials(){if(this.hidden||this.loadedGeneration!==f.session.snapshot().generation||!this.data.access.can_read_lab&&!this.data.access.can_edit_lab)return;f.route('/pages/reports/materials/index'+f.query(this.data.mode==='BATCH'?{batch_id:this.data.batchId}:{unit_id:this.data.unitId}))}
  }
-}))
+})
+// 登录、公司或权限变了：列表也一起清掉
+const clear=page.clear;page.clear=function(message){this.makeList();clear.call(this,message)}
+Page(page)

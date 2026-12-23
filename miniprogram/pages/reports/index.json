@@ -1,1 +1,1 @@
-{"navigationBarTitleText":"养殖报告","usingComponents":{"large-selector":"/components/large-selector/index","date-only-picker":"/components/date-only-picker/index"}}
+{"navigationBarTitleText":"养殖报告","usingComponents":{"list-bar":"/components/list-bar/index","list-foot":"/components/list-foot/index","large-selector":"/components/large-selector/index","date-only-picker":"/components/date-only-picker/index"}}
