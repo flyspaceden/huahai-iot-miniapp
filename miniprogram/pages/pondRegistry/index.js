@@ -1,6 +1,6 @@
 const {displayError}=require('../../services/labels')
 const f = require('../../services/farm')
-const inputDraft = require('../../services/input-draft')
+const { createList, listEvents, blank, compare } = require('../../services/list-view')
 const { allItems } = require('../../services/pagination')
 const recordTime = require('../../services/record-time')
 const { zoneForStation } = require('../history/display')
@@ -10,6 +10,11 @@ const text = value => typeof value === 'string' ? value : ''
 const chinese = value => displayError(text(value),'')
 const owned = (scope, row) => row && row.owner_user_id === scope.userId && row.owner_organization_id === scope.organizationId
 const validArea = (value, unit) => /^\d+(?:\.\d{1,3})?$/.test(value) && Number.isFinite(Number(value)) && Number(value) > 0 && ['亩', '平方米', '公顷'].includes(unit)
+// 三种单位换成亩再比大小；没填面积的排最后
+const MU = { 亩: 1, 平方米: 0.0015, 公顷: 15 }
+const areaSize = row => row.area_value == null || !MU[row.area_unit] ? null : Number(row.area_value) * MU[row.area_unit]
+// 修改记录一次先放这么多条
+const HISTORY = 20
 const areaText = row => row.area_value != null && text(row.area_unit) ? String(row.area_value) + ' ' + row.area_unit : '面积未填写'
 function unitView(row) {
   const keys = ['unit_id', 'station_id', 'group_id', 'unit_type', 'code', 'name', 'area_value', 'area_unit', 'status', 'version']
@@ -29,14 +34,33 @@ function historyView(row, zone) {
 }
 
 Page({
-  data: { failedCommands: [], session: {}, available: false, loading: false, detailLoading: false, saving: false, canRead: false, canCreate: false, canUpdate: false, createdReceipt: null, error: '', notice: '', stations: [], groups: [], filteredUnits: [], totalMatched: 0, moreVisible: false, stationId: '', stationName: '全部基地', statusFilter: 'ACTIVE', search: '', selected: null, history: [], formOpen: false, creating: false, formStationId: '', formStationName: '', formGroupId: '', formGroupName: '', formCode: '', formName: '', formArea: '', formUnit: '', formReason: '', pickerOpen: false, pickerOptions: [], pickerIndex: 0, pickerTicket: 0, pickerTitle: '', pending: false },
+  ...listEvents,
+  data: { failedCommands: [], session: {}, available: false, loading: false, detailLoading: false, saving: false, canRead: false, canCreate: false, canUpdate: false, createdReceipt: null, error: '', notice: '', stations: [], groups: [], ponds: blank(), selected: null, history: [], formOpen: false, creating: false, formStationId: '', formStationName: '', formGroupId: '', formGroupName: '', formCode: '', formName: '', formArea: '', formUnit: '', formReason: '', pickerOpen: false, pickerOptions: [], pickerIndex: 0, pickerTicket: 0, pickerTitle: '', pending: false },
   onLoad(options) { this.initialStation = text(options.station_id) },
   onShow() { this.hidden = false; return this.reload() },
-  onHide() { if (this.searchFilter) this.searchFilter.cancel(); this.hidden = true; this.sequence = (this.sequence || 0) + 1; this.detailSequence = (this.detailSequence || 0) + 1; this.mutation = null; this.cancelPicker(); this.setData({ saving: false }) },
+  onHide() { this.hidden = true; this.sequence = (this.sequence || 0) + 1; this.detailSequence = (this.detailSequence || 0) + 1; this.mutation = null; this.cancelPicker(); this.setData({ saving: false }) },
   onUnload() { this.onHide(); this.unloaded = true },
+  // 点开一口塘时名单收起来，返回时回到原来的位置
+  listShown() { return this.data.available && this.data.canRead && !this.data.formOpen && !this.data.detailLoading },
+  onPageScroll(event) { if (this.listShown()) this.listTop = event.scrollTop },
+  onReachBottom() { if (this.listShown()) return this.ponds.more() },
+  setup() {
+    this.listTop = 0
+    this.ponds = createList(this, 'ponds', { name: '塘口档案', unit: '口', id: 'unit_id', search: '塘号、塘名', empty: '当前范围未找到塘口档案', scope: () => f.session.snapshot().generation,
+      text: row => [row.code, row.name, ...row.code_aliases],
+      filters: [
+        { key: 'status', label: '状态', kind: 'tabs', initial: 'ACTIVE', always: true, options: [{ value: 'ACTIVE', label: '使用中' }, { value: 'INACTIVE', label: '已停用' }], of: row => row.status },
+        { key: 'station', label: '基地', of: row => row.station_id }],
+      sorts: [{ key: 'code', label: '按塘号', by: row => row.code || row.name }, { key: '-area', label: '面积从大到小', by: areaSize }],
+      view: row => {
+        const station = this.data.stations.find(item => item.station_id === row.station_id), title = row.code || row.name
+        // 塘名就是塘号的不写第二遍
+        return { unit_id: row.unit_id, title, aliasLabel: row.aliasLabel, areaDisplay: row.areaDisplay, line: [![title, title + '号塘'].includes(row.name) && row.name, station ? station.name : '所属基地', row.status !== 'ACTIVE' && '已停用'].filter(Boolean).join(' · ') }
+      } })
+  },
   clear(error = '') {
-    this.sequence = (this.sequence || 0) + 1; this.detailSequence = (this.detailSequence || 0) + 1; this.mutation = null; this.units = []; this.profileHistory = []; this.command = null; this.cancelPicker()
-    this.setData({ failedCommands: [], available: false, loading: false, detailLoading: false, saving: false, canRead: false, canCreate: false, canUpdate: false, createdReceipt: null, stations: [], groups: [], filteredUnits: [], selected: null, history: [], historyMore: false, formOpen: false, formCode: '', formName: '', formArea: '', formUnit: '', formReason: '', formStationId: '', formGroupId: '', formStationName: '', formGroupName: '', pending: false, notice: '', error })
+    this.sequence = (this.sequence || 0) + 1; this.detailSequence = (this.detailSequence || 0) + 1; this.mutation = null; this.units = []; this.profileHistory = []; this.command = null; this.cancelPicker(); if (this.ponds) this.ponds.set([])
+    this.setData({ failedCommands: [], available: false, loading: false, detailLoading: false, saving: false, canRead: false, canCreate: false, canUpdate: false, createdReceipt: null, stations: [], groups: [], selected: null, history: [], historyMore: false, formOpen: false, formCode: '', formName: '', formArea: '', formUnit: '', formReason: '', formStationId: '', formGroupId: '', formStationName: '', formGroupName: '', pending: false, notice: '', error })
   },
   current(scope, sequence) { return !this.hidden && !this.unloaded && scope.generation === f.session.snapshot().generation && sequence === this.sequence },
   scrollToForm(scope, sequence, detail, unitId) {
@@ -53,8 +77,8 @@ Page({
     const sequence = (this.sequence || 0) + 1; this.sequence = sequence; this.detailSequence = (this.detailSequence || 0) + 1; this.mutation = null
     if (!f.requireCompany(this)) { this.clear(); return }
     const scope = f.session.snapshot(), same = this.generation === scope.generation, keep = same && this.data.selected ? this.data.selected.unit_id : ''
-    this.generation = scope.generation; this.units = []; this.profileHistory = []; this.limit = 100; this.cancelPicker()
-    this.setData({ failedCommands: [], available: false, loading: true, detailLoading: false, saving: false, canRead: false, canCreate: false, canUpdate: false, createdReceipt: null, filteredUnits: [], selected: null, history: [], historyMore: false, formOpen: false, error: '', notice: '', ...(same ? {} : { stations: [], groups: [], stationId: '', stationName: '全部基地', search: '', formCode: '', formName: '', formArea: '', formUnit: '', formReason: '', formStationId: '', formGroupId: '', formStationName: '', formGroupName: '', pending: false }) })
+    this.generation = scope.generation; this.units = []; this.profileHistory = []; this.cancelPicker(); if (!same || !this.ponds) this.setup()
+    this.setData({ failedCommands: [], available: false, loading: true, detailLoading: false, saving: false, canRead: false, canCreate: false, canUpdate: false, createdReceipt: null, selected: null, history: [], historyMore: false, formOpen: false, error: '', notice: '', ...(same ? {} : { stations: [], groups: [], ponds: blank(), formCode: '', formName: '', formArea: '', formUnit: '', formReason: '', formStationId: '', formGroupId: '', formStationName: '', formGroupName: '', pending: false }) })
     const active = () => this.current(scope, sequence)
     const scopedApi = { get: async path => { if (!active()) throw new Error('公司或页面已切换'); const value = await f.api.get(path); if (!active()) throw new Error('公司或页面已切换'); return value } }
     try {
@@ -69,31 +93,24 @@ Page({
       const canCreate = permissions.includes('structure.unit.create') && Boolean(options && options.capabilities && options.capabilities.create_unit === true)
       if (!canRead && !canCreate) { this.clear('暂无塘口档案新增权限'); return }
       this.units = units.filter(row => row.unit_type === 'POND').map(unitView)
-      const stationId = (same ? this.data.stationId : this.initialStation) || '', station = stations.find(row => row.station_id === stationId)
+      const initial = stations.find(row => row.station_id === this.initialStation)
       this.initialStation = ''; f.session.save('bootstrap', boot)
       this.command = f.session.load(pendingKey, null)
       if (!owned(scope, this.command) || !['POST', 'PATCH'].includes(this.command.method) || !this.command.body || !text(this.command.body.client_command_id)) this.command = null
-      this.setData({ failedCommands: f.session.load(failedKey, []).filter(row => owned(scope, row)), available: true, canRead, canCreate, canUpdate: canRead && permissions.includes('structure.unit.update'), stations, groups, stationId: station ? station.station_id : '', stationName: station ? station.name : '全部基地', pending: Boolean(this.command), notice: this.command ? '上次档案请求结果尚未确认，请继续确认原请求。' : '' })
-      this.filterUnits()
+      this.setData({ failedCommands: f.session.load(failedKey, []).filter(row => owned(scope, row)), available: true, canRead, canCreate, canUpdate: canRead && permissions.includes('structure.unit.update'), stations, groups, pending: Boolean(this.command), notice: this.command ? '上次档案请求结果尚未确认，请继续确认原请求。' : '' })
+      this.ponds.options('station', stations.map(row => ({ value: row.station_id, label: row.name })).sort((a, b) => compare(a.label, b.label)))
+      this.ponds.set(this.units)
+      if (initial) this.ponds.change({ type: 'pick', values: { station: initial.station_id } })
       if (keep && this.units.some(row => row.unit_id === keep)) await this.openUnit(keep)
+      else if (same) this.toList()
     } catch (error) { this.fail(error, scope, sequence) } finally { if (active()) this.setData({ loading: false }) }
   },
-  filterUnits() {
-    if (!this.data.canRead) { this.setData({ filteredUnits: [], totalMatched: 0, moreVisible: false }); return }
-    const query = this.data.search.trim(), rows = (this.units || []).filter(row => (!this.data.stationId || row.station_id === this.data.stationId) && (!this.data.statusFilter || row.status === this.data.statusFilter) && (!query || text(row.code).includes(query) || text(row.name).includes(query) || row.code_aliases.some(code => code.includes(query))))
-    this.setData({ totalMatched: rows.length, moreVisible: rows.length > this.limit, filteredUnits: rows.slice(0, this.limit).map(row => ({ ...row, stationName: (this.data.stations.find(station => station.station_id === row.station_id) || {}).name || '所属基地' })) })
-  },
-  // 搜索框：按键只记搜索词，停顿后再筛列表（打字期间保留旧列表，不每键重渲染）；键盘“搜索”立即筛
-  search(event) { if (this.generation === f.session.snapshot().generation) { this.setData({ search: text(event.detail.value) }); (this.searchFilter || (this.searchFilter = inputDraft.debounce(() => this.applySearch(), inputDraft.SEARCH_FILTER_DELAY))).schedule() } },
-  applySearch() { if (this.searchFilter) this.searchFilter.cancel(); if (this.generation !== f.session.snapshot().generation) return; this.limit = 100; this.filterUnits() },
-  statusFilter(event) { const value = event.currentTarget.dataset.status; if (this.generation === f.session.snapshot().generation && ['', 'ACTIVE', 'INACTIVE'].includes(value)) { this.limit = 100; this.setData({ statusFilter: value }); this.filterUnits() } },
-  more() { if (!this.hidden && !this.unloaded && this.generation === f.session.snapshot().generation) { this.limit += 100; this.filterUnits() } },
+  toList() { this.setData({}, () => { if (!this.hidden && !this.unloaded && this.listShown() && typeof wx.pageScrollTo === 'function') { try { wx.pageScrollTo({ scrollTop: this.listTop || 0, duration: 0 }) } catch (_) {} } }) },
   openPicker(kind, options, index, title) {
     if (!this.data.available || this.data.saving || this.data.pending || this.hidden || this.unloaded || this.generation !== f.session.snapshot().generation) return
     const ticket = this.data.pickerTicket + 1; this.pickerScope = { kind, ticket, generation: this.generation, sequence: this.sequence }
     this.setData({ pickerOpen: true, pickerOptions: options.map((row, n) => ({ ...row, picker_id: String(n) })), pickerIndex: Math.max(0, index), pickerTitle: title, pickerTicket: ticket })
   },
-  filterStationPicker() { const options = [{ station_id: '', name: '全部基地' }, ...this.data.stations]; this.openPicker('filter', options, options.findIndex(row => row.station_id === this.data.stationId), '选择基地') },
   formStationPicker() { if (this.data.creating && this.data.canCreate) { const options = this.data.stations.filter(row => row.status !== 'INACTIVE'); this.openPicker('station', options, options.findIndex(row => row.station_id === this.data.formStationId), '塘口档案所属基地') } },
   formGroupPicker() { if (this.data.creating && this.data.canCreate) { const options = this.data.groups.filter(row => row.station_id === this.data.formStationId && row.status !== 'INACTIVE'); this.openPicker('group', options, options.findIndex(row => row.group_id === this.data.formGroupId), '选择已有管理组') } },
   formUnitPicker() { if (this.data.creating ? this.data.canCreate : this.data.canUpdate) this.openPicker('unit', ['亩', '平方米', '公顷'].map(name => ({ name })), ['亩', '平方米', '公顷'].indexOf(this.data.formUnit), '选择面积单位') },
@@ -104,15 +121,14 @@ Page({
     if (!this.pickerActive(event)) return
     const row = this.data.pickerOptions[this.data.pickerIndex], kind = this.pickerScope.kind; this.cancelPicker()
     if (!row || this.data.saving || this.command) return
-    if (kind === 'filter') { this.setData({ stationId: row.station_id, stationName: row.name }); this.filterUnits() }
-    else if (kind === 'station') this.setData({ formStationId: row.station_id, formStationName: row.name, formGroupId: '', formGroupName: '' })
+    if (kind === 'station') this.setData({ formStationId: row.station_id, formStationName: row.name, formGroupId: '', formGroupName: '' })
     else if (kind === 'group') this.setData({ formGroupId: row.group_id, formGroupName: row.name })
     else this.setData({ formUnit: row.name })
   },
   preventPageScroll() {},
   newPond() {
     if (!this.data.available || !this.data.canCreate || this.data.saving || this.command || this.hidden || this.unloaded || this.generation !== f.session.snapshot().generation) return
-    this.detailSequence = (this.detailSequence || 0) + 1; this.cancelPicker(); this.profileHistory = []; const station = this.data.stations.find(row => row.station_id === this.data.stationId && row.status !== 'INACTIVE')
+    this.detailSequence = (this.detailSequence || 0) + 1; this.cancelPicker(); this.profileHistory = []; const picked = this.ponds.values.station, station = this.data.stations.find(row => row.station_id === picked && row.status !== 'INACTIVE')
     const scope = f.session.snapshot(), sequence = this.sequence, detail = this.detailSequence
     this.setData({ creating: true, formOpen: true, selected: null, createdReceipt: null, history: [], historyMore: false, detailLoading: false, formCode: '', formName: '', formArea: '', formUnit: '', formReason: '', formStationId: station ? station.station_id : '', formStationName: station ? station.name : '', formGroupId: '', formGroupName: '', error: '', notice: '' }, () => this.scrollToForm(scope, sequence, detail, ''))
   },
@@ -132,13 +148,13 @@ Page({
       if (active()) {
         const bootstrap = f.session.load('bootstrap', {}), stationZone = zoneForStation(row.station_id, (bootstrap.organization || {}).organization_id === scope.organizationId ? bootstrap : {})
         const zone = !stationZone || stationZone === 'UNKNOWN' ? 'UTC' : stationZone
-        this.profileHistory = history.map(entry => historyView(entry, zone)); this.historyLimit = 100; this.setData({ history: this.profileHistory.slice(0, 100), historyMore: history.length > 100 }); loaded = true
+        this.profileHistory = history.map(entry => historyView(entry, zone)); this.historyLimit = HISTORY; this.setData({ history: this.profileHistory.slice(0, HISTORY), historyMore: history.length > HISTORY }); loaded = true
       }
     } catch (error) { if (active() || f.sessionExpired(error, scope)) { if (error.status === 404) this.setData({ selected: null, formOpen: false, history: [] }); this.fail(error, scope, sequence) } } finally { if (active()) this.setData({ detailLoading: false }, userSelected && loaded ? () => this.scrollToForm(scope, sequence, detail, id) : undefined) }
   },
-  moreHistory() { if (this.data.selected && !this.data.detailLoading && !this.hidden && !this.unloaded && this.generation === f.session.snapshot().generation) { this.historyLimit += 100; this.setData({ history: (this.profileHistory || []).slice(0, this.historyLimit), historyMore: (this.profileHistory || []).length > this.historyLimit }) } },
+  moreHistory() { if (this.data.selected && !this.data.detailLoading && !this.hidden && !this.unloaded && this.generation === f.session.snapshot().generation) { this.historyLimit += HISTORY; this.setData({ history: (this.profileHistory || []).slice(0, this.historyLimit), historyMore: (this.profileHistory || []).length > this.historyLimit }) } },
   input(event) { if (this.data.available && !this.command && this.generation === f.session.snapshot().generation && (this.data.creating ? this.data.canCreate : this.data.canUpdate)) { const field = event.currentTarget.dataset.field; if (['formCode', 'formName', 'formArea', 'formReason'].includes(field)) this.setData({ [field]: text(event.detail.value) }) } },
-  cancelForm() { if (!this.data.saving) { this.detailSequence = (this.detailSequence || 0) + 1; this.cancelPicker(); this.setData({ formOpen: false, selected: null, history: [], detailLoading: false }) } },
+  cancelForm() { if (!this.data.saving) { this.detailSequence = (this.detailSequence || 0) + 1; this.cancelPicker(); this.setData({ formOpen: false, selected: null, history: [], detailLoading: false }); this.toList() } },
   async save(event) {
     if (!this.data.available || this.data.loading || this.data.detailLoading || this.data.saving || this.command || this.hidden || this.unloaded || this.generation !== f.session.snapshot().generation) return
     const status = event && event.currentTarget && event.currentTarget.dataset.status, row = this.data.selected, creating = this.data.creating
@@ -196,7 +212,7 @@ Page({
       const row = unitView(raw)
       if (row.unit_type !== 'POND' || row.station_id !== command.station_id || row.group_id !== command.group_id || (command.method === 'PATCH' && (row.unit_id !== command.unit_id || row.version <= command.body.expected_version))) throw new Error('保存回执尚未确认，请继续确认原请求')
       f.session.save(pendingKey, null); this.command = null; this.setData({ pending: false, saving: false, notice: row.status === 'INACTIVE' ? '塘口档案已停用，可恢复，原记录保留。' : '塘口档案已保存。' })
-      if (this.data.canRead) { this.units = [row, ...(this.units || []).filter(x => x.unit_id !== row.unit_id)]; this.filterUnits(); await this.openUnit(row.unit_id) }
+      if (this.data.canRead) { this.units = [row, ...(this.units || []).filter(x => x.unit_id !== row.unit_id)]; this.ponds.set(this.units); await this.openUnit(row.unit_id) }
       else this.setData({ createdReceipt: row, formOpen: false, selected: null, history: [] })
     } catch (error) {
       if (!active() && !f.sessionExpired(error, scope)) return

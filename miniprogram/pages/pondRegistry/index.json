@@ -1,1 +1,1 @@
-{"navigationBarTitleText":"塘口档案","usingComponents":{}}
+{"navigationBarTitleText":"塘口档案","usingComponents":{"list-bar":"/components/list-bar/index","list-foot":"/components/list-foot/index"}}
