@@ -56,6 +56,15 @@ test('整盒同公司跨基地用稳定塘ID、源CAS、实际时间和原因，
   const h = scene(); await h.p.reload(); await deploy(h); await h.p.timeChange({ detail: { value: '2026-10-19T08:00:00+08:00' } }); pick(h.p, 'station'); pick(h.p, 'target'); await h.p.submit()
   const sent = h.requests.find(r => r.method === 'POST'); assert.equal(sent.path, '/collection/gateways/box-a/deployment-moves'); assert.equal(sent.body.target_unit_id, 'pond-b'); assert.equal(sent.body.occurred_at, '2026-10-19T08:00:00+08:00'); assert.deepEqual(sent.body.expected, expected); assert(!('station_id' in sent.body)); assert.equal(h.p.data.receipt.businessLabel, '已登记'); assert.equal(h.p.data.receipt.states[0].syncLabel, '等待设备同步'); h.unchanged()
 })
+test('选目标塘：按数字排，输入名字找不把面积算进去，点“确定”的就是标出来的那口', async () => {
+  const many = [30, 2, 23, 12, ...Array.from({ length: 12 }, (_, i) => 40 + i)].map(n => ({ ...units[0], unit_id: 'pond-' + n, code: '', name: n + '号塘', area_value: n === 23 ? '12.300' : '18.000' }))
+  const h = scene(route => route.startsWith('/collection/options?') && route.includes('source_id') ? { kind: 'DEPLOY', source_id: 'box-a', expected, source: gateway, units: many, gateways } : undefined)
+  await h.p.reload(); await open(h); await start(h, 'DEPLOY'); pick(h.p, 'station'); h.p.picker(click('target', 'kind'))
+  const names = () => h.p.data.pickerShown.map(row => row.label.split(' / ')[1]), dataset = { ticket: h.p.data.pickerTicket }
+  assert.deepEqual(names().slice(0, 4), ['2号塘', '12号塘', '23号塘', '30号塘'])
+  h.p.findPicker({ currentTarget: { dataset }, detail: { value: '12' } }); assert.deepEqual(names(), ['12号塘'])
+  h.p.confirmPicker({ currentTarget: { dataset } }); assert.equal(h.p.data.form.targetId, 'pond-12'); h.unchanged()
+})
 test('实物注册只交已选配置证据，不伪造UUID或通道，不自动注册', async () => {
   const h = scene(); await h.p.reload(); await open(h); await start(h, 'REGISTER'); assert.equal(h.requests.filter(r => r.method === 'POST').length, 0); await h.p.submit(); assert.match(h.p.data.error, /探头/); pick(h.p, 'candidate'); await h.p.submit()
   const body = h.requests.find(r => r.method === 'POST').body; assert.equal(body.gateway_id, 'box-a'); assert.equal(body.config_revision, 5); assert.equal(body.technical_asset_id, 'legacy-asset'); assert(!('physical_asset_id' in body)); assert(!('channels' in body)); assert(!('confirmed' in body))

@@ -5,3 +5,5 @@
 .selector-trigger.selector-trigger{width:100%;max-width:none;margin:0}
 /* 内置 wx-button[disabled]:not([type])（0,2,1）会盖过 .selector-option.selector-option-unavailable（0,2,0）的底色和文字色，不可选项变成浅灰低对比；三级类（0,3,0）重申原样式 */
 .selector-options .selector-option.selector-option-unavailable{color:#526C62;opacity:1;background:#F6F9F7}
+/* app.wxss 按标签名给 input 写了底色和边框，这里逐项写全 */
+.selector-find{box-sizing:border-box;width:calc(100% - 28px);height:52px;min-height:0;margin:10px 14px;padding:0 16px;border:1px solid #DDEAE3;border-radius:8px;background:#F6F9F7;color:#153F35;font-size:18px;line-height:normal}.selector-hint{color:#526C62}

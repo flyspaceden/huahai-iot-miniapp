@@ -3,6 +3,7 @@ const {metadataCorrection}=require('../../../services/photo-metadata')
 const {contentVersions}=require('../../../services/photo-history')
 const {allItems}=require('../../../services/pagination')
 const {photoView}=require('../../../services/photo-dates')
+const {compare}=require('../../../services/list-view')
 const {advanced}=require('../../../services/record-time')
 const {cycleView}=require('../../history/display')
 const inputDraft=require('../../../services/input-draft')
@@ -30,7 +31,7 @@ async function assignmentUnits(api,active){
   }
   return result
  }},'/photo-assignment-units?limit=200')
- return rows.map(row=>({...row,pickerLabel:[row.station_name||'基地待核对',row.group_name||'管理组待核对',(row.name||'名称待核对')+(row.code&&!row.name.includes(row.code)?'（编号'+row.code+'）':'')].join(' / ')+(row.status==='INACTIVE'?'（已停用）':'')}))
+ return rows.map(row=>({...row,pickerLabel:[row.station_name||'基地待核对',row.group_name||'管理组待核对',(row.name||'名称待核对')+(row.code&&!row.name.includes(row.code)?'（编号'+row.code+'）':'')].join(' / ')+(row.status==='INACTIVE'?'（已停用）':'')})).sort((a,b)=>compare(a.pickerLabel,b.pickerLabel))
 }
 async function assignmentCycles(api,unit,bootstrap,active){
  const seen=new Set()

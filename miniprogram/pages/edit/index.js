@@ -7,6 +7,7 @@ const calculations=require('../../services/formulas')
 const recordTime=require('../../services/record-time')
 const {readOperationOptions,bindingsForIssue}=require('../../services/feed-sources')
 const inputDraft=require('../../services/input-draft')
+const {compare}=require('../../services/list-view')
 const shortIdentifier=value=>typeof value==='string'&&value?(value.length>8?'…'+value.slice(-8):value):''
 const draftFields=['business','note','count','weight_kg','occurred_at','reason','calculationSnapshots','sourceIntakes','sourceContext','referenceVerified','allocationQuantity','allocationFrozen','allocationSelection','allocationTarget']
 const present=value=>typeof value==='string'&&value.trim()!==''
@@ -62,7 +63,7 @@ Page({
   const d=this.data,body=d.business,catalog=this.allocationCatalog,frozen=validAllocationFrozen(d.allocationFrozen,this.id)?d.allocationFrozen:null
   const sources=[...(frozen?[frozen]:[]),...(catalog?catalog.sources:[]).filter(row=>!sameAllocationSource(frozen,row))]
   const selection=sameAllocationSource(d.allocationSelection,body)?d.allocationSelection:sources.find(row=>sameAllocationSource(row,body))||null
-  const station=selection&&selection.station_id,units=(catalog?catalog.units:[]).filter(row=>row.station_id===station).map(row=>({...row,label:[row.station_name,row.name].filter(Boolean).join(' / ')}))
+  const station=selection&&selection.station_id,units=(catalog?catalog.units:[]).filter(row=>row.station_id===station).map(row=>({...row,label:[row.station_name,row.name].filter(Boolean).join(' / ')})).sort((a,b)=>compare(a.label,b.label))
   if(frozen&&frozen.station_id===station&&!units.some(row=>row.unit_id===frozen.unit_id))units.unshift({unit_id:frozen.unit_id,name:frozen.unit_name,station_id:frozen.station_id,label:frozen.unit_name})
   const labels=sources.map(allocationSourceLabel),counts=new Map();for(const label of labels)counts.set(label,(counts.get(label)||0)+1)
   const sourceRows=sources.map((row,index)=>({...row,label:labels[index]+(counts.get(labels[index])>1?' / 领料编号末'+row.issue_line_id.slice(-8):'')}))
