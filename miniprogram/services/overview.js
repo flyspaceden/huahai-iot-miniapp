@@ -16,19 +16,19 @@ const filled=value=>value!==null&&value!==undefined&&value!==''&&typeof value!==
 const HOUR=3600000
 // 今天的只写几点几分，往年的只写日期
 function shortTime(text,today) { return text.slice(0,10)===today?text.slice(11,16):text.slice(0,4)===today.slice(0,4)?text.slice(5,16):text.slice(0,10) }
-/** 列表里的一张塘卡：读数一排；几项都没有就只在塘名下面写一句；时间和提示几项都一样时只写一次，两小时没更新就标出来。 */
+/** 列表里的一张塘卡：读数一排；几项都没有就只在塘名下面写一句；时间和提示几项都一样时只写一次，哪一项两小时没更新就标出来。 */
 function cardView(row,readings) {
  const field=row.unit_type==='FIELD',production=row.production||{},telemetry=row.telemetry||{},now=Date.now(),today=beijing(new Date(now).toISOString()).slice(0,10)
- const seen=readings.filter(item=>filled(item.value_text)),times=seen.map(item=>Date.parse(item.observed_at)),newest=Math.max(...times),oneTime=seen.length>0&&times.every(ms=>newest-ms<=HOUR/2)
+ const seen=readings.filter(item=>filled(item.value_text)),times=seen.map(item=>Date.parse(item.observed_at)),newest=Math.max(...times.filter(ms=>ms>0)),old=ms=>now-ms>2*HOUR,oneTime=seen.length>0&&times.every(ms=>newest-ms<=HOUR/2)
  const extra=item=>[item.stateText,item.qualityText,item.calibrationText,item.sourceText].filter(Boolean).join(' '),oneNote=seen.length>0&&seen.every(item=>extra(item)===extra(seen[0]))
  const repeated=new Set(readings.map(item=>item.label)).size<readings.length
  const same=telemetry.state==='FORBIDDEN'||!telemetry.state||seen.length?'':!readings.length?telemetry.state:readings.every(item=>item.state===readings[0].state)?readings[0].state:'',quiet=!same?'':same==='NOT_CONFIGURED'?'未接探头':(field?'土壤':'水质')+stateText(same)
- const cells=quiet||telemetry.state==='FORBIDDEN'?[]:readings.map(item=>({key:item.key,gateway_id:item.gateway_id,channel_id:item.channel_id,metric_code:item.metric_code,label:field?item.label.replace(/^土壤/,''):item.label,unit:/[^—–-]/.test(item.unit||'')?item.unit:'',valueText:item.valueText,off:item.state!=='AVAILABLE',
+ const cells=quiet||telemetry.state==='FORBIDDEN'?[]:readings.map(item=>({key:item.key,gateway_id:item.gateway_id,channel_id:item.channel_id,metric_code:item.metric_code,label:field?item.label.replace(/^土壤/,''):item.label,unit:/[^—–-]/.test(item.unit||'')?item.unit:'',valueText:item.valueText,off:item.state!=='AVAILABLE',old:filled(item.value_text)&&!oneTime&&old(Date.parse(item.observed_at)),
   note:[repeated&&item.point_name,filled(item.value_text)&&!oneTime&&shortTime(item.timeText,today),filled(item.value_text)&&!oneNote&&extra(item)].filter(Boolean).join(' ')}))
  const last=oneTime?seen[times.indexOf(newest)].timeText:''
  const feeding=production.state==='AVAILABLE'?[!(production.active_cycle_count>0)&&!field&&'暂无进行中的轮次',filled(production.today_feed_kg)?'今日已记投喂 '+amount(production.today_feed_kg,true)+' 公斤':production.active_cycle_count>0&&'今日暂无投喂登记'].filter(Boolean).join(' · '):production.state&&production.state!=='FORBIDDEN'?'生产 '+stateText(production.state):''
  return {meta:[filled(row.code)&&'编号 '+row.code,filled(row.area_value)&&filled(row.area_unit)&&amount(row.area_value)+' '+row.area_unit,quiet].filter(Boolean).join(' · '),cells,feeding,
-  line:[last&&shortTime(last,today)+' 更新',oneNote&&extra(seen[0])].filter(Boolean).join(' · '),old:!!last&&now-newest>2*HOUR}
+  line:[last&&shortTime(last,today)+' 更新',oneNote&&extra(seen[0])].filter(Boolean).join(' · '),old:!!last&&old(newest)}
 }
 function unitView(row) {
  const telemetry=row.telemetry||{},production=row.production||{},alerts=row.alerts||{},photos=row.photos||{}

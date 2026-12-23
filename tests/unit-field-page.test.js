@@ -94,7 +94,10 @@ test('列表里的塘卡：读数写成一排，都没接探头只写一句，�
   assert.deepEqual([one.line,one.old], ['09:30 更新 · 标定待核验',false])
   // 时间差得多、提示不一样：各写各的
   const apart=card([item('溶解氧','5.71'),item('水温','18.1',{state:'STALE',observed_at:'2020-01-02T03:04:00+08:00'})])
-  assert.deepEqual([apart.cells.map(cell=>cell.note),apart.line], [['09:30','2020-01-02 未更新'],''])
+  assert.deepEqual([apart.cells.map(cell=>[cell.note,cell.old]),apart.line], [[['09:30',false],['2020-01-02 未更新',true]],''])
+  // 有一支没报采样时间：另一支停了几天照样标出来
+  const lost=card([item('溶解氧','5.71',{observed_at:'2026-12-20T09:30:00+08:00'}),item('水温','18.1',{observed_at:null})])
+  assert.deepEqual(lost.cells.map(cell=>[cell.note,cell.old]), [['12-20 09:30',true],['采样时间未知',false]])
   const at=observed_at=>{const value=card([item('水温','18.1',{observed_at})]);return [value.line,value.old]}
   assert.deepEqual([at('2020-01-02T03:04:00+08:00'),at('2026-12-06T22:01:00+08:00'),at(today+'T07:30:00+08:00'),at(today+'T08:30:00+08:00')], [['2020-01-02 更新',true],['12-06 22:01 更新',true],['07:30 更新',true],['08:30 更新',false]])
   // 地块几支探头测同一项：写上是哪一支
