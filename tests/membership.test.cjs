@@ -91,7 +91,7 @@ function managePage(file, handler, options) {
   const filename = path.join(ROOT, file)
   vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { Page: x => { def = x }, wx, console, setTimeout: fn => { fn(); return 1 }, clearTimeout() {}, getCurrentPages: () => [], require: name => name.endsWith('/farm') ? h.f : require(path.resolve(path.dirname(filename), name)) })
   const p = { ...def, data: structuredClone(def.data) }
-  p.setData = values => { Object.assign(p.data, values) }
+  p.setData = v => { for (const [key, value] of Object.entries(v)) { const parts = key.replace(/\[(\d+)\]/g, '.$1').split('.'); let at = p.data; for (const part of parts.slice(0, -1)) at = at[part]; at[parts.at(-1)] = value } }
   return { ...h, p, routes, modals }
 }
 const OBJECTS = { items: [
@@ -178,4 +178,29 @@ test('赠送中的公司：总览只给去开通（+ 加量 + 我的申请），
   await h.p.onLoad({}); await flush()
   assert.equal(h.p.data.kind, 'OPEN')
   assert.equal(h.p.data.title, '开通 AI 会员')
+})
+
+test('勾塘：勾选跨搜索、跨分批保留，报价和提交按全部已选算；全选只管符合条件的；同名塘带基地名', async () => {
+  const items = Array.from({ length: 60 }, (_, i) => ({ unit_id: 'p' + i, name: (i % 30 + 1) + ' 号塘', unit_type: 'POND', station_name: i < 30 ? '东平基地' : '西平基地', verified: true, units: 1, monthly_fen: 1000, entitled: i < 2 }))
+  const base = manager(), h = managePage('membership/open/index.js', (url, method, body) => url === '/ai-membership/objects' ? { items } : base(url, method, body)), p = h.p
+  const act = detail => p.changeList({ currentTarget: { dataset: { list: 'list' } }, detail }), quoted = () => h.requests.filter(r => r.path === '/ai-membership/quote').at(-1).body.object_ids
+  await p.onLoad({ kind: 'RENEW' }); await flush()
+  assert.equal(p.data.list.items.length, 20); assert.deepEqual(quoted(), ['p0', 'p1'], '续费默认勾上已开通的')
+  act({ type: 'pick', values: { base: '西平基地' } }); act({ type: 'search', value: '30 号' })
+  assert.deepEqual(p.data.list.items.map(row => row.id), ['p59']); assert.match(p.data.list.items[0].sub, /西平基地/)
+  p.toggle({ currentTarget: { dataset: { id: 'p59' } } }); await flush()
+  assert.deepEqual(quoted(), ['p0', 'p1', 'p59'])
+  assert.equal(p.data.namesText, '1 号塘（东平基地）、2 号塘（东平基地）、30 号塘（西平基地）')
+  act({ type: 'search', value: '' }); assert.equal(p.data.all.text, '全选符合条件的 30 个')
+  p.toggleAll(); await flush(); assert.equal(quoted().length, 32); assert.equal(p.data.all.text, '取消符合条件的 30 个')
+})
+
+test('只有一个基地或老后台没给基地名：不多显示、不能筛基地；晚到的旧报价不盖掉新的', async () => {
+  const base = manager(), waits = []
+  const h = managePage('membership/open/index.js', (url, method, body) => url === '/ai-membership/quote' ? new Promise(resolve => waits.push(resolve)) : base(url, method, body)), p = h.p
+  await p.onLoad({ kind: 'OPEN' }); await flush()
+  assert.ok(!p.data.list.bar.groups.some(group => group.key === 'base')); assert.doesNotMatch(p.data.list.items[0].sub, /基地/)
+  p.toggle({ currentTarget: { dataset: { id: 'u1' } } }); await flush(); p.toggle({ currentTarget: { dataset: { id: 'u2' } } }); await flush()
+  waits[1]({ ...QUOTE, payable_fen: 200 }); await flush(); waits[0]({ ...QUOTE, payable_fen: 100 }); await flush()
+  assert.equal(p.data.payableText, '2.00 元')
 })

@@ -9,7 +9,7 @@ const P = require('../../services/people')
 const OUTCOME = { CREATED: '已添加', ADDED_EXISTING: '已添加', RESTORED: '已恢复', NEW_PERSON: '已添加' }
 const ADMIN_WARNING = '他现在是公司超级管理员，改成其他职责会失去全部管理权限'
 Page({
-  data: { mode: 'add', step: 1, showSteps: true, ready: false, loading: false, checking: false, saving: false, error: '', denied: false, notice: '', name: '', phone: '', wantText: '', applicantNote: '', check: null, canMemberLink: false, existingId: '', stoppedName: '', canNewPerson: false, newPersonHint: '', ifStopped: '', roles: [], roleCode: '', scopeOptions: [], scopeMode: '', scopeTitle: '能管的范围', scopeNote: '', adminWarning: '', stations: [], units: [], unitGroups: [], done: null, submitText: '提交', title: '添加人员' },
+  data: { mode: 'add', step: 1, showSteps: true, ready: false, loading: false, checking: false, saving: false, error: '', denied: false, notice: '', name: '', phone: '', wantText: '', applicantNote: '', check: null, canMemberLink: false, existingId: '', stoppedName: '', canNewPerson: false, newPersonHint: '', ifStopped: '', roles: [], roleCode: '', scopeOptions: [], scopeMode: '', scopeTitle: '能管的范围', scopeNote: '', adminWarning: '', stations: [], unitGroups: [], pickBar: { visible: false }, pickedText: '', done: null, submitText: '提交', title: '添加人员' },
   onLoad(options = {}) { this.opts = { request: options.request || '', member: options.member || '' } },
   onShow() { this.hidden = false; if (!this.started) return this.init() },
   onHide() { this.hidden = true; if (!this.data.ready) this.started = false },
@@ -31,8 +31,8 @@ Page({
       // 锦鲤公司只列“管理员”“员工”两种职责。
       this.koi = P.koiOf(f)
       const mode = opts.request ? 'request' : opts.member ? 'member' : 'add'
-      const units = structure.units.map(u => ({ ...u, checked: false }))
-      const base = { mode, step: mode === 'add' ? 1 : 2, showSteps: mode === 'add', loading: false, ready: true, roles: P.roleCards(authority, '', '', this.koi), stations: structure.stations.map(s => ({ ...s, checked: false })), ...this.unitState(units), title: mode === 'member' ? '改职责和塘' : mode === 'request' ? '通过申请' : '添加人员', submitText: mode === 'request' ? '通过并加入' : mode === 'member' ? '保存' : '添加' }
+      this.stationIds = new Set(); this.unitIds = new Set(); this.resetPick()
+      const base = { mode, step: mode === 'add' ? 1 : 2, showSteps: mode === 'add', loading: false, ready: true, roles: P.roleCards(authority, '', '', this.koi), ...this.pickState(''), title: mode === 'member' ? '改职责和塘' : mode === 'request' ? '通过申请' : '添加人员', submitText: mode === 'request' ? '通过并加入' : mode === 'member' ? '保存' : '添加' }
       if (mode === 'request') {
         const application = (await P.api.pending(f)).find(row => row.request_id === opts.request)
         if (!active()) return
@@ -108,37 +108,102 @@ Page({
     if (this.data.mode === 'add' && this.data.step === 2) this.setData({ step: 1, error: '' })
     else wx.navigateBack()
   },
-  unitState(units) { return { units, unitGroups: P.unitGroups(this.structure ? this.structure.stations : [], units) } },
+  // 选了哪些记在 stationIds / unitIds 里，和眼前看得见的无关：搜索、折叠、只看已选都不会丢。
+  // 塘不多（20 口以内）全部展开；多了先折叠，点基地名展开。
+  resetPick() {
+    const { stations, units } = this.structure
+    this.look = { q: '', only: false, open: new Set(units.length <= 20 || stations.length === 1 ? stations.map(s => s.station_id) : []), shown: {} }
+  },
+  pickedText(mode) {
+    const count = mode === 'STATIONS' ? this.stationIds.size : mode === 'UNITS' ? this.unitIds.size : 0
+    return count ? '已选 ' + count + (mode === 'STATIONS' ? ' 个基地' : ' 口塘') : ''
+  },
+  pickState(mode) {
+    const { stations, units } = this.structure, look = this.look, match = P.finder(look.q), byUnit = mode === 'UNITS'
+    return {
+      stations: byUnit ? [] : stations.filter(s => (!look.only || this.stationIds.has(s.station_id)) && match(s.name)).map(s => ({ station_id: s.station_id, name: s.name, checked: this.stationIds.has(s.station_id) })),
+      unitGroups: byUnit ? P.unitGroups(stations, units, this.unitIds, look) : [],
+      pickBar: P.pickBar({ name: byUnit ? '塘' : '基地', search: byUnit ? '塘名、基地名' : '基地名', q: look.q, only: look.only, total: (byUnit ? units : stations).length, count: (byUnit ? this.unitIds : this.stationIds).size }),
+      pickedText: this.pickedText(mode),
+    }
+  },
+  paintPick(more) { this.setData({ ...this.pickState(this.data.scopeMode), ...more }) },
+  // 只改点的那一行和几个数，几百口塘时不整块重传
+  paintOne(change, count) {
+    if (this.data.pickBar.tabs.length) change['pickBar.tabs[0].options[0].count'] = count
+    this.setData({ ...change, pickedText: this.pickedText(this.data.scopeMode), error: '' })
+  },
+  changePick(e) {
+    const { type, value, values } = e.detail
+    if (type === 'search') this.look.q = String(value || '').trim()
+    else if (type === 'pick') this.look.only = values.only === '1'
+    else return
+    this.look.shown = {}
+    this.paintPick()
+  },
+  toggleOpen(e) {
+    const { open, q, only } = this.look, id = e.currentTarget.dataset.id
+    if (q || only) return
+    if (!open.delete(id)) open.add(id)
+    this.paintPick()
+  },
+  moreUnits(e) { const id = e.currentTarget.dataset.id, group = this.data.unitGroups.find(g => g.station_id === id); if (group) { this.look.shown[id] = group.units.length + 100; this.paintPick() } },
   pickRole(code, scope) {
     const options = code ? P.scopeOptions(code, this.authority) : []
     const keep = scope && scope.mode && options.some(o => o.mode === scope.mode) ? scope.mode : ''
     const preset = this.applicationStation && !scope ? 'STATIONS' : ''
     const mode = keep || (options.some(o => o.mode === preset) ? preset : P.defaultScopeMode(options))
-    const stationIds = new Set(scope && scope.station_ids || (this.applicationStation ? [this.applicationStation] : []))
-    const unitIds = new Set(scope && scope.unit_ids || [])
-    const stations = this.data.stations.map(s => ({ ...s, checked: stationIds.has(s.station_id) }))
+    const { stations, units } = this.structure
+    const stationIds = new Set(scope && scope.station_ids || (this.applicationStation ? [this.applicationStation] : [])), unitIds = new Set(scope && scope.unit_ids || [])
+    this.stationIds = new Set(stations.map(s => s.station_id).filter(id => stationIds.has(id)))
+    this.unitIds = new Set(units.map(u => u.unit_id).filter(id => unitIds.has(id)))
     // 只有一个基地可选时直接选中，省一步。
-    if (mode === 'STATIONS' && stations.length === 1) stations[0].checked = true
-    this.setData({ roleCode: code, roles: P.roleCards(this.authority, code, this.extraRole, this.koi), scopeOptions: options, scopeMode: mode, scopeTitle: P.scopeTitle(code), scopeNote: code === 'COMPANY_ADMIN' ? '公司超级管理员管全公司，不用选范围' : '', stations, ...this.unitState(this.data.units.map(u => ({ ...u, checked: unitIds.has(u.unit_id) }))) })
+    if (mode === 'STATIONS' && stations.length === 1) this.stationIds.add(stations[0].station_id)
+    if (mode !== this.data.scopeMode) this.resetPick()
+    this.setData({ roleCode: code, roles: P.roleCards(this.authority, code, this.extraRole, this.koi), scopeOptions: options, scopeMode: mode, scopeTitle: P.scopeTitle(code), scopeNote: code === 'COMPANY_ADMIN' ? '公司超级管理员管全公司，不用选范围' : '', ...this.pickState(mode) })
   },
   chooseRole(e) {
     this.touch()
-    const d = this.data, kept = d.scopeMode ? { mode: d.scopeMode, station_ids: d.stations.filter(s => s.checked).map(s => s.station_id), unit_ids: d.units.filter(u => u.checked).map(u => u.unit_id) } : undefined
+    const d = this.data, kept = d.scopeMode ? { mode: d.scopeMode, station_ids: [...this.stationIds], unit_ids: [...this.unitIds] } : undefined
     this.pickRole(e.currentTarget.dataset.code, kept); this.setData({ error: '' })
   },
   chooseMode(e) {
     this.touch()
-    const mode = e.currentTarget.dataset.mode, stations = this.data.stations.slice()
-    if (mode === 'STATIONS' && stations.length === 1) stations[0] = { ...stations[0], checked: true }
-    this.setData({ scopeMode: mode, stations, error: '' })
+    const mode = e.currentTarget.dataset.mode, { stations } = this.structure
+    if (mode === 'STATIONS' && stations.length === 1) this.stationIds.add(stations[0].station_id)
+    if (mode !== this.data.scopeMode) this.resetPick()
+    this.setData({ scopeMode: mode, ...this.pickState(mode), error: '' })
   },
-  toggleStation(e) { this.touch(); const id = e.currentTarget.dataset.id; this.setData({ stations: this.data.stations.map(s => s.station_id === id ? { ...s, checked: !s.checked } : s), error: '' }) },
-  toggleUnit(e) { this.touch(); const id = e.currentTarget.dataset.id; this.setData({ ...this.unitState(this.data.units.map(u => u.unit_id === id ? { ...u, checked: !u.checked } : u)), error: '' }) },
-  // 全选本基地：已全选就全部取消，否则全部选上。
-  toggleGroup(e) {
+  toggleStation(e) {
     this.touch()
-    const id = e.currentTarget.dataset.id, rows = this.data.units.filter(u => u.station_id === id), all = rows.length > 0 && rows.every(u => u.checked)
-    this.setData({ ...this.unitState(this.data.units.map(u => u.station_id === id ? { ...u, checked: !all } : u)), error: '' })
+    const id = e.currentTarget.dataset.id, index = this.data.stations.findIndex(s => s.station_id === id)
+    if (index < 0) return
+    const checked = !this.stationIds.delete(id)
+    if (checked) this.stationIds.add(id)
+    this.paintOne({ ['stations[' + index + '].checked']: checked }, this.stationIds.size)
+  },
+  toggleUnit(e) {
+    this.touch()
+    const id = e.currentTarget.dataset.id, at = this.data.unitGroups.findIndex(g => g.units.some(u => u.unit_id === id))
+    if (at < 0) return
+    const group = this.data.unitGroups[at], index = group.units.findIndex(u => u.unit_id === id), checked = !this.unitIds.delete(id)
+    if (checked) this.unitIds.add(id)
+    // 只看已选时，刚去掉的那口先留在原处，点错了能马上点回来
+    const allChecked = checked && this.groupUnits(group.station_id, group).every(u => this.unitIds.has(u)), key = 'unitGroups[' + at + '].'
+    this.paintOne({ [key + 'units[' + index + '].checked']: checked, [key + 'picked']: group.picked + (checked ? 1 : -1), [key + 'allChecked']: allChecked, [key + 'action']: P.groupAction(group.narrow, allChecked, group.found) }, this.unitIds.size)
+  },
+  // 组按钮管哪些塘：平时是整个基地；搜索或只看已选时，只是眼前这一组里符合的（含还没画出来的）
+  groupUnits(id, group) {
+    const { stations, units } = this.structure, match = P.finder(this.look.q), name = (stations.find(s => s.station_id === id) || {}).name, drawn = new Set(group.units.map(u => u.unit_id))
+    return units.filter(u => u.station_id === id && (!group.narrow || drawn.has(u.unit_id) || (!this.look.only || this.unitIds.has(u.unit_id)) && match(u.name + '|' + name))).map(u => u.unit_id)
+  },
+  toggleGroup(e) {
+    const id = e.currentTarget.dataset.id, group = this.data.unitGroups.find(g => g.station_id === id)
+    if (!group) return
+    this.touch()
+    const rows = this.groupUnits(id, group), all = rows.every(u => this.unitIds.has(u))
+    rows.forEach(u => all ? this.unitIds.delete(u) : this.unitIds.add(u))
+    this.paintPick({ error: '' })
   },
   commandId(body) {
     const key = JSON.stringify(body)
@@ -148,7 +213,7 @@ Page({
   async submit(confirmed) {
     const d = this.data
     if (d.roleCode === 'COMPANY_ADMIN') { this.setData({ error: '职责没有改动。要改成其他职责，请在上面选一个' }); return }
-    const built = P.buildScope(d.scopeMode, d.stations.filter(s => s.checked).map(s => s.station_id), d.units.filter(u => u.checked).map(u => u.unit_id))
+    const built = P.buildScope(d.scopeMode, [...this.stationIds], this.structure.units.map(u => u.unit_id).filter(id => this.unitIds.has(id)))
     if (built.error) { this.setData({ error: built.error }); return }
     // 把公司超级管理员改成其他职责：先确认后果。
     if (d.mode === 'member' && d.adminWarning && confirmed !== true) {
@@ -191,6 +256,6 @@ Page({
       f.error(this, error)
     }
   },
-  again() { this.cmd = null; this.setData({ done: null, step: 1, name: '', phone: '', ifStopped: '', stoppedName: '', notice: '', error: '', roleCode: '', scopeOptions: [], scopeMode: '', scopeNote: '', roles: P.roleCards(this.authority, '', '', this.koi), stations: this.data.stations.map(s => ({ ...s, checked: false })), ...this.unitState(this.data.units.map(u => ({ ...u, checked: false }))) }) },
+  again() { this.cmd = null; this.stationIds.clear(); this.unitIds.clear(); this.resetPick(); this.setData({ done: null, step: 1, name: '', phone: '', ifStopped: '', stoppedName: '', notice: '', error: '', roleCode: '', scopeOptions: [], scopeMode: '', scopeNote: '', roles: P.roleCards(this.authority, '', '', this.koi), ...this.pickState('') }) },
   finish() { wx.navigateBack() }
 })

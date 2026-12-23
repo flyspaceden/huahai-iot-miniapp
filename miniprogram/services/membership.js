@@ -109,7 +109,7 @@ function pickView(items, picked, kind) {
     const verified = item.verified === true, area = areaText(item.area_value, item.area_unit)
     const sub = verified ? [item.unit_type === 'FIELD' ? '地块' : '', item.category_name, area ? '核定 ' + area : '', Number.isInteger(item.units) ? item.units + ' 单元' : '', item.entitled === true ? '已开通' : ''].filter(Boolean).join(' · ') : ''
     return {
-      id: item.unit_id, name: item.name || '未命名', sub, priceText: verified && Number.isInteger(item.monthly_fen) ? fenText(item.monthly_fen) + '/月' : '',
+      id: item.unit_id, name: item.name || '未命名', sub, base: typeof item.station_name === 'string' ? item.station_name.trim() : '', field: item.unit_type === 'FIELD', entitled: item.entitled === true, units: Number.isInteger(item.units) ? item.units : 0, priceText: verified && Number.isInteger(item.monthly_fen) ? fenText(item.monthly_fen) + '/月' : '',
       checked: verified && chosen.has(item.unit_id), disabled: !verified, hint: verified ? '' : '待平台核定，暂时不能开通',
     }
   })

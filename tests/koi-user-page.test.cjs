@@ -23,7 +23,7 @@ function load(route, farm, wxStub = {}) {
   }
   try { delete require.cache[target]; require(target) } finally { Module._load = original; global.Page = saved.Page }
   const page = { ...definition, data: JSON.parse(JSON.stringify(definition.data)), hidden: false }
-  page.setData = function (patch) { Object.assign(this.data, patch) }
+  page.setData = function (patch) { for (const [key, value] of Object.entries(patch)) { const parts = key.replace(/\[(\d+)\]/g, '.$1').split('.'); let at = this.data; for (const part of parts.slice(0, -1)) at = at[part]; at[parts.at(-1)] = value } }
   return page
 }
 
@@ -103,10 +103,10 @@ test('人员名单和资料：锦鲤公司显示“管理员”“员工”，�
   const rows = [member(), member({ membership_id: 'm2', role_code: 'COMPANY_ADMIN' }), member({ membership_id: 'm3', role_code: 'MANAGER' })]
   const koiList = load('people/list/index', farmStub('KOI', { members: rows }))
   await koiList.onShow(); await flush()
-  assert.deepEqual(koiList.data.members.map(m => m.roleName), ['员工', '管理员', '场长'])
+  assert.deepEqual(koiList.data.members.items.map(m => m.roleName), ['员工', '管理员', '场长'])
   const aquaList = load('people/list/index', farmStub('AQUACULTURE', { members: rows }))
   await aquaList.onShow(); await flush()
-  assert.deepEqual(aquaList.data.members.map(m => m.roleName), ['养殖员', '公司超级管理员', '场长'])
+  assert.deepEqual(aquaList.data.members.items.map(m => m.roleName), ['养殖员', '公司超级管理员', '场长'])
   const koiPerson = load('people/person/index', farmStub('KOI'))
   koiPerson.onLoad({ id: 'm1' }); await koiPerson.onShow(); await flush()
   assert.equal(koiPerson.data.member.roleName, '员工')

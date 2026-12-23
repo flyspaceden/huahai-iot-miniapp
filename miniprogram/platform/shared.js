@@ -1,4 +1,5 @@
 const f = require('../services/farm')
+const { createList, listQuery, blank } = require('../services/list-view')
 const clone = value => JSON.parse(JSON.stringify(value))
 const id = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value) ? value : ''
 const text = value => value === null || value === undefined || value === '' ? '未提供' : String(value)
@@ -10,20 +11,37 @@ function query(values) { const parts=Object.keys(values).filter(k=>values[k]!=='
 function snapshot() { return f.session.publicSnapshot() }
 function key() { const s=snapshot();return JSON.stringify([s.authMode,s.userId,s.adminUserId,s.organizationId,s.generation]) }
 function actor() { const s=snapshot();return s.userId&&s.authMode==='IAM_COOKIE' ? [s.authMode,s.userId,s.adminUserId].join(':') : '' }
-function define(initial, loader) {
+// 离开再回来（看完详情返回）留着原来的内容和位置，只在后台重读；换了账号或公司，旧的一眼都不留。
+// setup 建页面里的长列表：打开页面和清空时各建一次。
+function define(initial, loader, setup) {
  const defaults={authorized:false,loading:false,error:'',notice:'',session:{},busy:false,unknown:false,pendingLabel:'',pendingCommandId:'',...initial}
- return {data:clone(defaults),onLoad(options={}){this.params={org:id(options.org),target:id(options.target),kind:options.kind==='SENSOR'?'SENSOR':'GATEWAY',identity:options.identity==='IAM'?'IAM':'WX'}},onShow(){this.hidden=false;return this.reload()},onHide(){if(this.unsubscribePlatform){this.unsubscribePlatform();this.unsubscribePlatform=null}this.hidden=true;this.sequence=(this.sequence||0)+1;this.setData(clone(defaults))},onUnload(){this.onHide()},async reload(){
-  if(this.unsubscribePlatform){this.unsubscribePlatform();this.unsubscribePlatform=null}const ticket=this.sequence=(this.sequence||0)+1;this.setData({...clone(defaults),loading:true});
-  try { if(!await f.requirePlatform(this)||this.hidden||ticket!==this.sequence)return;const scope=key();const active=()=>!this.hidden&&ticket===this.sequence&&key()===scope;const ctx={active,set:patch=>{if(active())this.setData(patch)},admin:(path,options)=>{if(!active())throw Error('账号或公司已切换');return f.adminAuth.requestAdmin(path,options)},adminPage:(path,options)=>{if(!active())throw Error('账号或公司已切换');return f.adminAuth.requestAdminPage(path,options)},farm:(org,path,options)=>{if(!active())throw Error('账号或公司已切换');return f.adminAuth.requestFarmCompany(org,path,options)}};this.ctx=ctx;if(f.session.subscribe)this.unsubscribePlatform=f.session.subscribe(()=>{if(key()!==scope){this.sequence=(this.sequence||0)+1;this.setData(clone(defaults))}});ctx.set({authorized:true,session:snapshot(),loading:true});restore(this,ctx);await loader.call(this,ctx) }
-  catch(error){if(!this.hidden&&ticket===this.sequence)this.setData({error:err(error)})}
-  finally{if(!this.hidden&&ticket===this.sequence)this.setData({loading:false})}
+ const reset=(page,more)=>{page.setData({...clone(defaults),...more});if(setup)setup.call(page)}
+ const unwatch=page=>{if(page.unsubscribePlatform){page.unsubscribePlatform();page.unsubscribePlatform=null}}
+ return {data:clone(defaults),onLoad(options={}){this.params={org:id(options.org),target:id(options.target),kind:options.kind==='SENSOR'?'SENSOR':'GATEWAY',identity:options.identity==='IAM'?'IAM':'WX'};if(setup)setup.call(this)},onShow(){this.hidden=false;return this.reload()},onHide(){unwatch(this);this.hidden=true;this.sequence=(this.sequence||0)+1},onUnload(){this.onHide()},async reload(){
+  unwatch(this);const ticket=this.sequence=(this.sequence||0)+1;let opened;this.opening=new Promise(resolve=>{opened=resolve})
+  if(this.kept===key()&&!this.failed)this.setData({error:'',notice:'',busy:false});else{this.kept='';reset(this,{loading:true})}
+  this.failed=false
+  try { if(!await f.requirePlatform(this)){if(!this.hidden&&ticket===this.sequence){this.kept='';reset(this,{error:this.data.error})}return}if(this.hidden||ticket!==this.sequence)return;const scope=key();const active=()=>!this.hidden&&ticket===this.sequence&&key()===scope;const guard=()=>{if(!active())throw Error('账号或公司已切换')};const ctx={active,set:patch=>{if(active())this.setData(patch)},admin:(path,options)=>{guard();return f.adminAuth.requestAdmin(path,options)},adminPage:(path,options)=>{guard();return f.adminAuth.requestAdminPage(path,options)},farm:(org,path,options)=>{guard();return f.adminAuth.requestFarmCompany(org,path,options)}};this.ctx=ctx;this.kept=scope;if(f.session.subscribe)this.unsubscribePlatform=f.session.subscribe(()=>{if(key()!==scope){this.sequence=(this.sequence||0)+1;this.kept='';reset(this)}});ctx.set({authorized:true,session:snapshot()});restore(this,ctx);opened();await loader.call(this,ctx) }
+  catch(error){if(!this.hidden&&ticket===this.sequence){this.failed=true;this.setData({error:err(error)})}}
+  finally{opened();if(!this.hidden&&ticket===this.sequence)this.setData({loading:false})}
  },go(event){if(!this.data.authorized)return;const url=event.currentTarget.dataset.url;if(typeof url==='string'&&url.startsWith('/platform/'))f.route(url)},input(event){if(this.data.busy||this.data.unknown)return;const field=event.currentTarget.dataset.field;if(Object.prototype.hasOwnProperty.call(this.data,field)&&typeof this.data[field]==='string')this.setData({[field]:event.detail.value})}}
 }
+// 刚回到页面、还在核对身份时就往下滑：等核对完再取，不报“没有加载出来”
+async function context(page){await page.opening;return page.ctx}
+// 后台时间 → 中国时间：今天 14:05 / 12月20日 14:05 / 2025年12月20日 14:05
+function chinaTime(value,now=Date.now()){const at=typeof value==='string'?Date.parse(value):NaN;if(!Number.isFinite(at))return '时间未知';const text=ms=>new Date(ms+8*3600000).toISOString(),day=text(at),today=text(now),clock=day.slice(11,16);if(day.slice(0,10)===today.slice(0,10))return '今天 '+clock;return (day.slice(0,4)===today.slice(0,4)?'':day.slice(0,4)+'年')+Number(day.slice(5,7))+'月'+Number(day.slice(8,10))+'日 '+clock}
+// 一页里两个长列表时的切换：借工具条的分段来画
+const segment=(key,value,options)=>({visible:false,tabs:[{key,value,all:'',options}],groups:[],chips:[],sorts:[]})
 function pageResult(value) { if(!value||!Array.isArray(value.items)||typeof value.has_more!=='boolean'||value.has_more&&!value.next_cursor)throw Error('分页返回不完整，请重新读取');return value }
 function company(row){if(!row||!id(row.organization_id)||typeof row.name!=='string'||!Number.isInteger(row.version))throw Error('公司资料不完整，请重新读取');return {organization_id:row.organization_id,name:row.name,status:row.status,statusText:label(row.status),credit_subject_ref:row.credit_subject_ref||'',version:row.version,sourceText:label(row.source_type),truthText:row.truth_label||label(row.data_truth)}}
-async function directory(page,ctx,append=false) {const cursor=append?page.data.companyCursor:'';const result=pageResult(await ctx.adminPage('/organizations'+query({limit:30,cursor})));if(!ctx.active())return;if(append&&result.has_more&&result.next_cursor===cursor)throw Error('分页游标未前进，请重新读取。');const companies=(append?page.data.companies:[]).concat(result.items.map(company));ctx.set({companies,companyCursor:result.next_cursor||'',companyMore:result.has_more})}
-const chooser={async moreCompanies(){if(!this.ctx||!this.ctx.active()||this.data.loading)return;this.setData({loading:true,error:''});try{await directory(this,this.ctx,true)}catch(e){this.ctx.set({error:err(e)})}finally{this.ctx.set({loading:false})}},chooseCompany(event){if(this.data.busy||this.data.unknown)return;const org=id(event.currentTarget.dataset.org);if(!this.data.companies.some(row=>row.organization_id===org))return;this.params.org=org;return this.reload()},changeCompany(){if(this.data.busy||this.data.unknown)return;this.params.org='';return this.reload()}}
-async function selectedCompany(page,ctx){if(!page.params.org){await directory(page,ctx);return false}const result=company(await ctx.admin('/organizations/'+encodeURIComponent(page.params.org)));ctx.set({company:result,org:result.organization_id});return ctx.active()}
+// 全部公司：在服务端搜索、排序，往下滑接着取。“全部公司管理”和“设备接入”选公司用同一份。
+function companyList(page,field){return createList(page,field,{name:'公司',unit:'家',id:'organization_id',search:'公司名称',cursorOnly:true,scope:key,errorText:err,
+ filters:[{key:'status',label:'状态',options:[{value:'ACTIVE',label:'正常'},{value:'INACTIVE',label:'停用'}]}],
+ sorts:[{key:'name',label:'按名称'},{key:'-created_at',label:'新开通的在前'}],
+ load:async query=>{const result=pageResult(await (await context(page)).admin('/organizations?management_summary=true&'+listQuery(query)));return {...result,items:result.items.map(company)}}})}
+const toTop=()=>{if(wx.pageScrollTo)wx.pageScrollTo({scrollTop:0,duration:0})}
+const chooser={chooseCompany(event){if(this.data.busy||this.data.unknown)return;const org=id(event.currentTarget.dataset.org);if(!this.companies.rows.some(row=>row.organization_id===org))return;this.params.org=org;toTop();return this.reload()},changeCompany(){if(this.data.busy||this.data.unknown)return;this.params.org='';this.setData({org:'',company:null});toTop();return this.reload()}}
+async function selectedCompany(page,ctx){if(!page.params.org){ctx.set({org:'',company:null,loading:false});if(page.companies)await page.companies.refresh();return false}const result=company(await ctx.admin('/organizations/'+encodeURIComponent(page.params.org)));ctx.set({company:result,org:result.organization_id});return ctx.active()}
 function storageKey(){const namespace=f.config&&f.config.storageNamespace||'default';return 'huahai-platform-pending:'+namespace+':'+actor()}
 function readPending(){if(!actor())return null;const value=wx.getStorageSync(storageKey());return value&&value.actor===actor()?value:null}
 function restore(page,ctx){const pending=readPending();ctx.set({unknown:!!pending,pendingLabel:pending?pending.label:'',pendingCommandId:pending?pending.commandId:''})}
@@ -54,8 +72,8 @@ async function execute(page,pending,validate){const ctx=page.ctx;if(!ctx||!ctx.a
  clearPending(pending);ctx.set({unknown:false,pendingLabel:'',pendingCommandId:'',notice:pending.kind==='iamRole'?roleReceiptNotice(result):'服务端已返回办理结果。'});return ctx.active()?result:null
  }catch(error){if(!uncertain(error)&&!pending.wasUnknown)clearPending(pending);else{pending.wasUnknown=true;setPending(pending)}ctx.set({error:err(error)+(pending.wasUnknown&&!uncertain(error)?' 原操作结果仍需后台核对。':''),unknown:!!readPending(),pendingLabel:readPending()?pending.label:'',pendingCommandId:readPending()?pending.commandId:''});return null}
  finally{ctx.set({busy:false})}}
-async function retry(page,validate){const pending=readPending();if(!pending)return;pending.wasUnknown=true;try{setPending(pending)}catch(_){if(page.ctx)page.ctx.set({error:'原操作核对状态未能保存在本机，本次未发送。'});return null}if(pending.channel==='admin'&&pending.method==='PATCH'){
+async function retry(page,validate){const pending=readPending();if(!pending){if(page.ctx)page.ctx.set({unknown:false,pendingLabel:'',pendingCommandId:''});return}pending.wasUnknown=true;try{setPending(pending)}catch(_){if(page.ctx)page.ctx.set({error:'原操作核对状态未能保存在本机，本次未发送。'});return null}if(pending.channel==='admin'&&pending.method==='PATCH'){
  const ctx=page.ctx;if(!ctx||!ctx.active()||page.data.busy)return null;ctx.set({busy:true,error:''});try{await f.refreshPlatform();if(!ctx.active())return null;const now=await ctx.admin(pending.path);const matches=Object.keys(pending.data).filter(k=>k!=='version').every(k=>now[k]===pending.data[k]);if(matches&&now.version===pending.data.version+1){clearPending(pending);ctx.set({unknown:false,pendingLabel:'',pendingCommandId:'',notice:'当前资料已与原提交一致，已完成现状核对。'})}else ctx.set({error:'当前资料与原提交不一致。请在后台核对原操作记录，页面不会重复写入。'})}catch(e){ctx.set({error:err(e)})}finally{ctx.set({busy:false})}return null}
  return execute(page,pending,validate)
 }
-module.exports={f,id,text,label,roles,err,query,define,pageResult,company,directory,chooser,selectedCompany,mutate,retry,readPending,snapshot,confirm,roleReceiptNotice}
+module.exports={f,id,text,label,roles,err,query,define,context,chinaTime,segment,toTop,key,createList,listQuery,blank,pageResult,company,companyList,chooser,selectedCompany,mutate,retry,readPending,snapshot,confirm,roleReceiptNotice}

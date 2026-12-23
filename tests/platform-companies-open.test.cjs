@@ -23,8 +23,9 @@ function load(failFirst = false) {
   const shared = path.resolve(__dirname, '../miniprogram/platform/shared.js'), target = path.resolve(__dirname, '../miniprogram/platform/companies/index.js')
   try { delete require.cache[shared]; delete require.cache[target]; require(target) } finally { Module._load = original }
   const page = { ...definition, data: JSON.parse(JSON.stringify(definition.data)) }
-  page.setData = function (patch) { Object.assign(this.data, patch) }
+  page.setData = function (patch) { for (const [key, value] of Object.entries(patch)) { const parts = key.replace(/\[(\d+)\]/g, '.$1').split('.'); let at = this.data; for (const part of parts.slice(0, -1)) at = at[part]; at[parts.at(-1)] = value } }
   page.ctx = { active: () => true, set: v => page.setData(v), admin: (p, o) => p.startsWith('/organizations?') ? farm.adminAuth.requestAdminPage(p, o) : farm.adminAuth.requestAdmin(p, o), adminPage: (p, o) => farm.adminAuth.requestAdminPage(p, o) }
+  page.onLoad({})
   return { page, calls, toasts }
 }
 const fill = (page, name, adminName, adminPhone) => { page.create(); Object.assign(page.data, { name, adminName, adminPhone }) }

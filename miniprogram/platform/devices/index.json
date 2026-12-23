@@ -1,1 +1,1 @@
-{"navigationBarTitleText":"设备接入状态","enablePullDownRefresh":false}
+{"navigationBarTitleText":"设备接入状态","enablePullDownRefresh":false,"usingComponents":{"list-bar":"/components/list-bar/index","list-foot":"/components/list-foot/index"}}

@@ -1,78 +1,86 @@
-// 人员管理名单：待批准卡片 + 在用 / 已停用 + 名单（新加入的在最前）+ 添加人员。场长只会拿到本基地的人，越界由服务端拒绝。
+// 人员管理名单：待批准（先露 3 条）+ 在用 / 已停用 + 名单（新加入的在最前，往下滑接着取）+ 添加人员。场长只会拿到本基地的人，越界由服务端拒绝。
 const f = require('../../services/farm')
 const P = require('../../services/people')
+const { createList, listEvents, blank } = require('../../services/list-view')
 // 已停用 = 停用的（SUSPENDED）+ 已离开的（LEFT，也显示为已停用）；服务端一次只能筛一种，读完一种接着读下一种。
-const FILTERS = { ACTIVE: ['ACTIVE'], STOPPED: ['SUSPENDED', 'LEFT'] }
+const STATES = { ACTIVE: ['ACTIVE'], STOPPED: ['SUSPENDED', 'LEFT'] }
 const REJECT_REASONS = ['不是本基地的人', '信息不全', '其他（可补充说明）']
+const FEW = 3
+// 读一批：当前一种状态读完了就接着读下一种。游标里记着读到第几种：“1:后端游标”。
+async function fetchMembers({ q, values, sort, limit, cursor }) {
+  const { state, ...rest } = values, statuses = STATES[state] || STATES.ACTIVE, at = cursor ? cursor.indexOf(':') : -1
+  let index = at < 0 ? 0 : Number(cursor.slice(0, at)), next = at < 0 ? '' : cursor.slice(at + 1), items = []
+  for (;;) {
+    const result = await P.api.members(f, { ...rest, q, status: statuses[index], sort, limit, cursor: next })
+    items = items.concat(result.items || [])
+    if (result.has_more) return { items, next_cursor: index + ':' + (result.next_cursor || '') }
+    if (index + 1 >= statuses.length) return { items }
+    index += 1; next = ''
+    if (items.length) return { items, next_cursor: index + ':' }
+  }
+}
 Page({
-  data: { session: {}, loading: false, searching: false, error: '', notice: '', allowed: false, authority: { pendingCount: 0 }, applications: [], members: [], query: '', filter: 'ACTIVE', hasMore: false, cursor: '', loadingMore: false, busyId: '', noStations: false, isPlatform: false },
+  ...listEvents,
+  data: { session: {}, loading: false, error: '', allowed: false, authority: { pendingCount: 0 }, applications: [], pendingCount: 0, pendingOpen: false, members: blank(), busyId: '', noStations: false, isPlatform: false },
   onShow() {
     this.hidden = false
-    // 从“添加人员”回来：回到“在用”、清掉搜索、回到顶部，刚加的人在最上面。
-    if (this.fromAdd) { this.fromAdd = false; this.setData({ query: '', filter: 'ACTIVE' }); if (wx.pageScrollTo) wx.pageScrollTo({ scrollTop: 0, duration: 0 }) }
+    // 从“添加人员”回来：回到“在用”、清掉搜索和筛选、回到顶部，刚加的人在最上面。
+    if (this.fromAdd) { this.fromAdd = false; this.setup(); if (wx.pageScrollTo) wx.pageScrollTo({ scrollTop: 0, duration: 0 }) }
+    if (!this.members) this.setup()
     return this.reload()
   },
-  onHide() { this.hidden = true; this.sequence = (this.sequence || 0) + 1; this.stopTimer() },
-  onUnload() { this.onHide() },
-  stopTimer() { if (this.timer) { clearTimeout(this.timer); this.timer = null } },
-  // 读一页：当前一种状态读完了就接着读下一种。
-  async fetch(filter, q, statusIndex, cursor) {
-    const statuses = FILTERS[filter] || FILTERS.ACTIVE
-    let index = statusIndex, next = cursor, items = []
-    for (;;) {
-      const result = await P.api.members(f, { q, status: statuses[index], cursor: next })
-      items = items.concat(result.items || [])
-      if (result.has_more) return { items, hasMore: true, cursor: result.next_cursor || '', statusIndex: index }
-      if (index + 1 >= statuses.length) return { items, hasMore: false, cursor: '', statusIndex: index }
-      index += 1; next = ''
-      if (items.length) return { items, hasMore: true, cursor: '', statusIndex: index }
-    }
+  onHide() { this.hidden = true; this.sequence = (this.sequence || 0) + 1 },
+  onUnload() { this.onHide(); if (this.members) this.members.stop() },
+  onReachBottom() { if (this.data.allowed) return this.members.more() },
+  setup() {
+    if (this.members) { this.members.stop(); this.setData({ members: blank() }) }
+    const page = this
+    this.members = createList(this, 'members', {
+      name: '人员', unit: '人', id: 'membership_id', cursorOnly: true, search: '姓名、手机号后四位',
+      scope: () => { const s = f.session.snapshot(); return [s.userId, s.organizationId, s.generation].join('|') },
+      filters: [
+        { key: 'state', label: '状态', kind: 'tabs', all: false, initial: 'ACTIVE', always: true, options: [{ value: 'ACTIVE', label: '在用' }, { value: 'STOPPED', label: '已停用' }] },
+        { key: 'role_code', label: '职责', options: P.roleOptions(P.koiOf(f)) },
+        { key: 'station_id', label: '基地', options: this.stations || [] },
+      ],
+      sorts: [{ key: '-joined_at', label: '新加入的在前' }, { key: 'name', label: '按姓名' }],
+      load: fetchMembers, view: m => P.memberView(m, P.koiOf(f)), errorText: f.displayError,
+      onError: error => { if (!this.hidden && error && error.reason_code === 'AUTH_REQUIRED') f.error(this, error) },
+      get empty() { return page.members.values.state === 'STOPPED' ? '没有已停用的人' : page.data.noStations ? '还没有人员' : '还没有人员。点“添加人员”把第一个人加进来。' },
+    })
   },
   async reload() {
-    // 打字停顿触发的搜索：不在页顶出“正在读取”（会把搜索框顶下去），旧名单保留到新结果回来
-    const quiet = this.quietReload === true; this.quietReload = false
     if (!f.requireCompany(this)) return
-    this.stopTimer()
     const sequence = this.sequence = (this.sequence || 0) + 1, scope = f.session.snapshot()
     const active = () => !this.hidden && sequence === this.sequence && f.session.matches(scope)
-    // 平台超级管理员从平台“人员”入口进来（会话带平台管理员身份）：给“换公司”。
-    this.setData({ loading: !quiet, searching: quiet, loadingMore: false, busyId: '', error: '', isPlatform: !!(this.data.session || {}).adminUserId })
+    // 平台超级管理员从平台“人员”入口进来（会话带平台管理员身份）：给“换公司”。看过的名单还在时不出“正在读取”，免得往下顶
+    this.setData({ loading: !this.data.allowed, busyId: '', error: '', isPlatform: !!(this.data.session || {}).adminUserId })
     try {
       const authority = await P.api.authority(f)
       if (!active()) return
-      if (authority.kind === 'NONE') { this.setData({ allowed: false, loading: false, searching: false, error: '当前账号没有人员管理权限' }); return }
-      const filter = this.data.filter, q = this.data.query.trim()
-      this.activeQuery = q
-      const [page, applications] = await Promise.all([this.fetch(filter, q, 0, ''), P.api.pending(f)])
-      if (!active()) return
-      this.statusIndex = page.statusIndex
+      if (authority.kind === 'NONE') { this.setData({ allowed: false, loading: false, error: '当前账号没有人员管理权限' }); return }
       // 场长名下没有基地：添加人员会卡在选范围，直接说明并收起添加入口。
       const noStations = authority.kind === 'STATION_MANAGER' && !authority.allCompany && !authority.stationIds.length
-      this.setData({ allowed: true, authority, noStations, loading: false, searching: false, applications, members: page.items.map(m => P.memberView(m, P.koiOf(f))), hasMore: page.hasMore, cursor: page.cursor })
-    } catch (error) { if (active()) { this.setData({ searching: false }); f.error(this, error) } }
+      this.setData({ allowed: true, authority, noStations, loading: false })
+      await Promise.all([this.members.refresh(), this.readPending(active), this.readStations(authority, scope, active)])
+    } catch (error) { if (active()) f.error(this, error) }
   },
-  // 输入停顿 0.4 秒自动搜索；读取中再搜也照样搜（旧结果按序号丢弃）。
-  queryInput(e) { this.setData({ query: e.detail.value }); this.stopTimer(); this.timer = setTimeout(() => { this.timer = null; this.quietReload = true; this.reload() }, 400) },
-  search() { this.stopTimer(); return this.reload() },
-  clearQuery() { this.stopTimer(); this.setData({ query: '' }); return this.reload() },
-  setFilter(e) {
-    const filter = e.currentTarget.dataset.filter
-    if (!FILTERS[filter] || filter === this.data.filter) return
-    this.setData({ filter, members: [], hasMore: false, cursor: '' })
-    return this.reload()
+  async readPending(active) {
+    try { const rows = await P.api.pending(f); if (active()) { this.applications = rows; this.paintPending() } } catch (error) { if (active()) f.error(this, error) }
   },
-  async more() {
-    if (!this.data.hasMore || this.data.loadingMore || this.data.loading || this.data.searching) return
-    const scope = f.session.snapshot(), sequence = this.sequence
-    this.setData({ loadingMore: true })
+  // 筛基地的选项：一家公司读一次；只有一个基地就不用筛，读不到不影响名单
+  async readStations(authority, scope, active) {
+    if (this.stationsOf === scope.organizationId) return
     try {
-      const page = await this.fetch(this.data.filter, this.activeQuery || '', this.statusIndex || 0, this.data.cursor)
-      if (this.hidden || sequence !== this.sequence || !f.session.matches(scope)) return
-      this.statusIndex = page.statusIndex
-      this.setData({ members: this.data.members.concat(page.items.map(m => P.memberView(m, P.koiOf(f)))), hasMore: page.hasMore, cursor: page.cursor })
-    } catch (error) { if (!this.hidden) this.actionError(error) }
-    finally { if (!this.hidden) this.setData({ loadingMore: false }) }
+      const rows = await P.api.stations(f, authority)
+      if (!active()) return
+      this.stationsOf = scope.organizationId
+      this.stations = rows.length > 1 ? rows.map(s => ({ value: s.station_id, label: s.name })) : []
+      this.members.options('station_id', this.stations)
+    } catch (_) { /* 下次进来再读 */ }
   },
+  paintPending() { const rows = this.applications || []; this.setData({ pendingCount: rows.length, applications: this.data.pendingOpen ? rows : rows.slice(0, FEW) }) },
+  togglePending() { this.setData({ pendingOpen: !this.data.pendingOpen }); this.paintPending() },
   // 点了按钮出错：错误条在页面顶部，弹提示并滚回顶部，免得以为没反应。
   actionError(error) {
     f.error(this, error)
@@ -85,7 +93,7 @@ Page({
   approve(e) { wx.navigateTo({ url: '/people/add/index?request=' + encodeURIComponent(e.currentTarget.dataset.id) }) },
   // 不通过：点一下选原因；选“其他”可以补充说明，不写也按“其他”提交（服务端要求必须有原因）。
   reject(e) {
-    const item = this.data.applications.find(row => row.request_id === e.currentTarget.dataset.id)
+    const item = (this.applications || []).find(row => row.request_id === e.currentTarget.dataset.id)
     if (!item || this.data.busyId) return
     wx.showActionSheet({
       itemList: REJECT_REASONS,
@@ -105,9 +113,11 @@ Page({
     this.setData({ busyId: item.request_id, error: '' })
     try {
       await P.api.decide(f, item.request_id, { client_command_id: f.uuid(), expected_version: item.version, decision: 'REJECTED', reason })
-      if (this.hidden || !f.session.matches(scope)) return
-      wx.showToast({ title: '已不通过', icon: 'none' })
-      await this.reload()
+      if (!f.session.matches(scope)) return
+      // 只去掉这一条，名单和位置都不动
+      this.applications = this.applications.filter(row => row.request_id !== item.request_id)
+      this.paintPending()
+      if (!this.hidden) wx.showToast({ title: '已不通过', icon: 'none' })
     } catch (error) { if (!this.hidden) this.actionError(error) }
     finally { if (!this.hidden) this.setData({ busyId: '' }) }
   }

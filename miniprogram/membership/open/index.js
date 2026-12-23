@@ -4,22 +4,26 @@
 const f = require('../../services/farm')
 const ms = require('../../services/membership')
 const { displayError } = require('../../services/labels')
+const { createList, listEvents, blank } = require('../../services/list-view')
 
 const KINDS = ['OPEN', 'RENEW', 'ADD_OBJECT', 'ADDON']
 const TITLE = { OPEN: '开通 AI 会员', RENEW: '续费 AI 会员', ADD_OBJECT: '加塘或地块', ADDON: '加量' }
+// 后台一次最多收这么多个
+const MAX_OBJECTS = 1000
 const PRICE = { listText: '', discountText: '', payableText: '' }
 
 Page({
+  ...listEvents,
   data: {
     kind: '', title: '', loading: false, loaded: false, error: '', errorDetail: '',
-    rows: [], count: 0, summaryText: '', usesCycle: false, cycle: 'MONTH',
+    list: blank(), total: 0, count: 0, summaryText: '', namesText: '', all: { count: 0 }, usesCycle: false, cycle: 'MONTH',
     tiers: [], tier: null, quoting: false, quoteError: '', requote: false, ...PRICE,
     canSubmit: false, submitting: false, submitError: '', conflict: false,
   },
   onLoad(query) {
     this.query = query || {}
     this.commandId = f.uuid()
-    this.picked = []
+    this.picked = new Set()
     return this.load()
   },
   // 回到本页（第一次显示除外）照“我的申请”再核对一次：换了账号或公司就整页重读；
@@ -30,12 +34,13 @@ Page({
     if (!this.scope || !f.session.matches(this.scope)) return this.restart()
     return this.recheck(this.scope)
   },
+  onReachBottom() { if (this.list) this.list.more() },
   onUnload() { this.gone = true; this.quoteSeq = (this.quoteSeq || 0) + 1; clearTimeout(this.timer) },
   active(scope) { return !this.gone && f.session.matches(scope) },
   restart() {
     this.quoteSeq = (this.quoteSeq || 0) + 1; clearTimeout(this.timer)
-    this.commandId = f.uuid(); this.attempted = false; this.picked = []; this.items = []
-    this.setData({ loaded: false, rows: [], count: 0, summaryText: '', tiers: [], tier: null, quoting: false, quoteError: '', requote: false, ...PRICE, canSubmit: false, submitError: '', conflict: false })
+    this.commandId = f.uuid(); this.attempted = false; this.picked = new Set(); this.rows = []
+    this.setData({ loaded: false, list: blank(), total: 0, count: 0, summaryText: '', namesText: '', all: { count: 0 }, tiers: [], tier: null, quoting: false, quoteError: '', requote: false, ...PRICE, canSubmit: false, submitError: '', conflict: false })
     return this.load()
   },
   async recheck(scope) {
@@ -61,10 +66,11 @@ Page({
       }
       const objects = await ms.fetchObjects(f)
       if (!this.active(scope)) return
-      this.items = objects && Array.isArray(objects.items) ? objects.items : []
+      const items = objects && Array.isArray(objects.items) ? objects.items : []
       // 续费默认勾上已开通的
-      if (kind === 'RENEW') this.picked = this.items.filter(item => item.verified === true && item.entitled === true).map(item => item.unit_id)
+      if (kind === 'RENEW') this.picked = new Set(items.filter(item => item.verified === true && item.entitled === true).map(item => item.unit_id))
       this.setData({ kind, title: TITLE[kind], usesCycle: kind !== 'ADD_OBJECT', loaded: true })
+      this.show(items)
       this.refresh()
     } catch (error) {
       if (!this.active(scope)) return
@@ -77,21 +83,68 @@ Page({
   payload() {
     const kind = this.kind
     if (kind === 'ADDON') return { kind, addon_ratio: this.data.tier }
-    const ids = this.data.rows.filter(row => row.checked).map(row => row.id)
+    const ids = this.chosen().map(row => row.id)
     return kind === 'ADD_OBJECT' ? { kind, object_ids: ids } : { kind, cycle: this.data.cycle, object_ids: ids }
   },
-  // 选择变了：重算列表、作废在途报价、清掉旧价格，有勾选时防抖后重新报价
+  // 勾上的都记在 picked 里，和搜索、筛选、画了几行无关；报价和提交一律按它算
+  chosen() { return (this.rows || []).filter(row => !row.disabled && this.picked.has(row.id)) },
+  // 建勾选列表：公司有两个以上基地才显示、才能筛基地；老后台不给基地名时照旧
+  show(items) {
+    const rows = this.rows = ms.pickView(items, [], this.kind).rows
+    const bases = [...new Set(rows.map(row => row.base).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'zh-CN', { numeric: true })), many = bases.length > 1
+    const ponds = rows.filter(row => !row.field).length
+    const option = (value, label) => ({ value, label })
+    this.list = createList(this, 'list', {
+      name: '塘或地块', unit: '个', search: many ? '名称、基地' : '名称',
+      text: row => [row.name, many ? row.base : ''],
+      empty: '还没有勾选',
+      filters: [
+        { key: 'picked', label: '已选', kind: 'tabs', options: [option('1', '只看已选')], of: row => !row.disabled && this.picked.has(row.id) ? '1' : '' },
+        { key: 'base', label: '基地', options: many ? bases.map(base => option(base, base)) : [], of: row => row.base },
+        { key: 'type', label: '类型', options: ponds && ponds < rows.length ? [option('POND', '塘'), option('FIELD', '地块')] : [], of: row => row.field ? 'FIELD' : 'POND' },
+        { key: 'state', label: '开通情况', options: this.kind === 'ADD_OBJECT' ? [] : [option('on', '已开通'), option('off', '还没开通'), option('wait', '待平台核定')], of: row => row.disabled ? 'wait' : row.entitled ? 'on' : 'off' },
+      ],
+      sorts: many ? [{ key: 'base', label: '按基地', by: row => row.base }, { key: 'name', label: '按名称', by: row => row.name }] : [{ key: 'given', label: '默认顺序' }, { key: 'name', label: '按名称', by: row => row.name }],
+      view: row => ({ id: row.id, name: row.name, sub: [many ? row.base : '', row.disabled ? row.hint : row.sub].filter(Boolean).join(' · '), priceText: row.priceText, disabled: row.disabled, checked: !row.disabled && this.picked.has(row.id) }),
+    })
+    this.many = many
+    this.list.set(rows)
+    this.setData({ total: rows.length })
+  },
+  // 全选按钮管哪些：没筛就是全部能办的，筛了就只是符合条件的（含还没滑到的）
+  selectable() { return this.list ? this.list.matched.filter(row => !row.disabled) : [] },
+  paintAll() {
+    if (!this.list) return
+    const rows = this.selectable(), narrow = !!(this.list.q || Object.keys(this.list.values).length), done = rows.length > 0 && rows.every(row => this.picked.has(row.id))
+    this.setData({ all: { count: rows.length, done, text: (done ? '取消' : '全选') + (narrow ? '符合条件的 ' : '能办理的 ') + rows.length + ' 个' } })
+  },
+  changeList(e) { listEvents.changeList.call(this, e); this.paintAll() },
+  tapListFoot(e) { listEvents.tapListFoot.call(this, e); this.paintAll() },
+  toggleAll() {
+    if (this.submitting) return
+    const rows = this.selectable(), done = rows.every(row => this.picked.has(row.id))
+    if (!rows.length) return
+    rows.forEach(row => done ? this.picked.delete(row.id) : this.picked.add(row.id))
+    this.list.set(this.rows)
+    this.refresh()
+  },
+  // “已选”里点名：同名的带上基地名，免得分不清；多了只写前三个
+  chosenNames(rows) {
+    const times = {}
+    this.rows.forEach(row => { times[row.name] = (times[row.name] || 0) + 1 })
+    const names = rows.slice(0, 3).map(row => row.name + (this.many && times[row.name] > 1 && row.base ? '（' + row.base + '）' : ''))
+    return names.join('、') + (rows.length > names.length ? ' 等' : '')
+  },
+  // 选择变了：作废在途报价、清掉旧价格，有勾选时防抖后重新报价。列表不在这里重画
   refresh() {
-    const view = ms.pickView(this.items, this.picked, this.kind)
-    const checked = new Set(view.rows.filter(row => row.checked).map(row => row.id))
-    const chosen = (this.items || []).filter(item => checked.has(item.unit_id))
-    const ponds = chosen.filter(item => item.unit_type !== 'FIELD').length, fields = chosen.length - ponds
-    const units = chosen.reduce((sum, item) => sum + (Number.isInteger(item.units) ? item.units : 0), 0)
-    const summaryText = chosen.length ? '已选 ' + [ponds ? ponds + ' 口塘' : '', fields ? fields + ' 个地块' : ''].filter(Boolean).join('、') + ' · ' + units + ' 单元' : ''
+    const chosen = this.chosen(), count = chosen.length, fields = chosen.filter(row => row.field).length, ponds = count - fields
+    const units = chosen.reduce((sum, row) => sum + row.units, 0), over = count > MAX_OBJECTS
+    const summaryText = count ? '已选 ' + [ponds ? ponds + ' 口塘' : '', fields ? fields + ' 个地块' : ''].filter(Boolean).join('、') + ' · ' + units + ' 单元' : ''
     this.changed()
-    this.setData({ rows: view.rows, count: view.count, summaryText, ...PRICE, quoteError: '', requote: false, quoting: view.count > 0, canSubmit: false })
+    this.setData({ count, summaryText, namesText: count ? this.chosenNames(chosen) : '', ...PRICE, quoteError: over ? '一次最多办 ' + MAX_OBJECTS + ' 个，请去掉 ' + (count - MAX_OBJECTS) + ' 个，分两次办' : '', requote: false, quoting: count > 0 && !over, canSubmit: false })
+    this.paintAll()
     clearTimeout(this.timer)
-    if (view.count > 0) this.timer = setTimeout(() => this.requestQuote(), 300)
+    if (count > 0 && !over) this.timer = setTimeout(() => this.requestQuote(), 300)
   },
   changed() {
     this.quoteSeq = (this.quoteSeq || 0) + 1
@@ -144,9 +197,14 @@ Page({
   },
   toggle(e) {
     const id = e && e.currentTarget && e.currentTarget.dataset.id
-    const row = this.data.rows.find(item => item.id === id)
+    const index = this.data.list.items.findIndex(item => item.id === id), row = this.data.list.items[index]
     if (!row || row.disabled || this.submitting) return
-    this.picked = row.checked ? this.picked.filter(item => item !== id) : [...this.picked, id]
+    const checked = !this.picked.delete(id)
+    if (checked) this.picked.add(id)
+    // 只改这一行和“只看已选”的个数；正在只看已选时，刚去掉的先留在原处，点错了能点回来
+    const change = { ['list.items[' + index + '].checked']: checked }
+    if (this.data.list.bar.tabs.length) change['list.bar.tabs[0].options[0].count'] = this.chosen().length
+    this.setData(change)
     this.refresh()
   },
   pickCycle(e) {

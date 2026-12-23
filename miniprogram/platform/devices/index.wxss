@@ -1,1 +1,4 @@
 @import "../common.wxss";
+.list-note{margin:var(--sp-2) 0;color:var(--muted);font-size:var(--fs-13)}
+.list-note.is-broken{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);min-height:88rpx;padding:0 var(--sp-3);border-radius:var(--r-sm);background:var(--warn-weak);color:var(--warn-strong)}
+.list-note-act{flex:0 0 auto;font-weight:600}
