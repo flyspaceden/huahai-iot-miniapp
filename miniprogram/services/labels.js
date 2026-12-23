@@ -11,6 +11,11 @@ const qualityNames={GOOD:'采集质量良好',SUSPECT:'数据待复核',BAD:'采
 const calibrationNames={AUTO_CHECKED:'自动检查通过',VERIFIED:'标定已核验',UNVERIFIED:'标定待核验',EXPIRED:'标定已过期',UNKNOWN:'标定状态未知',NOT_APPLICABLE:'无需标定'}
 const photoTimeSourceNames={DEVICE:'设备拍摄时间',USER_REPORTED:'本人补充',EXIF:'照片元数据',UNKNOWN:'未知'}
 function feedLabel(line,bootstrap){if(typeof line.feed_name==='string')return [line.brand,line.feed_name||'饲料',line.lot_number?'批号 '+line.lot_number:'批号未填写',line.source_kind==='ALLOCATION'?'分料':'领料',line.source_quantity_kg+' 公斤'].filter(Boolean).join(' / ');const lot=(bootstrap.feed_lots||[]).find(x=>x.lot_id===line.lot_id),product=lot&&(bootstrap.feed_products||[]).find(x=>x.product_id===lot.product_id);return [product&&product.brand,product&&product.name,lot?'批号 '+lot.lot_number:'批号未加载',line.line_id?'原领料 '+line.line_id.slice(-8):line.source_issue_line_id?'组分料 · 原领料 '+line.source_issue_line_id.slice(-8):''].filter(Boolean).join(' / ')}
+// 一笔投喂喂了多少：feeds 带领料来源；feed_items 是“我的塘”先记的，只有饲料名和公斤
+function feedQuantitySummary(payload){
+  const known=value=>value!==null&&value!==undefined&&String(value).trim()!==''
+  return [payload.feeds,payload.feed_items].flatMap(rows=>Array.isArray(rows)?rows.filter(Boolean):[]).map(line=>(line.feed_name?line.feed_name+' ':'')+(known(line.quantity_kg)?line.quantity_kg+' 公斤':'数量待核对')).join('、')
+}
 const photoCategoryNames={NORMAL:'普通照片',ABNORMAL:'异常照片',FEED:'饲料照片',MORTALITY:'死亡照片',OTHER:'其他照片'}
 const photoCategories=[{code:'NORMAL',name:'普通照片'},{code:'ABNORMAL',name:'异常照片'},{code:'FEED',name:'饲料照片'},{code:'MORTALITY',name:'死亡照片'},{code:'OTHER',name:'其他照片'}]
 const unitTypeNames={POND:'塘口',COOP:'养殖舍',FIELD:'地块',OTHER:'其他'}
@@ -48,4 +53,4 @@ function displayError(error,fallback='操作未完成，请稍后重试'){
  if(/(?:chooseMedia|chooseMessageFile):fail/i.test(diagnostic))return '暂时无法选择文件，请重试'
  return fallback
 }
-module.exports={telemetrySourceNames,qualityNames,calibrationNames,taskErrorNames,serviceStateNames,photoTimeSourceNames,photoCategoryNames,photoCategories,eventNames,inventoryNames,assignmentNames,reviewNames,stateNames,statusNames,feedLabel,unitTypeNames,displayError}
+module.exports={telemetrySourceNames,qualityNames,calibrationNames,taskErrorNames,serviceStateNames,photoTimeSourceNames,photoCategoryNames,photoCategories,eventNames,inventoryNames,assignmentNames,reviewNames,stateNames,statusNames,feedLabel,feedQuantitySummary,unitTypeNames,displayError}

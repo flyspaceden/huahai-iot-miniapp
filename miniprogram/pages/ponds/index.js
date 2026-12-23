@@ -146,9 +146,9 @@ Page({
       const kg = clean(form.kg), name = String(form.feed || '').trim()
       if (!name) throw new Error('请填写饲料名称')
       if (!positive(kg)) throw new Error('请填写喂了多少公斤')
-      return { event_type: 'FEED', cycle_id: sheet.cycle_id, occurred_at: shanghaiNow(), feed_items: [{ feed_name: name.slice(0, 100), quantity_kg: kg }] }
+      return { event_type: 'FEED', unit_id: sheet.unit_id, cycle_id: sheet.cycle_id, occurred_at: shanghaiNow(), feed_items: [{ feed_name: name.slice(0, 100), quantity_kg: kg }] }
     }
-    if (sheet.kind === 'MORTALITY') return { event_type: 'MORTALITY', cycle_id: sheet.cycle_id, occurred_at: shanghaiNow(), ...quantities() }
+    if (sheet.kind === 'MORTALITY') return { event_type: 'MORTALITY', unit_id: sheet.unit_id, cycle_id: sheet.cycle_id, occurred_at: shanghaiNow(), ...quantities() }
     const speciesRow = species[speciesIndex]
     if (!speciesRow) throw new Error('公司还没有设置品种，请联系场长或公司超级管理员')
     if (sheet.kind === 'STOCK') return { event_type: 'STOCK', unit_id: sheet.unit_id, species_id: speciesRow.species_id, occurred_at: shanghaiNow(), ...quantities() }
