@@ -1,1 +1,1 @@
-{"navigationBarTitleText":"工作台","usingComponents":{"unit-summary":"/components/unit-summary/index","koi-home":"/components/koi-home/index"}}
+{"navigationBarTitleText":"工作台","usingComponents":{"unit-summary":"/components/unit-summary/index","list-bar":"/components/list-bar/index","list-foot":"/components/list-foot/index","koi-home":"/components/koi-home/index"}}

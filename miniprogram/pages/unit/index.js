@@ -3,19 +3,38 @@ function showUnitTitle(unit){const type=unit&&Object.prototype.hasOwnProperty.ca
 const f=require('../../services/farm')
 const alerts=require('../../services/alerts')
 const {allItems}=require('../../services/pagination')
-const {batchView,timeView,cycleView}=require('../history/display')
+const {batchView,timeView,cycleView,eventView}=require('../history/display')
+const {createList,listEvents,blank,chinaDay}=require('../../services/list-view')
 const {overviewView,readUnit,isForbidden}=require('../../services/overview')
 const waterAnalysis=require('../../services/water-analysis')
 const fieldMonitor=require('../../services/field-monitor')
 const devices=require('../../services/devices')
 const soilNutrients=require('../../services/soil-nutrients')
 const labFile=require('../../services/lab-file')
+// 详情页只露最近几条作业，全部到历史页看
+const RECENT=8
+// 按日汇总看多久；没网时能看的只存最近这么多行，别把上千行塞进一个本机键（微信单键上限 1 MB）
+const SPANS={'7d':7,'30d':30},KEEP=60
 Page({
- data:{fieldAlerts:null,overviewUnit:null,waterAnalysis:null,fieldCurve:null,fieldDevices:null,fieldObserved:null,fieldNutrients:null,nutrientsOpening:false,overviewError:'',overviewOffline:false,overviewLoading:false,isCurrentWorkUnit:false,sourceIntakes:[],productionDenied:false,unit:null,workspace:{},events:[],cycles:[],totals:[],error:'',loading:false,offline:false},
+ ...listEvents,
+ data:{fieldAlerts:null,overviewUnit:null,waterAnalysis:null,fieldCurve:null,fieldDevices:null,fieldObserved:null,fieldNutrients:null,nutrientsOpening:false,overviewError:'',overviewOffline:false,overviewLoading:false,isCurrentWorkUnit:false,sourceIntakes:[],productionDenied:false,unit:null,workspace:{},events:[],eventsTotal:0,eventsMore:false,cycles:[],totals:blank(),totalsSpan:'7d',hasTotals:false,totalsCut:false,error:'',loading:false,offline:false},
  onLoad(options){this.readUnitId=options.unit_id||''},
+ onReachBottom(){if(this.data.hasTotals)return this.totals.more()},
+ // 生产资料整块清掉
+ clearRecords(){this.showTotals([]);this.setData({workspace:{},events:[],eventsTotal:0,eventsMore:false,cycles:[],sourceIntakes:[]})},
+ // 按日汇总：接口一次给全部，这里按天数截一段、分批画；数字口径用后端的，不在这里合计
+ showTotals(rows=this.totalRows||[]){
+  if(!this.totals)this.totals=createList(this,'totals',{name:'汇总',id:row=>[row.business_date,row.event_type,row.direction].join(':'),scope:()=>f.session.snapshot().generation,empty:'这段时间没有作业',view:row=>({...row,known_count:row.known_count===undefined?row.count:row.known_count,known_weight_kg:row.known_weight_kg===undefined?row.weight_kg:row.known_weight_kg})})
+  const days=SPANS[this.data.totalsSpan],from=days?chinaDay(Date.now()-(days-1)*86400000):''
+  this.totalRows=rows;this.setData({hasTotals:rows.length>0});this.totals.set(from?rows.filter(row=>row.business_date>=from):rows)
+ },
+ pickSpan(e){const {span}=e.currentTarget.dataset;if(span===this.data.totalsSpan)return;this.setData({totalsSpan:span});this.showTotals()},
+ allEvents(){if(this.data.unit)f.route('/pages/history/index'+f.query({unit_id:this.data.unit.unit_id}))},
+ // 本机存不下（满了、超过单键上限）不影响这次看到的内容
+ keep(key,value){try{f.session.save(key,value)}catch(_){/* 下次没网时看到的是更早存下的 */}},
  onShow(){this.hidden=false;return this.reload()},
  onHide(){this.hidden=true;this.sequence=(this.sequence||0)+1},onUnload(){this.onHide()},
- deny(error){showUnitTitle(null);this.sequence=(this.sequence||0)+1;this.setData({unit:null,fieldAlerts:null,overviewUnit:null,waterAnalysis:null,fieldCurve:null,fieldDevices:null,fieldObserved:null,fieldNutrients:null,workspace:{},events:[],cycles:[],totals:[],sourceIntakes:[],permissions:{},isCurrentWorkUnit:false,loading:false,overviewLoading:false,overviewError:'',offline:false,productionDenied:false,error:displayError(error)})},
+ deny(error){showUnitTitle(null);this.sequence=(this.sequence||0)+1;this.clearRecords();this.setData({unit:null,fieldAlerts:null,overviewUnit:null,waterAnalysis:null,fieldCurve:null,fieldDevices:null,fieldObserved:null,fieldNutrients:null,permissions:{},isCurrentWorkUnit:false,loading:false,overviewLoading:false,overviewError:'',offline:false,productionDenied:false,error:displayError(error)})},
  inaccessible(error,unit){if(error.status!==404||error.reason_code!=='RESOURCE_NOT_FOUND')return false;if((f.selectedUnit()||{}).unit_id===unit.unit_id)f.setUnit(null);for(const key of ['workspace:','unit-view:'])f.session.save(key+unit.unit_id,null);f.session.save('unit-unavailable:'+unit.unit_id,true);this.deny(error);return true},
  available(unit){showUnitTitle(unit);if(f.session.load('unit-unavailable:'+unit.unit_id,false))f.session.save('unit-unavailable:'+unit.unit_id,false);this.setData({unit,permissions:f.permissions(),isCurrentWorkUnit:(f.selectedUnit()||{}).unit_id===unit.unit_id})},
  expired(error,scope,sequence,unitId){if(this.hidden||sequence!==this.sequence||this.activeUnitId!==unitId||error.status!==401||!f.sessionExpired(error,scope))return false;this.deny(error);this.setData({session:{}});return true},
@@ -25,24 +44,25 @@ Page({
   showUnitTitle(unit)
   const scope=f.session.snapshot(),sequence=(this.sequence||0)+1;this.sequence=sequence;this.activeUnitId=unit.unit_id
   const active=()=>!this.hidden&&sequence===this.sequence&&scope.generation===f.session.snapshot().generation
-  if(!this.data.unit||this.data.unit.unit_id!==unit.unit_id)this.setData({workspace:{},events:[],cycles:[],totals:[],sourceIntakes:[],waterAnalysis:null,fieldAlerts:null,fieldCurve:null,fieldDevices:null,fieldObserved:null,fieldNutrients:null})
+  if(!this.data.unit||this.data.unit.unit_id!==unit.unit_id){this.clearRecords();this.setData({waterAnalysis:null,fieldAlerts:null,fieldCurve:null,fieldDevices:null,fieldObserved:null,fieldNutrients:null})}
   const unavailable=f.session.load('unit-unavailable:'+unit.unit_id,false)
   this.setData({unit:unavailable?null:unit,permissions:unavailable?{}:f.permissions(),loading:true,error:'',offline:false,productionDenied:false,isCurrentWorkUnit:!unavailable&&(f.selectedUnit()||{}).unit_id===unit.unit_id,overviewUnit:null,overviewError:'',overviewOffline:false,overviewLoading:true});this.loadOverview(unit,active,scope,sequence)
   if(unit.unit_type==='POND'&&f.permissions()['iot.telemetry.read'])this.loadWaterAnalysis(unit,active);else this.setData({waterAnalysis:null})
   if(unit.unit_type==='FIELD')this.loadField(unit,active);else this.setData({fieldAlerts:null,fieldCurve:null,fieldDevices:null,fieldObserved:null,fieldNutrients:null})
-  if(!f.permissions()['production.read']){this.setData({workspace:{},events:[],cycles:[],totals:[],sourceIntakes:[],loading:false,error:'',productionDenied:true});return}
+  if(!f.permissions()['production.read']){this.clearRecords();this.setData({loading:false,error:'',productionDenied:true});return}
   try{
-   const [w,c,t,e]=await Promise.all([f.api.get('/units/'+unit.unit_id+'/workspace'),allItems(f.api,'/units/'+unit.unit_id+'/cycles'),allItems(f.api,'/units/'+unit.unit_id+'/daily-totals'),allItems(f.api,'/production/events'+f.query({unit_id:unit.unit_id}))])
+   const [w,c,t,e]=await Promise.all([f.api.get('/units/'+unit.unit_id+'/workspace'),allItems(f.api,'/units/'+unit.unit_id+'/cycles'),allItems(f.api,'/units/'+unit.unit_id+'/daily-totals'),f.api.get('/production/events'+f.query({unit_id:unit.unit_id,offset:0,limit:RECENT}))])
    if(!active())return
-   const view={workspace:w,cycles:c,totals:t,events:e};this.available({...unit,...w.unit});this.showView(view);f.session.save('workspace:'+unit.unit_id,w);f.session.save('unit-view:'+unit.unit_id,view)
+   const events=f.items(e),total=Number.isInteger(e.total)?e.total:0,view={workspace:w,cycles:c,totals:t,events,eventsTotal:total,eventsMore:total?total>events.length:!!e.has_more};this.available({...unit,...w.unit});this.showView(view)
+   const {daily_totals,...rest}=w;this.keep('workspace:'+unit.unit_id,rest);this.keep('unit-view:'+unit.unit_id,{...view,workspace:rest,cycles:c.slice(0,KEEP),totals:t.slice(0,KEEP),totalsCut:t.length>KEEP})
   }catch(e){
    if(this.expired(e,scope,sequence,unit.unit_id))return
    if(!active())return
    if(isForbidden(e)){this.deny(e);return}
    if(this.inaccessible(e,unit))return
-   const cached=e.reason_code==='NETWORK_ERROR'&&(f.session.load('unit-view:'+unit.unit_id,null)||f.session.load('workspace:'+unit.unit_id,null)&&{workspace:f.session.load('workspace:'+unit.unit_id,{}),events:[],cycles:[],totals:[]})
+   const cached=e.reason_code==='NETWORK_ERROR'&&(f.session.load('unit-view:'+unit.unit_id,null)||f.session.load('workspace:'+unit.unit_id,null)&&{workspace:f.session.load('workspace:'+unit.unit_id,{})})
    if(cached){this.showView(cached);this.setData({offline:true,error:'生产资料显示缓存'})}
-   else{this.setData({workspace:{},events:[],cycles:[],totals:[],sourceIntakes:[]});f.error(this,e)}
+   else{this.clearRecords();f.error(this,e)}
   }finally{if(active())this.setData({loading:false})}
  },
  async loadOverview(unit,active,scope,sequence){try{const value=overviewView(await f.api.get('/overview'+f.query({scope:'COMPANY',unit_id:unit.unit_id,limit:1})));if(!active())return;const row=value.units.items.find(item=>item.unit_id===unit.unit_id);this.available(row?{...unit,...row}:unit);this.setData({overviewUnit:row||null})}catch(error){if(this.expired(error,scope,sequence,unit.unit_id))return;if(active()){if(isForbidden(error)){this.deny(error);return}if(this.inaccessible(error,unit))return;this.setData({overviewError:displayError(error),overviewOffline:error.reason_code==='NETWORK_ERROR'})}}finally{if(active())this.setData({overviewLoading:false})}},
@@ -114,7 +134,7 @@ Page({
  pondAlerts(){if(this.data.unit)f.route('/pages/alerts/pond/index'+f.query({unit_id:this.data.unit.unit_id}))},
  unitPhotos(){f.route('/pages/unitGallery/day/index'+f.query({unit_id:this.data.unit.unit_id}))},
  selectWorkUnit(){if(this.data.unit){const {unit_id,station_id,group_id,name,unit_type,code,path}=this.data.unit;f.setUnit({unit_id,station_id,group_id,name,unit_type,code,path});this.setData({isCurrentWorkUnit:true})}},
- showView(view){const boot=f.session.load('bootstrap',{}),directory=f.session.load('directory',{});this.setData({...view,totals:(view.totals||[]).map(item=>({...item,known_count:item.known_count===undefined?item.count:item.known_count,known_weight_kg:item.known_weight_kg===undefined?item.weight_kg:item.known_weight_kg})),sourceIntakes:((view.workspace||{}).source_intakes||[]).map(item=>({...item,...timeView(item.arrival_at,{...item,station_id:item.station_id||view.workspace.unit&&view.workspace.unit.station_id},boot,directory)})),workspace:{...view.workspace,source_batches:((view.workspace||{}).source_batches||[]).map(batchView)},events:(view.events||[]).map(x=>({...x,...timeView(x.occurred_at,x,boot,directory)})),cycles:(view.cycles||[]).map(x=>cycleView(x,boot,directory))})},
+ showView(view){const boot=f.session.load('bootstrap',{}),directory=f.session.load('directory',{});this.showTotals(view.totals||[]);this.setData({eventsTotal:view.eventsTotal||0,eventsMore:!!view.eventsMore,totalsCut:!!view.totalsCut,sourceIntakes:((view.workspace||{}).source_intakes||[]).map(item=>({...item,...timeView(item.arrival_at,{...item,station_id:item.station_id||view.workspace.unit&&view.workspace.unit.station_id},boot,directory)})),workspace:{...view.workspace,source_batches:((view.workspace||{}).source_batches||[]).map(batchView)},events:(view.events||[]).slice(0,RECENT).map(x=>eventView(x,boot,directory)),cycles:(view.cycles||[]).map(x=>cycleView(x,boot,directory))})},
  go(e){
   const {url,view,mode}=e.currentTarget.dataset
   if(!view&&!mode){f.route(url);return}
