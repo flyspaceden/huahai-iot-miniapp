@@ -40,10 +40,10 @@ test('设备详情：本设备的采样在后一批也找得到，时间按中�
 test('操作记录：分批取、按操作人和结果筛、最早在前；名字和动作是中文', async () => {
   const { page, calls } = load('system', { '/system/health': () => [], '/users': () => ({ items: [{ user_id: 'a1', login_name: 'zhang', display_name: '张三' }], has_more: false }), '/organizations': () => ({ items: [ORG], has_more: false }),
     '/audit-logs': q => Array.from({ length: Number(q.get('offset')) ? 5 : 20 }, (_, i) => ({ event_id: q.get('offset') + '-' + i, action: i ? 'station.update' : 'gateway.revoke', actor_hint: 'a1', organization_id: 'o1', result: 'SUCCESS', occurred_at: '2025-12-01T00:00:00Z' })) })
-  page.onLoad({}); await page.onShow(); await page.pickTab({ detail: { values: { tab: 'audit' } } })
+  page.onLoad({}); await page.onShow(); await page.pickTab({ detail: { values: { tab: 'audit' } } }); await new Promise(done => setImmediate(done))
   assert.deepEqual(page.data.audit.items.slice(0, 2).map(row => row.action), ['永久撤销网关', '修改基地'])
   assert.equal(page.data.audit.items[0].line, '2025年12月1日 08:00 · 张三（zhang） · 海湾水产')
   await page.onReachBottom(); assert.equal(page.data.audit.foot.text, '已经到底了')
   await page.changeList(change('audit', { type: 'pick', values: { actor: 'a1', result: 'FAILED' } })); await page.changeList(change('audit', { type: 'sort', value: 'old' }))
-  assert.equal(calls.filter(url => url.startsWith('/audit-logs')).at(-1), '/audit-logs?limit=20&offset=0&q=a1&result=FAILED&oldest_first=true')
+  assert.equal(calls.filter(url => url.startsWith('/audit-logs')).at(-1), '/audit-logs?limit=20&offset=0&actor=a1&result=FAILED&oldest_first=true')
 })
